@@ -15,6 +15,13 @@ JSON API behind eftacourt.int (`api.eftacourt.int`), so:
 - the Statute, Rules of Procedure, guidance notes and the Surveillance and
   Court Agreement are searchable and kept apart from the case law.
 
+**Optional: the EFTA Court MCP.** If you also have the EFTA Court MCP
+server installed (`https://mcp.eftacourt-search.org/mcp`), the skill uses it
+for doctrine, citing paragraphs and verbatim paragraph checks, and keeps the
+CLI for case records, pending cases, the calendar, observations, procedural
+texts and non-English documents, cross-checking lists between the two.
+Without the MCP everything works as before.
+
 See `SKILL.md` for the full workflow guide. Quick test:
 
 ```bash
@@ -86,6 +93,16 @@ for full details, including how to enable Skills on your plan.
 Then in Cowork: describe the task ("find the Holship judgment", "which EFTA
 Court judgments cite Restamark?") and the description in `SKILL.md` will
 trigger it automatically.
+
+## Changes
+
+- **2.1.0** (2026-11-28): optional routing to the EFTA Court MCP;
+  `cited-by` also searches spaced forms of the number and the case's short
+  name (on by default, `--no-fallback` to skip), and drops cover-page hits;
+  `case` shows withdrawn cases as Withdrawn with the order's date, reads a
+  missing judgment date from the judgment's first page, flags doubtful side-record
+  dates and a referring court the description contradicts, and removes
+  duplicate diary lines.
 
 ## Notes on scope
 

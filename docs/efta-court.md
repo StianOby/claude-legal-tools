@@ -358,3 +358,37 @@ the issue list:
 Left as is: document titles without "E-" (the site's own titles);
 E-27/25's hearing date missing from its diary (data); observations show
 language `--` (not recorded by the site).
+
+## Comparative test with the EFTA Court MCP (2026-11-28) → 2.1.0
+
+24 questions, three setups: the skill alone, the EFTA Court MCP (Naurin's
+service, `https://mcp.eftacourt-search.org/mcp`) alone, and both. Only the
+combination answered everything. The MCP was better for doctrine, citation
+networks and paragraph pinpoints; the skill for case records, diaries,
+pending cases, the calendar, observations, procedural texts, non-English
+documents and compact lists. The MCP is still being tested and many users
+lack it, so SKILL.md routes to it only when its tools are present (name
+contains `EFTA_Court`), and never mentions it otherwise.
+
+Changes in 2.1.0:
+
+- `cited-by` fallback (default on): spaced numbers (`E- 1/94`, `E -9/97` …)
+  and the short name, taken from the words that follow the number in the
+  citing snippets (preferring a word from the parties). Server search only.
+  Cover-page hits are judged from the words around the name in the snippet
+  (agent/adviser/represented by, and no citation marks) and dropped.
+  Probed: E-1/94 +E-1/06; E-4/01 +E-6/12, E-10/14 dropped; E-9/97 +E-2/02,
+  E-4/21 dropped. E-5/16 was already found by number (another document).
+- Withdrawal from the diary ("Withdrawal of a request …"), not only the
+  procedure: E-13/26 has no procedure and a judgmentDate that is the
+  President's order.
+- E-3/12 is the only decided case with no judgment date (record empty,
+  documents dated 2013-04-09, the upload). `case` reads the date from the
+  server snippet for "judgment of the court" (one request); `list` makes no
+  request and leaves it empty.
+- Side records lodged before the main judgment are flagged (E-2/12 INT).
+- Referring court vs the description's "by the … Court": flags E-16/20,
+  E-17/20 and E-1/08 (placeholders and joined cases skipped). Not
+  corrected: the country column follows the same wrong field.
+- Duplicate diary lines: E-4/26 no longer has any on the live site; E-4/12
+  and E-5/12 still does.

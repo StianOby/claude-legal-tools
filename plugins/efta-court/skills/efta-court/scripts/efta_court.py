@@ -43,7 +43,7 @@ from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa:
 
 SITE = "https://eftacourt.int"
 DEFAULT_API = "https://api.eftacourt.int/api"
-USER_AGENT = "efta-court-skill/2.0.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "efta-court-skill/2.1.0 (+https://github.com/StianOby/claude-legal-tools)"
 FIRST_YEAR = 1994  # the EFTA Court's first case is E-1/94
 DATA_TTL = 3600
 # The API collections the skill reads. Others (press, members …) are not used.
@@ -349,13 +349,62 @@ def case_page(rec: dict) -> str:
 
 
 ENDED_WITHOUT_JUDGMENT = ("withdrawal", "discontinuance of proceedings")
+# A diary entry that ends the case without a judgment. E-13/26 (withdrawn
+# 23 Nov 2026) has no procedure, a judgmentDate that is the date of the
+# President's order, and only this diary line to show it.
+_WITHDRAWN_RE = re.compile(r"^\s*withdrawal of (?:a |an |the )?(?:request|action|case|application initiating)"
+                           r"|\b(?:removed|removal) from the register\b"
+                           r"|\b(?:request for an advisory opinion|the action|the case) (?:has been|was|is) withdrawn\b",
+                           re.I)
+
+
+def diary(rec: dict) -> list[dict]:
+    """The diary, exact duplicates (same date and text) removed: the site
+    repeats some lines (E-4/12 and E-5/12, 'Service of the application …')."""
+    out, seen = [], set()
+    for e in rec.get("diary") or []:
+        key = (e.get("date") or "", _squash(strip_html(e.get("description") or "")))
+        if key not in seen:
+            seen.add(key)
+            out.append(e)
+    return out
+
+
+def withdrawn(rec: dict) -> bool:
+    if (rec.get("procedure") or "").lower() in ENDED_WITHOUT_JUDGMENT:
+        return True
+    return any(_WITHDRAWN_RE.search(strip_html(e.get("description") or "")) for e in rec.get("diary") or [])
 
 
 def status_label(rec: dict) -> str:
     """The site says Decided for withdrawn cases too."""
-    if (rec.get("procedure") or "").lower() in ENDED_WITHOUT_JUDGMENT:
+    if withdrawn(rec):
         return "Withdrawn"
     return rec.get("status") or ""
+
+
+_GENERIC_COURT_WORDS = {"the", "of", "court", "appeal", "appeals", "district", "supreme", "for", "and", "city",
+                        "county", "princely"}
+
+
+def _court_words(s: str) -> set[str]:
+    return {w[:5] for w in re.findall(r"\w+", fold(s).casefold()) if w not in _GENERIC_COURT_WORDS and len(w) > 2}
+
+
+def court_mismatch(rec: dict) -> str:
+    """The court the description names, when it differs from the
+    referring-court field (the site gives Borgarting lagmannsrett for E-16/20,
+    referred by Oslo tingrett, and E-17/20, by Héraðsdómur Reykjavíkur).
+    Joined cases (two referring courts) and placeholder fields ('Other
+    District Courts') are not compared."""
+    field = rec.get("referringCourt") or ""
+    if not field or field.lower().startswith("other") or len(ref_numbers(rec.get("ref", ""))) > 1:
+        return ""
+    m = _REFERRING_RE.search(_about_text(rec))
+    if not m:
+        return ""
+    named = re.split(r"\s+(?:dated|by decisions?|received)\b", m.group(1))[0].strip(" ,.")
+    return "" if _court_words(field) & _court_words(named) else named
 
 
 def joined_judgments(cases: list[dict]) -> dict[str, tuple[str, str]]:
@@ -484,28 +533,81 @@ def documents_for(res: dict, data: dict) -> list[dict]:
 # Output
 
 
-def case_summary(rec: dict, data: dict) -> dict:
+def judgment_date_from_text(rec: dict, data: dict) -> tuple[str, str]:
+    """(date, note) for a decided case whose record has no judgmentDate
+    (E-3/12: none, and its document records say 2013-04-09, the upload
+    date). The server's snippet for "judgment of the court" in the judgment
+    shows its first page ("JUDGMENT OF THE COURT 20 March 2013"): one
+    request, no download. Else the judgment document's date, marked."""
+    jdocs = [d for d in case_documents(rec, data) if d["type"] == "judgment"]
+    if not jdocs:
+        return "", ""
+    best = sorted(jdocs, key=lambda d: d["lang"] != "EN")[0]
+    snip = snippets('"judgment of the court"', [best["id"]], data["api"]).get(best["id"], "")
+    m = re.search(r"JUDGMENT OF THE COURT\s*(?:\(\w+\)\s*)?(\d{1,2}\s+\w+\s+\d{4})", snip, re.I)
+    found = text_date(m.group(1)) if m else ""
+    if found:
+        return found, "from the judgment's first page; the site's record has no date"
+    if best["date"]:
+        return best["date"], "date of the document record, unverified: check the judgment's first page"
+    return "", ""
+
+
+def side_record_note(rec: dict, data: dict) -> str:
+    """A COSTS / INT / revision record lodged before its main case's judgment
+    is suspect (E-2/12 INT: lodged 2012-10-11 on the site, before the
+    judgment of 11 December 2012; the order says 11 October 2013)."""
+    nums = ref_numbers(rec.get("ref", ""))
+    if len(nums) != 1 or rec["ref"] == nums[0]:
+        return ""
+    main = next((c for c in data["cases"] if c["ref"] == nums[0]), None)
+    lodged, mj = rec.get("dateSubmitted") or "", (main or {}).get("judgmentDate") or ""
+    if lodged and mj and lodged < mj:
+        return f"date unverified: check the document; this is before the judgment in {nums[0]} of {mj}"
+    own = rec.get("judgmentDate") or ""
+    if lodged and own and lodged > own:
+        return f"date unverified: check the document; this is after the decision of {own}"
+    return ""
+
+
+def case_summary(rec: dict, data: dict, lookup: bool = False) -> dict:
+    """`lookup`: a decided case with no judgment date anywhere in the data
+    may cost one server search (`case` only, never `list`)."""
     lang, lang_note = case_language(rec, data)
-    jdate, jref = rec.get("judgmentDate") or "", ""
+    jdate, jref, jnote = rec.get("judgmentDate") or "", "", ""
     if not jdate:
         jdate, jref = next((joined_judgments(data["cases"]).get(n, ("", "")) for n in ref_numbers(rec["ref"])[:1]),
                            ("", ""))
+    is_withdrawn = withdrawn(rec)
+    if not jdate and lookup and rec.get("status") == "Decided" and not is_withdrawn:
+        try:
+            jdate, jnote = judgment_date_from_text(rec, data)
+        except (urllib.error.URLError, OSError, json.JSONDecodeError):
+            pass
+    # A withdrawn case's "judgment date" is the date of the order ending it.
+    order_date = jdate if is_withdrawn else ""
+    if is_withdrawn:
+        jdate = jref = ""
     keywords = strip_html(rec.get("keywords") or "")
     description = strip_html(rec.get("description") or "")
     return {
         "ref": rec["ref"], "parties": rec.get("parties") or "", "status": status_label(rec),
+        "site_status": rec.get("status") or "",
         "procedure_code": procedure_code(rec), "type": rec.get("type") or "",
         "procedure": rec.get("procedure") or "", "country": country_code(rec),
-        "referring_court": referring_court(rec), "language_of_case": lang, "language_note": lang_note,
+        "referring_court": referring_court(rec), "court_mismatch": court_mismatch(rec),
+        "language_of_case": lang, "language_note": lang_note,
         "subject_matter": rec.get("subjectMatter") or [],
         # ESA actions repeat the description as their keywords.
         "keywords": "" if keywords and _squash(keywords) in _squash(description) else keywords,
         "description": description,
-        "date_submitted": rec.get("dateSubmitted") or "", "hearing_date": rec.get("hearingDate") or "",
-        "judgment_date": jdate, "judgment_on": jref, "published_in": rec.get("publishedIn") or "",
+        "date_submitted": rec.get("dateSubmitted") or "", "date_note": side_record_note(rec, data),
+        "hearing_date": rec.get("hearingDate") or "",
+        "judgment_date": jdate, "judgment_on": jref, "judgment_note": jnote, "order_date": order_date,
+        "published_in": rec.get("publishedIn") or "",
         "case_page": case_page(rec),
         "diary": [{"date": e.get("date") or "", "event": strip_html(e.get("description") or "")}
-                  for e in rec.get("diary") or []],
+                  for e in diary(rec)],
     }
 
 
@@ -518,21 +620,31 @@ def format_documents(docs: list[dict]) -> str:
 
 
 def print_case(res: dict, data: dict) -> None:
-    s = case_summary(res["main"], data)
+    s = case_summary(res["main"], data, lookup=True)
     docs = documents_for(res, data)
     for d in docs:
         d["joined_from"] = d["record_id"] != res["main"]["id"]
     print(f"{s['ref']}  {s['parties']}")
-    print(f"  Status: {s['status']}   Procedure: {s['procedure_code'] or '?'} ({s['procedure'] or s['type']})"
+    site = f" (site says {s['site_status']})" if s["site_status"] and s["site_status"] != s["status"] else ""
+    print(f"  Status: {s['status']}{site}   Procedure: {s['procedure_code'] or '?'} ({s['procedure'] or s['type']})"
           + (f"   Country: {s['country']}" if s["country"] else ""))
     if s["referring_court"]:
         print(f"  Referring court: {s['referring_court']}")
+    if s["court_mismatch"]:
+        print(f"  [warn] the case description names another court: {s['court_mismatch']}. "
+              "The site's field may be wrong; check the request.")
     if s["language_of_case"]:
         print(f"  Language of the case: {s['language_of_case']}"
               + (f" ({s['language_note']})" if s["language_note"] else ""))
-    for k, label in (("date_submitted", "Lodged"), ("hearing_date", "Hearing"), ("judgment_date", "Judgment")):
-        if s[k]:
-            print(f"  {label}: {s[k]}" + (f" (on {s['judgment_on']})" if k == "judgment_date" and s["judgment_on"] else ""))
+    if s["date_submitted"]:
+        print(f"  Lodged: {s['date_submitted']}" + (f" ({s['date_note']})" if s["date_note"] else ""))
+    if s["hearing_date"]:
+        print(f"  Hearing: {s['hearing_date']}")
+    if s["judgment_date"]:
+        note = f"on {s['judgment_on']}" if s["judgment_on"] else s["judgment_note"]
+        print(f"  Judgment: {s['judgment_date']}" + (f" ({note})" if note else ""))
+    if s["order_date"]:
+        print(f"  Order ending the case: {s['order_date']}")
     if s["status"] == "Withdrawn":
         print("  Ended without a judgment (withdrawn or discontinued); see the order in the documents.")
     if s["subject_matter"]:
@@ -549,7 +661,8 @@ def print_case(res: dict, data: dict) -> None:
     if s["description"]:
         print("\nAbout:\n  " + s["description"].replace("\n", "\n  "))
     if s["diary"]:
-        print("\nDiary:")
+        print("\nDiary (exact duplicate lines removed):" if len(s["diary"]) < len(res["main"].get("diary") or [])
+              else "\nDiary:")
         for e in s["diary"]:
             print(f"  {e['date']}  {e['event']}")
     print("\nDocuments (get with --doc N or --type T [--lang L]):")
@@ -763,7 +876,7 @@ def observers(rec: dict) -> list[str]:
     """Who submitted written observations, from the diary ("Written
     observations received from the Government of Norway")."""
     out = []
-    for e in rec.get("diary") or []:
+    for e in diary(rec):
         m = _OBS_RE.match(strip_html(e.get("description") or ""))
         if m:
             out.append(m.group(1).strip(" ."))
@@ -811,17 +924,21 @@ def _filter(data: dict, a: argparse.Namespace) -> list[dict]:
 ROW_HEADER = f"{'case':<14} {'lodged':<10} {'judgment':<10} {'status':<9} {'pr':<3} {'st':<2}  parties  [subject matter]"
 
 
-def _row(c: dict, jj: dict | None = None) -> str:
+def _row(c: dict, jj: dict | None = None, court: bool = False) -> str:
     """One line per case. The judgment date of a joined case's component
-    comes from the joined record."""
+    comes from the joined record. `court`: flag a referring court the
+    description contradicts (list --court)."""
     j = c.get("judgmentDate") or ""
     if not j and jj:
         j = next((jj[n][0] for n in ref_numbers(c["ref"])[:1] if n in jj), "")
+    if withdrawn(c):
+        j = ""  # the date of the order ending the case, not a judgment
     subj = ", ".join(c.get("subjectMatter") or [])
     parties = " ".join((c.get("parties") or "").split())
+    flag = f"  [court? description names {other}]" if court and (other := court_mismatch(c)) else ""
     return (f"{c['ref']:<14} {c.get('dateSubmitted') or '':<10} {j:<10} {status_label(c):<9} "
             f"{procedure_code(c) or '-':<3} {country_code(c) or '-':<2}  {parties[:90]}"
-            + (f"  [{subj}]" if subj else ""))
+            + (f"  [{subj}]" if subj else "") + flag)
 
 
 def _add_filters(p: argparse.ArgumentParser) -> None:
@@ -848,7 +965,7 @@ def cmd_case(a: argparse.Namespace) -> None:
     data = load_data(a.refresh)
     res = resolve(a.case, data)
     if a.json:
-        out = case_summary(res["main"], data)
+        out = case_summary(res["main"], data, lookup=True)
         out["joined"] = [{"ref": j["ref"], "case_page": case_page(j)} for j in res["joined"]]
         out["related"] = [r["ref"] for r in res["related"]]
         out["documents"] = [{k: d[k] for k in ("n", "type", "lang", "date", "title", "record")}
@@ -868,7 +985,7 @@ def cmd_list(a: argparse.Namespace) -> None:
     print(f"{len(rows)} case record(s){f'; showing {a.limit}' if len(rows) > a.limit else ''}.")
     print(ROW_HEADER)
     for c in rows[:a.limit]:
-        print(_row(c, jj))
+        print(_row(c, jj, court=bool(a.court)))
 
 
 def cmd_subjects(a: argparse.Namespace) -> None:
@@ -1014,6 +1131,82 @@ def report_refs(snips: list[str], ref: str) -> dict[str, int]:
     return dict(sorted(tally.items(), key=lambda x: -x[1]))
 
 
+def spaced_forms(canon: str) -> list[str]:
+    """Miscited spellings of a case number that the server indexes as other
+    tokens: E-6/12 writes 'E- 4/01', E-5/16 'E- 1/94', E-2/02 'E -9/97'."""
+    num, yy = canon[2:].split("/")
+    return [f"E- {num}/{yy}", f"E -{num}/{yy}", f"E - {num}/{yy}", f"E {num}/{yy}"]
+
+
+# Words that follow a case number in citations but are not its short name.
+_NAME_STOP = {"efta", "surveillance", "authority", "esa", "case", "cases", "and", "the", "joined", "judgment",
+              "order", "paragraph", "paragraphs", "para", "sak", "saken", "see", "report", "reports", "court",
+              "commission", "norway", "iceland", "liechtenstein", "state", "staten", "government", "kingdom",
+              "republic", "principality", "others", "cited", "above", "at", "in", "of", "v", "og", "i", "und"}
+_NAME_WORD = re.compile(r"[^\W\d_][\w'’.-]*")
+
+
+def short_name(snips: list[str], canon: str, rec: dict) -> str:
+    """The cited case's short name as citing documents write it after the
+    number ('E-1/94 Restamark', 'E-9/97 Sveinbjörnsdóttir', 'E-14/15
+    Holship'): the most frequent word there, preferring one from the
+    parties; two words, quoted, when they nearly always come together
+    ('"Fokus Bank"'). '' if nothing recurs (an ESA action v a State)."""
+    num, yy = canon[2:].split("/")
+    pat = re.compile(r"E\s*-\s*0*" + num + r"\s*/\s*" + yy + r"(?!\d)[\s,]+((?:" + _NAME_WORD.pattern + r")"
+                     r"(?:\s+" + _NAME_WORD.pattern + r")?)")
+    one: dict[str, int] = {}
+    two: dict[str, int] = {}
+    for s in snips:
+        for m in pat.finditer(s):
+            words = m.group(1).split()
+            w = words[0].strip(".,;:’'")
+            if not w[:1].isupper() or w.casefold() in _NAME_STOP or len(w) < 2:
+                continue
+            one[w] = one.get(w, 0) + 1
+            if len(words) > 1:
+                w2 = words[1].strip(".,;:’'")
+                if w2[:1].isupper() and w2.casefold() not in _NAME_STOP:
+                    two[f"{w} {w2}"] = two.get(f"{w} {w2}", 0) + 1
+    if not one:
+        return ""
+    party = {fold(x).casefold() for x in _NAME_WORD.findall(rec.get("parties") or "")}
+    ranked = sorted(one, key=lambda w: (fold(w).casefold() not in party, -one[w]))
+    best = ranked[0]
+    if fold(best).casefold() not in party and one[best] < 3:
+        return ""
+    pair = max((p for p in two if p.split()[0] == best), key=lambda p: two[p], default="")
+    if pair and two[pair] >= 0.6 * one[best] and two[pair] >= 2:
+        return f'"{pair}"'
+    return best
+
+
+_STRONG_CITE = r"EFTA\s*Ct|Court\s+Rep|\bSml\b|\bparagraphs?\b|\bpara\.|\bavsnitt|\bRn\.|cited above|\[\d{4}"
+_CITE_HINT = re.compile(_STRONG_CITE + r"|\b(?:Cases?|Sak(?:ene)?|Rechtssachen?|Mál)\b", re.I)
+_COVER_HINT = re.compile(r"represented by|acting as|\bAgents?\b|\bAdvis[eo]rs?\b|\bDirector\b|\battorney|\badvocate"
+                         r"|Rechtsanwalt|vertreten durch|\bCounsel\b|\bOfficer\b|\bved\b|\bbarrister|\bsolicitor"
+                         r"|\blawyer|\bRegistrar|\blögmaður|\badvokat", re.I)
+
+
+def name_hit_kind(snip: str, name: str, canon: str) -> str:
+    """'citation', 'cover' (the name is an agent's or a party's on the cover
+    page: E-4/21, agent Sveinbjörnsdóttir; E-10/14, agent Emil Karlsson) or
+    'unknown', judged from the words around the name in the snippet."""
+    key = fold(name.strip('"').split()[0]).casefold()
+    low = fold(snip).casefold()
+    i = low.find(key)
+    if i < 0:
+        return "unknown"
+    win = snip[max(0, i - 90): i + len(key) + 90]
+    num, yy = canon[2:].split("/")
+    strong = re.search(_STRONG_CITE + r"|E\s*-\s*0*" + num + r"\s*/\s*" + yy + r"(?!\d)", win, re.I)
+    if _COVER_HINT.search(win) and not strong:
+        return "cover"
+    if strong or _CITE_HINT.search(win):
+        return "citation"
+    return "unknown"
+
+
 def cmd_cited_by(a: argparse.Namespace) -> None:
     data = load_data(a.refresh)
     api = data["api"]
@@ -1033,33 +1226,96 @@ def cmd_cited_by(a: argparse.Namespace) -> None:
     cap_warning(ids)
     by_doc = _cases_by_doc(data)
     buckets = partition(data)
-    citing: dict[str, dict] = {}
-    for i in ids:
+
+    def wanted(i: str) -> tuple[dict, dict] | None:
         c = by_doc.get(i)
         if buckets.get(i) != "case" or not c or c["id"] in own_ids:
-            continue
+            return None
         d = next((x for x in case_documents(c, data) if x["id"] == i), None)
         if not d or (not a.all and d["type"] not in DECISION_TYPES) or (a.judgments and d["type"] != "judgment"):
-            continue
-        citing.setdefault(c["id"], {"case": c, "docs": []})["docs"].append(d)
+            return None
+        return c, d
+
+    citing: dict[str, dict] = {}
+    for i in ids:
+        if w := wanted(i):
+            citing.setdefault(w[0]["id"], {"case": w[0], "docs": []})["docs"].append(w[1])
     ordered = sorted(dedupe_hits(list(citing.values())), key=lambda h: _sort_key(h["case"]), reverse=True)
     pick = []
     for h in ordered:
         h["best"] = sorted(h["docs"], key=lambda d: (d["type"] != "judgment", d["lang"] != "EN"))[0]
         pick.append(h["best"]["id"])
     snip = snippets(f'"{canon}"', pick[:a.snippets], api)
+
+    # Fallback (server search only, no downloads): spaced forms of the
+    # number, then the short name. A case already found keeps its row.
+    extra: list[dict] = []
+    dropped: list[str] = []
+    name = ""
+    if a.fallback:
+        found = {h["case"]["id"] for h in ordered}
+        # The same PDF on another record (1990s joined cases) is no new hit.
+        seen_files = {urllib.parse.urlsplit(d["file"]).path for h in citing.values() for d in h["docs"]}
+        _wanted = wanted
+
+        def wanted(i: str) -> tuple[dict, dict] | None:  # noqa: F811
+            w = _wanted(i)
+            return w if w and urllib.parse.urlsplit(w[1]["file"]).path not in seen_files else None
+
+        fb: dict[str, dict] = {}
+        for f in spaced_forms(canon):
+            for i in server_search(f'"{f}"', api):
+                if (w := wanted(i)) and w[0]["id"] not in found:
+                    h = fb.setdefault(w[0]["id"], {"case": w[0], "docs": [], "mark": f"[found as '{f}']", "q": f'"{f}"'})
+                    if w[1] not in h["docs"]:
+                        h["docs"].append(w[1])
+        name = a.name or short_name(list(snip.values()), canon, res["main"])
+        if name:
+            name_docs: dict[str, list[dict]] = {}
+            for i in server_search(name, api):
+                if (w := wanted(i)) and w[0]["id"] not in found and w[0]["id"] not in fb:
+                    name_docs.setdefault(w[0]["id"], []).append(w[1])
+            nsnip = snippets(name, [d["id"] for ds in name_docs.values() for d in ds], api)
+            for cid, ds in name_docs.items():
+                kinds = {d["id"]: name_hit_kind(nsnip.get(d["id"], ""), name, canon) for d in ds}
+                keep = [d for d in ds if kinds[d["id"]] != "cover"]
+                if not keep:
+                    dropped.append(by_doc[ds[0]["id"]]["ref"])
+                    continue
+                sure = any(kinds[d["id"]] == "citation" for d in keep)
+                fb[cid] = {"case": by_doc[ds[0]["id"]], "docs": keep, "q": name, "snips": nsnip,
+                           "mark": "[name match: verify]" if sure else "[name match: verify; possible cover-page hit]"}
+        extra = sorted(dedupe_hits(list(fb.values())), key=lambda h: _sort_key(h["case"]), reverse=True)
+        need: dict[str, list[str]] = {}
+        for h in extra:
+            h["best"] = sorted(h["docs"], key=lambda d: (d["type"] != "judgment", d["lang"] != "EN"))[0]
+            if h["best"]["id"] not in h.get("snips", {}):
+                need.setdefault(h["q"], []).append(h["best"]["id"])
+        for q, want_ids in need.items():
+            got = snippets(q, want_ids, api)
+            for h in extra:
+                if h["best"]["id"] in got:
+                    h.setdefault("snips", {})[h["best"]["id"]] = got[h["best"]["id"]]
+
     print(f"{res['main']['ref']} {res['main'].get('parties', '')}")
     scope = ("judgments only" if a.judgments else "any document" if a.all
              else "judgments, orders and decisions; --judgments for judgments only, --all adds hearing reports, requests …")
-    print(f"Cited in {len(ordered)} other case(s) ({scope}):")
+    more = f"; {len(extra)} more by name/spacing fallback" if a.fallback else ""
+    print(f"Cited in {len(ordered)} other case(s) ({scope}){more}:")
+    if a.fallback:
+        print(f"  (fallback searched {', '.join(repr(f) for f in spaced_forms(canon))}"
+              + (f" and the name {name}" if name else "; no short name found, pass --name WORD")
+              + (f"; dropped as cover-page hits: {', '.join(dropped)}" if dropped else "") + ")")
     jj = joined_judgments(data["cases"])
     print(ROW_HEADER)
-    for h in ordered[:a.limit]:
-        print("\n" + _row(h["case"], jj))
+    rows = sorted(ordered + extra, key=lambda h: _sort_key(h["case"]), reverse=True)
+    for h in rows[:a.limit]:
+        print("\n" + _row(h["case"], jj) + (f"  {h['mark']}" if h.get("mark") else ""))
         kinds = sorted({f"{d['type']} {d['lang']}".strip() for d in h["docs"]})
         print(f"    in: {', '.join(kinds)}")
-        if h["best"]["id"] in snip:
-            print(f"    {snip[h['best']['id']]}")
+        s = (h.get("snips") or snip).get(h["best"]["id"])
+        if s:
+            print(f"    {s}")
     reps = report_refs(list(snip.values()), canon)
     if reps:
         print("\nEFTA Court Report references for it in those snippets (as the citing documents give them; "
@@ -1120,11 +1376,15 @@ def cmd_calendar(a: argparse.Namespace) -> None:
     items = []
     for c in data["cases"]:
         seen = set()
+        gone = withdrawn(c)
         for k, kind in (("hearingDate", "hearing"), ("judgmentDate", "judgment")):
             if c.get(k):
-                items.append((c[k], kind, f"{c['ref']} — {kind}: {c.get('parties', '')[:80]}", case_page(c)))
+                # A withdrawn case's judgmentDate is the order ending it.
+                label = "order (case withdrawn)" if gone and kind == "judgment" else kind
+                kind = "order" if gone and kind == "judgment" else kind
+                items.append((c[k], kind, f"{c['ref']} — {label}: {c.get('parties', '')[:80]}", case_page(c)))
                 seen.add(c[k])
-        for e in c.get("diary") or []:
+        for e in diary(c):
             desc = strip_html(e.get("description") or "")
             if not e.get("date"):
                 continue
@@ -1372,6 +1632,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--judgments", action="store_true", help="judgments (and advisory opinions) only")
     p.add_argument("--limit", type=int, default=50)
     p.add_argument("--snippets", type=int, default=60, help="how many citing cases get a snippet (default 60)")
+    p.add_argument("--no-fallback", dest="fallback", action="store_false",
+                   help="number search only: skip the spaced-number and short-name searches")
+    p.add_argument("--fallback", dest="fallback", action="store_true", default=True,
+                   help="(default) also search spaced forms of the number ('E- 1/94') and the case's short name")
+    p.add_argument("--name", help="short name for the fallback, if the derived one is wrong (Restamark, '\"Fokus Bank\"')")
     p.set_defaults(func=cmd_cited_by)
 
     p = sub.add_parser("get", help="download a case document and extract its text")

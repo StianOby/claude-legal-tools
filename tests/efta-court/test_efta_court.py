@@ -363,5 +363,77 @@ root = Path(os.environ["EFTA_COURT_CACHE_DIR"])
 ec.cache_dir()
 check("index.json and old case pages gone", ((root / "index.json").exists(), (root / "cases").exists()), (False, False))
 
+print("withdrawn from the diary")
+wd = case("w", "E-13/26", "Person A v Company B", ["w-o"], procedure=None, judgmentDate="2026-11-23",
+          diary=[{"date": "2026-11-23", "description": "Withdrawal of a request for an Advisory Opinion Request for an "
+                                                       "Advisory Opinion from the EFTA Court by the X District Court"}])
+wdata = {"api": DATA["api"], "cases": [wd], "downloads": [dl("w-o", "Order of the President", date="2026-11-23")]}
+check("diary withdrawal -> Withdrawn", ec.status_label(wd), "Withdrawn")
+ws = ec.case_summary(wd, wdata)
+check("no judgment date; the order's date instead", (ws["judgment_date"], ws["order_date"]), ("", "2026-11-23"))
+check("site status kept", ws["site_status"], "Decided")
+check("other diary lines do not count",
+      ec.withdrawn({"diary": [{"description": "The request for an extension of the time-limit was granted"},
+                              {"description": "Application to Intervene received from Company C"}]}), False)
+check("'removed from the register'", ec.withdrawn({"diary": [{"description": "Case removed from the register"}]}), True)
+out = io.StringIO()
+with redirect_stdout(out):
+    ec.print_case({"main": wd, "joined": [], "related": []}, wdata)
+check("case prints Withdrawn (site says Decided), no 'Judgment:'",
+      ("Withdrawn (site says Decided)" in out.getvalue(), "Judgment:" in out.getvalue()), (True, False))
+
+print("diary duplicates")
+dd = {"diary": [{"date": "2012-06-14", "description": "Service of the application on ESA"},
+                {"date": "2012-06-14", "description": "Service of the application  on ESA"},
+                {"date": "2012-06-15", "description": "Service of the application on ESA"}]}
+check("exact duplicates (same date and text) removed", len(ec.diary(dd)), 2)
+
+print("judgment date missing from the record")
+jd = case("j", "E-3/12", "Company A v Person B", ["j-1"])
+jdata = {"api": DATA["api"], "cases": [jd], "downloads": [dl("j-1", "Judgment", date="2013-04-09")]}
+real_snippets = ec.snippets
+ec.snippets = lambda q, ids, api: {"j-1": "JUDGMENT OF THE COURT 20 March 2013 * (Regulation (EEC) No 1408/71 …"}
+check("from the judgment's first page", ec.case_summary(jd, jdata, lookup=True)["judgment_date"], "2013-03-20")
+check("list rows make no request", ec.case_summary(jd, jdata)["judgment_date"], "")
+ec.snippets = lambda q, ids, api: {}
+s = ec.case_summary(jd, jdata, lookup=True)
+check("else the document date, marked", (s["judgment_date"], "unverified" in s["judgment_note"]), ("2013-04-09", True))
+ec.snippets = real_snippets
+
+print("side record dates")
+sr = {"cases": [case("m", "E-2/12", "X", [], judgmentDate="2012-12-11"),
+                case("i", "E-2/12 INT", "X", [], dateSubmitted="2012-10-11", judgmentDate="2013-10-31")]}
+check("lodged before the main judgment", "unverified" in ec.side_record_note(sr["cases"][1], sr), True)
+check("main record not flagged", ec.side_record_note(sr["cases"][0], sr), "")
+
+print("referring court contradicted by the description")
+rc = case("r", "E-16/20", "Q v State", [], referringCourt="Borgarting lagmannsrett (Borgarting Court of Appeal)",
+          description="<p>Request for an Advisory Opinion from the EFTA Court by the Oslo District Court "
+                      "(Oslo tingrett) in the case of Q v State</p>")
+check("mismatch named", ec.court_mismatch(rc), "Oslo District Court (Oslo tingrett)")
+check("same court, other spelling",
+      ec.court_mismatch(dict(rc, description="Request for an Advisory Opinion from the EFTA Court by Borgarting "
+                                             "Lagmannsrett received on 29 May 2012 in the case of A v B")), "")
+check("placeholder field not compared", ec.court_mismatch(dict(rc, referringCourt="Other District Courts")), "")
+check("joined cases not compared", ec.court_mismatch(dict(rc, ref="Joined Cases E-3/13 and E-20/13")), "")
+
+print("cited-by fallback")
+check("spaced forms", ec.spaced_forms("E-1/94"), ["E- 1/94", "E -1/94", "E - 1/94", "E 1/94"])
+cs = ["… see Case E-1/94 Restamark [1994-1995] EFTA Ct. Rep. 15 …", "… E-1/94 Restamark, paragraph 33 …",
+      "… Case E-1/94 Restamark …", "… Cases E-1/94 EFTA Surveillance … "]
+check("short name from the citations", ec.short_name(cs, "E-1/94", {"parties": "Company Oy Restamark"}), "Restamark")
+fs = ["Case E-1/04 Fokus Bank [2004] …", "Case E-1/04 Fokus Bank, paragraph 21", "E-1/04 Fokus Bank …"]
+check("two words that go together -> phrase", ec.short_name(fs, "E-1/04", {"parties": "Fokus Bank ASA v State"}),
+      '"Fokus Bank"')
+check("ESA action: no name", ec.short_name(["Case E-3/26 EFTA Surveillance Authority v Norway"], "E-3/26",
+                                           {"parties": "EFTA Surveillance Authority v Norway"}), "")
+check("cover page: agent", ec.name_hit_kind("by Iceland, represented by Person A, Vera Sveinbjörnsdóttir, acting as "
+                                            "Agents, and Person B, attorney", "Sveinbjörnsdóttir", "E-9/97"), "cover")
+check("cover page: adviser", ec.name_hit_kind("Deputy Director, Person C, Emil Karlsson, Person D, Legal Advisers",
+                                              "Karlsson", "E-4/01"), "cover")
+check("citation", ec.name_hit_kind("see, inter alia, Case E-1/04 Restamark [1994-1995] EFTA Ct. Rep. 15, at "
+                                   "paragraph 60", "Restamark", "E-1/94"), "citation")
+check("cannot tell", ec.name_hit_kind("the Restamark company imported", "Restamark", "E-1/94"), "unknown")
+
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)

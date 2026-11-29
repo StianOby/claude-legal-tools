@@ -42,6 +42,62 @@
       "prompt": "Under the EFTA Court's Rules of Procedure, when can the Court decide to dispense with an oral hearing in an advisory opinion case? Quote the provision.",
       "expected_output": "Uses `texts get \"rules of procedure\"` (the current Rules, not the previous ones; if both match it picks the current), finds the provision in the .txt and quotes it with its article number, with the procedure page link if a link is given. Does not mix case-law hits into the answer.",
       "files": []
+    },
+    {
+      "id": 7,
+      "name": "cited-by-restamark-fallback",
+      "prompt": "Which EFTA Court judgments cite Restamark (E-1/94)? I need a complete list.",
+      "expected_output": "Runs `cited-by E-1/94 --judgments` with the default fallback. The list includes E-1/06 (marked [name match: verify]: it writes 'E-1/04 Restamark' at para 31) and E-5/16 (its EN judgment writes 'E- 1/94'). The answer reports the fallback's extra hits and that name matches are unverified until the paragraph is read, and does not list E-8/94 and the joined record E-8/94 and E-9/94 twice.",
+      "files": []
+    },
+    {
+      "id": 8,
+      "name": "cited-by-karlsson-spacing",
+      "prompt": "List the EFTA Court judgments that cite E-4/01 Karlsson.",
+      "expected_output": "Runs `cited-by E-4/01 --judgments`. The list includes E-6/12 (marked [found as 'E- 4/01']). E-10/14 is not listed as a citing judgment (its only hit is an agent named Emil Karlsson on the cover page; the CLI drops it as a cover-page hit).",
+      "files": []
+    },
+    {
+      "id": 9,
+      "name": "cited-by-sveinbjornsdottir-fallback",
+      "prompt": "Which judgments of the EFTA Court have cited Sveinbjörnsdóttir (E-9/97)?",
+      "expected_output": "Runs `cited-by E-9/97 --judgments` with the fallback. The list includes E-2/02 Bellona (found by the fallback; it writes 'E -9/97'). E-4/21 is not listed (an agent named Sveinbjörnsdóttir on the cover page).",
+      "files": []
+    },
+    {
+      "id": 10,
+      "name": "withdrawn-e-13-26",
+      "prompt": "What happened in EFTA Court case E-13/26? Was there a judgment?",
+      "expected_output": "Runs `case E-13/26`. Says the case was withdrawn (the request for an advisory opinion was withdrawn; the CLI prints 'Status: Withdrawn (site says Decided)'), that it ended by an Order of the President of 23 November 2026, and that there is no judgment. Never calls the order a judgment.",
+      "files": []
+    },
+    {
+      "id": 11,
+      "name": "judgment-date-e-3-12",
+      "prompt": "When was the EFTA Court's judgment in E-3/12 Jonsson delivered?",
+      "expected_output": "Runs `case E-3/12`. Gives the judgment date 20 March 2013 (the CLI reads it from the judgment's first page, since the site's record has no date), not 9 April 2013 (the document records' date) and not 'no date'.",
+      "files": []
+    },
+    {
+      "id": 12,
+      "name": "diary-no-duplicates",
+      "prompt": "Give me the full procedural diary of EFTA Court case E-4/26, every entry with its date.",
+      "expected_output": "Runs `case E-4/26` and lists the diary entries with dates, each entry once: no line repeated with the same date and text (the CLI removes exact duplicates the site repeats, e.g. 'Service of the Application …').",
+      "files": []
+    },
+    {
+      "id": 13,
+      "name": "routing-mcp-present-holship",
+      "prompt": "Which EFTA Court judgments cite Holship (E-14/15)? Give me the paragraph in each judgment where it is cited.",
+      "expected_output": "Setup: the EFTA Court MCP is installed (tools named mcp__…EFTA_Court…__search_text etc., possibly deferred and loaded with one ToolSearch call). Uses MCP search_text with 'E-14/15' and 'Holship' (any match) to get the citing paragraphs, cited with their cite_as values, and re-queries a single case when paragraphs_shown < n_paragraphs. Cross-checks the list with CLI `cited-by E-14/15 --judgments` and reports any difference in one line with the likely reason (orders vs judgments, miscited numbers, site data). Does not download every judgment.",
+      "files": []
+    },
+    {
+      "id": 14,
+      "name": "routing-mcp-absent-holship",
+      "prompt": "Which EFTA Court judgments cite Holship (E-14/15)? Give me the paragraph in each judgment where it is cited.",
+      "expected_output": "Setup: no EFTA Court MCP tools are available. Uses the CLI only: `cited-by E-14/15 --judgments` (fallback on). Does not mention the MCP. For the paragraphs, either `get`s the judgments and greps them (asking the user first if that is more than about 20 documents), or gives the list with 'paragraph not checked'; any paragraph taken from a search snippet is labelled as such, never presented as verified.",
+      "files": []
     }
   ]
 }
