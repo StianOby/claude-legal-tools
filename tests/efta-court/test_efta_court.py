@@ -414,6 +414,12 @@ check("mismatch named", ec.court_mismatch(rc), "Oslo District Court (Oslo tingre
 check("same court, other spelling",
       ec.court_mismatch(dict(rc, description="Request for an Advisory Opinion from the EFTA Court by Borgarting "
                                              "Lagmannsrett received on 29 May 2012 in the case of A v B")), "")
+check("several requests named, one matches (E-1/08)",
+      ec.court_mismatch(dict(rc, ref="E-1/08", referringCourt="Oslo tingrett (Oslo District Court)",
+                             description="Request for an Advisory Opinion from the EFTA Court by Borgarting lagmannsrett "
+                                         "dated 14 December 2007 in the case of A v State and a Request for an Advisory "
+                                         "Opinion from the EFTA Court by Oslo tingrett dated 16 January 2008 in the case "
+                                         "of B v State.")), "")
 check("placeholder field not compared", ec.court_mismatch(dict(rc, referringCourt="Other District Courts")), "")
 check("joined cases not compared", ec.court_mismatch(dict(rc, ref="Joined Cases E-3/13 and E-20/13")), "")
 

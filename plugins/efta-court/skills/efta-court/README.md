@@ -96,6 +96,8 @@ trigger it automatically.
 
 ## Changes
 
+- **2.1.1** (2026-11-29): the referring-court check no longer flags a case
+  whose description names several referrals, one of them its own (E-1/08).
 - **2.1.0** (2026-11-28): optional routing to the EFTA Court MCP;
   `cited-by` also searches spaced forms of the number and the case's short
   name (on by default, `--no-fallback` to skip), and drops cover-page hits;

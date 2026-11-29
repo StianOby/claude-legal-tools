@@ -43,7 +43,7 @@ from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa:
 
 SITE = "https://eftacourt.int"
 DEFAULT_API = "https://api.eftacourt.int/api"
-USER_AGENT = "efta-court-skill/2.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "efta-court-skill/2.1.1 (+https://github.com/StianOby/claude-legal-tools)"
 FIRST_YEAR = 1994  # the EFTA Court's first case is E-1/94
 DATA_TTL = 3600
 # The API collections the skill reads. Others (press, members …) are not used.
@@ -395,16 +395,19 @@ def court_mismatch(rec: dict) -> str:
     """The court the description names, when it differs from the
     referring-court field (the site gives Borgarting lagmannsrett for E-16/20,
     referred by Oslo tingrett, and E-17/20, by Héraðsdómur Reykjavíkur).
-    Joined cases (two referring courts) and placeholder fields ('Other
-    District Courts') are not compared."""
+    A description may name several requests (E-1/08, joined with cases
+    referred by Borgarting, names that court first and Oslo tingrett, its
+    own, second): any named court that matches the field is enough. Joined
+    records and placeholder fields ('Other District Courts') are not
+    compared."""
     field = rec.get("referringCourt") or ""
     if not field or field.lower().startswith("other") or len(ref_numbers(rec.get("ref", ""))) > 1:
         return ""
-    m = _REFERRING_RE.search(_about_text(rec))
-    if not m:
+    named = [re.split(r"\s+(?:dated|by decisions?|received)\b", m.group(1))[0].strip(" ,.")
+             for m in _REFERRING_RE.finditer(_about_text(rec))]
+    if not named or any(_court_words(field) & _court_words(n) for n in named):
         return ""
-    named = re.split(r"\s+(?:dated|by decisions?|received)\b", m.group(1))[0].strip(" ,.")
-    return "" if _court_words(field) & _court_words(named) else named
+    return named[0]
 
 
 def joined_judgments(cases: list[dict]) -> dict[str, tuple[str, str]]:

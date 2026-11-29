@@ -387,8 +387,13 @@ Changes in 2.1.0:
   server snippet for "judgment of the court" (one request); `list` makes no
   request and leaves it empty.
 - Side records lodged before the main judgment are flagged (E-2/12 INT).
-- Referring court vs the description's "by the … Court": flags E-16/20,
-  E-17/20 and E-1/08 (placeholders and joined cases skipped). Not
-  corrected: the country column follows the same wrong field.
+- Referring court vs the description's "by the … Court": flags E-16/20
+  and E-17/20 (placeholders and joined records skipped). Not corrected:
+  the country column follows the same wrong field. 2.1.0 also flagged
+  E-1/08, wrongly (maintainer, 2026-11-29): it was joined with two cases
+  referred by Borgarting lagmannsrett, and its own referral was by Oslo
+  tingrett, as the field says (judgment paras 14 ff., 19 ff.). Its
+  description names both courts, Borgarting first; since 2.1.1 any court
+  the description names that matches the field is enough.
 - Duplicate diary lines: E-4/26 no longer has any on the live site; E-4/12
   and E-5/12 still does.
