@@ -5,13 +5,19 @@ below come from live probes from a residential IP on 2026-11-30 with an
 honest UA (`<skill>-skill/<version> (+https://github.com/StianOby/claude-legal-tools)`),
 unless marked otherwise.
 
-**Not yet tested:**
+**Cloud sandbox (Cowork, tested 2026-11-30, 15 probes, honest UA):**
 
-- reachability of stortinget.no, data.stortinget.no and regjeringen.no from
-  the Cowork cloud sandbox (lovdata.no blocks Anthropic's cloud by IP, so
-  check before building);
-- a live side-by-side with Lovdata Pro (needs the logged-in browser; the
-  Lovdata side below comes from `plugins/lovdata-pro/…/references/lovdata-pro-mapping.md`).
+- data.stortinget.no: 4/4 → 200, real XML, no challenge (0.7–2.4 s).
+- www.stortinget.no / stortinget.no: 8/8 → 200, expected formats, no
+  challenge. The page-range PDF (`GetPdf`) is served as
+  `application/octet-stream`: check for `%PDF`, not the Content-Type.
+- **www.regjeringen.no: 3/3 → 403 Cloudflare "Just a moment…"** (the `/id/`
+  resolver and a contentassets PDF), also on retry and also with
+  `Mozilla/5.0`. Not the UA: the block is on the cloud IP or on clients that
+  cannot run the challenge JS. From a residential IP the same URLs give 200.
+
+**Lovdata Pro side-by-side:** done in Cowork 2026-11-30 (see "Lovdata vs.
+Stortinget").
 
 ## Summary
 
@@ -22,12 +28,14 @@ unless marked otherwise.
   turn a pinpoint into page images, download a page range as a PDF.
   Full-text search of the scans is not.
 - **Lovdata:** for documents Stortinget publishes itself, Stortinget is
-  cheaper and authentic. Lovdata keeps three roles: a law's list of
-  preparatory works, bills from before 1996–97, and Innstillinger
-  1991/92–1992/93.
+  cheaper, authentic and more complete (measured: 7/7 vs. 4/7 with text).
+  Lovdata keeps two roles: a law's list of preparatory works, and bills
+  from before 1996–97.
 - **regjeringen.no:** about half of all cases start from a government
-  document that exists only there. Plan: a separate skill. The Stortinget
-  skill resolves the link (title and PDF URL) but does not parse the text.
+  document that exists only there. Plan: a separate skill, which needs the
+  Cowork browser (Cloudflare blocks the cloud sandbox). The Stortinget skill
+  only builds the link from Stortinget's own data and never fetches
+  regjeringen.no.
 
 ## Access and limits
 
@@ -35,7 +43,7 @@ unless marked otherwise.
 |---|---|---|
 | data.stortinget.no | XML API, no auth, honest UA OK | NLOD. **100 calls/min** (HTTP 429 above). Stortinget must be named as the source |
 | www.stortinget.no | HTML. Pages are React with server-rendered props: the data sits as JSON in `ReactDOM.hydrate(React.createElement(Components.X, {…}))` | robots.txt: `Crawl-delay: 5`. Fine for lookups, not for bulk |
-| www.regjeringen.no | HTML + PDF, honest UA OK | robots.txt disallows only `/contentassets/*.xml$` |
+| www.regjeringen.no | HTML + PDF. Honest UA OK from a residential IP; **403 Cloudflare challenge from the cloud sandbox, any UA** | robots.txt disallows only `/contentassets/*.xml$` |
 
 Useful API calls (`https://data.stortinget.no/eksport/…`):
 
@@ -66,12 +74,12 @@ Useful API calls (`https://data.stortinget.no/eksport/…`):
 | **Innstillinger** | `innstilling` | Listed from 1993–94. XML from 1999–2000 | 2024–25: 552 HTML + XML + PDF. 2001–02: 376 XML, 374 PDF. 1993–99: no XML or PDF, **web page only** | PDF running header ("4 Innst. 1 S – 2024–2025"). The XML has no page breaks | 1993–99 web pages hold the full text. Longer ones are split into chapters (`…/inns-199596-200/1/`); `?lvl=0` gives the whole document (Innst. S. nr. 200 (1995–96): 36 KB of text instead of the 2 KB stub). No page numbers |
 | **Referater** | `referat` | From 1993–94 (partial) | 2024–25: 112 XML, 104 PDF. 2001–02: 182 XML, 185 PDF. 1995–96: 34 listed, 10 PDF | Stortingstidende page in the running header (see below) | The list mixes Storting, Odelsting, Lagting, open hearings (`refh-`) and the European Committee (`europautvalget`): filter on `undertype` or the path. A meeting is 313 KB of XML split by speaker (`Hovedinnlegg`, `Replikk`, `Presinnlegg`, `Votering`). The 1995–96 European Committee PDF had **no text layer** |
 | **Lovvedtak / Besl. O.** | `lovvedtak` | From 1999–2000 | 2024–25: 140 HTML + XML + PDF. 2001–02: 98 XML + PDF. 1995–96: 3 listed, nothing | PDF header ("2 Lovvedtak 5 – 2024–2025") | Before 2009 the case data types them as `vedtak` (`beso-…`) |
-| **Grunnlovsforslag (Dok. 12)** | `dok12` | Only the sessions in which proposals can be made: 1999–2000, 2003–04, 2007–08, 2011–12, 2015–16, 2019–20, 2023–24 (+1 in 2024–25) | PDF only up to 2003–04 (21 each). XML + PDF from 2007–08 | PDF header ("10 Dokument nr. 12 – 2003-2004") | Before 2007–08 the PDFs sit under `pdf/dokumentserien/` |
+| **Grunnlovsforslag (Dok. 12)** | `dok12` | Only the sessions in which proposals can be made: 1999–2000, 2003–04, 2007–08, 2011–12, 2015–16, 2019–20, 2023–24 (+1 in 2024–25) | PDF only up to 2003–04 (21 each). XML + PDF from 2007–08 | PDF header ("10 Dokument nr. 12 – 2003-2004"). Page numbers continue across the series, so a document need not start at p. 1 | Before 2007–08 the PDFs sit under `pdf/dokumentserien/` |
 | **Representantforslag (Dok. 8)** | `dok8` | From 1999–2000 (92) | 2024–25: 284 HTML + XML + PDF. 2001–02: 153 XML, 149 PDF | PDF header ("2 Representantforslag 5 S – 2024–2025") | — |
 | **Dokumentserien** | `dokumentserie` | Listed from 1995–96 | **Mostly PDF only.** 2024–25: 33 entries, 4 with XML, 56 PDF links. 2001–02: 18 entries, 17 PDF. 1995–96: 1 entry, 21 PDF | PDF header ("2001–2002 11Dokument nr. 4", number glued to the series) | One entry can have many PDFs: main volume, appendices (`dok17-202425-vedlegg.pdf`), or one per chapter (Dok. 15 (1995–96): `dok15/kap1.pdf` …). Large reports (Dok. 4 (2001–02): 359 pp, 1.5 MB). All sampled PDFs had a text layer |
 | **Stortingsvedtak** | `stortingsvedtak` | From 1999–2000 (586); 2024–25: 1,260 | XML. Fields: `id`, `sak_id`, date, `stortingsvedtak_nummer`, `_tittel`, `_tekst`, `_type`, links to the case and the decision page | n/a (cite by number) | All records had text: plain text with HTML entities in 1999–2000, HTML now. Types: Anmodninger, Allminnelige vedtak (sic), Budsjettvedtak, Henstillinger, Grunnlovsvedtak; 22 of 586 in 1999–2000 had no type |
 | **Innberetninger** | `innberetning` | From 2009–10 (3); 2015–16: 4; 2024–25: 7 | XML + PDF (2015–16: 3 of 4 with XML) | PDF | Low value, cheap |
-| **Link to regjeringen.no** | `lenke_url` in `sak` → `https://www.regjeringen.no/id/<ID>` | From 1996–97; earlier ids → 404 | Title + PDF link. 1996–97 Ot.prp.: web text only (`?ch=N`) | — | Link only, no parsing. Full text → regjeringen.no skill. Earlier bills → lovdata-pro |
+| **Link to regjeringen.no** | `lenke_url` + `lenke_tekst` in `sak` → `https://www.regjeringen.no/id/<ID>` | From 1996–97; earlier ids → 404 | Title from Stortinget's `lenke_tekst`; the link is built, **not fetched** (cloud → 403) | — | Full text → regjeringen.no skill (browser). Earlier bills → lovdata-pro |
 
 ### Stortingstidende pages in meeting PDFs
 
@@ -108,18 +116,64 @@ Split it using the sequence: page numbers rise by one per PDF page.
 
 ## Lovdata vs. Stortinget
 
-| | Stortinget (measured) | Lovdata Pro (repo notes) |
+Side-by-side run in Cowork, 2026-11-30: Lovdata Pro via lovdata-pro 1.5.4
+in the browser (new Pro, Klassisk as fallback); Stortinget from the cloud
+sandbox (urllib, honest UA).
+
+| Document | Lovdata Pro | Stortinget |
 |---|---|---|
-| Access | Plain HTTP, no login, works without a browser | Cowork browser + login + pasted helper. lovdata.no blocks the cloud |
-| Size and speed | Innst. 106 L: 33 KB XML, 0.08 s | Preparatory works often 1–3 MB |
+| D1 Innst. 106 L (2024–25) | Text, 22,747 chars. Has "Side 1"–"Side 6" markers (no ids) | XML, 32,940 B, 1.3 s |
+| D2 Representantforslag 5 S (2024–25) | Text, 12,040 chars, no page markers | XML, 16,320 B |
+| D3 Lovvedtak 5 (2024–25) | Text, 5,782 chars, no page markers | XML, 11,356 B |
+| D4 Dok. 12:2 (2003–04) | Text, 24,513 chars, no page markers | PDF, 7 pp, 230 KB |
+| D5 Dok. nr. 4 (2001–02) | **No text.** `resolve` gave `SDOK/…/dok4-200102` → not_found; search found `STS/forarbeid/stsg-200102-12`, missing_json in new Pro and a metadata-only case record in Klassisk. 9 tool calls | PDF, 359 pp, 1.6 MB, 2.8 s |
+| D6 Innst. S. nr. 200 (1995–96) | **metadataOnly**, no PDF or publication pointer | HTML, full text via `?lvl=0` |
+| D7 Innst. S. nr. 5 (1995–96) | **metadataOnly**, no PDF or publication pointer | HTML, full text |
+| Debates | **None.** "Stortingstidende" hits are NOUs, bills and a judgment that mention the word. `STS` is a register of Storting cases (committee, rapporteur, steps), with no text | Referat XML + PDF |
+
+Cost: Lovdata needed 7 setup calls (tool loading, tab, login check, a
+38k-char helper paste) and then about 1 call per document (0.05–0.1 s in
+the browser); a miss cost up to 9 calls. Stortinget needed 1 call per
+document (0.8–2.8 s), no login or paste.
+
+| | Stortinget | Lovdata Pro |
+|---|---|---|
+| Access | Plain HTTP from the cloud sandbox, no login | Cowork browser + login + pasted helper. lovdata.no blocks the cloud |
+| Coverage in the test | 7/7 | 4/7 with text (all from 2003–04 on) |
 | Authenticity | The authentic text plus the authentic PDF | Lovdata's edition |
 | Terms | NLOD | Brukervilkår § 2.2 (docs/lovdata-pro-terms.md) |
-| Debates | Yes | No (Lovdata's Storting types: NOU, PROP, INNST, REPFOR, GLFOR, SDOK, LOVVED, OTMELD, PRE) |
-| Page pinpoints | From the PDF | Page anchors in the text (`s1827`) |
-| Coverage gaps it fills | 1993–99 Innst. as web text | Ot.prp. 1984/85–1995/96; Innst. from 1991/92 |
+| Debates | Yes | No |
+| Page pinpoints | Printed number in the PDF header (see below) | "Side N" markers in some documents (D1 only in this set) |
 
-When building, split the trigger descriptions: lovdata-pro currently
-triggers on "Innst." and "Dok.".
+The repo note that Lovdata has "other Innstillinger from 1992/93" did not
+hold for 1995–96: both samples were metadata only. Lovdata keeps two roles:
+a law's list of preparatory works (`RFA/lov/…`), and bills from before
+1996–97 (Ot.prp. from 1984/85; not tested here).
+
+**PDF page numbers for pinpoints.** Use the printed number, never the PDF
+page index:
+
+- Dok. 12 continues the series' pagination across documents: Dok. 12:2
+  (2003–04) prints 9, 10, 11 … ("10 Dokument nr. 12 – 2003-2004" on PDF
+  p. 4), so it has no "page 2".
+- The number is often glued to other header text: "2001–2002 11Dokument
+  nr. 4" is p. 11 (seen on PDF pp. 11, 101 and 201 of Dok. 4 (2001–02)).
+  The Cowork run reported "no consistent printed page numbers" for this
+  file; that was a parsing miss, not missing numbers. The parser has to
+  split numbers off the year and title and check them against the page
+  order (as for meeting PDFs).
+
+**Follow-ups for lovdata-pro (separate work):**
+
+- `resolve` maps Dok. nr. 4 (2001–02) to `SDOK/…/dok4-200102`; Lovdata
+  files it as `STS/forarbeid/stsg-200102-12` (and has no text).
+- metadataOnly Innstillinger (1995–96) come back with no pointer to the
+  text. They could point to stortinget.no, or hand over to the stortinget
+  skill.
+- `references/lovdata-pro-mapping.md` overstates Innstilling coverage
+  ("from 1992/93").
+- When the stortinget skill is built, split the trigger descriptions:
+  lovdata-pro currently triggers on "Innst." and "Dok.".
 
 ## regjeringen.no
 
@@ -132,21 +186,26 @@ Prevalence, from about 100 sampled cases per session:
 | 2005–06 | 54 / 108 (50 %) | 30 % |
 
 - Stortinget hosts no Prop./Meld. text; it links by id (`regjeringen.no/id/PRP201220130171000DDDEPIS`).
-- That id resolves with an honest UA. Modern documents have a PDF at
-  `/contentassets/<hash>/no/pdfs/<id>.pdf`.
+- That id resolves with an honest UA from a residential IP. Modern documents
+  have a PDF at `/contentassets/<hash>/no/pdfs/<id>.pdf`. From the cloud
+  sandbox every request gets a Cloudflare 403 challenge, whatever the UA
+  (2026-11-30), so a regjeringen.no skill needs the browser route, like
+  lovdata-pro and eu-agreements-treaties.
 - Meld. St. currently have no route in the repo (lovdata-pro excludes them).
 
 **A separate skill — pros:** much of regjeringen.no never reaches the
 Storting (NOU, consultations, circulars); the 1024-character description
 limit; separate versions and tests; kildesjekk can call it directly; an
-unrelated site structure.
+unrelated site structure; and a different route: regjeringen.no needs the
+browser, while Stortinget works from the cloud sandbox. One combined skill
+would need the browser for half its work.
 
 **Cons:** following a case end to end needs two skills, and Cowork cannot
 install one plugin as a dependency of another; some duplicated code
 (`shared/` limits this); two plugins to maintain.
 
-**Decision proposed:** two skills. The Stortinget skill resolves regjeringen.no
-ids to title and PDF link, so it works alone.
+**Decision proposed:** two skills. The Stortinget skill gives the
+regjeringen.no link and Stortinget's own title for it, so it works alone.
 
 ## Historical archive (phase 2)
 
@@ -272,5 +331,5 @@ fetched live; CLAUDE.md "Corpora").
 2. **Historical minimum** (above) and questions.
 3. **regjeringen.no skill**, optional OCR, Zotero.
 
-Before building: test all three hosts from the Cowork cloud sandbox, and run
-a side-by-side with Lovdata Pro in Cowork.
+Both pre-build checks are done (2026-11-30): cloud reachability and the
+Lovdata Pro side-by-side.
