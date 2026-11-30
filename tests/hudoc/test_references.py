@@ -151,6 +151,14 @@ check("zone: law", hudoc.zone_clause("law", ' "margin of appreciation" '),
 check("zone: separate opinion", hudoc.zone_clause("opinion", "dissent"),
       '(("SEPARATE OPINION" OR "SEPARATE OPINIONS") ONEAR(n=5000) dissent OR "OPINION SÉPARÉE" ONEAR(n=5000) dissent)')
 
+# Counting judgments (same rows and result in test_browser.js): the EN/FR
+# pair counts once, the stub not at all, a later GC judgment separately.
+TALLY = [{"appno": "1/20", "kpdate": "2021-05-25T00:00:00", "isplaceholder": "False"},
+         {"appno": "1/20", "kpdate": "2021-05-25T00:00:00", "isplaceholder": "False"},
+         {"appno": "1/20", "kpdate": "2023-01-10T00:00:00", "isplaceholder": "False"},
+         {"appno": "2/20", "kpdate": "2022-01-01T00:00:00", "isplaceholder": "True"}]
+check("tally_judgments", hudoc.tally_judgments(TALLY), {"rows": 4, "stubs": 1, "judgments": 2})
+
 # Code-list labels, from a stubbed taxonomy (no network, no cache).
 TAX = {"ECHR Keywords": {"451": {"label": "(Art. 8) Right to respect for private and family life", "parent": None},
                          "429": {"label": "(Art. 8-1) Respect for private life", "parent": "451"}},

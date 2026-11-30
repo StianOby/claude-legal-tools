@@ -86,7 +86,7 @@ WEB_URL = f"{BASE}/eng?i="  # human-friendly URL Claude should cite
 # string passes reliably, so _http_get() only detects a challenge and says so.
 # $HUDOC_USER_AGENT overrides the string.
 USER_AGENT = os.environ.get("HUDOC_USER_AGENT") or (
-    "hudoc-skill/1.5.2 (+https://github.com/StianOby/claude-legal-tools)"
+    "hudoc-skill/1.5.3 (+https://github.com/StianOby/claude-legal-tools)"
 )
 
 # Default field set: everything the HUDOC UI itself exposes for a result row,
@@ -1169,12 +1169,47 @@ def other_appnos(cites: list[dict], sclappnos: str) -> list[str]:
 # Subcommand handlers
 # ---------------------------------------------------------------------------
 
+COUNT_PAGE = 500          # rows per request when counting
+COUNT_MAX_ROWS = 20000    # stop reading beyond this; the result says so
+
+
+def tally_judgments(rows: list[dict]) -> dict:
+    """Rows, empty language stubs, and distinct documents (appno + date):
+    one judgment's English and French rows count once; a Chamber and a
+    later Grand Chamber judgment in the same case count twice."""
+    real = [r for r in rows if not is_placeholder(r)]
+    distinct = {((r.get("appno") or "").strip(), (r.get("kpdate") or "")[:10]) for r in real}
+    return {"rows": len(rows), "stubs": len(rows) - len(real), "judgments": len(distinct)}
+
+
+def count_judgments(clause: str) -> dict:
+    """Read every row the clause matches (up to COUNT_MAX_ROWS) and tally
+    them with tally_judgments: the counting method SKILL.md describes."""
+    fields = ["itemid", "appno", "kpdate", "isplaceholder"]
+    first = _query(clause, fields=fields, length=COUNT_PAGE)
+    total = int(first.get("resultcount") or 0)
+    rows = _flatten_columns(first)
+    while rows and len(rows) < min(total, COUNT_MAX_ROWS):
+        page = _flatten_columns(_query(clause, fields=fields, start=len(rows), length=COUNT_PAGE))
+        if not page:
+            break
+        rows += page
+    out = {"resultcount": total, **tally_judgments(rows)}
+    if len(rows) < total:
+        out["warning"] = f"only the first {len(rows)} of {total} rows were read; narrow the query"
+    out["counted"] = "distinct appno + date among rows that are not empty language stubs"
+    return out
+
+
 def cmd_search(args: argparse.Namespace) -> int:
     """Run a Lucene-style search and print JSON to stdout."""
     parts = [f"({args.query})"] if args.query.strip() else []
     parts += [zone_clause(z, getattr(args, z)) for z in ZONES if getattr(args, z, None)]
     if not parts:
         raise SystemExit("search: give a query or a section option such as --law")
+    if args.count_judgments:
+        print(json.dumps(count_judgments(" AND ".join(parts)), indent=2, ensure_ascii=False))
+        return 0
     api = _query(
         " AND ".join(parts),
         sort=args.sort,
@@ -1339,6 +1374,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     sp.add_argument("--start", type=int, default=0)
     sp.add_argument("--select", default="",
                     help="Comma-sep field list. Empty = full default set.")
+    sp.add_argument("--count-judgments", action="store_true",
+                    help="read all matching rows and count distinct judgments (appno + date), stubs left out")
     for zone in ZONES:
         sp.add_argument("--" + zone, metavar="TEXT",
                         help=f"words or a quoted phrase in the {zone} section, as HUDOC's section search finds them")

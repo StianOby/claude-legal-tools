@@ -109,8 +109,9 @@ query `Claude_Browser` and `max_results` 64, and use whatever prefix comes back.
 | Filtered search | `python3 scripts/hudoc.py search '(article="8") AND (respondent="NOR") AND (doctypebranch:GRANDCHAMBER)' -n 20` |
 | Search by free-text case name | `python3 scripts/hudoc.py search 'docname:(big brother watch)' -n 5` |
 | A phrase in "The Law" (HUDOC's section search) | `python3 scripts/hudoc.py search 'doctype:HEJUD' --law '"positive obligation"' --sort '' -n 20 --select itemid,docname` |
+| How many judgments match | `python3 scripts/hudoc.py search 'violation="8" AND respondent="NOR" AND (doctype:HEJUD OR doctype:HFJUD)' --count-judgments` |
 | Judgments whose text contains a phrase | `python3 scripts/hudoc.py search '"bulk interception" AND (doctype:HEJUD)' --sort '' -n 20 --select itemid,docname,kpdate` |
-| Resolve a name to itemid only | `python3 scripts/hudoc.py resolve "Big Brother Watch v. UK"` |
+| Resolve a reference to its best row (prints full metadata) | `python3 scripts/hudoc.py resolve "Big Brother Watch v. UK"` |
 | HUDOC keyword codes for a topic | `python3 scripts/hudoc.py keywords private life` → then `search 'kpthesaurus="429"'` |
 | A link the user can open in HUDOC | `python3 scripts/hudoc.py link --text '"margin of appreciation"' --respondent NOR --collection GRANDCHAMBER,CHAMBER` |
 | Re-print already-fetched text | `python3 scripts/hudoc.py show 001-57619` |
@@ -202,9 +203,12 @@ Use `search` with a Lucene-style query. The most useful filters:
 ```
 docname:(strand lobben)            free-text title match (AND of tokens)
 appno="14038/88"                   exact application number
-respondent="NOR"                   ISO-3 country code of the respondent state
+respondent="NOR"                   ISO 3166 alpha-3 code of the respondent
+                                   state: GBR, DEU, FRA, RUS, TUR, MKD …
+                                   (full list: RESPONDENT_CODES in hudoc.py)
 "margin of appreciation"           phrase anywhere in the document's text
-article="8"                        substantive article invoked
+article="8"                        article invoked (also when the complaint
+                                   was inadmissible or not examined)
 violation="8"                      violation of Art. 8 found (also "8-1", "P1-1")
 nonviolation="10"                  no violation of Art. 10 found
 conclusion:"Violation of Article 8"  conclusion text contains this phrase
@@ -310,12 +314,23 @@ attributing it to the Court's assessment.
 **Counts are approximate.** The Court says HUDOC is not meant for
 statistics (its manual points to the annual reports). A judgment that
 exists in both languages is two rows (HEJUD and HFJUD), and a stub is a
-third, so for "how many judgments" either restrict to one language and add
-`isplaceholder:False` (which misses judgments only in the other language),
-or fetch the rows and count distinct `appno` + `kpdate` (`article="8"`
-v. Italy, 2026-11: 466 rows, 270 without stubs, 233 judgments). When you give
-a number, say what was counted and that it is a HUDOC search count, not an
-official figure.
+third. For "how many judgments", add `--count-judgments` to the search
+(browser: `{countJudgments: true}`): it reads every matching row (up to
+20,000), leaves out the stubs and counts distinct `appno` + `kpdate`:
+
+```bash
+python3 scripts/hudoc.py search 'article="8" AND respondent="ITA" AND (doctype:HEJUD OR doctype:HFJUD)' --count-judgments
+# {"resultcount": 466, "rows": 466, "stubs": 196, "judgments": 233, …}   (2026-11)
+```
+
+Include both `HEJUD` and `HFJUD` (or `HEDEC`/`HFDEC`), or judgments that
+exist only in the other language are missed. That counts
+each judgment, so a Chamber judgment and a later Grand Chamber judgment in
+the same case are two (Abdi Ibrahim v. Norway), as is a separate Article 41
+judgment. `article="8"` counts judgments where Article 8 was *invoked*,
+including complaints declared inadmissible or not examined; for findings
+use `violation="8"` / `nonviolation="8"`. When you give a number, say what
+was counted and that it is a HUDOC search count, not an official figure.
 
 **Reducing output size:** The default search output includes all metadata
 fields (including `scl` and `extractedappno`, which can be very long). For a
@@ -569,7 +584,7 @@ the same text the script would have cached — same paragraph breaks, same
    `request_access {url: "https://hudoc.echr.coe.int/", scope: "site"}`.
 2. Run `python3 {SKILL_DIR}/scripts/browser/paste.py
    {SKILL_DIR}/scripts/browser/hudoc.js` in Bash; it writes a copy without
-   comments or indentation (about 32,000 characters instead of 46,000) and
+   comments or indentation (about 34,000 characters instead of 47,000) and
    prints its path. Read that file and send **all** of it via
    `javascript_tool` (if `paste.py` fails, paste `hudoc.js` itself). Never
    trim or shorten it. Idempotent; an older helper from before a skill update is replaced
@@ -596,7 +611,7 @@ Lucene clause) and the same options (`{doctype: "ADMISSIBILITY"}`,
 | `citations <ref>` | `await __hd.citations("001-210077")` |
 | `keywords private life` | `await __hd.keywords("private life")` |
 | `link --respondent NOR …` | `__hd.link({respondent: "NOR", collection: "GRANDCHAMBER,CHAMBER"})` → `{url}` |
-| `search '<lucene>'` | `await __hd.search('(article="8") AND (respondent="NOR")', {length: 20})` — compact fields; `{select: "full"}` for all; `{sort: ""}` ranks by relevance; `{law: '"best interests"'}` (and `facts`, `reasons`, `opinion` …) for a section |
+| `search '<lucene>'` | `await __hd.search('(article="8") AND (respondent="NOR")', {length: 20})` — compact fields; `{select: "full"}` for all, or a list (`{select: ["itemid", "appno", "kpdate"]}`); `{sort: ""}` ranks by relevance; `{law: '"best interests"'}` (and `facts`, `reasons`, `opinion` …) for a section |
 | `fetch <ref> --format text` | `await __hd.load("Soering v. UK")` → `{itemid, totalChars, …}`; then read it: |
 | `grep -n "^88\." judgment.txt` | `await __hd.paragraph("001-57619", 88)` (`, 88, 3)` for 88–90) |
 | `grep "phrase" judgment.txt` | `await __hd.grep("001-57619", "inhuman or degrading")` — literal; hits carry their paragraph number |

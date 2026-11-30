@@ -32,7 +32,7 @@
 // the tab — pasted before a skill update — is replaced, dropping its cache;
 // the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '1.5.2';
+  const HELPER_VERSION = '1.5.3';
   if (root.window && root.window.__hd && root.window.__hd.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -747,7 +747,14 @@
     // field of DEFAULT_FIELDS; the default is a compact set.
     // Section options (law, facts, reasons, opinion …) add HUDOC's own
     // section-search clause, as `hudoc.py search --law` does.
-    async function search(lucene, { length = 10, start = 0, sort = 'kpdate Descending', select = null, ...sections } = {}) {
+    // Same tally as tally_judgments in hudoc.py.
+    function tallyJudgments(rows) {
+      const real = rows.filter((x) => !isPlaceholder(x));
+      const distinct = new Set(real.map((x) => String(x.appno || '').trim() + '|' + String(x.kpdate || '').slice(0, 10)));
+      return { rows: rows.length, stubs: rows.length - real.length, judgments: distinct.size };
+    }
+
+    async function search(lucene, { length = 10, start = 0, sort = 'kpdate Descending', select = null, countJudgments = false, ...sections } = {}) {
       const bad = checkOrigin();
       if (bad) return bad;
       const fields = select === 'full' ? DEFAULT_FIELDS : (Array.isArray(select) ? select : SEARCH_FIELDS);
@@ -755,6 +762,23 @@
       for (const [zone, text] of Object.entries(sections)) {
         if (!ZONES[zone]) return { error: 'not_found', detail: `unknown option ${zone}; sections are ${Object.keys(ZONES).join(', ')}` };
         if (text) parts.push(zoneClause(zone, text));
+      }
+      if (countJudgments) {
+        // As count_judgments in hudoc.py: every row (up to 20,000), tallied.
+        const cf = ['itemid', 'appno', 'kpdate', 'isplaceholder'];
+        const first = await query(parts.join(' AND '), { fields: cf, length: 500 });
+        if (first.error) return first;
+        const rows = first.rows;
+        while (rows.length && rows.length < Math.min(first.resultcount, 20000)) {
+          const more = await query(parts.join(' AND '), { fields: cf, start: rows.length, length: 500 });
+          if (more.error) return more;
+          if (!more.rows.length) break;
+          rows.push(...more.rows);
+        }
+        const out = { resultcount: first.resultcount, ...tallyJudgments(rows) };
+        if (rows.length < first.resultcount) out.warning = `only the first ${rows.length} of ${first.resultcount} rows were read; narrow the query`;
+        out.counted = 'distinct appno + date among rows that are not empty language stubs';
+        return out;
       }
       const r = await query(parts.join(' AND '), { fields, sort, start, length });
       if (r.error) return r;
@@ -953,7 +977,7 @@
       paragraph,
       // exposed for unit tests / debugging only:
       _deps: deps,
-      _internal: { referenceClause, appnosIn, respondentCode, nameMatches, scoreKey, compareKeys, parseScl, otherAppnos, isPlaceholder, zoneClause, htmlToText, queryUrl, isChallenge, paragraphStarts },
+      _internal: { referenceClause, appnosIn, respondentCode, nameMatches, scoreKey, compareKeys, parseScl, otherAppnos, isPlaceholder, zoneClause, tallyJudgments, htmlToText, queryUrl, isChallenge, paragraphStarts },
     };
   })();
 

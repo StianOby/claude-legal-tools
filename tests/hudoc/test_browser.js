@@ -172,6 +172,21 @@ function stub({ html = MINI_HTML, queryStatus = 200, queryBody = null, htmlStatu
   await hd.search('respondent="NOR"', { law: 'best interests' });
   check('search() adds the zone clause', decodeURIComponent(zUrls[0]).includes('AND ((respondent="NOR") AND ("THE LAW" ONEAR(n=1000) best interests OR'), true);
   check('search(): unknown section', (await hd.search('x', { lawz: 'y' })).error, 'not_found');
+  // Counting judgments; same rows and result as test_references.py.
+  const TALLY = [{ appno: '1/20', kpdate: '2021-05-25T00:00:00', isplaceholder: 'False' },
+    { appno: '1/20', kpdate: '2021-05-25T00:00:00', isplaceholder: 'False' },
+    { appno: '1/20', kpdate: '2023-01-10T00:00:00', isplaceholder: 'False' },
+    { appno: '2/20', kpdate: '2022-01-01T00:00:00', isplaceholder: 'True' }];
+  check('tallyJudgments', hd._internal.tallyJudgments(TALLY), { rows: 4, stubs: 1, judgments: 2 });
+  stub();
+  hd._deps.fetch = async (url) => {
+    const q = new URLSearchParams(url.split('?')[1]);
+    const start = Number(q.get('start'));
+    const body = JSON.stringify({ resultcount: 4, results: TALLY.slice(start, start + Number(q.get('length'))).map((c) => ({ columns: c })) });
+    return { ok: true, status: 200, text: async () => body };
+  };
+  const cnt = await hd.search('article="8"', { countJudgments: true });
+  check('search(countJudgments)', [cnt.resultcount, cnt.judgments, cnt.stubs], [4, 2, 1]);
   // Keyword codes from a stubbed Taxonomy endpoint.
   stub();
   hd._deps.fetch = async (url) => {
