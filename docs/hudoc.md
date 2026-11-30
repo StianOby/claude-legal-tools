@@ -53,7 +53,9 @@ text, and an itemid that is a stub resolves to the version with the text
 (same appno, same kind of document), with a note. Stubs also make up about
 half of the judgment rows in a metadata search (394 of 868 for Article 8
 v. Italy), so SKILL.md tells Claude to add `isplaceholder:False` when
-counting. Full-text and `extractedappno` searches never return them.
+counting. They match full-text searches too: a Cowork test of 1.5.0
+(2026-11-30) found 10 English stubs of French-only judgments among 149 hits
+for "47143/06", so the full-text recipes add `isplaceholder:False` (1.5.1).
 
 The claim (from a third-party MCP server's README, pipeworx-io/mcp-hudoc)
 that very new judgments have no HTML for a few days did not reproduce: on

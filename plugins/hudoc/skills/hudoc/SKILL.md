@@ -242,9 +242,9 @@ Norway, 2026-11).
 HUDOC lists the other language too, as an empty row with
 `isplaceholder: True`: full metadata, but no text and no PDF (about 27,000
 rows, e.g. the English row of a French-only Committee judgment). `resolve`
-and `fetch` never pick one when the real text exists. They count in
-metadata searches, though (394 of 868 Article 8 judgment rows against
-Italy), so add `AND isplaceholder:False` when you count or list cases, and
+and `fetch` never pick one when the real text exists. They match searches,
+though, metadata and full text alike (394 of 868 Article 8 judgment rows
+against Italy), so add `AND isplaceholder:False` when you count or list cases, and
 read a stub row as "no text in this language".
 
 **Full-text search.** A quoted phrase with no field name matches the
@@ -297,9 +297,14 @@ HUDOC does" and check the quoted passage in the fetched text before
 attributing it to the Court's assessment.
 
 **Counts are approximate.** The Court says HUDOC is not meant for
-statistics (its manual points to the annual reports). When you give a
-number, say what was counted (doctype, language, placeholders left out)
-and that it is a HUDOC search count, not an official figure.
+statistics (its manual points to the annual reports). A judgment that
+exists in both languages is two rows (HEJUD and HFJUD), and a stub is a
+third, so for "how many judgments" either restrict to one language and add
+`isplaceholder:False` (which misses judgments only in the other language),
+or fetch the rows and count distinct `appno` + `kpdate` (Article 8 v.
+Italy, 2026-11: 868 rows, 474 without stubs, 434 judgments). When you give
+a number, say what was counted and that it is a HUDOC search count, not an
+official figure.
 
 **Reducing output size:** The default search output includes all metadata
 fields (including `scl` and `extractedappno`, which can be very long). For a
@@ -343,8 +348,11 @@ To follow a citation chain, feed any `appnos[0]` value back into
 ("Klass and Others v. Germany, 6 September 1978, Series A no. 28"), so their
 `appnos` is empty. `other_appnos` lists the numbers HUDOC links to the
 citations that no entry shows, usually those cases (here Klass and Malone).
-Match one to its entry with `metadata <appno>`, or look the case up by its
-name. There's no in-bound "cited by" graph in the public API
+Match one to its entry with `search 'appno:"<appno>" AND isplaceholder:False'`
+and pick the row whose date matches the citation: an application number
+can have several judgments, and `metadata <appno>` returns the most recent
+(for Malone, 8691/79, the 1985 Article 50 judgment, not the 1984 merits
+judgment cited). There's no in-bound "cited by" graph in the public API
 — if the user wants that, see the next section.
 
 ### Finding cases that cite a known case (reverse lookup)
@@ -354,11 +362,15 @@ Court cites by number, so this finds every document that does.
 
 ```bash
 # English judgments and decisions that cite Roman Zakharov v. Russia [GC] (47143/06):
-python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD OR doctype:HEDEC) AND NOT appno:"47143/06"' -n 50 --select itemid,docname,kpdate,doctypebranch
+python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD OR doctype:HEDEC) AND NOT appno:"47143/06" AND isplaceholder:False' -n 50 --select itemid,docname,kpdate,doctypebranch
 
 # Grand Chamber judgments citing it:
-python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD) AND (doctypebranch:GRANDCHAMBER)' -n 20
+python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD) AND (doctypebranch:GRANDCHAMBER) AND isplaceholder:False' -n 20
 ```
+
+Keep `isplaceholder:False`: the English stub of a French-only judgment
+matches a full-text search too (Roman Zakharov: 149 hits, 139 without the
+stubs), though it has no English text.
 
 Do not rely on the fields HUDOC fills for this. `extractedappno` (numbers
 machine-read from the text) and `scl` (the "Strasbourg case-law" field,
@@ -370,8 +382,7 @@ count also included every hit of the other two for Hatton and Roman Zakharov.
 **Old judgments cited without a number.** Judgments of the former Court
 are cited by name and date ("*Soering v. the United Kingdom*, 7 July 1989,
 Series A no. 161"). Search the name as well and merge:
-`"Soering v. the United Kingdom" AND (doctype:HEJUD OR doctype:HEDEC)` (393
-hits). A name search also finds a namesake, so check the hits.
+`"Soering v. the United Kingdom" AND (doctype:HEJUD OR doctype:HEDEC) AND isplaceholder:False`. A name search also finds a namesake, so check the hits.
 
 Always add the `doctype` filter (`HEJUD`/`HEDEC` for English originals,
 `HFJUD`/`HFDEC` for French): the collection also holds third-party
@@ -550,8 +561,8 @@ the same text the script would have cached — same paragraph breaks, same
    `javascript_tool` (if `paste.py` fails, paste `hudoc.js` itself). Never
    trim or shorten it. Idempotent; an older helper from before a skill update is replaced
    (`__hd.VERSION` shows which one runs; it is the plugin version of the
-   last change to the helper, so it can be lower than the plugin's). Navigating the tab wipes it —
-   re-paste after any navigation. If the paste is refused by a safety
+   last change to the helper, so it can be lower than the plugin's). Loading a new page in the tab
+   wipes it (a change of only the `#…` part of the URL does not): re-paste after `navigate`. If the paste is refused by a safety
    check, do not retry it: tell the user in one sentence and read the
    judgment instead by `navigate` to `https://hudoc.echr.coe.int/eng?i=<itemid>`,
    waiting a few seconds and calling `get_page_text` (or `read_page`).

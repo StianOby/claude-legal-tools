@@ -160,7 +160,7 @@ Sort: empty (`--sort ''`), i.e. relevance.
 
 ```
 ("14038/88" OR "Soering v. the United Kingdom") AND NOT (appno:"14038/88")
-AND (doctype:HEJUD OR doctype:HEDEC)
+AND (doctype:HEJUD OR doctype:HEDEC) AND (isplaceholder:False)
 ```
 
 A full-text search: the number, plus the name for a judgment of the
