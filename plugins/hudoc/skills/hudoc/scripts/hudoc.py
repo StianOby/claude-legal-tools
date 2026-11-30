@@ -28,7 +28,7 @@ Subcommands:
 
 Examples:
   hudoc.py search 'docname:"big brother watch"'
-  hudoc.py search '(article:"8") AND (conclusion:"Violation of Article 8") AND (doctypebranch:GRANDCHAMBER)' --sort 'kpdate Descending' -n 10
+  hudoc.py search '(article="8") AND (conclusion:"Violation of Article 8") AND (doctypebranch:GRANDCHAMBER)' --sort 'kpdate Descending' -n 10
   hudoc.py resolve "Big Brother Watch v. UK"
   hudoc.py metadata 001-210077
   hudoc.py fetch 001-210077 --format text
@@ -86,7 +86,7 @@ WEB_URL = f"{BASE}/eng?i="  # human-friendly URL Claude should cite
 # string passes reliably, so _http_get() only detects a challenge and says so.
 # $HUDOC_USER_AGENT overrides the string.
 USER_AGENT = os.environ.get("HUDOC_USER_AGENT") or (
-    "hudoc-skill/1.5.1 (+https://github.com/StianOby/claude-legal-tools)"
+    "hudoc-skill/1.5.2 (+https://github.com/StianOby/claude-legal-tools)"
 )
 
 # Default field set: everything the HUDOC UI itself exposes for a result row,
@@ -383,15 +383,15 @@ def reference_query(ref: str) -> tuple[str, int, Optional[str], list[str]]:
     appnos = appnos_in(ref)
     if appnos:
         # HUDOC indexes every appno of a joined case; the first one is enough.
-        return f'appno:"{appnos[0]}"', 50, None, []
+        return f'appno="{appnos[0]}"', 50, None, []
     if ADVOP_RE.match(ref):
         # An advisory-opinion request number; its rows are the opinion, its
         # legal summary and translations, ranked by _score_candidate.
-        return f'advopidentifier:"{ref.upper()}"', 50, None, []
+        return f'advopidentifier="{ref.upper()}"', 50, None, []
     if looks_like_ecli(ref):
         # An ECLI identifies one judgment; rows differ only by language /
         # translation, so the usual scoring picks the preferred version.
-        return f'ecli:"{ref.upper()}"', 50, None, []
+        return f'ecli="{ref.upper()}"', 50, None, []
     if ":" in ref and not ref.startswith('"'):
         # Caller already wrote a Lucene clause (e.g. `docname:"foo"`).
         return ref, 50, None, []
@@ -399,7 +399,7 @@ def reference_query(ref: str) -> tuple[str, int, Optional[str], list[str]]:
     # 14038/88, § 88"): the number is the precise key.
     found = _APPNO_ANY_RE.findall(ref)
     if found:
-        return f'appno:"{found[0]}"', 50, None, []
+        return f'appno="{found[0]}"', 50, None, []
     # Free-text case name. Build a *non-phrasal* docname clause: HUDOC's
     # docnames are like "CASE OF FOO AND OTHERS v. THE UNITED KINGDOM", so
     # the literal user phrase "Foo v. UK" almost never matches as an exact
@@ -420,7 +420,7 @@ def reference_query(ref: str) -> tuple[str, int, Optional[str], list[str]]:
     # / "et autres").
     name = [t for t in re.findall(r"[\w'-]+", head) if t.lower() not in _NAME_FILLER]
     if code:
-        return f'{clause} AND respondent:"{code}"', 50, clause, name
+        return f'{clause} AND respondent="{code}"', 50, clause, name
     return clause, 50, None, name
 
 
@@ -545,14 +545,14 @@ def resolve(
 
     if looks_like_itemid(ref):
         # Direct itemid lookup
-        api = _query(f'itemid:"{ref}"', length=1)
+        api = _query(f'itemid="{ref}"', length=1)
         rows = _flatten_columns(api)
         if not rows:
             raise RuntimeError(f"No HUDOC item with itemid={ref}")
         row = rows[0]
         if is_placeholder(row) and row.get("appno"):
             # An empty stub: fall back to the version that has the text.
-            real = [r for r in _rows_for(f'appno:"{row["appno"].split(";")[0]}"', 50, [])
+            real = [r for r in _rows_for(f'appno="{row["appno"].split(";")[0]}"', 50, [])
                     if not is_placeholder(r) and r.get("doctype", "")[2:] == row.get("doctype", "")[2:]]
             if real:
                 real.sort(key=lambda c: _score_candidate(c, lang_pref))
@@ -1222,7 +1222,7 @@ def cmd_keywords(args: argparse.Namespace) -> int:
     hits = [{"code": code, "label": v["label"],
              "parent": tax.get(v["parent"], {}).get("label") if v["parent"] else None}
             for code, v in tax.items() if all(t in v["label"].lower() for t in terms)]
-    print(json.dumps({"count": len(hits), "use_as": 'kpthesaurus:"<code>"', "keywords": hits},
+    print(json.dumps({"count": len(hits), "use_as": 'kpthesaurus="<code>"', "keywords": hits},
                      indent=2, ensure_ascii=False))
     return 0
 
@@ -1332,7 +1332,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     sp = sub.add_parser("search", help="Lucene-style search; returns JSON.")
     sp.add_argument("query", nargs="?", default="",
-                    help='e.g. \'docname:"big brother"\' or \'(article:"8") AND (respondent:"NOR")\'')
+                    help='e.g. \'docname:"big brother"\' or \'(article="8") AND (respondent="NOR")\'')
     sp.add_argument("--sort", default="kpdate Descending",
                     help='HUDOC sort string. Default: "kpdate Descending"')
     sp.add_argument("-n", "--length", type=int, default=10)

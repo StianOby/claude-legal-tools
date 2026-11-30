@@ -53,7 +53,7 @@ def fake_query(clause, **kw):
 hudoc._query = fake_query
 row = hudoc.resolve("Kurt v. Turkey")
 check("fallback without respondent", (row["itemid"], calls),
-      ("001-1", ['docname:Kurt AND respondent:"TUR"', "docname:Kurt"]))
+      ("001-1", ['docname:Kurt AND respondent="TUR"', "docname:Kurt"]))
 
 # "Kurt v. Turkey" (live test, 2026-09): docname:Kurt also matches Özkurt,
 # Bozkurt …, 213 hits. The 1998 judgment is past the first 50 rows, and a
@@ -119,7 +119,7 @@ PR = {"itemid": "003-1", "docname": "Judgments of 26.11.2026", "doctype": "PR",
 
 
 def stub_query(clause, **kw):
-    rows = [STUB] if clause.startswith("itemid:") else [STUB, PR, REAL]
+    rows = [STUB] if clause.startswith("itemid=") else [STUB, PR, REAL]
     return {"resultcount": len(rows), "results": [{"columns": dict(c)} for c in rows]}
 
 

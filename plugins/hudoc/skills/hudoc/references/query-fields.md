@@ -10,7 +10,9 @@ codes you'll see in results.
 "phrase"                       phrase anywhere in the document's text
 word1 word2                    words anywhere in the text (AND)
 interception*                  wildcard
-field:value                    fielded match (case-insensitive)
+field="value"                  exact: one whole value (codes, numbers, ids)
+field:value                    contains: matches inside the value
+                               (article:"8" also finds 18, 38)
 field:"phrase match"           exact phrase, single-token boundary
 field:(tokA tokB)              AND-of-tokens within field
 NOT field:value                exclusion
@@ -131,8 +133,8 @@ judgments and decisions, `extractedappno` 6 and `scl` 1 (2026-11).
 ### "Latest 10 GC judgments finding a violation of Article 10"
 
 ```
-(violation:"10") AND (doctypebranch:GRANDCHAMBER) AND
-(languageisocode:"ENG") AND (isplaceholder:False)
+(violation="10") AND (doctypebranch:GRANDCHAMBER) AND
+(languageisocode="ENG") AND (isplaceholder:False)
 ```
 Sort: `kpdate Descending`.
 
@@ -146,20 +148,20 @@ Sort: empty (`--sort ''`), i.e. relevance.
 ### "Strand Lobben line of cases against Norway, child welfare"
 
 ```
-(respondent:"NOR") AND (article:"8") AND (importance:"1" OR importance:"2")
+(respondent="NOR") AND (article="8") AND (importance="1" OR importance="2")
 ```
 
 ### "All Article 6 admissibility decisions from 2023"
 
 ```
-(article:"6") AND (doctypebranch:ADMISSIBILITY) AND
+(article="6") AND (doctypebranch:ADMISSIBILITY) AND
 (kpdate:[2023-01-01T00:00:00Z TO 2023-12-31T00:00:00Z])
 ```
 
 ### "Every case that cites Soering"
 
 ```
-("14038/88" OR "Soering v. the United Kingdom") AND NOT (appno:"14038/88")
+("14038/88" OR "Soering v. the United Kingdom") AND NOT (appno="14038/88")
 AND (doctype:HEJUD OR doctype:HEDEC) AND (isplaceholder:False)
 ```
 
@@ -172,7 +174,7 @@ summaries and press releases, which sort first by date. Use
 ### "French-language version of a known case"
 
 ```
-(appno:"15379/16") AND (languageisocode:"FRE") AND (isplaceholder:False)
+(appno="15379/16") AND (languageisocode="FRE") AND (isplaceholder:False)
 ```
 
 ## What's *not* available via the public API

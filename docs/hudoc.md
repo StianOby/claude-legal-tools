@@ -51,11 +51,30 @@ PDF extraction failed", and `--lang-pref FRE,ENG` did the same to
 English-only judgments. Since 1.5.0 a stub ranks below every row with a
 text, and an itemid that is a stub resolves to the version with the text
 (same appno, same kind of document), with a note. Stubs also make up about
-half of the judgment rows in a metadata search (394 of 868 for Article 8
+half of the judgment rows in a metadata search (196 of 466 for Article 8
 v. Italy), so SKILL.md tells Claude to add `isplaceholder:False` when
 counting. They match full-text searches too: a Cowork test of 1.5.0
 (2026-11-30) found 10 English stubs of French-only judgments among 149 hits
 for "47143/06", so the full-text recipes add `isplaceholder:False` (1.5.1).
+
+## `:` is a contains match (1.5.2)
+
+A Cowork test of 1.5.1 (2026-11-30) found that `article:"8"` also matches
+Articles 18 and 38: Article 8 v. Italy gave 868 rows, 474 without stubs,
+of which only 270 invoke Article 8 (most others are Article 38 cases).
+Probes confirmed that `field:"x"` matches x inside the value on the list
+and code fields (`appno:"1/10"` 100+ rows, mostly other cases such as
+47821/10, against 3 with `appno="1/10"`; `itemid:"001-5761"` 11 items;
+`kpthesaurus:"29"` includes 429), while `field="x"` matches one whole value
+of a list (`appno="62322/14"` still finds the joined Big Brother Watch
+case). Up to 1.5.1, `resolve` looked up application numbers, itemids,
+ECLIs and request numbers with `:`, so a short application number could
+resolve to another case; since 1.5.2 it uses `=`, and SKILL.md documents
+`=` for codes and identifiers. Unquoted `=` is unreliable for long values
+(`doctypebranch=GRANDCHAMBER` gives 0, `="GRANDCHAMBER"` works), so the
+values are always quoted. The earlier figures in this file and in SKILL.md
+that came from `:` queries (868/474/434) were corrected; the Norway
+comparison (27 vs 24) holds with `violation="8"`.
 
 The claim (from a third-party MCP server's README, pipeworx-io/mcp-hudoc)
 that very new judgments have no HTML for a few days did not reproduce: on

@@ -32,7 +32,7 @@
 // the tab — pasted before a skill update — is replaced, dropping its cache;
 // the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '1.5.0';
+  const HELPER_VERSION = '1.5.2';
   if (root.window && root.window.__hd && root.window.__hd.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -243,15 +243,15 @@
     // {clause, length} for the query, plus `fallback` (the name without the
     // respondent filter) when a name search is narrowed by respondent state.
     function referenceClause(ref) {
-      if (ITEMID_RE.test(ref)) return { clause: `itemid:"${ref}"`, length: 1 };
+      if (ITEMID_RE.test(ref)) return { clause: `itemid="${ref}"`, length: 1 };
       const appnos = appnosIn(ref);
-      if (appnos.length) return { clause: `appno:"${appnos[0]}"`, length: 50 };
-      if (ADVOP_RE.test(ref)) return { clause: `advopidentifier:"${ref.toUpperCase()}"`, length: 50 };
-      if (ECLI_RE.test(ref)) return { clause: `ecli:"${ref.toUpperCase()}"`, length: 50 };
+      if (appnos.length) return { clause: `appno="${appnos[0]}"`, length: 50 };
+      if (ADVOP_RE.test(ref)) return { clause: `advopidentifier="${ref.toUpperCase()}"`, length: 50 };
+      if (ECLI_RE.test(ref)) return { clause: `ecli="${ref.toUpperCase()}"`, length: 50 };
       if (ref.includes(':') && !ref.startsWith('"')) return { clause: ref, length: 50 };
       // A citation with its application number: the number is the key.
       const found = ref.match(APPNO_ANY_RE);
-      if (found) return { clause: `appno:"${found[0]}"`, length: 50 };
+      if (found) return { clause: `appno="${found[0]}"`, length: 50 };
       // Free-text case name: AND of the tokens before " v. " / " c. ",
       // narrowed by the respondent state after it.
       const parts = ref.split(VERSUS_RE);
@@ -264,7 +264,7 @@
       // ones included ("A v. Norway"), never "v" or the state, and not the
       // words that differ between the English and French title.
       const name = (head.match(/[\p{L}\p{N}_'-]+/gu) || []).filter((t) => !NAME_FILLER.has(t.toLowerCase()));
-      if (code) return { clause: `${clause} AND respondent:"${code}"`, length: 50, fallback: clause, name };
+      if (code) return { clause: `${clause} AND respondent="${code}"`, length: 50, fallback: clause, name };
       return { clause, length: 50, name };
     }
 
@@ -318,7 +318,7 @@
         const row = rows[0];
         if (isPlaceholder(row) && row.appno) {
           // An empty stub: fall back to the version that has the text.
-          const s = await query(`appno:"${row.appno.split(';')[0]}"`, { fields, length: 50 });
+          const s = await query(`appno="${row.appno.split(';')[0]}"`, { fields, length: 50 });
           if (s.error) return s;
           const real = s.rows.filter((x) => !isPlaceholder(x) && (x.doctype || '').slice(2) === (row.doctype || '').slice(2));
           if (real.length) {
@@ -659,7 +659,7 @@
     async function ready() {
       const bad = checkOrigin();
       if (bad) return bad;
-      const r = await query('itemid:"001-57619"', { fields: ['itemid', 'docname'], length: 1 });
+      const r = await query('itemid="001-57619"', { fields: ['itemid', 'docname'], length: 1 });
       if (r.error) return r;
       return { ok: true, VERSION: HELPER_VERSION, probe: r.rows[0] ? r.rows[0].docname : null };
     }
@@ -696,7 +696,7 @@
       return out;
     }
 
-    // HUDOC keyword codes (for kpthesaurus:"<code>"), found by label words.
+    // HUDOC keyword codes (for kpthesaurus="<code>"), found by label words.
     async function keywords(term = '') {
       const bad = checkOrigin();
       if (bad) return bad;
@@ -705,7 +705,7 @@
       const terms = String(term).toLowerCase().split(/\s+/).filter(Boolean);
       const hits = Object.entries(r.tax).filter(([, v]) => terms.every((t) => v.label.toLowerCase().includes(t)))
         .map(([code, v]) => ({ code, label: v.label, parent: v.parent && r.tax[v.parent] ? r.tax[v.parent].label : null }));
-      return fitRows({ count: hits.length, use_as: 'kpthesaurus:"<code>"', keywords: hits }, 'keywords');
+      return fitRows({ count: hits.length, use_as: 'kpthesaurus="<code>"', keywords: hits }, 'keywords');
     }
 
     // Same options and link as search_link in hudoc.py.
@@ -805,7 +805,7 @@
       }
       const id = meta.itemid;
       if (!cache.items[id] && isPlaceholder(meta)) {
-        return { error: 'no_html', detail: `${id} is an empty placeholder: HUDOC has no ${meta.languageisocode} text of ${JSON.stringify(meta.docname)}, and no other version was found; try search('appno:"${String(meta.appno || '').split(';')[0]}"')` };
+        return { error: 'no_html', detail: `${id} is an empty placeholder: HUDOC has no ${meta.languageisocode} text of ${JSON.stringify(meta.docname)}, and no other version was found; try search('appno="${String(meta.appno || '').split(';')[0]}"')` };
       }
       if (!cache.items[id]) {
         const url = `${HTML_PATH}?library=ECHR&id=${encodeURIComponent(id)}`;

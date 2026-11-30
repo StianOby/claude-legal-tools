@@ -106,12 +106,12 @@ query `Claude_Browser` and `max_results` 64, and use whatever prefix comes back.
 | The official PDF | `python3 scripts/hudoc.py fetch <ref> --format pdf -o <outputs-dir>/<name>.pdf`, then share the file; if challenged, give the user `pdf_url` (see **The user wants the PDF**) |
 | Just the metadata (no full text) | `python3 scripts/hudoc.py metadata <ref>` |
 | Cases cited by this judgment | `python3 scripts/hudoc.py citations <ref>` |
-| Filtered search | `python3 scripts/hudoc.py search '(article:"8") AND (respondent:"NOR") AND (doctypebranch:GRANDCHAMBER)' -n 20` |
+| Filtered search | `python3 scripts/hudoc.py search '(article="8") AND (respondent="NOR") AND (doctypebranch:GRANDCHAMBER)' -n 20` |
 | Search by free-text case name | `python3 scripts/hudoc.py search 'docname:(big brother watch)' -n 5` |
 | A phrase in "The Law" (HUDOC's section search) | `python3 scripts/hudoc.py search 'doctype:HEJUD' --law '"positive obligation"' --sort '' -n 20 --select itemid,docname` |
 | Judgments whose text contains a phrase | `python3 scripts/hudoc.py search '"bulk interception" AND (doctype:HEJUD)' --sort '' -n 20 --select itemid,docname,kpdate` |
 | Resolve a name to itemid only | `python3 scripts/hudoc.py resolve "Big Brother Watch v. UK"` |
-| HUDOC keyword codes for a topic | `python3 scripts/hudoc.py keywords private life` → then `search 'kpthesaurus:"429"'` |
+| HUDOC keyword codes for a topic | `python3 scripts/hudoc.py keywords private life` → then `search 'kpthesaurus="429"'` |
 | A link the user can open in HUDOC | `python3 scripts/hudoc.py link --text '"margin of appreciation"' --respondent NOR --collection GRANDCHAMBER,CHAMBER` |
 | Re-print already-fetched text | `python3 scripts/hudoc.py show 001-57619` |
 
@@ -201,12 +201,12 @@ Use `search` with a Lucene-style query. The most useful filters:
 
 ```
 docname:(strand lobben)            free-text title match (AND of tokens)
-appno:"14038/88"                   exact application number
-respondent:"NOR"                   ISO-3 country code of the respondent state
+appno="14038/88"                   exact application number
+respondent="NOR"                   ISO-3 country code of the respondent state
 "margin of appreciation"           phrase anywhere in the document's text
-article:"8"                        substantive article invoked
-violation:"8"                      violation of Art. 8 found (also "8-1", "P1-1")
-nonviolation:"10"                  no violation of Art. 10 found
+article="8"                        substantive article invoked
+violation="8"                      violation of Art. 8 found (also "8-1", "P1-1")
+nonviolation="10"                  no violation of Art. 10 found
 conclusion:"Violation of Article 8"  conclusion text contains this phrase
 doctypebranch:GRANDCHAMBER         GRANDCHAMBER | CHAMBER | COMMITTEE
                                    | ADMISSIBILITY | DECGRANDCHAMBER
@@ -215,17 +215,28 @@ doctypebranch:GRANDCHAMBER         GRANDCHAMBER | CHAMBER | COMMITTEE
                                    | OPINIONS | PANELREFUSALS | ARTICLE47
                                      (advisory opinions) | EXECUTION | MERITS
                                      (CM resolutions)
-importance:"1"                     1 = Key case | 2 | 3 | 4 (see below)
-advopidentifier:"P16-2018-001"     advisory-opinion request number
-languageisocode:"ENG"              ENG | FRE
+importance="1"                     1 = Key case | 2 | 3 | 4 (see below)
+advopidentifier="P16-2018-001"     advisory-opinion request number
+languageisocode="ENG"              ENG | FRE
 kpdate:[2020-01-01T00:00:00Z TO 2024-12-31T00:00:00Z]   date range
 isplaceholder:False                leave out empty language stubs (below)
 ```
 
+**`=` matches exactly, `:` matches inside the value.** On HUDOC,
+`field:"x"` finds x anywhere in the field: `article:"8"` also matches
+Article 18 and 38, `appno:"1/10"` also 47821/10, `kpthesaurus:"29"` also 429.
+Write `field="x"` (quoted) for codes, numbers and identifiers: `article="8"`,
+`violation="8"`, `appno="14038/88"`, `kpthesaurus="429"`. It matches one
+whole value of a list field, so `appno="62322/14"` still finds the joined
+Big Brother Watch case. Keep `:` for words in names and text
+(`docname:(big brother)`) and for `doctype`/`doctypebranch` combined with
+other filters; use `doctypebranch="CHAMBER"` on its own, since
+`doctypebranch:CHAMBER` also matches GRANDCHAMBER.
+
 **Importance levels are numbered one off from HUDOC's interface.** The
 site and the HUDOC manual call them "Key cases", 1, 2 and 3; the API codes
-them 1–4. So a user's "importance level 1" is `importance:"2"`, and "key
-cases" is `importance:"1"`. Key cases are the judgments, decisions and
+them 1–4. So a user's "importance level 1" is `importance="2"`, and "key
+cases" is `importance="1"`. Key cases are the judgments, decisions and
 advisory opinions since 1998 published in the Reports (1998–2015) or
 selected as key cases (2016 on). Judgments of the former Court (Series A,
 before November 1998) are never Key cases: Soering is `"2"`. Since 2007,
@@ -243,7 +254,7 @@ HUDOC lists the other language too, as an empty row with
 `isplaceholder: True`: full metadata, but no text and no PDF (about 27,000
 rows, e.g. the English row of a French-only Committee judgment). `resolve`
 and `fetch` never pick one when the real text exists. They match searches,
-though, metadata and full text alike (394 of 868 Article 8 judgment rows
+though, metadata and full text alike (196 of 466 Article 8 judgment rows
 against Italy), so add `AND isplaceholder:False` when you count or list cases, and
 read a stub row as "no text in this language".
 
@@ -264,7 +275,7 @@ article codes: `8`, `5-2` (Art. 5 § 2), `6-3-d` (Art. 6 § 3 (d)), `P1-2`
 its own thesaurus, mostly the Convention's wording ("(Art. 8-1) Respect for
 private life", "(Art. 3) Torture"). `keywords <words>` looks codes up by
 label (fetched live from HUDOC, cached for a month); search with
-`kpthesaurus:"<code>"`. A keyword finds cases on an issue whatever words the
+`kpthesaurus="<code>"`. A keyword finds cases on an issue whatever words the
 judgment uses, so it complements a full-text search. `metadata` prints the
 keywords, importance, applicability and formation as readable `labels`.
 
@@ -285,7 +296,7 @@ operative part), `--opinion` (separate opinions), `--appendix`, each with
 plain words or a quoted phrase, alone or with a query:
 
 ```bash
-python3 scripts/hudoc.py search 'doctype:HEJUD AND respondent:"NOR"' --law '"best interests"' --sort '' -n 20 --select itemid,docname,kpdate
+python3 scripts/hudoc.py search 'doctype:HEJUD AND respondent="NOR"' --law '"best interests"' --sort '' -n 20 --select itemid,docname,kpdate
 ```
 
 It sends the query HUDOC's interface builds for the same box, so the
@@ -301,8 +312,8 @@ statistics (its manual points to the annual reports). A judgment that
 exists in both languages is two rows (HEJUD and HFJUD), and a stub is a
 third, so for "how many judgments" either restrict to one language and add
 `isplaceholder:False` (which misses judgments only in the other language),
-or fetch the rows and count distinct `appno` + `kpdate` (Article 8 v.
-Italy, 2026-11: 868 rows, 474 without stubs, 434 judgments). When you give
+or fetch the rows and count distinct `appno` + `kpdate` (`article="8"`
+v. Italy, 2026-11: 466 rows, 270 without stubs, 233 judgments). When you give
 a number, say what was counted and that it is a HUDOC search count, not an
 official figure.
 
@@ -312,7 +323,7 @@ quick scan of many results, use `--select` to request only the fields you need:
 
 ```bash
 # Compact scan — just enough to identify and compare results:
-python3 scripts/hudoc.py search '(article:"8") AND (respondent:"NOR")' -n 20 \
+python3 scripts/hudoc.py search '(article="8") AND (respondent="NOR")' -n 20 \
   --select itemid,docname,kpdate,respondent,conclusion
 ```
 
@@ -348,7 +359,7 @@ To follow a citation chain, feed any `appnos[0]` value back into
 ("Klass and Others v. Germany, 6 September 1978, Series A no. 28"), so their
 `appnos` is empty. `other_appnos` lists the numbers HUDOC links to the
 citations that no entry shows, usually those cases (here Klass and Malone).
-Match one to its entry with `search 'appno:"<appno>" AND isplaceholder:False'`
+Match one to its entry with `search 'appno="<appno>" AND (doctype:HEJUD OR doctype:HFJUD) AND isplaceholder:False'`
 and pick the row whose date matches the citation: an application number
 can have several judgments, and `metadata <appno>` returns the most recent
 (for Malone, 8691/79, the 1985 Article 50 judgment, not the 1984 merits
@@ -362,7 +373,7 @@ Court cites by number, so this finds every document that does.
 
 ```bash
 # English judgments and decisions that cite Roman Zakharov v. Russia [GC] (47143/06):
-python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD OR doctype:HEDEC) AND NOT appno:"47143/06" AND isplaceholder:False' -n 50 --select itemid,docname,kpdate,doctypebranch
+python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD OR doctype:HEDEC) AND NOT appno="47143/06" AND isplaceholder:False' -n 50 --select itemid,docname,kpdate,doctypebranch
 
 # Grand Chamber judgments citing it:
 python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD) AND (doctypebranch:GRANDCHAMBER) AND isplaceholder:False' -n 20
@@ -383,6 +394,8 @@ count also included every hit of the other two for Hatton and Roman Zakharov.
 are cited by name and date ("*Soering v. the United Kingdom*, 7 July 1989,
 Series A no. 161"). Search the name as well and merge:
 `"Soering v. the United Kingdom" AND (doctype:HEJUD OR doctype:HEDEC) AND isplaceholder:False`. A name search also finds a namesake, so check the hits.
+For a modern case the name (`"Roman Zakharov"`) is a quick cross-check of
+the number search: on 2026-11-30 both gave the same 139 documents.
 
 Always add the `doctype` filter (`HEJUD`/`HEDEC` for English originals,
 `HFJUD`/`HFDEC` for French): the collection also holds third-party
@@ -457,7 +470,7 @@ the same `appno` + `judgementdate`, so for a French translation of an
 English-only resolved case run:
 
 ```bash
-python3 scripts/hudoc.py search '(appno:"<appno>") AND (languageisocode:"FRE") AND (isplaceholder:False)'
+python3 scripts/hudoc.py search '(appno="<appno>") AND (languageisocode="FRE") AND (isplaceholder:False)'
 ```
 
 Without `isplaceholder:False` the search also returns the empty stub that
@@ -583,7 +596,7 @@ Lucene clause) and the same options (`{doctype: "ADMISSIBILITY"}`,
 | `citations <ref>` | `await __hd.citations("001-210077")` |
 | `keywords private life` | `await __hd.keywords("private life")` |
 | `link --respondent NOR …` | `__hd.link({respondent: "NOR", collection: "GRANDCHAMBER,CHAMBER"})` → `{url}` |
-| `search '<lucene>'` | `await __hd.search('(article:"8") AND (respondent:"NOR")', {length: 20})` — compact fields; `{select: "full"}` for all; `{sort: ""}` ranks by relevance; `{law: '"best interests"'}` (and `facts`, `reasons`, `opinion` …) for a section |
+| `search '<lucene>'` | `await __hd.search('(article="8") AND (respondent="NOR")', {length: 20})` — compact fields; `{select: "full"}` for all; `{sort: ""}` ranks by relevance; `{law: '"best interests"'}` (and `facts`, `reasons`, `opinion` …) for a section |
 | `fetch <ref> --format text` | `await __hd.load("Soering v. UK")` → `{itemid, totalChars, …}`; then read it: |
 | `grep -n "^88\." judgment.txt` | `await __hd.paragraph("001-57619", 88)` (`, 88, 3)` for 88–90) |
 | `grep "phrase" judgment.txt` | `await __hd.grep("001-57619", "inhuman or degrading")` — literal; hits carry their paragraph number |
@@ -633,19 +646,19 @@ the script right now and to try again in a few minutes.
   ```
   python3 scripts/hudoc.py fetch 36813/97 --doctype ADMISSIBILITY --format text
   ```
-  If unsure which itemid to use, run `search 'appno:"36813/97"'` to see all
+  If unsure which itemid to use, run `search 'appno="36813/97"'` to see all
   rows for that application number and their `doctypebranch` values.
 - **CLIN items (itemid prefix `002-`)** — These are Case-Law Information Note
   legal summaries, not original judgments. Fetching a `002-` itemid gives you
   a HUDOC editorial summary, which may omit reasoning and concurring/dissenting
   opinions. For the primary judgment text always prefer the `001-` itemid.
-  If you only have a `002-` itemid, run `search 'appno:"<appno>"'` to find
+  If you only have a `002-` itemid, run `search 'appno="<appno>"'` to find
   the corresponding `001-` judgment.
 - **No match for a case name** — `resolve` builds the docname clause as an
   AND-of-tokens from the part before " v. " / " c. " / "vs.", plus
-  `respondent:"<ISO-3>"` for the state after it. If a name still doesn't
+  `respondent="<ISO-3>"` for the state after it. If a name still doesn't
   resolve (or resolves to the wrong case), fall back to
-  `search 'docname:(token1 token2) AND respondent:"TUR"'` and inspect the
+  `search 'docname:(token1 token2) AND respondent="TUR"'` and inspect the
   candidates.
 - **Multiple-application cases** — A single judgment can have a dozen
   applicants joined into one case (e.g. `58170/13;62322/14;24960/15`).
@@ -662,5 +675,5 @@ the script right now and to try again in a few minutes.
   user when it is not the language they expected. A stub's own itemid
   (e.g. 001-253363) resolves to the real version, with a note on stderr
   (browser: `note`). To check whether an English text exists:
-  `search '(appno:"<appno>") AND (languageisocode:"ENG") AND (isplaceholder:False)'`.
+  `search '(appno="<appno>") AND (languageisocode="ENG") AND (isplaceholder:False)'`.
   If that returns nothing, there is none.

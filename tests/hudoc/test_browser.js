@@ -96,9 +96,11 @@ function stub({ html = MINI_HTML, queryStatus = 200, queryBody = null, htmlStatu
 
   console.log('Reference forms');
   const rc = hd._internal.referenceClause;
-  check('itemid', rc('001-57619'), { clause: 'itemid:"001-57619"', length: 1 });
-  check('appno (first of several)', rc('58170/13;62322/14').clause, 'appno:"58170/13"');
-  check('ECLI upper-cased', rc('ecli:ce:echr:1989:0707jud001403888').clause, 'ecli:"ECLI:CE:ECHR:1989:0707JUD001403888"');
+  // field="x" is an exact match; HUDOC's field:"x" matches inside values
+  // (appno:"1/10" also finds 47821/10).
+  check('itemid', rc('001-57619'), { clause: 'itemid="001-57619"', length: 1 });
+  check('appno (first of several)', rc('58170/13;62322/14').clause, 'appno="58170/13"');
+  check('ECLI upper-cased', rc('ecli:ce:echr:1989:0707jud001403888').clause, 'ecli="ECLI:CE:ECHR:1989:0707JUD001403888"');
   check('Lucene passes through', rc('docname:(big brother)').clause, 'docname:(big brother)');
   // Same table as tests/test_references.py runs through hudoc.py.
   const REFS = JSON.parse(fs.readFileSync(path.join(FIX, 'references.json'), 'utf8'));
@@ -124,11 +126,11 @@ function stub({ html = MINI_HTML, queryStatus = 200, queryBody = null, htmlStatu
   hd._deps.fetch = async (url) => {
     const r = await plainFetch(url);
     if (!url.startsWith('/app/query/results')) return r;
-    const body = decodeURIComponent(url).includes('respondent:"TUR"') ? empty : full;
+    const body = decodeURIComponent(url).includes('respondent="TUR"') ? empty : full;
     return { ok: true, status: 200, text: async () => body };
   };
   check('respondent fallback', (await hd.resolve('X v. Turkey')).itemid, '001-4');
-  check('narrowed query tried first', urls.map((u) => decodeURIComponent(u).includes('respondent:"TUR"')), [true, false]);
+  check('narrowed query tried first', urls.map((u) => decodeURIComponent(u).includes('respondent="TUR"')), [true, false]);
   // "Kurt v. Turkey": 213 hits because docname:Kurt matches inside Özkurt,
   // Bozkurt …; the judgment is on page 2 and older than the Özkurt one.
   const kurt = [{ itemid: '001-145119', docname: 'CASE OF BELEK AND ÖZKURT v. TURKEY (No. 7)', doctype: 'HEJUD', doctypebranch: 'COMMITTEE', languageisocode: 'ENG', kpdate: '2014-07-01T00:00:00' }];
@@ -167,8 +169,8 @@ function stub({ html = MINI_HTML, queryStatus = 200, queryBody = null, htmlStatu
   check('zone: separate opinion', hd._internal.zoneClause('opinion', 'dissent'),
     '(("SEPARATE OPINION" OR "SEPARATE OPINIONS") ONEAR(n=5000) dissent OR "OPINION SÉPARÉE" ONEAR(n=5000) dissent)');
   const zUrls = stub();
-  await hd.search('respondent:"NOR"', { law: 'best interests' });
-  check('search() adds the zone clause', decodeURIComponent(zUrls[0]).includes('AND ((respondent:"NOR") AND ("THE LAW" ONEAR(n=1000) best interests OR'), true);
+  await hd.search('respondent="NOR"', { law: 'best interests' });
+  check('search() adds the zone clause', decodeURIComponent(zUrls[0]).includes('AND ((respondent="NOR") AND ("THE LAW" ONEAR(n=1000) best interests OR'), true);
   check('search(): unknown section', (await hd.search('x', { lawz: 'y' })).error, 'not_found');
   // Keyword codes from a stubbed Taxonomy endpoint.
   stub();
@@ -197,7 +199,7 @@ function stub({ html = MINI_HTML, queryStatus = 200, queryBody = null, htmlStatu
   const stubUrls = stub();
   hd._deps.fetch = async (url) => {
     stubUrls.push(url);
-    const rows = decodeURIComponent(url).includes('itemid:"001-253989"') ? [STUB] : [STUB, REAL];
+    const rows = decodeURIComponent(url).includes('itemid="001-253989"') ? [STUB] : [STUB, REAL];
     const body = JSON.stringify({ resultcount: rows.length, results: rows.map((c) => ({ columns: c })) });
     return { ok: true, status: 200, text: async () => body };
   };
