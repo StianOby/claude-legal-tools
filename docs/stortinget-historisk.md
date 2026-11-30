@@ -64,3 +64,37 @@ OCR PDFs), full-page OCR.
 
 Registers and case entries name private people (petitioners, estates).
 Everything is fetched live; nothing is bundled; test fixtures use "Person A".
+
+## 0.1.1 (2026-11-30, after the first Cowork test, H1-H7)
+
+All seven tasks routed right and ended correct, but the automatic page
+check was wrong twice: tesseract (5.3.4, eng) read the small bold "425" of
+S.tid. 1911 as 426, the script "corrected" by -1 even against an exact
+`--at` anchor, and the second "off" was mislabelled "Pillow unavailable".
+Now:
+
+- A number counts only at the start or end of a header line, or alone on a
+  footer line (body text in the footer strip gave a false "checked" on a
+  title page). Strips are upscaled 2x before OCR.
+- A reading counts only when the next page shows the next number
+  (`judge`): one misread digit cannot move a range. A correction is
+  applied once, and only if the corrected page then reads right; else
+  CHECK with crops.
+- An `--at` anchor is never moved; a disagreement prints a note and the
+  position stays.
+- `pages` also checks the range's last page.
+- Statuses are explicit (ok, single, off, look, outside, nopil).
+- `image` prints the page view link; `image --here` shows the link's own
+  page (to read the first printed number of a document whose label has
+  none, e.g. "innst. S. nr. 73", which starts at 122 in 1911).
+- `pubs --heads` saves the top of an early page of each publication: the
+  1814-1842 volumes share one title and have no chapter list, and only the
+  running head names the month.
+- The site's own case list gives bare numbers ("759 786"); their
+  descriptor is only in the register entry, so the output points there.
+- The register search matches whole words (SKILL.md); `pubs` examples with
+  `--type`/`--grep`; the result pager's "1", "2" are no longer printed.
+- The description says the 1993-2005 exception (page images, scanned
+  Ot.prp./St.prp./St.meld.) where routing happens.
+- The test's H5 premise was wrong (1830 Marts 225 is not the Bergen law,
+  which is at Aug. 836/863); fix it in the next round.

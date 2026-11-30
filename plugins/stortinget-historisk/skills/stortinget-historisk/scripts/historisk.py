@@ -38,8 +38,8 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
-VERSION = "0.1.0"
-UA = "stortinget-historisk-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.1"
+UA = "stortinget-historisk-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 BASE = WEB + "/no/Saker-og-publikasjoner/Stortingsforhandlinger/"
 SCRIPTS = Path(__file__).resolve().parent
@@ -198,6 +198,8 @@ def print_events(events, want=("Saksside", "Lesevisning", "Saksliste")):
         links = [(lab, u) for lab, u in links if any(w in u for w in want)]
         if not text and not links:
             continue
+        if not links and re.fullmatch(r"\d{1,3}|Neste|Forrige|Første|Siste", text):
+            continue  # the site's result-page links: use --page N
         if len(links) == 1 and links[0][0] == text:
             print(f"- {text}\n    {links[0][1]}")
             continue
@@ -290,7 +292,10 @@ def cmd_case(a):
     print_events(out, want=("Lesevisning", "Saksliste"))
     print("\nA document link opens the publication at that printed page: its label is the "
           "printed reference (S.tid. 425, innst. S. nr. 73). Pass the link to `pages` with "
-          "--at <that page number> to anchor printed pages.")
+          "--at <that page number> to anchor printed pages. A bare number (759 786) belongs "
+          "to the document named before it in the register entry above. A label without a "
+          "page number (innst. S. nr. 73) opens the document's first page: read its number "
+          "with `image LINK --here --head` first, then anchor with --at.")
     return 0
 
 
@@ -345,7 +350,7 @@ def cmd_pubs(a):
         ptid = hit[0]
     print(f"session: {sess} (register period {pid})")
     print("types: " + "; ".join(t for v, t in types if v != "-1"))
-    n, shown = 1, 0
+    n, shown, heads = 1, 0, []
     while True:
         url = search_url("Publication", "", page=n, extra={"pid": pid, "p": sess, "ptid": ptid})
         page = first if (n == 1 and ptid == "-1") else fetch(url)
@@ -359,13 +364,38 @@ def cmd_pubs(a):
                 continue
             print(f"- {lab or text}\n    {u}")
             shown += 1
+            if a.heads:
+                heads.append(u)
         m = re.search(r"\(\d+\s*-\s*(\d+)\s*av\s*(\d+)\)", info)
         if not m or int(m[1]) >= int(m[2]) or n >= a.max_pages:
             break
         n += 1
     if shown == 0:
         print("(nothing matched)")
+    if heads:
+        save_heads(heads, default_out(a.out))
     return 0
+
+
+def save_heads(links, out):
+    """The top of an early page of each publication, for Claude to read: in
+    1814-1842 the volumes share one title, and the running head names the
+    month ("Storthinget 2den Marts")."""
+    if not _ensure_pil():
+        raise SystemExit("--heads needs Pillow")
+    import io
+    from PIL import Image
+    out.mkdir(parents=True, exist_ok=True)
+    print("\nheads (look at each to see what the publication holds, e.g. the month):")
+    for u in links[:20]:
+        q, ids, _, vol = reading_view(u)
+        pos = min(5, len(ids))
+        im = Image.open(io.BytesIO(fetch(image_url(q, ids[pos - 1]), binary=True))).convert("L")
+        im = im.crop((0, 0, im.size[0], int(im.size[1] * 0.12)))
+        im.thumbnail((1600, 400))
+        f = out / f"head-{q['p']}-{q['paid']}-{q['psid']}.png"
+        im.save(f)
+        print(f"- {f}  ({len(ids)} pages; position {pos})\n    {u}")
 
 
 # ---------------------------------------------------------------- reading view
@@ -456,89 +486,170 @@ def strips(jpeg):
     return im.crop((0, 0, w, int(h * 0.12))), im.crop((0, int(h * 0.90), w, h))
 
 
-def ocr_numbers(img):
-    """Numbers tesseract reads in a strip; None without tesseract."""
+def ocr_text(img):
+    """What tesseract reads in a strip (upscaled: small bold page numbers are
+    misread at scan size); None without tesseract."""
     exe = shutil.which("tesseract")
     if not exe:
         return None
+    from PIL import Image
+    w, h = img.size
+    if w < 4000:
+        img = img.resize((w * 2, h * 2), Image.LANCZOS)
     with tempfile.TemporaryDirectory() as td:
         f = Path(td) / "strip.png"
         img.save(f)
         try:
-            out = subprocess.run([exe, str(f), "stdout", "--psm", "6"], capture_output=True,
-                                 text=True, timeout=60).stdout
+            return subprocess.run([exe, str(f), "stdout", "--psm", "6"], capture_output=True,
+                                  text=True, timeout=60).stdout
         except (subprocess.SubprocessError, OSError):
             return None
-    return printed_candidates(out)
 
 
-def printed_candidates(text):
-    """Page-number candidates in OCR'd header text: free-standing 1-4 digit
-    numbers (a year such as 1911 is kept; the caller compares)."""
-    return [int(n) for n in re.findall(r"(?<![\d.,])(\d{1,4})(?![\d.,])", text or "")]
+_NUM = re.compile(r"^[\W_]*?(\d{1,4})[\W_]*?$")
 
 
-def check_position(q, ids, pos, want, out_dir, tag):
-    """Fetch the image at a position and look for the printed number `want`
-    in its header and footer. Returns (status, found, crop paths)."""
-    if not 1 <= pos <= len(ids):
-        return "outside", None, []
+def header_numbers(text):
+    """Page-number candidates in a header: a number that is the first or last
+    word of a line ("3710 1990. 30. mai — Spørretime", "… (nr. 54). 425").
+    Words such as "1911." or "54)." do not count."""
+    out = []
+    for line in (text or "").splitlines():
+        words = line.split()
+        for w in (words[:1] + words[-1:]) if words else []:
+            if re.fullmatch(r"\d{1,4}", w):
+                out.append(int(w))
+    return out
+
+
+def footer_numbers(text):
+    """Page-number candidates in a footer: a line that is only a number
+    ("12", "— 12 —"). Body text in the strip does not count."""
+    out = []
+    for line in (text or "").splitlines():
+        m = _NUM.match(line.strip())
+        if m and line.strip():
+            out.append(int(m[1]))
+    return out
+
+
+def page_numbers(q, ids, pos):
+    """(numbers read at a position, crops) — numbers None without tesseract."""
     data = fetch(image_url(q, ids[pos - 1]), binary=True)
-    if not _ensure_pil():
-        return "unchecked", None, []
     head, foot = strips(data)
-    seen = []
-    for img in (head, foot):
-        nums = ocr_numbers(img)
-        if nums is None:
-            break
-        if want in nums:
-            return "ok", want, []
-        seen += [n for n in nums if abs(n - want) <= 60]
-    else:
-        found = seen[0] if len(set(seen)) == 1 else None
-        if found is not None:
-            return "off", found, []
-    # No tesseract, or nothing certain: save the crops for Claude to read.
+    th, tf = ocr_text(head), ocr_text(foot)
+    nums = None if th is None else sorted(set(header_numbers(th) + footer_numbers(tf or "")))
+    return nums, (head, foot)
+
+
+def judge(want, here, nxt):
+    """Compare readings with the printed page wanted. A reading counts only
+    when the next page shows the next number, so one misread digit (425 read
+    as 426) cannot move a range. Returns ("ok"|"single"|"off"|"look", n)."""
+    if here is None:
+        return "look", None
+    nxt = nxt or []
+    if want in here and want + 1 in nxt:
+        return "ok", want
+    pairs = [n for n in here if n + 1 in nxt and n != want]
+    if len(pairs) == 1 and abs(pairs[0] - want) <= 400:
+        return "off", pairs[0]
+    if want in here and not pairs:
+        return "single", want
+    return "look", None
+
+
+def save_crops(crops, out_dir, tag):
     out_dir.mkdir(parents=True, exist_ok=True)
     paths = []
-    for name, img in (("head", head), ("foot", foot)):
+    for name, img in zip(("head", "foot"), crops):
         p = out_dir / f"check-{tag}-{name}.png"
+        img = img.copy()
         img.thumbnail((1600, 400))
         img.save(p)
         paths.append(p)
-    return "look", None, paths
+    return paths
+
+
+def check_position(q, ids, pos, want, out_dir, tag):
+    """Read the printed number at a position (and the next one).
+    Returns (status, found, crop paths); status ok | single | off | look |
+    outside | nopil."""
+    if not 1 <= pos <= len(ids):
+        return "outside", None, []
+    if not _ensure_pil():
+        return "nopil", None, []
+    here, crops = page_numbers(q, ids, pos)
+    nxt = page_numbers(q, ids, pos + 1)[0] if here is not None and pos < len(ids) else []
+    status, found = judge(want, here, nxt)
+    paths = save_crops(crops, out_dir, tag) if status in ("look", "off") else []
+    return status, found, paths
+
+
+LOOK = ("CHECK: the page number could not be confirmed automatically. Look at {crops}: the "
+        "page number printed there should be {want}. If it shows another number M, rerun "
+        "with --shift D where D = {want} - M (current shift {shift}: add D to it). Example: "
+        "asked for 3687, the crop shows 3710 → --shift -23.")
 
 
 def resolve_positions(q, ids, first, last, at, shift, out_dir, check=True):
-    """Printed range -> positions, checked at the first page (and corrected
-    once if the header shows another number)."""
+    """Printed range -> positions. Checks the first and the last page; corrects
+    an unanchored guess once, and only when the corrected page then reads
+    right. An --at anchor is never moved: a disagreement prints CHECK."""
     off, anchored = offset_of(q, ids, at, shift)
-    note = []
+    note = [f"anchored by --at {at} on {q.get('pgid')}"] if anchored else []
     if not check:
-        return first + off, last + off, ["not checked (--no-check)"]
-    status, found, crops = check_position(q, ids, first + off, first, out_dir, f"p{first}")
-    if status == "off":
-        off += first - found
-        note.append(f"the page at the first guess was printed page {found}; corrected by "
-                    f"{first - found:+d}")
-        status, found, crops = check_position(q, ids, first + off, first, out_dir, f"p{first}")
-    if status == "ok":
-        note.append(f"checked: the image at position {first + off} shows printed page {first}")
-    elif status == "look":
-        note.append("CHECK: the page number could not be read automatically. Look at "
-                    + " and ".join(str(p) for p in crops)
-                    + f": the page number printed there should be {first}. If it shows another "
-                    f"number M, rerun with --shift D where D = {first} - M (current shift "
-                    f"{shift or 0}: add D to it). Example: asked for 3687, the crop shows 3710 "
-                    "→ --shift -23.")
-    elif status == "outside":
+        return first + off, last + off, note + ["not checked (--no-check)"]
+    st, found, crops = check_position(q, ids, first + off, first, out_dir, f"p{first}")
+    if st == "outside":
         raise SystemExit(f"printed page {first} would be at position {first + off}, outside "
                          f"this publication (1-{len(ids)}). Check the publication and --at.")
-    else:
-        note.append("unchecked (Pillow unavailable)")
-    if anchored:
-        note.append(f"anchored by --at {at} on {q.get('pgid')}")
+    if st == "nopil":
+        return first + off, last + off, note + ["unchecked: Pillow is not available"]
+    if st == "off" and not anchored:
+        st2, _, crops2 = check_position(q, ids, first + off + first - found, first, out_dir,
+                                        f"p{first}-corrected")
+        if st2 in ("ok", "single"):
+            note.append(f"the page at the first guess (position {first + off}) was printed page "
+                        f"{found}; corrected by {first - found:+d}")
+            off += first - found
+            st = st2
+        else:
+            st, crops = "look", crops + crops2
+    if st == "off":  # anchored: keep the anchor, ask for a look
+        note.append(f"the header seems to read {found}, not {first}, although --at anchors it: "
+                    "the position was NOT changed.")
+        st = "look"
+    elif st == "look" and anchored:
+        note.append("the page number was not confirmed from the header; the position rests on "
+                    "the --at anchor" + (f" (crops: {' and '.join(str(p) for p in crops)})"
+                                         if crops else ""))
+        st = "anchored"
+    if st == "ok":
+        note.append(f"checked: the image at position {first + off} shows printed page {first}, "
+                    f"and the next one {first + 1}")
+    elif st == "single":
+        note.append(f"checked (this page only): the image at position {first + off} shows "
+                    f"printed page {first}; the next page's number was not read")
+    elif st == "look":
+        note.append(LOOK.format(crops=" and ".join(str(p) for p in crops), want=first,
+                                shift=shift or 0))
+    if last != first and st in ("ok", "single", "anchored"):
+        st3, found3, crops3 = check_position(q, ids, last + off, last, out_dir, f"p{last}")
+        if st3 in ("ok", "single"):
+            note.append(f"checked: the last page, position {last + off}, shows printed page {last}")
+        elif st3 == "outside":
+            raise SystemExit(f"printed page {last} would be at position {last + off}, outside "
+                             f"this publication (1-{len(ids)}): the range runs past its end")
+        elif st == "anchored" and st3 == "look":
+            note.append(f"the last page (position {last + off}) was not confirmed from the header "
+                        "either; the range rests on the anchor")
+        else:
+            got = f" (it seems to read {found3})" if found3 else ""
+            note.append(f"CHECK: the first page is right, but the last page (position "
+                        f"{last + off}) was not confirmed as printed page {last}{got}: the "
+                        "numbering may jump (a plate, a new volume). Look at "
+                        + " and ".join(str(p) for p in crops3) + " and shorten or split the range.")
     return first + off, last + off, note
 
 
@@ -583,16 +694,24 @@ def cmd_pages(a):
     for n in notes:
         print(n)
     print(f"pdf: {f}  ({len(data) // 1024} KB, {p2 - p1 + 1} page images, no text layer)")
-    print(f"page view: {BASE}Lesevisning/?" + urllib.parse.urlencode(
-        {"p": q["p"], "paid": q["paid"], "wid": q.get("wid", vol), "psid": q["psid"],
-         "pgid": ids[p1 - 1]}))
+    print(f"page view: {page_view(q, vol, ids[p1 - 1])}")
     return 0
+
+
+def page_view(q, vol, pgid):
+    """The reading-view link to one page: the link to give the user."""
+    return f"{BASE}Lesevisning/?" + urllib.parse.urlencode(
+        {"p": q["p"], "paid": q["paid"], "wid": q.get("wid", vol), "psid": q["psid"], "pgid": pgid})
 
 
 def cmd_image(a):
     q, ids, title, vol = reading_view(a.link)
     out = default_out(a.out)
-    if a.position:
+    if a.here:
+        if q.get("pgid") not in ids:
+            raise SystemExit("the link opens no particular page (no pgid=…)")
+        pos, notes = ids.index(q["pgid"]) + 1, ["the link's own page"]
+    elif a.position:
         pos, notes = a.position, ["position given directly"]
     else:
         if a.printed is None:
@@ -619,6 +738,7 @@ def cmd_image(a):
     for n in notes:
         print(n)
     print(f"image: {f}")
+    print(f"page view: {page_view(q, vol, ids[pos - 1])}")
     print("Read the page by looking at the image (it has no text layer).")
     return 0
 
@@ -646,6 +766,9 @@ def main(argv=None):
     sp.add_argument("--type", help="regex on the publication type (Stortingstidende, Indstillinger …)")
     sp.add_argument("--grep", help="regex on the publication title")
     sp.add_argument("--max-pages", type=int, default=10, help="result pages to read (20 each)")
+    sp.add_argument("--heads", action="store_true",
+                    help="save the top of an early page of each listed publication (1814-1842: the month)")
+    sp.add_argument("--out", help="folder for --heads (default /mnt/user-data/outputs, else cwd)")
     for name in ("pages", "image"):
         sp = sub.add_parser(name)
         sp.add_argument("link", help="a Lesevisning link (from case, speaker or pubs)")
@@ -656,6 +779,7 @@ def main(argv=None):
             sp.add_argument("--printed", type=int)
             sp.add_argument("--position", type=int)
             sp.add_argument("--head", action="store_true", help="only the top of the page")
+            sp.add_argument("--here", action="store_true", help="the page the link itself opens")
         sp.add_argument("--at", type=int, help="the link's own page is this printed page")
         sp.add_argument("--shift", type=int, default=0, help="add to the position")
         sp.add_argument("--no-check", action="store_true")

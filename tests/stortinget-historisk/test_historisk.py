@@ -88,28 +88,81 @@ check("offset: anchored", h.offset_of(q, ids, 424, 0), (0, True))      # a_0562 
 check("offset: anchored + shift", h.offset_of(q, ids, 420, 2), (6, True))
 check("offset: no anchor", h.offset_of(dict(q, pgid=None), ids, None, -23), (-23, False))
 
-check("printed_candidates", h.printed_candidates("3710 1990. 30. mai — Spørretime\nSpørsmål 19"),
-      [3710, 19])
-check("printed_candidates: header", h.printed_candidates("Forhandlinger i Stortinget (nr. 54). 425"),
-      [54, 425])
+# Page numbers count only where page numbers stand.
+check("header_numbers: edges of a line",
+      h.header_numbers("3710 1990. 30. mai — Spørretime\nSpørsmål 19"), [3710, 19])
+check("header_numbers: 1911. and 54). do not count",
+      h.header_numbers("Forhandlinger i Stortinget (nr. 54). 425\n1911. Efterm. 27 februar"), [425])
+check("footer_numbers: only a line that is a number",
+      h.footer_numbers("10. juli 1999 nr. 67 i kraft.\n— 12 —\n4 1 4"), [12])
 
-# The header check corrects a wrong first guess once.
+# judge: a reading counts when the next page shows the next number.
+check("judge: ok", h.judge(425, [425, 27], [426]), ("ok", 425))
+check("judge: misread digit does not move (test report H1/H2)",
+      h.judge(425, [426, 27], [9, 426, 27, 92]), ("look", None))
+check("judge: off when the pair agrees", h.judge(3687, [3710], [3711]), ("off", 3710))
+check("judge: single", h.judge(425, [425], []), ("single", 425))
+check("judge: title page without number (H7)", h.judge(1, [], [2]), ("look", None))
+check("judge: no tesseract", h.judge(425, None, None), ("look", None))
+
+_orig = h.check_position
 calls = []
 
 
-def fake_check(q, ids, pos, want, out_dir, tag):
+def run(fake, at=None, first=400, last=402, qq=None):
+    calls.clear()
+    h.check_position = fake
+    try:
+        return h.resolve_positions(qq or dict(q, pgid=None), ids, first, last, at, 0, Path("."))
+    finally:
+        h.check_position = _orig
+
+
+# The volume's pages are printed 23 higher than their position.
+def offset23(q_, ids_, pos, want, out_dir, tag):
     calls.append(pos)
-    # The volume's pages are printed 23 higher than their position.
-    return ("ok", want, []) if pos + 23 == want else ("off", pos + 23, [])
+    return ("ok", want, []) if pos + 23 == want else ("off", pos + 23, [Path(f"{tag}.png")])
 
 
-_orig = h.check_position
-h.check_position = fake_check
-p1, p2, notes = h.resolve_positions(dict(q, pgid=None), ids, 400, 402, None, 0, Path("."))
+p1, p2, notes = run(offset23)
 check("resolve: corrected", (p1, p2), (377, 379))
-check("resolve: two checks", calls, [400, 377])
+check("resolve: first, corrected, last", calls, [400, 377, 379])
 check("resolve: says so", any("corrected by -23" in n for n in notes), True)
-h.check_position = _orig
+
+
+# A correction that does not then read right is not applied.
+def never(q_, ids_, pos, want, out_dir, tag):
+    calls.append(pos)
+    return ("off", 426, [Path(f"{tag}.png")])
+
+
+p1, p2, notes = run(never, first=425, last=429)
+check("resolve: failed correction reverted", (p1, p2), (425, 429))
+check("resolve: failed correction asks for a look", any(n.startswith("CHECK") for n in notes), True)
+
+# An --at anchor is never moved (test report H1).
+p1, p2, notes = run(never, at=425, first=425, last=425, qq=dict(q, pgid="a_0563"))
+check("resolve: anchor kept", (p1, p2), (425, 425))
+check("resolve: anchor disagreement flagged", any("NOT changed" in n for n in notes), True)
+
+
+# The last page is checked too (test report H2).
+def last_off(q_, ids_, pos, want, out_dir, tag):
+    calls.append(pos)
+    return ("ok", want, []) if pos == 425 else ("look", None, [Path(f"{tag}.png")])
+
+
+p1, p2, notes = run(last_off, first=425, last=429)
+check("resolve: last page checked", calls, [425, 429])
+check("resolve: last page CHECK", any("last page" in n and n.startswith("CHECK") for n in notes), True)
+
+
+# Pillow missing is said only when it is.
+def nopil(q_, ids_, pos, want, out_dir, tag):
+    return ("nopil", None, [])
+
+
+check("resolve: nopil", run(nopil)[2], ["unchecked: Pillow is not available"])
 
 u = h.pdf_url(q, "a", 425, 429, "x")
 check("pdf_url", dict(re.findall(r"(\w+)=([^&]*)", u.split("?", 1)[1])),
