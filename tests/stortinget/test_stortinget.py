@@ -73,6 +73,22 @@ for ref, want_id, want_url in REFS:
     if want_url:
         check(f"web_url({ref!r})", st.web_url(r), want_url)
 check("parse_ref(Prop.)", st.parse_ref("Prop. 95 L (2023-2024)"), None)
+
+# Government documents: not on stortinget.no; regjeringen.no links built
+# from its id scheme (ids checked from a residential IP 2026-11-30).
+RG = "https://www.regjeringen.no/id/"
+for ref, link in [
+    ("Prop. 95 L (2023-2024)", RG + "PRP202320240095000DDDEPIS"),
+    ("Prop. 171 L (2012–2013)", RG + "PRP201220130171000DDDEPIS"),
+    ("Meld. St. 33 (2024-2025)", RG + "STM202420250033000DDDEPIS"),
+    ("Ot.prp. nr. 14 (1996-97)", RG + "OTP199619970014000DDDEPIS"),
+    ("St.prp. nr. 9 (1996-97)", RG + "STP199619970009000DDDEPIS"),
+    ("NOU 1994: 1", RG + "NOU199419940001000DDDEPIS"),
+]:
+    check(f"gov_doc({ref!r}).link", (st.gov_doc(ref) or {}).get("link"), link)
+check("gov_doc key matches henvisning form",
+      st.gov_doc("Prop. 95 L (2023–24)")["key"], st.gov_doc(" Prop. 95 L (2023-2024)")["key"])
+check("gov_doc(Innst.)", st.gov_doc("Innst. 106 L (2024-2025)"), None)
 check("encode_session 1999-2000", st.encode_session("(1999-2000)"), "199900")
 check("session_of_date Oct", st.session_of_date(st.date(2024, 10, 2)), "202425")
 check("session_of_date Sep", st.session_of_date(st.date(2025, 9, 30)), "202425")

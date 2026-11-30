@@ -46,8 +46,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.1.0"
-UA = "stortinget-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.1"
+UA = "stortinget-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -516,7 +516,7 @@ def item_page_text(page):
     return "\n\n".join(parts)
 
 
-def page_meta(page):
+def page_meta(page, pid=None):
     t = re.search(r"<title>([^<]*)</title>", page)
     title = html.unescape(t[1]).replace(" - stortinget.no", "").strip() if t else ""
     sak = sorted(set(re.findall(r"Saker/Sak/\?p=(\d+)", page)))
@@ -525,6 +525,11 @@ def page_meta(page):
         u = urllib.parse.urljoin(WEB, html.unescape(p))
         if u not in pdfs:
             pdfs.append(u)
+    if pid:
+        # A page can also link other PDFs (a meeting page links the day's
+        # hearings): the document's own PDF is named by its id.
+        own = [u for u in pdfs if u.rsplit("/", 1)[-1].lower().startswith(pid.lower())]
+        pdfs = own + [u for u in pdfs if u not in own] if own else pdfs
     return {"title": re.sub(r"\s+", " ", title), "sak": sak, "pdfs": pdfs}
 
 
@@ -647,7 +652,10 @@ def deliver(text, name, out_dir, full, header):
         print()
         print(text)
         return
-    d = Path(out_dir or ".")
+    # Without --out: Cowork's outputs folder when there is one, never the
+    # skill's own folder.
+    default = Path("/mnt/user-data/outputs")
+    d = Path(out_dir) if out_dir else (default if default.is_dir() else Path.cwd())
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"{name}.md"
     f.write_text(header + "\n\n" + text + "\n", encoding="utf-8")
@@ -666,9 +674,65 @@ def _years(sess):
 
 # ---------------------------------------------------------------- commands
 
+def gov_doc(ref):
+    """A government document (Prop., Ot.prp., St.prp., Meld. St., St.meld.,
+    NOU): dict(citation key, session, regjeringen.no link), else None. These
+    are not on stortinget.no; regjeringen.no blocks Anthropic's cloud, so
+    the link is built from its id scheme, never fetched (checked from a
+    residential IP 2026-11-30: PRP…, STM…, OTP…, STP…, NOU… ids resolve)."""
+    s = _norm(ref)
+    pats = [
+        (r"Prop\.?\s*(\d+)\s*(LS|L|S)?\s*\(([^)]+)\)", "PRP", "prop"),
+        (r"Ot\.?\s*prp\.?\s*(?:nr\.?\s*)?(\d+)()\s*\(([^)]+)\)", "OTP", "otprp"),
+        (r"St\.?\s*prp\.?\s*(?:nr\.?\s*)?(\d+)()\s*\(([^)]+)\)", "STP", "stprp"),
+        (r"Meld\.?\s*St\.?\s*(?:nr\.?\s*)?(\d+)()\s*\(([^)]+)\)", "STM", "meld"),
+        (r"St\.?\s*meld\.?\s*(?:nr\.?\s*)?(\d+)()\s*\(([^)]+)\)", "STM", "meld"),
+    ]
+    for pat, code, kind in pats:
+        m = re.match(pat, s, re.I)
+        if m:
+            sess = encode_session(m[3])
+            if not sess:
+                return None
+            y = int(sess[:4])
+            return {"key": (kind, int(m[1]), sess), "session": sess,
+                    "link": f"https://www.regjeringen.no/id/{code}{y}{y + 1}{int(m[1]):04d}000DDDEPIS"}
+    m = re.match(r"NOU\s*(\d{4})\s*[:\s]\s*(\d+)", s, re.I)
+    if m:
+        y = int(m[1])
+        return {"key": ("nou", int(m[2]), str(y)), "session": None,
+                "link": f"https://www.regjeringen.no/id/NOU{y}{y}{int(m[2]):04d}000DDDEPIS"}
+    return None
+
+
+def find_case_by_doc(g):
+    """The Storting case a government document went to: the case list's
+    `henvisning` names it ("Prop. 95 L (2023-2024), Innst. 106 L …"). The
+    case is listed in the session it was submitted, so try that one and the
+    next."""
+    if not g["session"]:
+        return None
+    y = int(g["session"][:4])
+    for sy in (y, y + 1):
+        x = fetch(f"{API}saker?sesjonid={sy}-{sy + 1}")
+        for rec in re.findall(r"<sak>(.*?)\n    </sak>", x, re.S):
+            hv = _x(rec, "henvisning")
+            if any((gov_doc(part) or {}).get("key") == g["key"] for part in hv.split(",")):
+                m = re.search(r"\n      <id>(\d+)</id>", rec)
+                if m:
+                    return m[1]
+    return None
+
+
 def find_doc(ref):
     r = parse_ref(ref)
     if not r:
+        g = gov_doc(ref)
+        if g:
+            raise SystemExit(
+                f"{ref} is the government's document, published on regjeringen.no, not on "
+                f"stortinget.no: {g['link']} (link only; not fetched). For its handling in the "
+                f"Storting run: sak \"{ref}\". For its text, use lovdata-pro.")
         raise SystemExit(f"not understood: {ref!r}. Give a citation such as "
                          "'Innst. 106 L (2024-2025)', an id such as inns-202425-106l, or a URL.")
     url = web_url(r)
@@ -703,7 +767,7 @@ def cmd_resolve(a):
 
 def cmd_get(a):
     r, url, page = find_doc(a.ref)
-    meta = page_meta(page)
+    meta = page_meta(page, r["id"])
     head = [f"# {meta['title']}", f"id: {r['id']}", f"url: {url}"]
     if meta["sak"]:
         head.append(f"sak: {', '.join(meta['sak'])}")
@@ -715,6 +779,7 @@ def cmd_get(a):
                              "(web text only; give the section instead).")
         first, last = page_range(a.page)
         text, note = pdf_with_pages(fetch(meta["pdfs"][0], binary=True), _years(r["session"]), first, last)
+        head.append("source: PDF text, printed pages (line-end hyphens and running heads as printed)")
         print("\n".join(head + ([note] if note else [])))
         print()
         print(text)
@@ -746,7 +811,7 @@ def cmd_get(a):
 
 def cmd_pdf(a):
     r, url, page = find_doc(a.ref)
-    meta = page_meta(page)
+    meta = page_meta(page, r["id"])
     print(json.dumps({"id": r["id"], "title": meta["title"], "url": url, "pdfs": meta["pdfs"]},
                      ensure_ascii=False, indent=2))
     return 0
@@ -759,8 +824,14 @@ def _x(rec, tag):
 
 def cmd_sak(a):
     ref = a.ref.strip()
+    g = None if ref.isdigit() or parse_ref(ref) else gov_doc(ref)
     if ref.isdigit():
         sakid = ref
+    elif g:
+        sakid = find_case_by_doc(g)
+        if not sakid:
+            raise SystemExit(f"no Storting case found that names {ref} (an NOU is not sent to the "
+                             f"Storting). regjeringen.no: {g['link']} (link only; not fetched)")
     else:
         _, _, page = find_doc(ref)
         ids = page_meta(page)["sak"]
@@ -903,7 +974,7 @@ def cmd_debate(a):
         sess = (re.search(r"-(\d{6})", pid) or [None, None])[1] or _old_meeting_session(pid)
     url = _meeting_url(pid, sess)
     page = fetch(url + "?all=true")
-    meta = page_meta(page)
+    meta = page_meta(page, pid)
     head = [f"# {meta['title']}", f"id: {pid}", f"url: {url}"]
     if meta["pdfs"]:
         head.append("pdf: " + meta["pdfs"][0])
@@ -917,7 +988,10 @@ def cmd_debate(a):
                 items.append(h)
         parts = []
         for h in items:
-            if a.item and not h.rstrip("/").endswith("/" + a.item):
+            # --item 3 also takes 3k: "k" is the item's continuation in a
+            # later (evening) meeting ("videre behandling av sak nr. 3").
+            name = h.rstrip("/").rsplit("/", 1)[1]
+            if a.item and name not in (a.item, a.item + "k"):
                 continue
             t = item_page_text(fetch(WEB + h))
             if t.strip():
@@ -953,17 +1027,19 @@ def cmd_stid(a):
         last_text = max((i for i, t in enumerate(pages) if t.strip()), default=0)
         return pages, off, last_text + off
 
-    # Interpolation search: pages grow roughly evenly with the meetings, so
-    # guessing by page number needs fewer PDF downloads than halving.
+    # Estimate search: the first probe is the middle meeting (the last one
+    # is often the session's largest PDF); after each probe, pages per
+    # meeting so far gives the next guess. Falls back to halving.
     lo, hi = 0, len(meets) - 1
-    lo_page, hi_page = 1, None
+
+    rate = None
     tried = 0
     while lo <= hi and tried < 14:
-        if hi_page is None or hi_page <= lo_page:
-            mid = (lo + hi) // 2 if tried else hi
-        else:
-            frac = (want[0] - lo_page) / (hi_page - lo_page)
-            mid = min(hi, max(lo, lo + int(frac * (hi - lo))))
+        mid = (lo + hi) // 2
+        if rate:
+            guess = int((want[0] - 1) / rate)
+            if lo <= guess <= hi and guess not in cache:
+                mid = guess
         tried += 1
         pages, first, last = span(mid)
         if first is None:
@@ -973,16 +1049,27 @@ def cmd_stid(a):
             else:
                 lo = mid + 1
             continue
+        rate = last / (mid + 1)
         if want[0] < first:
-            hi, hi_page = mid - 1, first - 1
+            hi = mid - 1
         elif want[0] > last:
-            lo, lo_page = mid + 1, last + 1
+            lo = mid + 1
         else:
-            out = [f"[s. {i + first}]\n{t.strip()}" for i, t in enumerate(pages)
-                   if want[0] <= i + first <= want[1]]
+            hits = [(i, t) for i, t in enumerate(pages) if want[0] <= i + first <= want[1]]
+            out = [f"[s. {i + first}]\n{t.strip()}" for i, t in hits]
             d, pid, pdf = meets[mid]
+            # The running head (top or, in older PDFs, bottom of the page)
+            # names the date and the agenda item: the edge line that holds
+            # the page number.
+            heads = []
+            if hits:
+                i0, t0 = hits[0]
+                lines = [ln.strip() for ln in t0.splitlines() if ln.strip()]
+                heads = [ln for ln in lines[:3] + lines[-3:] if str(i0 + first) in ln][:1]
             print(f"# Stortingstidende {long_session(sess)} s. {a.page}")
             print(f"meeting: {d} ({pid})  pages {first}-{last}")
+            if heads:
+                print("running head: " + " ".join(heads))
             print(f"url: {_meeting_url(pid, sess)}")
             print(f"pdf: {pdf}")
             print()

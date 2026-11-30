@@ -40,10 +40,11 @@ for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skil
 **Not covered — say so and stop:**
 
 - **Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU** are the government's,
-  published on regjeringen.no. `sak` gives their regjeringen.no link and
-  Stortinget's title for them; never fetch regjeringen.no (it blocks
-  Anthropic's cloud). Give the user the link. For a law's list of preparatory
-  works, or for Ot.prp. before 1996–97, use **lovdata-pro**.
+  published on regjeringen.no. `get` on one says so and gives its
+  regjeringen.no link; `sak "Prop. 95 L (2023-2024)"` finds the Storting case
+  it went to (Innstilling, debates, decision). Never fetch regjeringen.no (it
+  blocks Anthropic's cloud): give the user the link. For the text, a law's
+  list of preparatory works, or Ot.prp. before 1996–97, use **lovdata-pro**.
 - **Before 1993–94** the Storting's documents are scans in the historical
   archive (Stortingsforhandlinger, 1814–2005), which this skill does not
   cover yet. Point the user to
@@ -59,9 +60,10 @@ python3 $S get "Innst. 106 L (2024-2025)" --page 4      # printed page 4 (or 4-6
 python3 $S pdf "Dokument nr. 4 (2001-2002)"             # the PDF link(s)
 python3 $S sak "Innst. 106 L (2024-2025)"               # the case: saksgang, documents, committee
 python3 $S sak 97340                                    # by sak id
+python3 $S sak "Prop. 95 L (2023-2024)"                 # the case a government document went to
 python3 $S debate 2025-05-15 --out /mnt/user-data/outputs           # a Storting meeting
 python3 $S debate 2002-02-19 --chamber odelstinget --out /mnt/user-data/outputs
-python3 $S debate s051212 --item 3k                     # older meeting: one agenda item
+python3 $S debate s051212 --item 3                      # older meeting: item 3 (and 3k)
 python3 $S stid --session 2024-2025 --page 3696         # Stortingstidende page → meeting + page text
 python3 $S vedtak --session 2024-2025 --number 18
 python3 $S vedtak --session 2024-2025 --grep "korttidsutleie" --type ANMOD
@@ -90,9 +92,14 @@ stortinget.no URL.
   - Tables: one row per line, cells separated by ` | `.
   - Soft hyphens (U+00AD) stay ("handels­departementet"). A plain `grep`
     for the word misses them: search a stem, or `grep -P 'handels\x{AD}?departementet'`.
-- Documents with no web text (most of Dokumentserien) come from the PDF;
-  the header then says `source: PDF text`, with `[s. N]` before each page.
-  PDF text has no emphasis.
+- Documents with no web text (most of Dokumentserien), and every `--page`
+  answer, come from the PDF: the header says `source: PDF text`, with
+  `[s. N]` before each page. PDF text has no emphasis, and keeps the printed
+  lines: words broken at a line end keep their hyphen ("fort-\nsatt"), and
+  the running head (page number, date, title, often run together:
+  "3696 202515. mai – …") is part of the page. When quoting, join a word
+  broken at a line end and leave out the running head; if unsure whether a
+  hyphen belongs to the word (EØS-avtalen), check the web text with `get`.
 - The source's own quirks stay: if the page lacks a "§" or has a typo, so
   does the text.
 
@@ -110,9 +117,10 @@ page is the printed one, not the PDF's page count:
   the chapter instead.
 
 For a Stortingstidende page (S.tid. 2024–2025 s. 3696), use `stid`. It finds
-the meeting whose PDF holds the page (several PDF downloads: 10–40 s) and
-prints that page with the meeting's date and link. Then use `debate` with
-that date to read the whole debate.
+the meeting whose PDF holds the page (a few PDF downloads: 5–60 s) and
+prints the meeting's date and link, the page's running head (which names
+the agenda item) and the page. Then use `debate` with that date to read the
+whole debate.
 
 ### Debates
 
@@ -121,10 +129,15 @@ that date to read the whole debate.
   item's title is the first paragraph under it.
 - Older meetings are one page per agenda item; the header lists the items
   (`formalia, 1, 2, 3, 3k, voteringer …`) and each comes as `## [item]`.
-  Several items are often debated together ("Sakene 1-3 ble behandlet i
-  samme debatt, se referat fra sak nr. 3"): read that item. `--item` fetches
-  one item only.
-- Speakers appear as "Name (Party):" or "Presidenten [hh:mm:ss]:".
+  An item with `k` (`3k`) is the same item continued in a later (evening)
+  meeting ("videre behandling av sak nr. 1, 2 og 3"): the debate runs over
+  both, so read both. Several items are often debated together ("Sakene 1-3
+  ble behandlet i samme debatt, se referat fra sak nr. 3"): read that item
+  and its `k`. `--item 3` fetches item 3 and 3k only.
+- Speakers appear as "Name (Party) :" (a space before the colon, as on the
+  page), "Presidenten [hh:mm:ss]:", or with a title instead of a party
+  (statsråd …, members of the presidency). To find a party's speakers, grep
+  for "(Sp)" without the colon, then read the names.
 - To find the debate on a document, run `sak` on it: the case lists the
   meetings (`referat` lines) where it was debated and voted on.
 
@@ -141,6 +154,8 @@ that date to read the whole debate.
   citations only ("Innst. 106 L (2024–2025)"), so `--grep` matches numbers
   and ids, not subjects. To find a document by subject, search the web for
   it on stortinget.no or ask the user for the citation.
+- `--grep` (in `vedtak` and `list`) is a Python regular expression,
+  case-insensitive: `--grep "korttidsutleie|utleie av bolig"`.
 
 ## Errors
 

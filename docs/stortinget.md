@@ -402,3 +402,25 @@ Findings from the build that the code depends on:
   also returns their dates of birth. Nothing is cached or bundled.
 - Requests to www.stortinget.no keep a 1 s gap (robots asks crawlers for
   5 s; this is an interactive tool making a handful of requests).
+
+### 0.1.1 (2026-11-30, after the first Cowork test)
+
+- **Government documents:** `get` on a Prop./Ot.prp./St.prp./Meld. St./
+  St.meld./NOU says it is on regjeringen.no and builds the link from the id
+  scheme (not fetched: Cloudflare 403 from the cloud). `sak` finds the case
+  a government document went to through the case list's `henvisning`
+  ("Prop. 95 L (2023-2024), Innst. 106 L …"), in the document's session or
+  the next.
+- **Meeting PDFs can be filed under `/referater/hoeringer/`** (e.g.
+  `refs-202425-01-09.pdf`): the API and the page agree, and the
+  `/referater/stortinget/` path is 404. The page's PDF is chosen by
+  file name = id, not by folder.
+- **`k` items** (`3k`) are the item continued in a later (evening) meeting;
+  `--item 3` fetches 3 and 3k.
+- **`stid`** starts in the middle meeting (the last is often the session's
+  largest PDF) and guesses by pages per meeting: 2024-25 went from 35 s to
+  14 s locally (59 s in Cowork before). It prints the page's running head,
+  which names the agenda item (top of the page, or the bottom in older PDFs).
+- PDF text keeps line-end hyphens and running heads (source-text rule);
+  SKILL.md tells Claude to join broken words and drop the running head when
+  quoting.
