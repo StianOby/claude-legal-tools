@@ -161,7 +161,7 @@
     {
       "name": "stortinget",
       "source": "./plugins/stortinget",
-      "description": "Storting documents, cases, decisions and debates from stortinget.no and its open data, with printed-page pinpoints",
+      "description": "Storting documents, cases, decisions, debates and questions from stortinget.no and its open data, with printed-page pinpoints",
       "category": "legal-research",
       "keywords": [
         "stortinget",

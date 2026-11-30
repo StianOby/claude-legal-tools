@@ -6,6 +6,7 @@ shape of stortinget.no's markup (names are "Person A" …).
 Run: python tests/stortinget/test_stortinget.py
 """
 
+import argparse
 import io
 import json
 import os
@@ -245,6 +246,48 @@ check("printed: short document tie", st.printed_numbers(short, (2024, 2025))[0],
 check("printed: nothing", st.printed_numbers(["tekst", "mer tekst"], (2024, 2025)), (None, set()))
 check("page_range", (st.page_range("4"), st.page_range("4-6"), st.page_range("4–6")),
       ((4, 4), (4, 6), (4, 6)))
+
+# ---------------------------------------------------------------- questions
+
+check("question: Dokument nr. 15:N", st.parse_question("Dokument nr. 15:2815 (2025–2026)"),
+      {"kind": "skriftlig", "num": 2815, "session": "202526"})
+check("question: Dok. 15:N", st.parse_question("Dok. 15:3 (1999-2000)")["num"], 3)
+check("question: skriftlig spørsmål", st.parse_question("Skriftlig spørsmål nr. 5 (2024-2025)"),
+      {"kind": "skriftlig", "num": 5, "session": "202425"})
+check("question: interpellasjon", st.parse_question("Interpellasjon nr. 23 (2024-2025)")["kind"],
+      "interpellasjon")
+check("question: qnid URL", st.parse_question(st.QPAGE + "?qnid=124271").get("nid"), "124271")
+check("question: qid URL", st.parse_question(st.QPAGE + "?qid=43429").get("qid"), "43429")
+check("question: not Dok. 4", st.parse_question("Dokument nr. 4 (2001-2002)"), None)
+
+check("question text: <br> paragraphs",
+      st._field_text("Person A: Første ledd.<br>Andre &#229;r.<br/>Tredje"),
+      "Person A: Første ledd.\n\nAndre år.\n\nTredje")
+
+
+VOLPAGE = ('<a href="/globalassets/pdf/dokumentserien/2010-2011/dok15-2-201011.pdf">Dokument nr. 15:2 '
+           '(2010–2011). Spørsmål nr. 201-400</a>'
+           '<a href="/globalassets/pdf/dokumentserien/1999-2000/dok15-199900-samlet.pdf">Dokument nr. 15 '
+           '(1999-2000) (4 Mb)</a>')
+_fetch = st.fetch
+st.fetch = lambda u, binary=False: ("x/no/Saker-og-publikasjoner/Publikasjoner/Dokumentserien/"
+                                    "2010-2011/dok15-201011/" if "pdf-av" in u else VOLPAGE)
+check("dok15_volumes", [v[:3] for v in st.dok15_volumes("201011")], [(2, 201, 400), (0, 1, 10 ** 6)])
+
+# The page is checked against the number asked for: another question's
+# page (the two ids mixed up) is refused.
+QP = ('"presentationTitleText":"Skriftlig spørsmål fra Person A (X) til ministeren",'
+      '"presentationDocumentTitleText":"Dokument nr. 15:2815 (2025-2026)",'
+      '"presentationAnswerText":"Svar.<br>Mer."')
+st.fetch = lambda u, binary=False: QP
+st.question_id = lambda q: "1"
+try:
+    st.cmd_question({"kind": "skriftlig", "num": 3234, "session": "202425"},
+                    argparse.Namespace(page=None, out=None, full=False))
+    check("question: wrong page refused", "accepted", "refused")
+except SystemExit as e:
+    check("question: wrong page refused", "15:2815" in str(e), True)
+st.fetch = _fetch
 
 # ---------------------------------------------------------------- versions
 

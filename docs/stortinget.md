@@ -301,11 +301,37 @@ answers are in the meeting's referat, which `debate` already reads.
 5. **Tests:** ref parsing, the id check, the `<br>` conversion, a fixture
    with "Person A"/"Person B" names.
 
-**Still to check before building:** coverage of oral questions and
-interpellations by year; whether written questions before 1999–2000 are on
-the web at all (else they are in the historical archive); whether older
-Dok. 15 were printed as PDF collections with page numbers that get cited;
-the list's download time from the cloud sandbox (10.8 MB).
+**Checked (2026-11-30, second probe):**
+
+- **Printed Dokument 15 volumes, 1996–97 to 2023–24**, linked from
+  `…/Skriftlige-sporsmal-og-svar/pdf-av-skriftlige-sporsmal-og-svar/`:
+  one page per session (`…/Dokumentserien/<sess>/dok15-<code>/`, the id's
+  case varies: `Dok15-200304`), 10–20 PDFs, each "Dokument nr. 15:2
+  (2010–2011). Spørsmål nr. 201-400" (file names vary:
+  `dok15-2-201011.pdf`, `dokument-15-1_202324.pdf`, `dok15-199697-001.pdf`).
+  From about 2000 the PDFs have text, printed page numbers in the running
+  head ("96 Dokument nr. 15:2 – 2010–2011") and a contents list giving
+  each question's page ("201. Fra stortingsrepresentant …, besvart av
+  finansministeren …… 15"). **So written questions have printed pages**:
+  *Dokument nr. 15:2 (2010–2011) s. 96*. The 1996–97 volumes are scans
+  with no text layer (no OCR in the sandbox): link only. 2024–25 onward:
+  no volumes yet (web only; no pages).
+- **Two meanings of "Dokument 15:N":** the web page titles a single
+  question "Dokument nr. 15:2815 (2025-2026)" (N = question), the printed
+  series "Dokument nr. 15:2 (2010–2011)" (N = volume). Default: question;
+  a page pinpoint, or N within the session's volumes with "s." given,
+  means the volume. Say which reading was taken.
+- **The site's own search filters questions:**
+  `/no/sok/?query=korttidsutleie&spoersmaal=skriftligespoersmaal` is
+  server-rendered (21 hits, 20 per page, `totalItems`, `totalPages`).
+  Facet values: `skriftligespoersmaal`, `interpellasjoner`,
+  `muntligespoersmaal`, `spoerretimespoersmaal`,
+  `Spoersmaalmoeteslutt`, … (queryKey `spoersmaal`). The backend
+  (sokstortinget.essens.no) did not answer a direct GET; the page is
+  enough.
+
+**Still to check while building:** coverage of oral questions and
+interpellations by year; the search page's paging parameter.
 
 **Cost:** low: about 200 lines and tests, no PDF, one or two API calls and
 one page per lookup.
@@ -559,3 +585,28 @@ routes the page pinpoint to lovdata-pro, whose text marks pages as "Side N"
 where Lovdata has them. The `get` header says `pages: none on
 stortinget.no`; `--page` and the PDF-numbers `NOTE:` say the same. The
 quotation still comes from stortinget's text.
+
+### 0.2.0 (2026-11-30): questions (phase 2, first part)
+
+- `get` on *Dokument nr. 15:N (S)*, *skriftlig spørsmål nr. N (S)*,
+  *Interpellasjon nr. N (S)* or a question page link (`?qnid=`/`?qid=`):
+  number → id from the session list, text from the page's props, the
+  number and session checked against the page's document title (refused
+  if they differ). Oral kinds: the header points to `debate DATE` and the
+  agenda item (`besvart_dato`, `dagsorden_saknummer`).
+- **Printed volumes: link only** (maintainer, 2026-11-30, after a
+  coverage survey). The question pages cover 1999–2000 on almost fully
+  (≤ 7 numbers missing a session; sampled answers present), except
+  2004–05 nos. 994–1238. Printed page numbers exist only in the 2005–06
+  to 2023–24 volumes, and questions are cited by number. So `get` uses the
+  web only; a question not there (1996–99, the 2004–05 gap) gets the link
+  to the volume that holds it (from the volumes' link texts; 1996–98 are
+  scans). `--printed` and volume `--page` (built first in 0.2.0's draft)
+  were dropped before release.
+- `sporsmal TEXT` sends the site's own search (`/no/sok/` with the
+  `spoersmaal` facet, `frasesjon`/`tilsesjon`, `page`), per the "search as
+  the source searches" rule; more precise list filters (asker, minister,
+  date) on the API list were not built.
+- kildesjekk 1.7.5 sends Storting documents, including Dokument 15, to
+  stortinget first (§7).
+- Next in phase 2: the historical archive minimum.

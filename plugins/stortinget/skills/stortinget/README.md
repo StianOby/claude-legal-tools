@@ -1,7 +1,7 @@
 # Stortinget
 
-Lets Claude read the Norwegian Parliament's own documents, cases, decisions
-and debates from [stortinget.no](https://www.stortinget.no/no/Saker-og-publikasjoner/)
+Lets Claude read the Norwegian Parliament's own documents, cases, decisions,
+debates and questions from [stortinget.no](https://www.stortinget.no/no/Saker-og-publikasjoner/)
 and its open data service ([data.stortinget.no](https://data.stortinget.no/),
 under the Norwegian Licence for Open Government Data, NLOD):
 
@@ -13,6 +13,9 @@ under the Norwegian Licence for Open Government Data, NLOD):
   Sivilombudet …), **innberetninger**
 - **Stortingsvedtak**, including anmodningsvedtak, 1999–2000 on
 - **Cases**: committee, status and every document in the case's progress
+- **Written questions and answers** (Dokument 15), 1999–2000 on;
+  **interpellations** and question time, pointing to the debate; search as
+  on stortinget.no
 
 The text is what the stortinget.no reading view shows (the authentic text),
 with italics, bold, footnotes, list numbers and tables written out. Page
@@ -35,6 +38,8 @@ python3 scripts/stortinget.py get "Innst. 106 L (2024-2025)" --page 4
 python3 scripts/stortinget.py sak "Innst. 106 L (2024-2025)"
 python3 scripts/stortinget.py stid --session 2024-2025 --page 3696
 python3 scripts/stortinget.py vedtak --session 2024-2025 --number 18
+python3 scripts/stortinget.py get "Dokument nr. 15:2815 (2025-2026)"
+python3 scripts/stortinget.py sporsmal "korttidsutleie"
 ```
 
 ## Layout

@@ -10,6 +10,7 @@ stortinget.no and its open data (data.stortinget.no, NLOD).
   stortinget.py vedtak  --session S [--sak ID] [--number N] [--grep TEXT] [--type T]
   stortinget.py debate  DATE|ID [--chamber C] [--out DIR] [--full]
   stortinget.py stid    --session S --page P
+  stortinget.py sporsmal TEXT [--type T] [--from-session S] [--to-session S] [--page N]
 
 REF is a citation (Innst. 106 L (2024-2025), Innst. S. nr. 200 (1995-96),
 Budsjett-innst. S. nr. 6 (2001-2002), Dok. 8:5 S (2024-2025), Dokument 12:2
@@ -47,8 +48,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.1.5"
-UA = "stortinget-skill/0.1.5 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.0"
+UA = "stortinget-skill/0.2.0 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -827,6 +828,10 @@ def find_doc(ref):
 
 
 def cmd_resolve(a):
+    q = parse_question(a.ref)
+    if q:
+        print(json.dumps(dict(q, input=a.ref), ensure_ascii=False, indent=2))
+        return 0
     r = parse_ref(a.ref)
     if not r:
         print(json.dumps({"input": a.ref, "parsed": False}, ensure_ascii=False))
@@ -837,6 +842,9 @@ def cmd_resolve(a):
 
 
 def cmd_get(a):
+    q = parse_question(a.ref)
+    if q:
+        return cmd_question(q, a)
     r, url, page = find_doc(a.ref)
     meta = page_meta(page, r["id"])
     head = [f"# {meta['title']}", f"id: {r['id']}", f"url: {url}"]
@@ -1176,6 +1184,231 @@ def cmd_stid(a):
                      f"(searched {tried})")
 
 
+# ---------------------------------------------------------------- questions
+#
+# Written questions (Dokument 15), interpellations and question time. One
+# page serves all three: …/Skriftlig-sporsmal/?qnid=<id> (the open data's
+# <id>) or ?qid=<legacy_id>. Mixing the two ids silently gives another
+# question (probe 2026-11-30), so every answer is checked against the
+# number asked for.
+
+# kind -> (API list, search facet)
+QKINDS = {
+    "skriftlig": ("skriftligesporsmal", "skriftligespoersmaal"),
+    "interpellasjon": ("interpellasjoner", "interpellasjoner"),
+    "sporretime": ("sporretimesporsmal", "spoerretimespoersmaal"),
+}
+QPAGE = PUB + "Sporsmal/Skriftlige-sporsmal-og-svar/Skriftlig-sporsmal/"
+DOK15_INDEX = PUB + "Sporsmal/Skriftlige-sporsmal-og-svar/pdf-av-skriftlige-sporsmal-og-svar/"
+SEARCH = WEB + "/no/sok/"
+FACETS = {"skriftlige": "skriftligespoersmaal", "interpellasjoner": "interpellasjoner",
+          "muntlige": "muntligespoersmaal", "sporretime": "spoerretimespoersmaal",
+          "alle": "allespoersmaal"}
+
+
+def parse_question(ref):
+    """A question citation or URL -> dict(kind, num, session[, nid|qid]); None.
+    "Dokument 15:N" is written question N (the web page's title, "Dokument
+    nr. 15:2815 (2025-2026)")."""
+    s = _norm(ref)
+    m = re.search(r"Skriftlig-sporsmal/?\?(qn?id)=(\d+)", s, re.I)
+    if m:
+        key = "nid" if m[1].lower() == "qnid" else "qid"
+        return {"kind": None, "num": None, "session": None, key: m[2]}
+    pats = [
+        (r"Dok(?:ument)?\.?\s*(?:nr\.?\s*)?15\s*:\s*(\d+)\s*\(([^)]+)\)", "skriftlig"),
+        (r"Skriftlig(?:e)?\s+spørsmål\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", "skriftlig"),
+        (r"Interpellasjon\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", "interpellasjon"),
+    ]
+    for pat, kind in pats:
+        m = re.match(pat, s, re.I)
+        if m:
+            sess = encode_session(m[2])
+            if sess:
+                return {"kind": kind, "num": int(m[1]), "session": sess}
+    return None
+
+
+def _field(rec, tag, indent):
+    """A field at the record's own level (nested people carry <id> too)."""
+    m = re.search(rf"\n{' ' * indent}<{tag}>([^<]*)</{tag}>", rec)
+    return html.unescape(m[1]) if m else ""
+
+
+def question_id(q):
+    """Number + session -> the open data's id, from the session's list
+    (written questions: 2-11 MB, from 1999-2000)."""
+    try:
+        x = fetch(f"{API}{QKINDS[q['kind']][0]}?sesjonid={long_session(q['session'])}")
+    except (NotFound, RuntimeError):  # HTTP 400 for sessions before 1999-2000
+        return None
+    for rec in x.split("<sporsmal>")[1:]:
+        if _field(rec, "sporsmal_nummer", 6) == str(q["num"]):
+            return _field(rec, "id", 6)
+    return None
+
+
+def _prop(page, key):
+    m = re.search(r'"%s":("(?:[^"\\]|\\.)*"|null)' % key, page)
+    return (json.loads(m[1]) or "") if m else ""
+
+
+def _field_text(s):
+    """A question page's text field (HTML with <br> between paragraphs)."""
+    s = re.sub(r"<br\s*/?>", "</p><p>", s, flags=re.I)
+    c = _Conv()
+    c.feed(f'<div class="bigdoc-content"><p>{s}</p></div>')
+    c.close()
+    return c.text()
+
+
+def dok15_volumes(sess):
+    """The printed Dokument 15 volumes of a session (1996-97 to 2023-24):
+    [(volume, first, last, pdf url)]."""
+    idx = fetch(DOK15_INDEX)
+    m = re.search(r"(/no/Saker-og-publikasjoner/Publikasjoner/Dokumentserien/%s/dok15-\d+/?)"
+                  % long_session(sess), idx, re.I)
+    if not m:
+        return []
+    page = fetch(urllib.parse.urljoin(WEB, m[1]))
+    out = []
+    for href, label in re.findall(r'<a[^>]*href="([^"]*\.pdf)"[^>]*>(.*?)</a>', page, re.S):
+        t = html.unescape(re.sub(r"<[^>]+>|\s+", " ", label))
+        v = re.search(r"15\s*:\s*(\d+)", t)
+        r = re.search(r"Spørsmål\s*nr\.?\s*(\d+)\s*[-–]\s*(\d+)", t)
+        if v and r:
+            out.append((int(v[1]), int(r[1]), int(r[2]), urllib.parse.urljoin(WEB, href)))
+        elif re.search(r"Dokument\s*nr\.?\s*15\s*\(", t):
+            # 1999-2000 to about 2008-09: one combined PDF ("samlet"),
+            # volume 0 here, all questions.
+            out.append((0, 1, 10 ** 6, urllib.parse.urljoin(WEB, href)))
+    return out
+
+
+def volume_link(q):
+    """A question missing from the open data (1996-1999; 2004-2005 nos.
+    994-1238): the printed Dokument 15 volume that holds it, as a link
+    (maintainer, 2026-11-30: link only, no PDF text or pages)."""
+    try:
+        vols = dok15_volumes(q["session"])
+    except (NotFound, RuntimeError):
+        vols = []
+    hit = [v for v in vols if v[1] <= q["num"] <= v[2]]
+    if not hit:
+        return None
+    v, lo, hi, pdf = hit[0]
+    name = f"Dokument nr. 15:{v}" if v else "Dokument nr. 15"
+    return f"{name} ({long_session(q['session'])}): {pdf}"
+
+
+
+def cmd_question(q, a):
+    if a.page:
+        raise SystemExit("questions have no page numbers on stortinget.no: cite them by number "
+                         "(Dokument nr. 15:N (session)).")
+    if q.get("qid"):
+        url = f"{QPAGE}?qid={q['qid']}"
+    else:
+        nid = q.get("nid") or question_id(q)
+        if not nid:
+            link = volume_link(q) if q["kind"] == "skriftlig" else None
+            raise SystemExit(
+                f"no {q['kind']} question nr. {q['num']} in {long_session(q['session'])} on "
+                "stortinget.no's question pages (written questions are there from 1999-2000)."
+                + (f" It is in the printed volume {link} (a PDF; older volumes are scans): give "
+                   "the user the link." if link else ""))
+        url = f"{QPAGE}?qnid={nid}"
+    page = fetch(url)
+    doc = _prop(page, "presentationDocumentTitleText")
+    if q["num"] is not None:
+        want = rf"(?:[:\s]){q['num']}\s*\({long_session(q['session'])}\)"
+        if not re.search(want, _norm(doc)):
+            raise SystemExit(f"stortinget.no returned {doc or 'another page'!r} for question "
+                             f"{q['num']} ({long_session(q['session'])}); not used.")
+    title = _prop(page, "presentationTitleText")
+    if not title:
+        raise SystemExit(f"no question at {url}")
+    nid = q.get("nid") or (re.search(r"qnid=(\d+)", page) or [None, None])[1]
+    head = [f"# {title}", f"citation: {doc}" if doc else None, f"url: {url}",
+            _prop(page, "presentationSentText") or None,
+            _prop(page, "presentationAnsweredText") or None]
+    parts = []
+    for label, key in (("Spørsmål", "presentationQuestionText"),
+                       ("Begrunnelse", "presentationQuestionReasonText"),
+                       ("Svar", "presentationAnswerText")):
+        t = _field_text(_prop(page, key))
+        if t:
+            parts.append(f"## {label}\n\n{t}")
+    for key in sorted(set(re.findall(r'"(presentation\w*Additional\w*Text|presentationAdditional\w*)"',
+                                     page))):
+        t = _field_text(_prop(page, key))
+        if t:
+            parts.append(f"## Tilleggssvar\n\n{t}")
+    if not doc.startswith("Dokument") and nid:
+        # Oral questions and interpellations: the answer is in the referat.
+        try:
+            x = fetch(f"{API}enkeltsporsmal?NSporsmalId={nid}")
+            day = _field(x, "besvart_dato", 2)[:10]
+            item = _field(x, "dagsorden_saknummer", 2)
+            if day:
+                where = f", agenda item {item}" if item and item != "-1" else ""
+                head.append(f"answer: given orally in the Storting meeting on {day}{where}: read it "
+                            f"with `debate {day}`" + (f" (older meetings: --item {item})" if where else ""))
+        except (NotFound, RuntimeError):
+            pass
+    name = re.sub(r"\W+", "-", doc or f"sporsmal-{nid}").strip("-").lower()
+    deliver("\n\n".join(parts), name, a.out, a.full, "\n".join(h for h in head if h))
+    return 0
+
+
+def _search_props(page):
+    """The search page's props object (pagination and hits)."""
+    dec = json.JSONDecoder()
+    i = page.find('"pagination":')
+    j = page.rfind("{", 0, i)
+    while j > 0:
+        try:
+            obj, _ = dec.raw_decode(page[j:])
+            if isinstance(obj, dict) and "hits" in obj:
+                return obj
+        except ValueError:
+            pass
+        j = page.rfind("{", 0, j)
+    return None
+
+
+def cmd_sporsmal(a):
+    """Search questions as stortinget.no's own search does (/no/sok/ with the
+    question facet)."""
+    q = {"query": a.query, "spoersmaal": FACETS[a.type], "page": a.page}
+    if a.from_session:
+        q["frasesjon"] = long_session(encode_session(a.from_session))
+    if a.to_session:
+        q["tilsesjon"] = long_session(encode_session(a.to_session))
+    url = SEARCH + "?" + urllib.parse.urlencode(q)
+    o = _search_props(fetch(url))
+    if not o:
+        raise SystemExit(f"no search results could be read from {url}")
+    pg = o.get("pagination") or {}
+    print(f"search: {url}")
+    print(f"hits: {pg.get('totalItems', '?')}  page {pg.get('currentPage', '?')} of "
+          f"{pg.get('totalPages', '?')} (20 per page; --page N for more)")
+    for h in o["hits"]:
+        t = (h.get("cardHeaderProps") or {}).get("title") or {}
+        meta = {}
+        for ll in (h.get("cardMetaLinks") or {}).get("linkLists", []):
+            meta[ll.get("label")] = "; ".join(x.get("text", "") for x in ll.get("metadataLinks", []))
+        snip = html.unescape(re.sub(r"<[^>]+>", "", (h.get("cardTextProps") or {}).get("text", "")))
+        print()
+        print(f"{meta.get('Nummer', '')}  {t.get('text', '')}")
+        print(f"  {t.get('href', '')}")
+        if meta.get("Status"):
+            print(f"  {meta['Status']}")
+        if snip:
+            print("  " + re.sub(r"\s+", " ", snip).strip()[:300])
+    return 0
+
+
 def main(argv=None):
     if hasattr(signal, "SIGPIPE"):
         # `… | head` ends quietly, without a BrokenPipeError traceback.
@@ -1191,6 +1424,12 @@ def main(argv=None):
             sp.add_argument("--page", help="printed page(s) from the PDF: 4 or 4-6")
             sp.add_argument("--out", help="folder for long texts (default: current folder)")
             sp.add_argument("--full", action="store_true", help="print long texts too")
+    sp = sub.add_parser("sporsmal", help="search questions as stortinget.no's search does")
+    sp.add_argument("query")
+    sp.add_argument("--type", choices=sorted(FACETS), default="skriftlige")
+    sp.add_argument("--from-session")
+    sp.add_argument("--to-session")
+    sp.add_argument("--page", type=int, default=1)
     sp = sub.add_parser("list")
     sp.add_argument("type", choices=["innstilling", "referat", "dok8", "dok12", "dokumentserie",
                                      "lovvedtak", "innberetning"])
@@ -1218,7 +1457,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     return {"resolve": cmd_resolve, "get": cmd_get, "pdf": cmd_pdf, "sak": cmd_sak,
             "list": cmd_list, "vedtak": cmd_vedtak, "debate": cmd_debate,
-            "stid": cmd_stid}[a.cmd](a)
+            "stid": cmd_stid, "sporsmal": cmd_sporsmal}[a.cmd](a)
 
 
 if __name__ == "__main__":

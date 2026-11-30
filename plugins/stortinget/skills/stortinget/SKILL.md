@@ -1,22 +1,23 @@
 ---
 name: stortinget
 description: >
-  Use when the user needs Storting documents, cases, decisions or debates from
-  stortinget.no (1993-94 onwards): innstillinger (Innst. 106 L (2024–2025), Innst.
-  S./O. nr., Budsjett-innst.), Stortingstidende/referater (a meeting date, S.tid.
-  s. 3696), Lovvedtak, Besl. O., representantforslag (Dok. 8), grunnlovsforslag
-  (Dok. 12), Dokumentserien (Dokument 3 Riksrevisjonen, Dokument 4 Sivilombudet
-  …), innberetninger, stortingsvedtak (anmodningsvedtak) and a case's saksgang.
-  Triggers: "hva sa komiteen i Innst. …", "finn debatten om …", "hent Dok. 8:5 S",
-  "vedtak nr. 18 (2024-2025)", a printed-page pinpoint, a stortinget.no link.
-  Authentic text from the stortinget.no reading view; printed-page pinpoints from
-  the PDFs; no login, no browser. Do NOT use first for: "forarbeidene til lov X"
-  (lovdata-pro lists them, then hands the Storting documents back here);
-  propositions, Meld. St., NOU (regjeringen.no: link only); pre-1996 bills
-  (lovdata-pro); statutes (lovdata-api); Stortingsforhandlinger before 1993-94.
+  Use when the user needs Storting documents, cases, decisions, debates or
+  questions from stortinget.no (1993-94 onwards): innstillinger (Innst. 106 L
+  (2024–2025), Innst. S./O. nr., Budsjett-innst.), Stortingstidende/referater (a
+  meeting date, S.tid. s. 3696), Lovvedtak, Besl. O., Dok. 8, Dok. 12,
+  Dokumentserien (Dokument 3 Riksrevisjonen, Dokument 4 Sivilombudet …),
+  innberetninger, stortingsvedtak (anmodningsvedtak), a case's saksgang, written
+  questions (Dokument nr. 15:2815, skriftlig spørsmål), interpellasjoner.
+  Triggers: "hva sa komiteen i Innst. …", "finn debatten om …", "hva svarte
+  statsråden på …", "vedtak nr. 18 (2024-2025)", a printed-page pinpoint, a
+  stortinget.no link. Authentic text; printed pages from the PDFs; no login, no
+  browser. Do NOT use first for: "forarbeidene til lov X" (lovdata-pro lists them,
+  then hands the Storting documents back here); propositions, Meld. St., NOU
+  (regjeringen.no: link only); pre-1996 bills (lovdata-pro); statutes
+  (lovdata-api); Stortingsforhandlinger before 1993-94.
 ---
 
-# Stortinget — documents, cases, decisions and debates
+# Stortinget — documents, cases, decisions, debates and questions
 
 **First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it.
 
@@ -48,6 +49,8 @@ for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skil
 | Debates (referater) | a meeting date; S.tid. (2024–2025) s. 3696 | 1993–94 on (partial), fully from about 2000 |
 | Stortingsvedtak | Vedtak nr. 18 (2024–2025), anmodningsvedtak | 1999–2000 on |
 | Cases (saker) | sak id, or any document in the case | case data from 1986–87 |
+| Written questions and answers | Dokument nr. 15:2815 (2025–2026); skriftlig spørsmål nr. 5 (2024–2025) | 1999–2000 on (2004–05 nos. 994–1238 and 1996–99: PDF link only) |
+| Interpellations, question time | Interpellasjon nr. 23 (2024–2025); a question page link | question text; the answer is in the meeting's referat |
 
 **Not covered — say so and stop:**
 
@@ -80,6 +83,9 @@ python3 $S pdf "Dokument nr. 4 (2001-2002)"             # the PDF link(s)
 python3 $S sak "Innst. 106 L (2024-2025)"               # the case: saksgang, documents, committee
 python3 $S sak 97340                                    # by sak id
 python3 $S sak "Prop. 95 L (2023-2024)"                 # the case a government document went to
+python3 $S get "Dokument nr. 15:2815 (2025-2026)"       # a written question and the minister's answer
+python3 $S get "Interpellasjon nr. 23 (2024-2025)"      # question text + where the debate is
+python3 $S sporsmal "korttidsutleie"                    # search written questions as stortinget.no does
 python3 $S debate 2025-05-15 --out /mnt/user-data/outputs           # a Storting meeting
 python3 $S debate 2002-02-19 --chamber odelstinget --out /mnt/user-data/outputs
 python3 $S debate 2005-12-12 --agenda                   # older meeting: the items with titles only
@@ -173,6 +179,31 @@ item's number, run `debate` with that date: its outline lists each
   alone, then read the names.
 - To find the debate on a document, run `sak` on it: the case lists the
   meetings (`referat` lines) where it was debated and voted on.
+
+### Questions
+
+- **Written questions** (*Dokument nr. 15:N (session)*, N = the question's
+  number): `get` prints the question, the asker's reasons ("Begrunnelse")
+  and the minister's answer ("Svar", and any "Tilleggssvar"), each
+  beginning with the speaker's name as on the page. The script checks that
+  stortinget.no returned that number and session (its two id series are
+  easily mixed up) and refuses otherwise.
+- **Not on the question pages:** 1996–1999 and 2004–05 nos. 994–1238
+  exist only in the printed Dokument 15 volumes (PDFs; the 1996–98 ones are
+  scans). `get` then names the volume and gives its link: pass the link
+  on, do not read the PDF. Questions are cited by number, not page.
+- **Interpellations and question time:** `get` prints the question; the
+  answer and debate are in the meeting's referat: the header names the
+  date and agenda item, so run `debate DATE` (with `--item N` for older
+  meetings). A page link to any question (`?qnid=…` or `?qid=…`) works
+  with `get` too.
+- **Finding questions by subject:** `sporsmal "TEXT"` runs stortinget.no's
+  own search with its question filter (`--type skriftlige` default,
+  `interpellasjoner`, `muntlige`, `sporretime`, `alle`;
+  `--from-session`/`--to-session`; `--page N`, 20 hits a page), so the hits
+  match what the user sees on the site. It is the site's relevance search,
+  not an exact phrase search: say so if the user needs every question that
+  uses a word.
 
 ### Cases and decisions
 
