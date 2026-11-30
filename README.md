@@ -18,7 +18,7 @@ These skills each connect Claude to a single legal database. Install the ones yo
 | [`lovdata-pro`](plugins/lovdata-pro/skills/lovdata-pro/README.md) | Norwegian case law and preparatory works from Lovdata Pro |
 | [`nbno`](plugins/nbno/skills/nbno/README.md) | Documents from the National Library of Norway (Nasjonalbiblioteket) |
 | [`norges-traktater`](plugins/norges-traktater/skills/norges-traktater/README.md) | Norway's treaty register |
-| [`stortinget`](plugins/stortinget/skills/stortinget/README.md) | Storting documents (Innstillinger, debates, Lovvedtak, Dok. 8/12, Dokumentserien), cases and decisions, 1993–94 onwards, with printed-page pinpoints |
+| [`stortinget`](plugins/stortinget/skills/stortinget/README.md) | Storting documents (Innstillinger, debates, Lovvedtak, Dok. 8/12, Dokumentserien), 1993–94 onwards, with printed-page pinpoints |
 | [`untc`](plugins/untc/skills/untc/README.md) | UN Treaty Collection — treaty texts and ratification status |
 
 ## Niche retrieval skills
