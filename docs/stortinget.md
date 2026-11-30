@@ -19,6 +19,19 @@ unless marked otherwise.
 **Lovdata Pro side-by-side:** done in Cowork 2026-11-30 (see "Lovdata vs.
 Stortinget").
 
+## Maintainer's decisions (2026-11-30)
+
+- **Name:** plugin and skill `stortinget`.
+- **Language:** SKILL.md in English; Norwegian document types and citation
+  forms kept verbatim; Norwegian trigger words in the description.
+- **Scope of v1:** all of phase 1 (cases, Innstillinger, Referater,
+  Lovvedtak/Besl. O., Dok. 8, Dok. 12, Dokumentserien, Stortingsvedtak,
+  Innberetninger, regjeringen.no links).
+- **Page pinpoints:** in v1, from the printed page numbers in the PDFs.
+- **Handover from lovdata-pro:** decided later, after the skill has been
+  tested in Cowork. Until then lovdata-pro gives the stortinget.no link only
+  when Lovdata has no text (1.5.6–1.5.7).
+
 ## Summary
 
 - **Modern documents:** Stortinget's open-data API (data.stortinget.no)
