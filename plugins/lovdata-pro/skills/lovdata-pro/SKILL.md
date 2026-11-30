@@ -3,18 +3,18 @@ name: lovdata-pro
 description: >
   Use for Norwegian legal sources behind the Lovdata Pro login that the free
   `lovdata-api` skill lacks: case law (Høyesterett, lagmannsrett, tingrett,
-  special courts such as Trygderetten, Arbeidsretten, jordskifte), forarbeider and
-  Storting documents, rundskriv, uttalelser (Lovavdelingen, Sivilombudet),
+  special courts: Trygderetten, Arbeidsretten, jordskifte), forarbeider (also a
+  law's list of them), rundskriv, uttalelser (Lovavdelingen, Sivilombudet),
   decisions of nemnder (KOFA, Finansklagenemnda …), and the history of laws and
   regulations (earlier and original texts, repealed acts, Lovtidend, local
   forskrifter). Needs the Cowork built-in browser. Triggers: references like
   HR-YYYY-N, Rt. YYYY s. N, RG, LB-/LG-YYYY-N, TOSL-YYYY-N, TRR-, AR-, ND YYYY s.
   N, KOFA-, FinKN-, SOM-, JDLOV-, rundskriv G-2019-3, Ot.prp./Prop. N L, NOU
-  YYYY:N, Innst., LOV-/FOR-; asks like "find the Holship judgment", "hent
-  forarbeidene til mineralloven", "aml. § 14-9 slik den lød i 2019", "Norske Lov
-  1687 as enacted". Use even if Lovdata isn't named. Do NOT use for: current
-  lov/forskrift text (lovdata-api); Meld. St.; finding a lawyer; legal theory that
-  needs no document text.
+  YYYY:N, LOV-/FOR-; asks like "find the Holship judgment", "hent forarbeidene til
+  mineralloven", "aml. § 14-9 slik den lød i 2019". Use even if Lovdata isn't
+  named. Do NOT use for: current lov/forskrift text (lovdata-api); Meld. St.;
+  Storting documents' text (stortinget skill, if installed); finding a lawyer;
+  legal theory needing no text.
 ---
 
 # Lovdata Pro — rettspraksis, forarbeider, rundskriv, uttalelser og nemnder
@@ -151,8 +151,15 @@ kandidatlisten, klar for `__lp.load([...])`), og når de er aktuelle:
   kanonisk kilde er regjeringen.no).
 - **`stortinget`** — siden på stortinget.no med dokumentets autentiske tekst
   (Innst., Dok. 8, Dok. 12, andre Dokument-serier, Besl. O., Lovvedtak; fra
-  1993–99 og utover). Bruk den bare når Lovdata ikke har teksten (se
-  `metadataOnly` og Feilhåndtering): gi brukeren lenken, ikke hent den.
+  1993–99 og utover). **Er stortinget-skill-en tilgjengelig, hent
+  Storting-dokumenter med den** (autentisk tekst, trykte sidetall,
+  debatter): last den og gi den referansen. **Unntak: sidetall.** Har
+  dokumentet ingen trykte sidetall på stortinget.no (stortinget-skill-en
+  sier `pages: none` eller `PDF page numbers`), hent det her: linjene
+  «Side N» i teksten er de trykte sidene. Finnes ingen slike linjer, si det.
+  Ellers bruk lenken bare når
+  Lovdata ikke har teksten (se `metadataOnly` og Feilhåndtering): gi
+  brukeren lenken, ikke hent den.
 
 `parsed:false`: prøv `load(pro2_ref)`; ellers Steg 3 med `search_hint`, og
 verifiser treffet.
@@ -324,6 +331,12 @@ referansen (`Rt-1990-…`). Hele listen: `references/lovdata-pro-mapping.md`.
 For forarbeidene til en *endring*: finn endringsloven med
 `backlinks(lov, "endringslover")` og slå opp dens `RFA`.
 
+4. **Stortingsdokumentene på listen** (Innst., Lovvedtak, Besl. O., Dok. 8,
+   debattene): er stortinget-skill-en tilgjengelig, hent tekst, trykte
+   sidetall og debatt der, ikke i Lovdata (sidetall likevel her når
+   stortinget.no ikke har dem). NOU og Prop./Ot.prp. hentes her.
+   Oppgi lovens LOV-id og ikrafttredelse fra Lovdata i svaret.
+
 ---
 
 ## Sitatformat
@@ -374,7 +387,8 @@ som regel hva du skal gjøre.
 - **`not_logged_in`** → be brukeren logge inn (Steg 0 punkt 4). Ikke debugg
   videre.
 - **`not_found`** → ga `resolve` en `stortinget`-lenke, har Lovdata ikke
-  dokumentet: si det, gi lenken og stopp (ikke søk, ikke Klassisk). Ellers:
+  dokumentet: si det, og hent det med stortinget-skill-en hvis den er
+  tilgjengelig; ellers gi lenken og stopp (ikke søk, ikke Klassisk). Ellers:
   sjekk referansen, prøv `pro2_ref` eller Steg 3. Sjekk dekningsgrensene i
   `references/lovdata-pro-mapping.md` (lovproposisjoner fra 1984/85, NOU-er
   fra 1994, lovinnstillinger fra 1991/92; andre innstillinger fra

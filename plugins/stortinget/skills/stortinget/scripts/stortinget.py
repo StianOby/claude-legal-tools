@@ -47,8 +47,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.1.4"
-UA = "stortinget-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.5"
+UA = "stortinget-skill/0.1.5 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -633,7 +633,8 @@ def pdf_with_pages(data, years, first=None, last=None):
     note = ""
     if offset is None:
         offset = 1  # PDF page numbers, 1-based
-        note = "NOTE: no printed page numbers found; [s. N] are PDF page numbers."
+        note = ("NOTE: no printed page numbers found; [s. N] are PDF page numbers; "
+                "for printed page numbers use lovdata-pro: its text marks the pages (\"Side N\") where Lovdata has them.")
     out = []
     for i, t in enumerate(pages):
         n = i + offset
@@ -664,6 +665,12 @@ def outline(text, limit=60):
                 ln += " — " + (nxt[:160] + "…" if len(nxt) > 160 else nxt)
         heads.append(ln)
     return heads[:limit] + ([f"… {len(heads) - limit} more headings"] if len(heads) > limit else [])
+
+
+# Where stortinget.no has no printed pages, Lovdata Pro may (maintainer,
+# 2026-11-30).
+NO_PAGES = ("For a page pinpoint use lovdata-pro: its text marks the pages (\"Side N\") "
+            "where Lovdata has them; if it has none either, cite the section.")
 
 
 def deliver(text, name, out_dir, full, header):
@@ -840,10 +847,12 @@ def cmd_get(a):
         head.append(note)
     if meta["pdfs"]:
         head.append("pdf: " + " ".join(meta["pdfs"]))
+    else:
+        head.append("pages: none on stortinget.no (no PDF). " + NO_PAGES)
     if a.page:
         if not meta["pdfs"]:
             raise SystemExit("this document has no PDF on stortinget.no, so it has no printed pages "
-                             "(web text only; give the section instead).")
+                             "here (web text only). " + NO_PAGES)
         first, last = page_range(a.page)
         text, note = pdf_with_pages(fetch(meta["pdfs"][0], binary=True), _years(r["session"]), first, last)
         head.append("source: PDF text, printed pages (line-end hyphens and running heads as printed)")

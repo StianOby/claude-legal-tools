@@ -540,4 +540,22 @@ The second round (T1–T6, 0.1.3): T1, T3, T4, T5, T6 passed, T2 partly.
 then `sak` → Innst. → quotes with page; lovdata-pro was never loaded,
 although the description sends "a law's list of preparatory works" there.
 The answer was right for the Storting part but lacked the amending law's
-LOV id and in-force date. Open for the maintainer's decision.
+LOV id and in-force date.
+
+**Decided (maintainer, 2026-11-30): lovdata-pro first for "forarbeidene
+til lov X"**, then stortinget for the Storting documents. lovdata-pro
+(1.5.8) gives the list (`RFA`), the LOV id and in-force date, and fetches
+NOU and Prop.; with stortinget available it fetches Innst., Lovvedtak,
+Besl. O., Dok. 8 and debates there (authentic text, printed pages), also on
+`not_found` and in place of the bare link. Its description no longer lists
+"Innst." as a trigger and excludes Storting documents' text when stortinget
+is installed. stortinget (0.1.5) says "Do NOT use first for forarbeidene
+til lov X", and without lovdata-pro falls back to `sak` on the Prop. and
+says the law's data were not checked in Lovdata.
+
+**Pages from Lovdata (maintainer, 2026-11-30):** where stortinget.no has no
+printed page numbers (no PDF, 1993–99; or unreadable numbers), stortinget
+routes the page pinpoint to lovdata-pro, whose text marks pages as "Side N"
+where Lovdata has them. The `get` header says `pages: none on
+stortinget.no`; `--page` and the PDF-numbers `NOTE:` say the same. The
+quotation still comes from stortinget's text.

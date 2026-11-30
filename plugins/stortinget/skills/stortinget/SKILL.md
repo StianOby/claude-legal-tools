@@ -1,7 +1,19 @@
 ---
 name: stortinget
-description: |
-  Use when the user needs Storting documents, cases, decisions or debates from stortinget.no (1993-94 onwards): innstillinger (Innst. 106 L (2024–2025), Innst. S./O. nr., Budsjett-innst.), Stortingstidende/referater (a meeting date, S.tid. s. 3696), Lovvedtak, Besl. O., representantforslag (Dok. 8), grunnlovsforslag (Dok. 12), Dokumentserien (Dokument 3 Riksrevisjonen, Dokument 4 Sivilombudet …), innberetninger, stortingsvedtak (anmodningsvedtak) and a case's saksgang. Triggers: "hva sa komiteen i Innst. …", "finn debatten om …", "hent Dok. 8:5 S", "vedtak nr. 18 (2024-2025)", a printed-page pinpoint, a stortinget.no link. Authentic text from the stortinget.no reading view; printed-page pinpoints from the PDFs; no login, no browser. Do NOT use for: propositions, Meld. St., NOU (regjeringen.no: link only); a law's list of preparatory works or pre-1996 bills (lovdata-pro); statutes (lovdata-api); Stortingsforhandlinger before 1993-94 (historical archive, not covered).
+description: >
+  Use when the user needs Storting documents, cases, decisions or debates from
+  stortinget.no (1993-94 onwards): innstillinger (Innst. 106 L (2024–2025), Innst.
+  S./O. nr., Budsjett-innst.), Stortingstidende/referater (a meeting date, S.tid.
+  s. 3696), Lovvedtak, Besl. O., representantforslag (Dok. 8), grunnlovsforslag
+  (Dok. 12), Dokumentserien (Dokument 3 Riksrevisjonen, Dokument 4 Sivilombudet
+  …), innberetninger, stortingsvedtak (anmodningsvedtak) and a case's saksgang.
+  Triggers: "hva sa komiteen i Innst. …", "finn debatten om …", "hent Dok. 8:5 S",
+  "vedtak nr. 18 (2024-2025)", a printed-page pinpoint, a stortinget.no link.
+  Authentic text from the stortinget.no reading view; printed-page pinpoints from
+  the PDFs; no login, no browser. Do NOT use first for: "forarbeidene til lov X"
+  (lovdata-pro lists them, then hands the Storting documents back here);
+  propositions, Meld. St., NOU (regjeringen.no: link only); pre-1996 bills
+  (lovdata-pro); statutes (lovdata-api); Stortingsforhandlinger before 1993-94.
 ---
 
 # Stortinget — documents, cases, decisions and debates
@@ -45,6 +57,13 @@ for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skil
   it went to (Innstilling, debates, decision). Never fetch regjeringen.no (it
   blocks Anthropic's cloud): give the user the link. For the text, a law's
   list of preparatory works, or Ot.prp. before 1996–97, use **lovdata-pro**.
+- **"Forarbeidene til lov X"** (a law's preparatory works): start with
+  **lovdata-pro**, which has Lovdata's list of them and the law's LOV id
+  and in-force date, and fetches NOU and Prop.; it hands the Storting
+  documents (Innst., Lovvedtak, debates) back to this skill for their
+  text and printed pages. Without lovdata-pro (not installed, no login):
+  `sak "Prop. … L (…)"` gives the Storting's part, and say that the law's
+  LOV id and in-force date are not checked in Lovdata.
 - **Before 1993–94** the Storting's documents are scans in the historical
   archive (Stortingsforhandlinger, 1814–2005), which this skill does not
   cover yet. Point the user to
@@ -115,10 +134,14 @@ page is the printed one, not the PDF's page count:
 
 - Dokument 12 continues the series' numbering: Dokument 12:2 (2003–2004)
   starts at page 7, and has no page 2.
-- If the numbers cannot be read, the header says `NOTE: … PDF page numbers`:
-  tell the user the page numbers are the PDF's, not the printed ones.
-- 1993–99 documents have no PDF: there are no page numbers to cite; give
-  the chapter instead.
+- **No printed pages here → lovdata-pro.** 1993–99 documents have no PDF
+  (the header says `pages: none on stortinget.no`), and some PDFs have no
+  readable numbers (`NOTE: … PDF page numbers`). For a page pinpoint, load
+  **lovdata-pro** and fetch the same document there: its text marks the
+  printed pages as "Side N" lines where Lovdata has them. Keep quoting
+  from this skill's text; take only the page from Lovdata. If Lovdata has
+  no page markers (or only metadata), say so and cite the section; never
+  cite PDF page numbers as printed ones.
 
 For a Stortingstidende page (S.tid. 2024–2025 s. 3696), use `stid`. It finds
 the meeting whose PDF holds the page (a few PDF downloads: 5–60 s) and
