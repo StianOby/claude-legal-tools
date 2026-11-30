@@ -246,6 +246,16 @@ the Cowork docs (claude.com/docs/cowork/guide/plugins) and test in Cowork.
   letters stay as typed (a heading's style already shows it is a heading).
   A further exception needs the maintainer's decision and a note in the
   skill's doc; `docs/hudoc.md` is the worked example.
+- **Prefer searching as the source searches.** Where a source's own search
+  is imperfect, the default is to send the query its interface builds
+  (found in the page's configuration or scripts) and say in SKILL.md how it
+  falls short: users compare results with what they get on the site itself.
+  When a more precise route is possible, describe it to the maintainer with
+  its cost (extra code, downloads, challenges) and its gain in precision,
+  and let the maintainer weigh the trade-off; do not build it unasked.
+  Example: hudoc `search --law` sends HUDOC's own section query; a local
+  search between the headings was offered and declined (2026-11-30,
+  `docs/hudoc.md`).
 - **Corpora: live lookup or a persistent local copy, never a session-only
   cloud copy.** For a skill over a downloadable corpus (first case:
   nem-vedtak; why it is not bundled: `docs/nem-vedtak.md`), fetch a single
