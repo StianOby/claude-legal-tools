@@ -1,0 +1,1036 @@
+#!/usr/bin/env python3
+"""stortinget.py — Storting documents, cases, decisions and debates from
+stortinget.no and its open data (data.stortinget.no, NLOD).
+
+  stortinget.py resolve REF
+  stortinget.py get     REF [--page P] [--out DIR] [--full]
+  stortinget.py pdf     REF
+  stortinget.py sak     REF|SAKID
+  stortinget.py list    TYPE --session S [--grep TEXT] [--limit N]
+  stortinget.py vedtak  --session S [--sak ID] [--number N] [--grep TEXT] [--type T]
+  stortinget.py debate  DATE|ID [--chamber C] [--out DIR] [--full]
+  stortinget.py stid    --session S --page P
+
+REF is a citation (Innst. 106 L (2024-2025), Innst. S. nr. 200 (1995-96),
+Budsjett-innst. S. nr. 6 (2001-2002), Dok. 8:5 S (2024-2025), Dokument 12:2
+(2003-2004), Dokument nr. 4 (2001-2002), Dokument 4:1 (2024-2025),
+Lovvedtak 5 (2024-2025), Besl. O. nr. 51 (2006-2007), Innberetning 3
+(2024-2025)), a Stortinget id (inns-202425-106l, dok4-200102), or a
+stortinget.no URL.
+
+Text comes from the reading view on stortinget.no (what the reader sees),
+written out by the repo's source-text rules; page pinpoints come from the
+printed page numbers in the document's PDF. Standard library, plus pypdf for
+PDFs (installed from the lock in this folder when missing).
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import io
+import json
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections import Counter
+from datetime import date
+from html.parser import HTMLParser
+from pathlib import Path
+
+from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
+                         finish, list_label, ol_kind, ol_start, plain,
+                         superscript)
+
+VERSION = "0.1.0"
+UA = "stortinget-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+WEB = "https://www.stortinget.no"
+API = "https://data.stortinget.no/eksport/"
+PUB = WEB + "/no/Saker-og-publikasjoner/"
+SCRIPTS = Path(__file__).resolve().parent
+CONSTRAINTS = SCRIPTS / "requirements.txt"
+
+# Text longer than this goes to a file; the answer prints the outline.
+INLINE_LIMIT = 40000
+# stortinget.no asks robots for 5 s; this is an interactive tool making a
+# handful of requests, so it keeps a 1 s gap (data.stortinget.no: 100/min).
+WEB_GAP = 1.0
+
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+
+
+class NotFound(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- fetching
+
+_last_web = [0.0]
+
+
+def fetch(url, binary=False, tries=3):
+    if url.startswith(WEB):
+        wait = _last_web[0] + WEB_GAP - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _last_web[0] = time.time()
+    last = None
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read()
+            return data if binary else data.decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                raise NotFound(url)
+            last = e
+            if e.code == 429:
+                time.sleep(20)
+            elif e.code < 500:
+                break
+        except Exception as e:  # network hiccup
+            last = e
+        time.sleep(2 * (i + 1))
+    raise RuntimeError(f"fetch failed: {url}: {last}")
+
+
+# ---------------------------------------------------------------- citations
+
+_YEAR_PAIR = re.compile(r"(1[89]\d\d|20\d\d)\s*[-–/]\s*(\d{2,4})")
+
+
+def encode_session(text):
+    """'2024-2025', '(1995-96)', '1999-2000' -> '202425', '199596', '199900'."""
+    m = _YEAR_PAIR.search(text or "")
+    if not m:
+        return None
+    return m.group(1) + m.group(2)[-2:]
+
+
+def long_session(sess):
+    y = int(sess[:4])
+    return f"{y}-{y + 1}"
+
+
+def session_of_date(d):
+    """The session (starting 1 October) a meeting date belongs to: '202425'."""
+    y = d.year if d.month >= 10 else d.year - 1
+    return f"{y}{str(y + 1)[-2:]}"
+
+
+# id prefix -> (web path, API publication type)
+KINDS = {
+    "inns": ("Publikasjoner/Innstillinger/Stortinget", "innstilling"),
+    "inno": ("Publikasjoner/Innstillinger/Odelstinget", "innstilling"),
+    "innb": ("Publikasjoner/Innstillinger/Budsjett", "innstilling"),
+    "dok8": ("Publikasjoner/Representantforslag", "dok8"),
+    "dok12": ("Publikasjoner/Grunnlovsforslag", "dok12"),
+    "dok": ("Publikasjoner/Dokumentserien", "dokumentserie"),
+    "vedtak": ("Vedtak/Beslutninger/Lovvedtak", "lovvedtak"),
+    "beso": ("Vedtak/Beslutninger/Odelstinget", "lovvedtak"),
+    "iber": ("Publikasjoner/Innberetninger", "innberetning"),
+    "refs": ("Publikasjoner/Referater/Stortinget", "referat"),
+}
+CHAMBERS = {"s": "Stortinget", "o": "Odelstinget", "l": "Lagtinget"}
+
+
+def _num(n, letter, sess):
+    # From 2016-17 the id carries the citation's letter (inns-202425-106l);
+    # before, none (inns-201213-010): L and S share one number series.
+    letter = (letter or "").lower()
+    if int(sess[:4]) < 2016 or letter not in ("l", "s"):
+        letter = ""
+    return f"{int(n):03d}{letter}"
+
+
+def _norm(s):
+    return re.sub(r"\s+", " ", s.replace("–", "-").replace("—", "-")).strip()
+
+
+def parse_ref(ref):
+    """Citation, id or URL -> dict(id, kind, session); None if not understood."""
+    s = _norm(ref)
+    m = re.search(r"stortinget\.no/no/Saker-og-publikasjoner/(?:Publikasjoner|Vedtak)/.*?/"
+                  r"((?:inns|inno|innb|dok\d+|vedtak|beso|iber|refs)-\d{6}[-\w]*)", s, re.I)
+    if m:
+        return _from_id(m.group(1))
+    m = re.fullmatch(r"(inns|inno|innb|dok\d+|vedtak|beso|iber|refs)-\d{6}(?:-[\w-]+)?", s, re.I)
+    if m:
+        return _from_id(s)
+    m = re.fullmatch(r"([sol])(\d{6})", s, re.I)
+    if m:
+        return {"id": s.lower(), "kind": "ref-old", "session": _old_meeting_session(s)}
+
+    def mk(prefix, num, sess, letter=""):
+        return {"id": f"{prefix}-{sess}-{_num(num, letter, sess)}",
+                "kind": prefix, "session": sess}
+
+    pats = [
+        (r"Budsjett-?\s*innst\.?\s*S\.?\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", lambda m, se: mk("innb", m[1], se)),
+        (r"Innst\.?\s*([OS])\.?\s*nr\.?\s*(\d+)\s*\(([^)]+)\)",
+         lambda m, se: mk("inno" if m[1].upper() == "O" else "inns", m[2], se)),
+        (r"Innst\.?\s*(\d+)\s*([LSE]?)\s*\(([^)]+)\)", lambda m, se: mk("inns", m[1], se, m[2])),
+        (r"(?:Dok(?:ument)?\.?\s*(?:nr\.?\s*)?8\s*:\s*|Representantforslag\s*(?:nr\.?\s*)?)(\d+)\s*([LS]?)\s*\(([^)]+)\)",
+         lambda m, se: mk("dok8", m[1], se, m[2])),
+        (r"(?:Dok(?:ument)?\.?\s*(?:nr\.?\s*)?12\s*:\s*|Grunnlovsforslag\s*(?:nr\.?\s*)?)(\d+)\s*\(([^)]+)\)",
+         lambda m, se: mk("dok12", m[1], se)),
+        (r"Lovvedtak\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", lambda m, se: mk("vedtak", m[1], se)),
+        (r"Besl\.?\s*O\.?\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", lambda m, se: mk("beso", m[1], se)),
+        (r"Innberetning\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", lambda m, se: mk("iber", m[1], se)),
+    ]
+    for pat, build in pats:
+        m = re.match(pat, s, re.I)
+        if m:
+            sess = encode_session(m.groups()[-1])
+            if sess:
+                return build(m, sess)
+    m = re.match(r"Dok(?:ument)?\.?\s*(?:nr\.?\s*)?(\d+)(?:\s*:\s*(\d+))?\s*\(([^)]+)\)", s, re.I)
+    if m and m[1] not in ("8", "12"):
+        sess = encode_session(m[3])
+        if sess:
+            sub = f"-{int(m[2]):03d}" if m[2] else ""
+            return {"id": f"dok{m[1]}-{sess}{sub}", "kind": "dok", "session": sess}
+    return None
+
+
+def _from_id(pid):
+    pid = pid.lower().rstrip("/")
+    m = re.match(r"([a-z]+?)(\d*)-(\d{6})", pid)
+    prefix = m[1] + m[2]
+    kind = prefix if prefix in KINDS else ("dok" if m[1] == "dok" else None)
+    if kind is None:
+        return None
+    return {"id": pid, "kind": kind, "session": m[3]}
+
+
+def _old_meeting_session(mid):
+    d = date(2000 + int(mid[1:3]) if int(mid[1:3]) < 80 else 1900 + int(mid[1:3]),
+             int(mid[3:5]), int(mid[5:7]))
+    return session_of_date(d)
+
+
+def web_url(r):
+    if r["kind"] == "ref-old":
+        chamber = CHAMBERS[r["id"][0]]
+        return f"{PUB}Publikasjoner/Referater/{chamber}/{long_session(r['session'])}/{r['id'][1:]}/"
+    path = KINDS[r["kind"]][0]
+    return f"{PUB}{path}/{long_session(r['session'])}/{r['id']}/"
+
+
+def api_list(ptype, sess):
+    """The API's publication list for a type and session: [{id, title, date, pdfs, formats}]."""
+    x = fetch(f"{API}publikasjoner?publikasjontype={ptype}&sesjonid={long_session(sess)}")
+    out = []
+    for rec in re.findall(r"<publikasjon>(.*?)</publikasjon>", x, re.S):
+        g = lambda t: (re.search(rf"<{t}>([^<]*)</{t}>", rec) or [None, ""])[1]
+        out.append({"id": g("id"), "title": html.unescape(g("tittel")),
+                    "date": g("dato")[:10] if not g("dato").startswith("0001") else "",
+                    "pdfs": re.findall(r"<d4p1:string>(https?://[^<]+\.pdf)</d4p1:string>", rec),
+                    "formats": re.findall(r"<d4p1:string>(HTML|XML)</d4p1:string>", rec)})
+    return out
+
+
+def _by_title(r, ref):
+    """Find the id in the session list when the built id has no page
+    (a few 2016-17 documents are cited without L/S, e.g. Innst. 253)."""
+    if r["kind"] == "ref-old":
+        return None
+    ptype = KINDS[r["kind"]][1]
+    want = _norm(ref).lower()
+    for p in api_list(ptype, r["session"]):
+        if _norm(p["title"]).lower() == want and p["id"].lower() != r["id"]:
+            return _from_id(re.sub(r"[^\w-].*$", "", p["id"]))
+    return None
+
+
+def _letter_variants(r):
+    """From 2016-17 a page id carries L/S even where the citation (and the
+    API id) has none: Innst. 253 (2016-2017) is at inns-201617-253s."""
+    if r["kind"] in ("inns", "dok8") and int(r["session"][:4]) >= 2016 \
+            and re.search(r"-\d{3}$", r["id"]):
+        return [dict(r, id=r["id"] + x) for x in ("s", "l")]
+    return []
+
+
+# ---------------------------------------------------------------- HTML → text
+
+BLOCK = {"p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote",
+         "section", "table", "ul", "ol", "dd", "dt", "dl", "pre", "article"}
+SKIP_CLASSES = ("video", "sr-only", "footnote-back", "table-of-content", "xmlimport-navigation")
+
+
+class _Conv(HTMLParser):
+    """The reading view (div.bigdoc-content) to text, by the source-text
+    rules: paragraphs as lines, #/## headings, [fn N] footnotes, list
+    numbers as drawn, tables as ' | ' rows, *italic* and **bold**."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out = []          # finished lines (None = paragraph break)
+        self.buf = []          # current block text
+        self.stack = []        # (tag, closer, attrs-class)
+        self.skip = 0
+        self.lists = []        # [kind, n] per open list
+        self.pending_label = ""
+        self.row = None        # current table row: list of cells
+        self.cell = None
+        self.heading = 0
+        self.in_fn_container = 0
+        self.fn_ref = 0
+        self.seen_sections = set()
+
+    # -- helpers
+    def _flush(self):
+        text = "".join(self.buf)
+        self.buf = []
+        if self.cell is not None:
+            self.cell.append(text)
+            return
+        text = re.sub(r"[ \t\r\n\f]+", " ", text.translate(SPACES)).strip()
+        if not text or not re.search(r"[^\x02-\x05 ]", text):
+            return
+        if self.pending_label:
+            text = self.pending_label + text
+            self.pending_label = ""
+        if self.heading:
+            text = "#" * min(self.heading, 3) + " " + plain(text)
+        self.out.append(text)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        cls = a.get("class") or ""
+        if self.skip or tag in ("script", "style", "button", "noscript", "svg") or \
+                any(c in cls for c in SKIP_CLASSES) or a.get("hidden") is not None:
+            if tag not in ("br", "img", "input", "hr"):
+                self.skip += 1
+            return
+        if "data-bigdoc-section" in a:
+            # Short documents repeat their only section as an intro block.
+            sid = a.get("id")
+            if sid in self.seen_sections:
+                self.skip += 1
+                return
+            self.seen_sections.add(sid)
+        closer = None
+        if "footnotecontainer" in cls:
+            self._flush()
+            self.in_fn_container += 1
+            closer = "fnc"
+        if tag in BLOCK:
+            self._flush()
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            # Chapter headings are h2 with class "h1"; sub-sections h2/h3.
+            lvl = 1 if "h1" in cls.split() else int(tag[1])
+            self.heading = lvl
+        elif tag == "br":
+            self.buf.append("\n") if self.cell is not None else self._flush()
+        elif tag == "ol":
+            kind = ol_kind(" ".join(f'{k}="{v}"' for k, v in attrs if v is not None))
+            self.lists.append(["ol", ol_start(" ".join(f'{k}="{v}"' for k, v in attrs if v is not None)) - 1, kind])
+        elif tag == "ul":
+            bullet = "" if "type_fri" in cls else "- "
+            self.lists.append(["ul", 0, bullet])
+        elif tag == "li" and self.lists:
+            L = self.lists[-1]
+            if L[0] == "ol":
+                v = a.get("value")
+                L[1] = int(v) if v and v.isdigit() else L[1] + 1
+                # The browser's default marker: the number and a full stop.
+                self.pending_label = list_label(L[1], L[2]) + ". "
+            else:
+                self.pending_label = L[2]
+        elif tag == "tr":
+            self.row = []
+        elif tag in ("td", "th") and self.row is not None:
+            self.cell = []
+        elif tag == "span" and "krnl_footnote" in cls:
+            self.fn_ref = 1
+        elif tag == "sup" and self.fn_ref:
+            closer = "fnsup"
+        elif tag == "sup":
+            closer = "sup"
+            self._sup_start = len(self.buf)
+        elif tag == "a" and self.in_fn_container and "data-footnote-link" in a:
+            closer = "fnlabel"
+            self._lab_start = len(self.buf)
+        else:
+            em = None
+            if "type_kursiv" in cls or "ref-italic" in cls:
+                em = (EM, EM_END)
+            elif "type_halvfet" in cls or "type_sperret" in cls:
+                # Sperret (letter-spaced, marks who speaks: "Komiteen",
+                # "medlemmene fra …") is written as bold: maintainer's
+                # decision 2026-11-30, docs/stortinget.md.
+                em = (STRONG, STRONG_END)
+            elif emphasis(tag, False):
+                em = (emphasis(tag, False), emphasis(tag, True))
+            if em:
+                self.buf.append(em[0])
+                closer = em[1]
+        self.stack.append((tag, closer))
+
+    def handle_endtag(self, tag):
+        if self.skip:
+            if tag not in ("br", "img", "input", "hr"):
+                self.skip -= 1
+            return
+        # pop to the matching tag (tolerate sloppy markup)
+        idx = next((i for i in range(len(self.stack) - 1, -1, -1) if self.stack[i][0] == tag), None)
+        if idx is None:
+            return
+        while len(self.stack) > idx:
+            t, closer = self.stack.pop()
+            self._close(t, closer)
+
+    def _close(self, tag, closer):
+        if closer == "fnsup":
+            n = "".join(self.buf[-1:]) if self.buf else ""
+            # replace the sup digits with [fn N]
+            txt = "".join(self.buf)
+            m = re.search(r"(\d+)\s*$", txt)
+            if m:
+                self.buf = [txt[:m.start()] + f"[fn {m[1]}]"]
+            self.fn_ref = 0
+        elif closer == "sup":
+            txt = "".join(self.buf[self._sup_start:])
+            self.buf[self._sup_start:] = [superscript(txt)] if txt.strip() else []
+        elif closer == "fnlabel":
+            lab = "".join(self.buf[self._lab_start:]).strip().rstrip(".")
+            self.buf[self._lab_start:] = [f"[fn {lab}] "]
+        elif closer == "fnc":
+            self._flush()
+            self.in_fn_container -= 1
+        elif closer:
+            self.buf.append(closer)
+        if tag in ("td", "th") and self.cell is not None:
+            self._flush()
+            cell = re.sub(r"[ \t\r\n\f]+", " ", " ".join(self.cell).translate(SPACES)).strip()
+            self.row.append(cell)
+            self.cell = None
+        elif tag == "tr" and self.row is not None:
+            if any(re.search(r"[^\x02-\x05 ]", c) for c in self.row):
+                self.out.append(" | ".join(self.row))
+            self.row = None
+        elif tag in ("ol", "ul") and self.lists:
+            self._flush()
+            self.lists.pop()
+        elif tag in BLOCK:
+            self._flush()
+            if tag.startswith("h") and len(tag) == 2:
+                self.heading = 0
+            if tag == "div" and self.in_fn_container:
+                pass
+        if tag == "div" and self.in_fn_container and not any(t == "div" for t, _ in self.stack[-1:]):
+            pass
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        self.buf.append(data)
+
+    def text(self):
+        self._flush()
+        # finish() moves a space at an emphasis edge outside the marker, next
+        # to the space that follows: collapse again, as the browser does.
+        out = finish("\n\n".join(self.out))
+        return "\n".join(re.sub(r"(?<=\S) {2,}", " ", ln).rstrip(" ") for ln in out.split("\n"))
+
+
+_DIV = re.compile(r"<(/?)div\b[^>]*>", re.I)
+
+
+def content_html(page):
+    """The reading-view parts of a page: every div.bigdoc-content (a page
+    can have several, e.g. "Til Stortinget" and then the chapters), each up
+    to its end, in page order."""
+    parts, pos = [], 0
+    while True:
+        i = page.find('class="bigdoc-content"', pos)
+        if i < 0:
+            break
+        i = page.rfind("<", 0, i)
+        depth, end = 0, len(page)
+        for m in _DIV.finditer(page, i):
+            depth += -1 if m[1] else 1
+            if depth == 0:
+                end = m.end()
+                break
+        parts.append(page[i:end])
+        pos = end
+    return "\n".join(parts)
+
+
+def html_to_text(page):
+    c = _Conv()
+    c.feed(content_html(page))
+    c.close()
+    return c.text()
+
+
+def react_component(page):
+    """The page's main React component props (the last hydrate call)."""
+    calls = list(re.finditer(r"ReactDOM\.hydrate\(React\.createElement\(Components\.\w+, ", page))
+    if not calls:
+        return {}
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(page[calls[-1].end():])
+    except ValueError:
+        return {}
+    child = obj.get("child") or {}
+    return child.get("component") or {}
+
+
+def _rich(area):
+    """Text of a RichText content area in React props."""
+    if isinstance(area, str):  # some pages give a plain title string
+        return re.sub(r"\s+", " ", html.unescape(area)).strip()
+    items = (area or {}).get("items") or []
+    html_ = "".join((it.get("component") or {}).get("html", "") for it in items)
+    return html_to_text(f'<div class="bigdoc-content">{html_}</div>') if html_ else ""
+
+
+def item_page_text(page):
+    """An older meeting's agenda-item page: number, title and note (React
+    props, e.g. "Sakene 1-3 ble behandlet under ett, se 3k"), then the
+    reading view (speeches, voting)."""
+    c = react_component(page)
+    parts = []
+    if c.get("proceedingNo"):
+        parts.append("### " + c["proceedingNo"])
+    for key in ("title", "mainBody"):
+        t = _rich(c.get(key))
+        if t:
+            parts.append(t)
+    body = html_to_text(page)
+    if body:
+        parts.append(body)
+    return "\n\n".join(parts)
+
+
+def page_meta(page):
+    t = re.search(r"<title>([^<]*)</title>", page)
+    title = html.unescape(t[1]).replace(" - stortinget.no", "").strip() if t else ""
+    sak = sorted(set(re.findall(r"Saker/Sak/\?p=(\d+)", page)))
+    pdfs = []
+    for p in re.findall(r'href="([^"]+\.pdf)"', page):
+        u = urllib.parse.urljoin(WEB, html.unescape(p))
+        if u not in pdfs:
+            pdfs.append(u)
+    return {"title": re.sub(r"\s+", " ", title), "sak": sak, "pdfs": pdfs}
+
+
+# ---------------------------------------------------------------- PDF pages
+
+def _ensure_pypdf():
+    try:
+        import pypdf  # noqa: F401
+        return True
+    except ImportError:
+        pass
+    base = [sys.executable, "-m", "pip", "install", "--quiet", "--user"]
+    rc = subprocess.call(base + ["-c", str(CONSTRAINTS), "pypdf"]) if CONSTRAINTS.exists() else 1
+    if rc != 0:
+        print(f"[pip] WARNING: the pinned pypdf in {CONSTRAINTS.name} could not be installed "
+              f"on Python {sys.version.split()[0]}; retrying without the pin", file=sys.stderr)
+        rc = subprocess.call(base + ["pypdf"])
+    try:
+        import site
+        import importlib
+        sys.path.append(site.getusersitepackages())
+        importlib.invalidate_caches()
+        import pypdf  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def pdf_pages(data):
+    """Per-page text of a PDF (pypdf), non-breaking spaces as spaces."""
+    if not _ensure_pypdf():
+        raise RuntimeError("pypdf is not available: pip install -c "
+                           f"{CONSTRAINTS} pypdf")
+    import pypdf
+    r = pypdf.PdfReader(io.BytesIO(data))
+    return [(p.extract_text() or "").translate(SPACES) for p in r.pages]
+
+
+def printed_numbers(pages, years=()):
+    """Map PDF page index -> printed page number, from the numbers in each
+    page's first and last lines. The number is often glued to a year or a
+    title ('2005746', '15532010', '2001–2002 11Dokument nr. 4'), so every
+    digit run yields candidates, and the offset (printed - index) most pages
+    agree on wins. Returns (offset, confirmed indexes) or (None, set())."""
+    years = {str(y) for y in years}
+    votes = Counter()
+    per_page = []
+    for i, t in enumerate(pages):
+        lines = [ln for ln in t.splitlines() if ln.strip()]
+        edge = lines[:3] + lines[-3:]
+        cands = set()
+        for ln in edge:
+            for run in re.findall(r"\d+", ln):
+                if run not in years and len(run) <= 4 and int(run) > 0:
+                    cands.add(int(run))
+                for y in years:
+                    if len(run) > 4 and run.startswith(y):
+                        cands.add(int(run[4:] or 0))
+                    if len(run) > 4 and run.endswith(y):
+                        cands.add(int(run[:-4] or 0))
+        cands.discard(0)
+        per_page.append(cands)
+        for c in cands:
+            votes[c - i] += 1
+    if not votes:
+        return None, set()
+    n = max(votes.values())
+    # On a tie, the PDF's own numbering (offset 1) wins: document numbers
+    # and dates in a header ("Representantforslag 6 S") tie with it.
+    offset = 1 if votes.get(1) == n else votes.most_common(1)[0][0]
+    texted = sum(1 for t in pages if t.strip())
+    # A short document may print its number on one page only (Dok. 8: cover,
+    # page 2, back): one vote is enough when it agrees with the PDF's own
+    # numbering (offset 1), never for a shifted one.
+    if n < max(2, 0.3 * texted) and not (n >= 1 and offset == 1 and votes[1] == n):
+        return None, set()
+    confirmed = {i for i, c in enumerate(per_page) if (i + offset) in c}
+    return offset, confirmed
+
+
+def page_range(spec):
+    m = re.fullmatch(r"\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*", str(spec))
+    if not m:
+        raise SystemExit(f"bad page spec: {spec!r} (use 4 or 4-6)")
+    a = int(m[1])
+    return a, int(m[2] or a)
+
+
+def pdf_with_pages(data, years, first=None, last=None):
+    """Text of a PDF with '[s. N]' before each page (printed numbers when they
+    can be read, else PDF page numbers, said so)."""
+    pages = pdf_pages(data)
+    offset, confirmed = printed_numbers(pages, years)
+    note = ""
+    if offset is None:
+        offset = 1  # PDF page numbers, 1-based
+        note = "NOTE: no printed page numbers found; [s. N] are PDF page numbers."
+    out = []
+    for i, t in enumerate(pages):
+        n = i + offset
+        if first is not None and not (first <= n <= last):
+            continue
+        out.append(f"[s. {n}]\n{t.strip()}")
+    if first is not None and not out:
+        lo, hi = offset, len(pages) - 1 + offset
+        raise SystemExit(f"page {first}-{last} is not in this PDF (printed pages {lo}-{hi})")
+    return "\n\n".join(out), note
+
+
+# ---------------------------------------------------------------- output
+
+def outline(text, limit=60):
+    heads = [ln for ln in text.splitlines() if ln.startswith("#")]
+    return heads[:limit] + ([f"… {len(heads) - limit} more headings"] if len(heads) > limit else [])
+
+
+def deliver(text, name, out_dir, full, header):
+    print(header)
+    if full or len(text) <= INLINE_LIMIT:
+        print()
+        print(text)
+        return
+    d = Path(out_dir or ".")
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / f"{name}.md"
+    f.write_text(header + "\n\n" + text + "\n", encoding="utf-8")
+    print(f"text: {len(text)} chars, written to {f}")
+    print("outline:")
+    for h in outline(text):
+        print("  " + h)
+    print("Read the parts you need from the file (grep, or by heading); "
+          "do not print it whole.")
+
+
+def _years(sess):
+    y = int(sess[:4])
+    return (y, y + 1)
+
+
+# ---------------------------------------------------------------- commands
+
+def find_doc(ref):
+    r = parse_ref(ref)
+    if not r:
+        raise SystemExit(f"not understood: {ref!r}. Give a citation such as "
+                         "'Innst. 106 L (2024-2025)', an id such as inns-202425-106l, or a URL.")
+    url = web_url(r)
+    try:
+        return r, url, fetch(url + "?all=true")
+    except NotFound:
+        pass
+    for alt in _letter_variants(r):
+        try:
+            return alt, web_url(alt), fetch(web_url(alt) + "?all=true")
+        except NotFound:
+            continue
+    alt = _by_title(r, ref)
+    if alt:
+        try:
+            return alt, web_url(alt), fetch(web_url(alt) + "?all=true")
+        except NotFound:
+            pass
+    raise SystemExit(f"not found on stortinget.no: {ref} ({url}). Check the number and "
+                     "session; documents before 1993-94 are only in the historical archive.")
+
+
+def cmd_resolve(a):
+    r = parse_ref(a.ref)
+    if not r:
+        print(json.dumps({"input": a.ref, "parsed": False}, ensure_ascii=False))
+        return 1
+    r = dict(r, url=web_url(r), input=a.ref)
+    print(json.dumps(r, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_get(a):
+    r, url, page = find_doc(a.ref)
+    meta = page_meta(page)
+    head = [f"# {meta['title']}", f"id: {r['id']}", f"url: {url}"]
+    if meta["sak"]:
+        head.append(f"sak: {', '.join(meta['sak'])}")
+    if meta["pdfs"]:
+        head.append("pdf: " + " ".join(meta["pdfs"]))
+    if a.page:
+        if not meta["pdfs"]:
+            raise SystemExit("this document has no PDF on stortinget.no, so it has no printed pages "
+                             "(web text only; give the section instead).")
+        first, last = page_range(a.page)
+        text, note = pdf_with_pages(fetch(meta["pdfs"][0], binary=True), _years(r["session"]), first, last)
+        print("\n".join(head + ([note] if note else [])))
+        print()
+        print(text)
+        return 0
+    text = html_to_text(page)
+    # Older documents are split into chapter pages; the whole publication
+    # is behind the page's own "?lvl=0" link ("Vis hele publikasjonen på
+    # en side"), not "?all=true".
+    if "?lvl=0" in page or len(text) < 300:
+        try:
+            alt = html_to_text(fetch(url + "?lvl=0"))
+            if len(alt) > len(text):
+                text = alt
+        except NotFound:
+            pass
+    if len(text) < 300 and meta["pdfs"]:
+        parts = []
+        for i, p in enumerate(meta["pdfs"]):
+            t, note = pdf_with_pages(fetch(p, binary=True), _years(r["session"]))
+            parts.append((f"## PDF {i + 1}: {p}\n" if len(meta["pdfs"]) > 1 else "") +
+                         (note + "\n\n" if note else "") + t)
+        text = "\n\n".join(parts)
+        head.append("source: PDF text (no web text for this document)")
+    if not text.strip():
+        raise SystemExit(f"no text found at {url}")
+    deliver(text, r["id"], a.out, a.full, "\n".join(head))
+    return 0
+
+
+def cmd_pdf(a):
+    r, url, page = find_doc(a.ref)
+    meta = page_meta(page)
+    print(json.dumps({"id": r["id"], "title": meta["title"], "url": url, "pdfs": meta["pdfs"]},
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
+def _x(rec, tag):
+    m = re.search(rf"<{tag}(?: [^>]*)?>([^<]*)</{tag}>", rec)
+    return html.unescape(m[1]) if m else ""
+
+
+def cmd_sak(a):
+    ref = a.ref.strip()
+    if ref.isdigit():
+        sakid = ref
+    else:
+        _, _, page = find_doc(ref)
+        ids = page_meta(page)["sak"]
+        if not ids:
+            raise SystemExit("this document's page links to no case")
+        sakid = ids[0]
+    try:
+        x = fetch(f"{API}sak?sakid={sakid}")
+    except (NotFound, RuntimeError):
+        print(f"The case API failed for {sakid}; the case page is "
+              f"{PUB}Saker/Sak/?p={sakid}")
+        return 1
+    top = re.sub(r"<(publikasjon_referanse_liste|sak_opphav|saksgang|emne_liste|"
+                 r"sak_relasjon_liste)>.*?</\1>", "", x, flags=re.S)
+    print(f"# {_x(top, 'korttittel')}")
+    print(f"sak: {sakid}  ({PUB}Saker/Sak/?p={sakid})")
+    for lab, tag in (("tittel", "tittel"), ("innstilling", "innstillingstekst"),
+                     ("henvisning", "henvisning"), ("sesjon", "sak_sesjon"),
+                     ("dokumentgruppe", "dokumentgruppe"), ("status", "status"),
+                     ("ferdigbehandlet", "ferdigbehandlet"), ("vedtak i korthet", "kortvedtak")):
+        v = _x(top, tag)
+        if v:
+            print(f"{lab}: {v}")
+    kom = re.search(r"<komite>.*?<navn>([^<]*)</navn>", x, re.S)
+    if kom:
+        print(f"komité: {html.unescape(kom[1])}")
+    emner = re.findall(r"<emne>.*?<navn>([^<]*)</navn>", x, re.S)
+    if emner:
+        print("emner: " + ", ".join(sorted(set(html.unescape(e) for e in emner))))
+    # Proposers: name and party only (the API also carries dates of birth).
+    reps = re.findall(r"<representant>(.*?)</representant>", (re.search(r"<sak_opphav>(.*?)</sak_opphav>", x, re.S) or [None, ""])[1], re.S)
+    if reps:
+        names = [f"{_x(p, 'fornavn')} {_x(p, 'etternavn')} ({(re.search(r'<parti>.*?<id>([^<]*)', p, re.S) or [None, '?'])[1]})" for p in reps]
+        print("forslagstillere: " + ", ".join(names))
+    print("\ndokumenter:")
+    for rec in re.findall(r"<publikasjon_referanse>(.*?)</publikasjon_referanse>", x, re.S):
+        u = _x(rec, "lenke_url")
+        u = ("https:" + u) if u.startswith("//") else u
+        if "regjeringen.no" in u:
+            u = u.replace("http://", "https://")
+        note = "  (regjeringen.no: not fetched by this skill)" if "regjeringen.no" in u else ""
+        print(f"  {_x(rec, 'type'):13} {_x(rec, 'lenke_tekst')}  {u}{note}")
+    return 0
+
+
+def cmd_list(a):
+    sess = encode_session(a.session)
+    if not sess:
+        raise SystemExit("session like 2024-2025")
+    items = api_list(a.type, sess)
+    if a.grep:
+        rx = re.compile(a.grep, re.I)
+        items = [p for p in items if rx.search(p["title"]) or rx.search(p["id"])]
+    for p in items[: a.limit]:
+        fm = "+".join(p["formats"]) or ("PDF" if p["pdfs"] else "web")
+        print(f"{p['id']:24} {p['date']:10} {fm:9} {p['title']}")
+    if len(items) > a.limit:
+        print(f"… {len(items) - a.limit} more (--limit)")
+    if not items and a.grep:
+        print(f"nothing matched {a.grep!r}: titles here are citations only "
+              "(Innst. 106 L (2024–2025)), so match a number or id, not a subject")
+    elif not items:
+        print("nothing listed (the API covers 1993-94 onwards, fully from 1999-2000)")
+    return 0
+
+
+def cmd_vedtak(a):
+    sess = encode_session(a.session)
+    if not sess:
+        raise SystemExit("session like 2024-2025")
+    x = fetch(f"{API}stortingsvedtak?sesjonid={long_session(sess)}")
+    recs = re.findall(r"<stortingsvedtak>(.*?)</stortingsvedtak>", x, re.S)
+    shown = 0
+    seen = set()
+    for rec in recs:
+        vid = _x(rec, "id")
+        if vid in seen:  # the API repeats some records (1999-2000)
+            continue
+        seen.add(vid)
+        if a.sak and _x(rec, "sak_id") != a.sak:
+            continue
+        if a.number and _x(rec, "stortingsvedtak_nummer") != str(a.number):
+            continue
+        typ = re.search(r"<stortingsvedtak_type>.*?<id>([^<]*)</id>.*?<navn>([^<]*)</navn>", rec, re.S)
+        if a.type and not (typ and a.type.lower() in (typ[1] + " " + typ[2]).lower()):
+            continue
+        raw = _x(rec, "stortingsvedtak_tekst")
+        body = html_to_text(f'<div class="bigdoc-content">{raw}</div>') if "<" in raw \
+            else re.sub(r"\s+", " ", html.unescape(raw)).strip()
+        if a.grep and not re.search(a.grep, body + " " + _x(rec, "stortingsvedtak_tittel"), re.I):
+            continue
+        shown += 1
+        print(f"## Vedtak nr. {_x(rec, 'stortingsvedtak_nummer')} ({_x(rec, 'stortingsvedtak_dato_tid')[:10]})"
+              f" — {typ[2] if typ else 'uten type'}")
+        print(f"sak: {_x(rec, 'sak_id')}  tittel: {_x(rec, 'stortingsvedtak_tittel')}")
+        print(body)
+        print()
+        if shown >= a.limit:
+            print(f"(stopped at --limit {a.limit})")
+            break
+    if not shown:
+        print("no decision matched. Stortingsvedtak are in the API from 1999-2000 and "
+              "are listed by the session in which they were made. A law case ends in a "
+              "Lovvedtak instead (`sak` shows it).")
+    return 0
+
+
+def _meetings(sess, chamber="s"):
+    """The chamber's meetings in a session: [(date, id, pdf)] sorted by date."""
+    out = []
+    for p in api_list("referat", sess):
+        pid = p["id"]
+        if chamber == "s" and not (pid.startswith("refs-") or re.fullmatch(r"s\d{6}", pid)):
+            continue
+        if chamber in "ol" and not re.fullmatch(rf"{chamber}\d{{6}}", pid):
+            continue
+        out.append((p["date"], pid, p["pdfs"][0] if p["pdfs"] else ""))
+    return sorted(out)
+
+
+def _meeting_url(pid, sess):
+    if pid.startswith("refs-"):
+        return f"{PUB}Publikasjoner/Referater/Stortinget/{long_session(sess)}/{pid}/"
+    return web_url({"id": pid, "kind": "ref-old", "session": sess})
+
+
+def cmd_debate(a):
+    ref = a.ref.strip()
+    chamber = (a.chamber or "s")[0].lower()
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2})", ref)
+    if m:
+        d = date(int(m[1]), int(m[2]), int(m[3]))
+        sess = session_of_date(d)
+        hits = [x for x in _meetings(sess, chamber) if x[0] == ref]
+        if not hits:
+            raise SystemExit(f"no {CHAMBERS[chamber]} meeting listed on {ref}")
+        pid = hits[0][1]
+    else:
+        pid = ref.lower()
+        sess = (re.search(r"-(\d{6})", pid) or [None, None])[1] or _old_meeting_session(pid)
+    url = _meeting_url(pid, sess)
+    page = fetch(url + "?all=true")
+    meta = page_meta(page)
+    head = [f"# {meta['title']}", f"id: {pid}", f"url: {url}"]
+    if meta["pdfs"]:
+        head.append("pdf: " + meta["pdfs"][0])
+    text = html_to_text(page)
+    if len(text) < 300:
+        # Older meetings: one page per agenda item.
+        base = urllib.parse.urlparse(url).path
+        items = []
+        for h in re.findall(r'href="(' + re.escape(base) + r'[^"#?]+/)"', page):
+            if h not in items:
+                items.append(h)
+        parts = []
+        for h in items:
+            if a.item and not h.rstrip("/").endswith("/" + a.item):
+                continue
+            t = item_page_text(fetch(WEB + h))
+            if t.strip():
+                parts.append(f"## [{h.rstrip('/').rsplit('/', 1)[1]}]\n\n{t}")
+        text = "\n\n".join(parts)
+        head.append("items: " + ", ".join(h.rstrip("/").rsplit("/", 1)[1] for h in items))
+    deliver(text, pid, a.out, a.full, "\n".join(head))
+    return 0
+
+
+def cmd_stid(a):
+    """Find the Storting meeting that holds a Stortingstidende page and print it."""
+    sess = encode_session(a.session)
+    if not sess:
+        raise SystemExit("session like 2024-2025")
+    want = page_range(a.page)
+    meets = [m for m in _meetings(sess, "s") if m[2]]
+    if not meets:
+        raise SystemExit("no Storting meeting PDFs listed for that session")
+    years = _years(sess)
+    cache = {}
+
+    def span(k):
+        if k not in cache:
+            pages = pdf_pages(fetch(meets[k][2], binary=True))
+            off, _ = printed_numbers(pages, years)
+            cache[k] = (pages, off)
+        pages, off = cache[k]
+        if off is None:
+            return pages, None, None
+        # A meeting PDF can end with a blank page: the span ends at the last
+        # page with text, or the blank would claim the next meeting's page.
+        last_text = max((i for i, t in enumerate(pages) if t.strip()), default=0)
+        return pages, off, last_text + off
+
+    # Interpolation search: pages grow roughly evenly with the meetings, so
+    # guessing by page number needs fewer PDF downloads than halving.
+    lo, hi = 0, len(meets) - 1
+    lo_page, hi_page = 1, None
+    tried = 0
+    while lo <= hi and tried < 14:
+        if hi_page is None or hi_page <= lo_page:
+            mid = (lo + hi) // 2 if tried else hi
+        else:
+            frac = (want[0] - lo_page) / (hi_page - lo_page)
+            mid = min(hi, max(lo, lo + int(frac * (hi - lo))))
+        tried += 1
+        pages, first, last = span(mid)
+        if first is None:
+            # an unreadable meeting PDF: drop it from the range
+            if mid == hi:
+                hi -= 1
+            else:
+                lo = mid + 1
+            continue
+        if want[0] < first:
+            hi, hi_page = mid - 1, first - 1
+        elif want[0] > last:
+            lo, lo_page = mid + 1, last + 1
+        else:
+            out = [f"[s. {i + first}]\n{t.strip()}" for i, t in enumerate(pages)
+                   if want[0] <= i + first <= want[1]]
+            d, pid, pdf = meets[mid]
+            print(f"# Stortingstidende {long_session(sess)} s. {a.page}")
+            print(f"meeting: {d} ({pid})  pages {first}-{last}")
+            print(f"url: {_meeting_url(pid, sess)}")
+            print(f"pdf: {pdf}")
+            print()
+            print("\n\n".join(out))
+            return 0
+    raise SystemExit(f"page {a.page} not found in the {long_session(sess)} meeting PDFs "
+                     f"(searched {tried})")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sp = sub.add_parser("resolve")
+    sp.add_argument("ref")
+    for name in ("get", "pdf", "sak"):
+        sp = sub.add_parser(name)
+        sp.add_argument("ref")
+        if name == "get":
+            sp.add_argument("--page", help="printed page(s) from the PDF: 4 or 4-6")
+            sp.add_argument("--out", help="folder for long texts (default: current folder)")
+            sp.add_argument("--full", action="store_true", help="print long texts too")
+    sp = sub.add_parser("list")
+    sp.add_argument("type", choices=["innstilling", "referat", "dok8", "dok12", "dokumentserie",
+                                     "lovvedtak", "innberetning"])
+    sp.add_argument("--session", required=True)
+    sp.add_argument("--grep")
+    sp.add_argument("--limit", type=int, default=50)
+    sp = sub.add_parser("vedtak")
+    sp.add_argument("--session", required=True)
+    sp.add_argument("--sak")
+    sp.add_argument("--number", type=int)
+    sp.add_argument("--grep")
+    sp.add_argument("--type", help="ANMOD, Budsjett, Grunnlov … (part of id or name)")
+    sp.add_argument("--limit", type=int, default=30)
+    sp = sub.add_parser("debate")
+    sp.add_argument("ref", help="meeting date YYYY-MM-DD, or id (refs-202425-05-15, s051212)")
+    sp.add_argument("--chamber", choices=["stortinget", "odelstinget", "lagtinget"])
+    sp.add_argument("--item", help="older meetings: only this agenda item (1, 3k, voteringer …)")
+    sp.add_argument("--out")
+    sp.add_argument("--full", action="store_true")
+    sp = sub.add_parser("stid")
+    sp.add_argument("--session", required=True)
+    sp.add_argument("--page", required=True)
+    a = p.parse_args(argv)
+    return {"resolve": cmd_resolve, "get": cmd_get, "pdf": cmd_pdf, "sak": cmd_sak,
+            "list": cmd_list, "vedtak": cmd_vedtak, "debate": cmd_debate,
+            "stid": cmd_stid}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

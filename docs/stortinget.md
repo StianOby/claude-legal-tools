@@ -1,8 +1,10 @@
-# stortinget — feasibility study (not built yet)
+# stortinget — feasibility study and design notes
 
-Status 2026-11-30: feasibility study only. No plugin exists. All findings
-below come from live probes from a residential IP on 2026-11-30 with an
-honest UA (`<skill>-skill/<version> (+https://github.com/StianOby/claude-legal-tools)`),
+Status 2026-11-30: **v1 (0.1.0) built**: all of phase 1 (see "Built in v1"
+at the end). The historical archive (phase 2) and a regjeringen.no skill
+(phase 3) are not built. All findings below come from live probes from a
+residential IP on 2026-11-30 with an honest UA
+(`<skill>-skill/<version> (+https://github.com/StianOby/claude-legal-tools)`),
 unless marked otherwise.
 
 **Cloud sandbox (Cowork, tested 2026-11-30, 15 probes, honest UA):**
@@ -28,6 +30,11 @@ Stortinget").
   Lovvedtak/Besl. O., Dok. 8, Dok. 12, Dokumentserien, Stortingsvedtak,
   Innberetninger, regjeringen.no links).
 - **Page pinpoints:** in v1, from the printed page numbers in the PDFs.
+- **Sperret (letter-spaced) text is written as bold** (`**Komiteen**`).
+  The Storting uses it to mark who speaks ("Komiteen, medlemmene fra …").
+  An exception to the source-text rules (CLAUDE.md), which know only
+  italic and bold: on the page it is CSS letter-spacing
+  (`span.type_sperret`).
 - **Handover from lovdata-pro:** decided later, after the skill has been
   tested in Cowork. Until then lovdata-pro gives the stortinget.no link only
   when Lovdata has no text (1.5.6–1.5.7).
@@ -350,3 +357,48 @@ fetched live; CLAUDE.md "Corpora").
 
 Both pre-build checks are done (2026-11-30): cloud reachability and the
 Lovdata Pro side-by-side.
+
+## Built in v1 (0.1.0, 2026-11-30)
+
+`plugins/stortinget/skills/stortinget/scripts/stortinget.py`, commands
+`resolve`, `get` (`--page`), `pdf`, `sak`, `list`, `vedtak`, `debate`, `stid`.
+Tests: `tests/stortinget/test_stortinget.py` (offline, made-up markup).
+Findings from the build that the code depends on:
+
+- **Text from the reading view, not the XML.** CLAUDE.md asks for the
+  rendition closest to what the source shows; stortinget.no renders the XML
+  one-to-one (`strtngt_<element>` classes) and is the only text for
+  1993–99. `?all=true` gives the whole publication on modern pages; older
+  ones (1990s, budget innstillinger split into chapters) only through the
+  page's own `?lvl=0` link, so `get` follows that link when the page has it.
+- **A page has several `div.bigdoc-content` blocks** ("Til Stortinget", the
+  chapters, the signatures) and short documents repeat their only section
+  as an intro block: the converter takes every block and keeps the first
+  copy of each `data-bigdoc-section` id.
+- **Markup → text:** `type_kursiv`/`ref-italic` → `*…*`, `type_halvfet` →
+  `**…**`, `type_sperret` → `**…**` (decision above); `krnl_footnote` +
+  `footnotecontainer` → `[fn N]`; `ol type_num` → `1.`; `ul type_strek` →
+  `- `; `ul type_fri` → no marker (the label is in the text). Video links
+  and navigation are skipped. The source's own gaps stay (a missing "§").
+- **2016-17 onward without a letter:** a few documents are cited without
+  L/S (Innst. 253 (2016-2017), Dokument 8:1), and the API id has none, but
+  the page is at the lettered id (`inns-201617-253s`): `get` tries `s`,
+  then `l`, then the API's title list.
+- **Budsjett-innst.:** id `innb-<sess>-NNN`, pages under
+  `Publikasjoner/Innstillinger/Budsjett/`.
+- **Older meetings** (before about 2017): the meeting page lists one page
+  per agenda item (`…/051212/1/`, `3k`, `voteringer`). The item's number,
+  title and notes ("Sakene 1-3 ble behandlet i samme debatt") are only in
+  the React props, the speeches and votes in the reading view.
+- **Printed pages** (`printed_numbers`): candidates from the first and last
+  three lines of each PDF page, splitting numbers glued to the session
+  years; the offset most pages agree on wins, and on a tie the PDF's own
+  numbering (a 4-page Dok. 8 prints its number on page 2 only).
+- **`stid`:** interpolation search over the session's Storting meeting PDFs;
+  a meeting's span ends at its last page with text (a blank last page
+  otherwise claims the next meeting's first page). 2024-25: ~35 s (large
+  PDFs); 2005-06 and 2014-15: ~7 s.
+- **Personal data:** `sak` prints proposers' names and parties only; the API
+  also returns their dates of birth. Nothing is cached or bundled.
+- Requests to www.stortinget.no keep a 1 s gap (robots asks crawlers for
+  5 s; this is an interactive tool making a handful of requests).

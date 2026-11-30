@@ -20,7 +20,7 @@ SHARED = {
     "shared/local-route/local_python.sh": (["nbno", "lovdata-api", "nem-vedtak"], "scripts/local_python.sh"),
     "shared/zotero-rdf/zotero_rdf.py": (["nbno", "ets", "untc", "eu-agreements-treaties"], "scripts/zotero_rdf.py"),
     "shared/source-text/source_text.py": (
-        ["efta-court", "ets", "hudoc", "icj", "lovdata-api", "nem-vedtak"],
+        ["efta-court", "ets", "hudoc", "icj", "lovdata-api", "nem-vedtak", "stortinget"],
         "scripts/source_text.py",
     ),
     "shared/browser-paste/paste.py": (

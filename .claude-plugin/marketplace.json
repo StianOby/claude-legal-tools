@@ -159,6 +159,18 @@
       ]
     },
     {
+      "name": "stortinget",
+      "source": "./plugins/stortinget",
+      "description": "Storting documents, cases, decisions and debates from stortinget.no and its open data, with printed-page pinpoints",
+      "category": "legal-research",
+      "keywords": [
+        "stortinget",
+        "innstilling",
+        "stortingstidende",
+        "forarbeider"
+      ]
+    },
+    {
       "name": "untc",
       "source": "./plugins/untc",
       "description": "UN Treaty Collection — treaty texts and ratification status",

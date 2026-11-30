@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Offline tests for scripts/stortinget.py: citation parsing, the reading-view
+converter (source-text rules), printed page numbers in PDFs, and older
+meetings' agenda-item pages. The HTML and page texts are made up in the
+shape of stortinget.no's markup (names are "Person A" …).
+Run: python tests/stortinget/test_stortinget.py
+"""
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+SKILL = Path(__file__).resolve().parents[2] / "plugins" / "stortinget" / "skills" / "stortinget"
+sys.path.insert(0, str(SKILL / "scripts"))
+import stortinget as st  # noqa: E402
+
+errors = 0
+total = 0
+
+
+def check(name, got, want):
+    global errors, total
+    total += 1
+    if got != want:
+        errors += 1
+        print(f"FAIL {name}:\n  got  {got!r}\n  want {want!r}")
+
+
+# ---------------------------------------------------------------- citations
+
+PUB = st.PUB
+REFS = [
+    ("Innst. 106 L (2024-2025)", "inns-202425-106l",
+     PUB + "Publikasjoner/Innstillinger/Stortinget/2024-2025/inns-202425-106l/"),
+    ("Innst. 106 L (2024–2025)", "inns-202425-106l", None),
+    ("Innst. 10 S (2012-2013)", "inns-201213-010", None),
+    ("Innst. 253 (2016-2017)", "inns-201617-253", None),
+    ("Innst. S. nr. 200 (1995-96)", "inns-199596-200",
+     PUB + "Publikasjoner/Innstillinger/Stortinget/1995-1996/inns-199596-200/"),
+    ("Innst. O. nr. 45 (2004-2005)", "inno-200405-045",
+     PUB + "Publikasjoner/Innstillinger/Odelstinget/2004-2005/inno-200405-045/"),
+    ("Budsjett-innst. S. nr. 6 (2001-2002)", "innb-200102-006",
+     PUB + "Publikasjoner/Innstillinger/Budsjett/2001-2002/innb-200102-006/"),
+    ("Dok. 8:12 (1999-2000)", "dok8-199900-012",
+     PUB + "Publikasjoner/Representantforslag/1999-2000/dok8-199900-012/"),
+    ("Dokument 8:5 S (2024-2025)", "dok8-202425-005s", None),
+    ("Representantforslag 59 S (2016-2017)", "dok8-201617-059s", None),
+    ("Dokument 12:2 (2003-2004)", "dok12-200304-002",
+     PUB + "Publikasjoner/Grunnlovsforslag/2003-2004/dok12-200304-002/"),
+    ("Grunnlovsforslag 31 (2023-2024)", "dok12-202324-031", None),
+    ("Dokument nr. 4 (2001-2002)", "dok4-200102",
+     PUB + "Publikasjoner/Dokumentserien/2001-2002/dok4-200102/"),
+    ("Dokument 4:1 (2024-2025)", "dok4-202425-001", None),
+    ("Lovvedtak 5 (2024-2025)", "vedtak-202425-005",
+     PUB + "Vedtak/Beslutninger/Lovvedtak/2024-2025/vedtak-202425-005/"),
+    ("Besl. O. nr. 51 (2006-2007)", "beso-200607-051",
+     PUB + "Vedtak/Beslutninger/Odelstinget/2006-2007/beso-200607-051/"),
+    ("Innberetning 3 (2024-2025)", "iber-202425-003",
+     PUB + "Publikasjoner/Innberetninger/2024-2025/iber-202425-003/"),
+    ("inns-202425-106l", "inns-202425-106l", None),
+    ("https://www.stortinget.no/no/Saker-og-publikasjoner/Publikasjoner/Dokumentserien/2024-2025/dok13-202425/",
+     "dok13-202425", None),
+    ("s051212", "s051212",
+     PUB + "Publikasjoner/Referater/Stortinget/2005-2006/051212/"),
+    ("o020219", "o020219",
+     PUB + "Publikasjoner/Referater/Odelstinget/2001-2002/020219/"),
+]
+for ref, want_id, want_url in REFS:
+    r = st.parse_ref(ref)
+    check(f"parse_ref({ref!r}).id", r and r["id"], want_id)
+    if want_url:
+        check(f"web_url({ref!r})", st.web_url(r), want_url)
+check("parse_ref(Prop.)", st.parse_ref("Prop. 95 L (2023-2024)"), None)
+check("encode_session 1999-2000", st.encode_session("(1999-2000)"), "199900")
+check("session_of_date Oct", st.session_of_date(st.date(2024, 10, 2)), "202425")
+check("session_of_date Sep", st.session_of_date(st.date(2025, 9, 30)), "202425")
+check("letter variants 2016-17",
+      [v["id"] for v in st._letter_variants(st.parse_ref("Innst. 253 (2016-2017)"))],
+      ["inns-201617-253s", "inns-201617-253l"])
+check("no letter variants before 2016",
+      st._letter_variants(st.parse_ref("Innst. 10 S (2012-2013)")), [])
+
+# ---------------------------------------------------------------- converter
+
+PAGE = """<html><head><title>Innst. 1 S (2024-2025) - stortinget.no</title></head><body>
+<a href="/no/Saker-og-publikasjoner/Saker/Sak/?p=12345">Tilhører sak</a>
+<a href="/globalassets/pdf/innstillinger/stortinget/2024-2025/inns-202425-001s.pdf">PDF</a>
+<div class="bigdoc-content"><section>Til Stortinget</section></div>
+<div class="bigdoc-content"><div class="xmlimportinnstilling-react__text-block">
+ <div id="m1" data-bigdoc-section><p class='strtngt_a'>Intro copy.</p></div></div></div>
+<div class="bigdoc-content">
+ <div id="m1" data-bigdoc-section><p class='strtngt_a'>Intro copy.</p></div>
+ <div id="m2"><h2 class="h1">Sammendrag</h2></div>
+ <div id="m2" data-bigdoc-section>
+  <p class='strtngt_a type_innrykk'>
+    <span class='strtngt_uth krnl_wide_letterspacing type_sperret'>Komiteen</span>,
+    medlemmene fra Partiet, Person&nbsp;A og Person B, viser til
+    <span class='strtngt_uth type_kursiv'>lov om  noe </span> og
+    <span class='strtngt_uth type_halvfet'>dette</span>.
+  </p>
+  <p class='strtngt_a'>Med fotnote<span class='krnl_footnote strtngt_fotnote'><a id="m1_fn1_doc" href="#m1_fn1" data-footnote-link=""><sup>1</sup></a></span>, og m<sup>2</sup>.</p>
+  <h2 class='strtngt_tittel'>Under&shy;tittel <span class='strtngt_uth type_kursiv'>kursiv</span></h2>
+  <ol class='strtngt_liste krnl_list_decimal type_num'>
+   <li class='strtngt_pkt'><p class='strtngt_a'>Første forslag.</p></li>
+   <li class='strtngt_pkt'><p class='strtngt_a'>Andre forslag.</p></li>
+  </ol>
+  <ul class='strtngt_liste krnl_list_line type_strek'><li class='strtngt_pkt'><p class='strtngt_a'>strek</p></li></ul>
+  <ul class='strtngt_liste type_fri'><li class='strtngt_pkt'><p class='strtngt_a'>a) fri</p></li></ul>
+  <table class='strtngt_table'><tr><td><p>Kap.</p></td><td><p>Beløp</p></td></tr>
+   <tr><td><p>1</p></td><td><p>1 000</p></td></tr></table>
+  <div class="ref-innlegg-video"><a href="#">Se video</a></div>
+  <p class="ref-uinnrykk"><span class="ref-presidenten">Presidenten:</span> Sak <span class="ref-italic">kursiv</span>.</p>
+ </div>
+ <div class="footnotecontainer">
+  <p><a id="m1_fn1" href="#m1_fn1_doc" data-footnote-link>1.</a> Notetekst.</p>
+ </div>
+</div>
+<footer>Stortinget Postboks 1700</footer></body></html>"""
+
+WANT = """Til Stortinget
+
+Intro copy.
+
+# Sammendrag
+
+**Komiteen**, medlemmene fra Partiet, Person A og Person B, viser til *lov om noe* og **dette**.
+
+Med fotnote[fn 1], og m².
+
+## Under\xadtittel kursiv
+
+1. Første forslag.
+
+2. Andre forslag.
+
+- strek
+
+a) fri
+
+Kap. | Beløp
+
+1 | 1 000
+
+Presidenten: Sak *kursiv*.
+
+[fn 1] Notetekst."""
+
+got = st.html_to_text(PAGE)
+check("html_to_text", got, WANT)
+check("page_meta", st.page_meta(PAGE),
+      {"title": "Innst. 1 S (2024-2025)", "sak": ["12345"],
+       "pdfs": ["https://www.stortinget.no/globalassets/pdf/innstillinger/stortinget/2024-2025/inns-202425-001s.pdf"]})
+check("no bigdoc -> empty", st.html_to_text("<p>outside</p>"), "")
+
+# An older meeting's agenda-item page: number, title, note from the React
+# props, then the voting in the reading view.
+props = {"child": {"component": {
+    "proceedingNo": "Sak nr. 1",
+    "title": {"items": [{"component": {"html": '<p><span class="ref-italic">Innstilling om noe</span></p>'}}]},
+    "mainBody": {"items": [{"component": {"html": "<p>Sakene 1-3 ble behandlet i samme debatt.</p>"}}]},
+}}}
+ITEM = ('<script>ReactDOM.hydrate(React.createElement(Components.SiteLayout, '
+        + json.dumps(props) + '), document.getElementById("r"));</script>'
+        '<div class="bigdoc-content"><p class="ref-uinnrykk">Votering.</p></div>')
+check("item_page_text", st.item_page_text(ITEM),
+      "### Sak nr. 1\n\n*Innstilling om noe*\n\nSakene 1-3 ble behandlet i samme debatt.\n\nVotering.")
+props["child"]["component"]["title"] = "Plain title"
+ITEM2 = ('<script>ReactDOM.hydrate(React.createElement(Components.SiteLayout, '
+         + json.dumps(props) + '), x);</script>')
+check("item_page_text plain title", st.item_page_text(ITEM2).split("\n\n")[1], "Plain title")
+
+# ---------------------------------------------------------------- page numbers
+
+# Innstilling: cover without a number, then "N Innst. 1 S – 2024–2025".
+inns = ["Innst. 1 S\n(2024–2025)\nInnstilling til Stortinget"] + \
+       [f"{n} Innst. 1 S – 2024–2025\ntekst\nmer" if n % 2 == 0 else
+        f"Innst. 1 S – 2024–2025 {n}\ntekst\nmer" for n in range(2, 9)]
+check("printed: innstilling", st.printed_numbers(inns, (2024, 2025))[0], 1)
+
+# Dok. 12 continues the series' numbering: PDF page 1 is printed 7.
+dok12 = [f"{n} Dokument nr. 12 – 2003-2004\nIV - TEKST" for n in range(7, 14)]
+check("printed: continued series", st.printed_numbers(dok12, (2003, 2004))[0], 7)
+
+# Numbers glued to the year or title.
+glued = [f"2001–2002 {n}Dokument nr. 4\ntekst" for n in range(1, 9)]
+check("printed: glued to title", st.printed_numbers(glued, (2001, 2002))[0], 1)
+meet = [f"2005{n}\n12. des. – sak\ntekst" for n in range(745, 750)]
+check("printed: glued to year (before)", st.printed_numbers(meet, (2005, 2006))[0], 745)
+meet2 = [f"tekst\n20. jan. – Muntlig spørretime{n}2010" for n in range(1553, 1558)]
+check("printed: glued to year (after)", st.printed_numbers(meet2, (2009, 2010))[0], 1553)
+
+# A short document printing its number on one page only: the PDF's own
+# numbering wins the tie with the document number in the header.
+short = ["Representantforslag 6 S\n(2024–2025)\nfra Person A\nhøringsinstansene 60 dager",
+         "Trykk og layout 2041 0654\n2 Representantforslag 6 S – 2024–2025\ntekst"]
+check("printed: short document tie", st.printed_numbers(short, (2024, 2025))[0], 1)
+check("printed: nothing", st.printed_numbers(["tekst", "mer tekst"], (2024, 2025)), (None, set()))
+check("page_range", (st.page_range("4"), st.page_range("4-6"), st.page_range("4–6")),
+      ((4, 4), (4, 6), (4, 6)))
+
+# ---------------------------------------------------------------- versions
+
+manifest = json.loads((SKILL.parents[1] / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+check("VERSION = plugin.json", st.VERSION, manifest["version"])
+check("UA carries the version", st.UA, f"stortinget-skill/{manifest['version']} "
+      "(+https://github.com/StianOby/claude-legal-tools)")
+check("UA is not a browser or urllib UA", bool(re.match(r"(Mozilla|Python-urllib)/", st.UA)), False)
+
+print(f"{total - errors}/{total} passed")
+sys.exit(1 if errors else 0)

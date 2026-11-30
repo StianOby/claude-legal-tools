@@ -12,6 +12,7 @@ updates:
       # compiled with pip-compile from requirements.in.
       - /plugins/nbno/skills/nbno/scripts
       - /plugins/kildesjekk/skills/kildesjekk/scripts
+      - /plugins/stortinget/skills/stortinget/scripts
     schedule:
       interval: weekly
     cooldown:

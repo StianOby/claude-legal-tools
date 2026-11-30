@@ -1,0 +1,160 @@
+---
+name: stortinget
+description: |
+  Use when the user needs Storting documents, cases, decisions or debates from stortinget.no (1993-94 onwards): innstillinger (Innst. 106 L (2024–2025), Innst. S./O. nr., Budsjett-innst.), Stortingstidende/referater (a meeting date, S.tid. s. 3696), Lovvedtak, Besl. O., representantforslag (Dok. 8), grunnlovsforslag (Dok. 12), Dokumentserien (Dokument 3 Riksrevisjonen, Dokument 4 Sivilombudet …), innberetninger, stortingsvedtak (anmodningsvedtak) and a case's saksgang. Triggers: "hva sa komiteen i Innst. …", "finn debatten om …", "hent Dok. 8:5 S", "vedtak nr. 18 (2024-2025)", a printed-page pinpoint, a stortinget.no link. Authentic text from the stortinget.no reading view; printed-page pinpoints from the PDFs; no login, no browser. Do NOT use for: propositions, Meld. St., NOU (regjeringen.no: link only); a law's list of preparatory works or pre-1996 bills (lovdata-pro); statutes (lovdata-api); Stortingsforhandlinger before 1993-94 (historical archive, not covered).
+---
+
+# Stortinget — documents, cases, decisions and debates
+
+**First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it.
+
+The Storting publishes its own documents on stortinget.no and their metadata
+through its open data service (data.stortinget.no, NLOD licence: name
+"Stortinget" as the source). This skill reads both, live, from the cloud
+sandbox (`Bash`): no login, no browser, no copy.
+
+One CLI: `scripts/stortinget.py` (`python3`, ≥ 3.10). Standard library, plus
+`pypdf` for PDFs; when pypdf is missing the script installs it itself from
+the pinned lock (`scripts/requirements.txt`).
+
+**Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
+Use the printed path literally in later commands:
+```bash
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/stortinget}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/stortinget/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+```
+
+## What it covers
+
+| Material | Cited as | Text from |
+|---|---|---|
+| Innstillinger | Innst. 106 L (2024–2025); Innst. S./O. nr. 200 (1995–96); Budsjett-innst. S. nr. 6 (2001–2002) | 1993–94 on (1993–99: web text only, no PDF) |
+| Representantforslag | Dok. 8:5 S (2024–2025), Representantforslag 5 S, Dokument nr. 8:10 (1998–99) | 1998–99 on |
+| Grunnlovsforslag | Dokument 12:2 (2003–2004), Grunnlovsforslag 31 | 1999–2000 on |
+| Dokumentserien | Dokument 3 (2024–2025), Dokument nr. 4 (2001–2002), Dokument 4:1 | 1999–2000 on; mostly PDF only |
+| Lovvedtak / Besl. O. | Lovvedtak 5 (2024–2025); Besl. O. nr. 51 (2006–2007) | 1998–99 on |
+| Innberetninger | Innberetning 3 (2024–2025) | 2009–10 on |
+| Debates (referater) | a meeting date; S.tid. (2024–2025) s. 3696 | 1993–94 on (partial), fully from about 2000 |
+| Stortingsvedtak | Vedtak nr. 18 (2024–2025), anmodningsvedtak | 1999–2000 on |
+| Cases (saker) | sak id, or any document in the case | case data from 1986–87 |
+
+**Not covered — say so and stop:**
+
+- **Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU** are the government's,
+  published on regjeringen.no. `sak` gives their regjeringen.no link and
+  Stortinget's title for them; never fetch regjeringen.no (it blocks
+  Anthropic's cloud). Give the user the link. For a law's list of preparatory
+  works, or for Ot.prp. before 1996–97, use **lovdata-pro**.
+- **Before 1993–94** the Storting's documents are scans in the historical
+  archive (Stortingsforhandlinger, 1814–2005), which this skill does not
+  cover yet. Point the user to
+  <https://www.stortinget.no/no/Saker-og-publikasjoner/Stortingsforhandlinger/>.
+
+## Commands
+
+```bash
+S={SKILL_DIR}/scripts/stortinget.py
+python3 $S resolve "Innst. 106 L (2024-2025)"           # id and URL (offline)
+python3 $S get "Innst. 106 L (2024-2025)" --out /mnt/user-data/outputs
+python3 $S get "Innst. 106 L (2024-2025)" --page 4      # printed page 4 (or 4-6)
+python3 $S pdf "Dokument nr. 4 (2001-2002)"             # the PDF link(s)
+python3 $S sak "Innst. 106 L (2024-2025)"               # the case: saksgang, documents, committee
+python3 $S sak 97340                                    # by sak id
+python3 $S debate 2025-05-15 --out /mnt/user-data/outputs           # a Storting meeting
+python3 $S debate 2002-02-19 --chamber odelstinget --out /mnt/user-data/outputs
+python3 $S debate s051212 --item 3k                     # older meeting: one agenda item
+python3 $S stid --session 2024-2025 --page 3696         # Stortingstidende page → meeting + page text
+python3 $S vedtak --session 2024-2025 --number 18
+python3 $S vedtak --session 2024-2025 --grep "korttidsutleie" --type ANMOD
+python3 $S list innstilling --session 2024-2025 --grep "^inns-202425-10"
+```
+
+REF can be a citation in any of the forms above (en dash or hyphen, `nr.`
+or not), a Stortinget id (`inns-202425-106l`, `dok4-200102`, `s051212`) or a
+stortinget.no URL.
+
+### Reading the text
+
+- `get` and `debate` print a short header (title, id, url, sak, pdf) and
+  then the text. **Text over 40,000 characters goes to a file** in `--out`
+  (use `/mnt/user-data/outputs`), and the answer prints only the headings.
+  Read the parts you need with `grep -n` and `sed -n`; do not print the file
+  whole. A whole Storting meeting is often 400,000+ characters.
+- The text is what the stortinget.no reading view shows, written out by
+  these rules, which are part of the text: keep them in quotations.
+  - `#`/`##`/`###` headings; paragraphs separated by blank lines.
+  - *italic* and **bold** as on the page. **Letter-spaced ("sperret") text
+    is written as bold**: the Storting uses it for who speaks
+    ("**Komiteen**, medlemmene fra …", "**Presidenten**").
+  - Footnotes: `[fn 1]` in the text and `[fn 1] …` before the note.
+  - Numbered lists as drawn (`1.`, `2.`), dash lists as `- `.
+  - Tables: one row per line, cells separated by ` | `.
+  - Soft hyphens (U+00AD) stay ("handels­departementet"). A plain `grep`
+    for the word misses them: search a stem, or `grep -P 'handels\x{AD}?departementet'`.
+- Documents with no web text (most of Dokumentserien) come from the PDF;
+  the header then says `source: PDF text`, with `[s. N]` before each page.
+  PDF text has no emphasis.
+- The source's own quirks stay: if the page lacks a "§" or has a typo, so
+  does the text.
+
+### Page pinpoints
+
+The web text has no page numbers. For "Innst. 106 L (2024–2025) s. 4" use
+`get REF --page 4`; it reads the printed page numbers from the PDF, so the
+page is the printed one, not the PDF's page count:
+
+- Dokument 12 continues the series' numbering: Dokument 12:2 (2003–2004)
+  starts at page 7, and has no page 2.
+- If the numbers cannot be read, the header says `NOTE: … PDF page numbers`:
+  tell the user the page numbers are the PDF's, not the printed ones.
+- 1993–99 documents have no PDF: there are no page numbers to cite; give
+  the chapter instead.
+
+For a Stortingstidende page (S.tid. 2024–2025 s. 3696), use `stid`. It finds
+the meeting whose PDF holds the page (several PDF downloads: 10–40 s) and
+prints that page with the meeting's date and link. Then use `debate` with
+that date to read the whole debate.
+
+### Debates
+
+- `debate DATE` reads one meeting. From about 2017 a meeting is one page,
+  and the outline lists its agenda items (`## Sak nr. 1 [10:01:06]`); the
+  item's title is the first paragraph under it.
+- Older meetings are one page per agenda item; the header lists the items
+  (`formalia, 1, 2, 3, 3k, voteringer …`) and each comes as `## [item]`.
+  Several items are often debated together ("Sakene 1-3 ble behandlet i
+  samme debatt, se referat fra sak nr. 3"): read that item. `--item` fetches
+  one item only.
+- Speakers appear as "Name (Party):" or "Presidenten [hh:mm:ss]:".
+- To find the debate on a document, run `sak` on it: the case lists the
+  meetings (`referat` lines) where it was debated and voted on.
+
+### Cases and decisions
+
+- `sak` shows the case's title, committee, status, proposers (name and
+  party only), the short summary of the decision ("vedtak i korthet") and
+  every document in it, in order: the government's (`regjering`, link
+  only), the Innstilling, the debates and the votes, and the Lovvedtak.
+- `vedtak` lists Stortingsvedtak (including anmodningsvedtak) by the
+  session in which they were **made**. A law case ends in a Lovvedtak, not a
+  Stortingsvedtak: use `get "Lovvedtak N (session)"` for it.
+- `list` lists one type's publications in a session. Titles there are
+  citations only ("Innst. 106 L (2024–2025)"), so `--grep` matches numbers
+  and ids, not subjects. To find a document by subject, search the web for
+  it on stortinget.no or ask the user for the citation.
+
+## Errors
+
+- `not found on stortinget.no` → check the number and session. A document
+  from before 1993–94 is in the historical archive (not covered).
+- HTTP 403 or a Cloudflare page from stortinget.no or data.stortinget.no →
+  say "This source is blocked from Anthropic's cloud" and stop.
+- `pypdf is not available` → run
+  `pip install -c {SKILL_DIR}/scripts/requirements.txt pypdf` and retry.
+
+## Citing
+
+Cite the Storting's own form, with session and page where there is one:
+*Innst. 106 L (2024–2025) s. 4*, *Dokument 8:5 S (2024–2025)*, *Lovvedtak
+31 (2024–2025)*, *S.tid. (2024–2025) s. 3696*, *Innst. S. nr. 200
+(1995–96) punkt 2*. Give the stortinget.no URL. Quote verbatim, with the
+emphasis markers as printed.

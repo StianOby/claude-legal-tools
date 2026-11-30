@@ -38,7 +38,8 @@ def names(text: str) -> set:
 
 print("lock files")
 ins = sorted(ROOT.glob("plugins/*/skills/*/scripts/requirements.in"))
-check("nbno and kildesjekk have one", sorted(p.parts[-3] for p in ins), ["kildesjekk", "nbno"])
+check("nbno, kildesjekk and stortinget have one", sorted(p.parts[-3] for p in ins),
+      ["kildesjekk", "nbno", "stortinget"])
 for src in ins:
     plugin = src.parts[-3]
     lock = src.with_suffix(".txt")
