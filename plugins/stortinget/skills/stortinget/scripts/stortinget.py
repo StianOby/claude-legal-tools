@@ -31,6 +31,7 @@ import html
 import io
 import json
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -46,8 +47,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.1.3"
-UA = "stortinget-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.4"
+UA = "stortinget-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -519,7 +520,13 @@ def item_page_text(page):
 def page_meta(page, pid=None):
     t = re.search(r"<title>([^<]*)</title>", page)
     title = html.unescape(t[1]).replace(" - stortinget.no", "").strip() if t else ""
-    sak = sorted(set(re.findall(r"Saker/Sak/\?p=(\d+)", page)))
+    # The case only from the page's "Tilhører sak" block: the share widget
+    # sometimes carries an unrelated case link (Cowork test, 2026-11-30).
+    sak = []
+    for block in re.findall(r'"relatedProceeding":\{.*?\]', page, re.S):
+        for i in re.findall(r"Saker/Sak/\?p=(\d+)", block):
+            if i not in sak:
+                sak.append(i)
     pdfs = []
     for p in re.findall(r'href="([^"]+\.pdf)"', page):
         u = urllib.parse.urljoin(WEB, html.unescape(p))
@@ -661,17 +668,22 @@ def outline(text, limit=60):
 
 def deliver(text, name, out_dir, full, header):
     print(header)
-    if full or len(text) <= INLINE_LIMIT:
+    short = full or len(text) <= INLINE_LIMIT
+    f = None
+    if out_dir or not short:
+        # --out always gets the file. Without --out: Cowork's outputs folder
+        # when there is one, never the skill's own folder.
+        default = Path("/mnt/user-data/outputs")
+        d = Path(out_dir) if out_dir else (default if default.is_dir() else Path.cwd())
+        d.mkdir(parents=True, exist_ok=True)
+        f = d / f"{name}.md"
+        f.write_text(header + "\n\n" + text + "\n", encoding="utf-8")
+    if short:
+        if f:
+            print(f"text: {len(text)} chars, also written to {f}")
         print()
         print(text)
         return
-    # Without --out: Cowork's outputs folder when there is one, never the
-    # skill's own folder.
-    default = Path("/mnt/user-data/outputs")
-    d = Path(out_dir) if out_dir else (default if default.is_dir() else Path.cwd())
-    d.mkdir(parents=True, exist_ok=True)
-    f = d / f"{name}.md"
-    f.write_text(header + "\n\n" + text + "\n", encoding="utf-8")
     print(f"text: {len(text)} chars, written to {f}")
     print("outline:")
     for h in outline(text):
@@ -757,6 +769,24 @@ def find_case_by_ref(r):
     return None
 
 
+def case_of(r, page_ids):
+    """The document's case and, when the page disagrees, a note. The open
+    data's `henvisning` comes first: stortinget.no links Dokument 12:2
+    (2003-2004) to 27705, the case of Dokument nr. 12:2 (1999-2000); the
+    case list ties it to 30220. The page's link is used when the list
+    names no case (Besl. O. pages name none; the 1990s lists are empty)."""
+    try:
+        hv = find_case_by_ref(r)
+    except (NotFound, RuntimeError, OSError):
+        hv = None
+    if not hv:
+        return (page_ids[0] if page_ids else None), None
+    if page_ids and hv not in page_ids:
+        return hv, (f"NOTE: the stortinget.no page links case {', '.join(page_ids)}, but the open "
+                    f"data's case list ties this document to case {hv}; {hv} is used.")
+    return hv, None
+
+
 def find_doc(ref):
     r = parse_ref(ref)
     if not r:
@@ -803,8 +833,11 @@ def cmd_get(a):
     r, url, page = find_doc(a.ref)
     meta = page_meta(page, r["id"])
     head = [f"# {meta['title']}", f"id: {r['id']}", f"url: {url}"]
-    if meta["sak"]:
-        head.append(f"sak: {', '.join(meta['sak'])}")
+    sakid, note = case_of(r, meta["sak"])
+    if sakid:
+        head.append(f"sak: {sakid}")
+    if note:
+        head.append(note)
     if meta["pdfs"]:
         head.append("pdf: " + " ".join(meta["pdfs"]))
     if a.page:
@@ -868,8 +901,9 @@ def cmd_sak(a):
                              f"Storting). regjeringen.no: {g['link']} (link only; not fetched)")
     else:
         r, _, page = find_doc(ref)
-        ids = page_meta(page)["sak"]
-        sakid = ids[0] if ids else find_case_by_ref(r)
+        sakid, note = case_of(r, page_meta(page)["sak"])
+        if note:
+            print(note)
         if not sakid:
             raise SystemExit("no case found: the document's page links to none, and no case "
                              "in the case list names it")
@@ -1134,6 +1168,9 @@ def cmd_stid(a):
 
 
 def main(argv=None):
+    if hasattr(signal, "SIGPIPE"):
+        # `… | head` ends quietly, without a BrokenPipeError traceback.
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     sp = sub.add_parser("resolve")

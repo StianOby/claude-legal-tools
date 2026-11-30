@@ -123,7 +123,7 @@ Split it using the sequence: page numbers rise by one per PDF page.
 | Item | Where | Why |
 |---|---|---|
 | Historical archive (1814–2005) | Phase 2 | Undocumented endpoints; page numbers must be checked per volume; citation forms change over time |
-| Questions (written, question time, interpellations) | Phase 2 | Low–medium value for law; lookup by id |
+| Questions (written, question time, interpellations) | Phase 2, first | Written answers are a minister's statement of the law or practice; cheap to build (below, "Questions (phase 2)") |
 | Full text of Prop., Meld. St., Ot.prp., St.prp., NOU | regjeringen.no skill (phase 3) | Hosted only there |
 | Bills before 1996–97 | lovdata-pro | regjeringen.no → 404; Lovdata has Ot.prp. from 1984/85 |
 | A law's list of preparatory works | lovdata-pro (`RFA/lov/…`) | No equivalent at Stortinget |
@@ -230,6 +230,85 @@ install one plugin as a dependency of another; some duplicated code
 
 **Decision proposed:** two skills. The Stortinget skill gives the
 regjeringen.no link and Stortinget's own title for it, so it works alone.
+
+## Questions (phase 2)
+
+The maintainer wants written questions and answers (2026-11-30). Probed
+the same day; nothing built yet.
+
+**Why:** a minister's written answer often states how the ministry reads a
+provision or what its practice is, and is cited as such: *Dokument nr.
+15:2815 (2025–2026)*. Oral questions and interpellations matter less: their
+answers are in the meeting's referat, which `debate` already reads.
+
+### What the source offers
+
+| | Written questions (Dok. 15) | Question time (spørretime) | Interpellations |
+|---|---|---|---|
+| API list | `skriftligesporsmal?sesjonid=S` | `sporretimesporsmal?sesjonid=S` (types `sporretime_sporsmal`, `muntlig_sporsmal`) | `interpellasjoner?sesjonid=S` |
+| Size, 2024–25 | 3,234 questions, 10.8 MB | 396, 2.1 MB | 43, 0.2 MB |
+| From | 1999–2000 (1996–97 to 1998–99: empty lists) | to check | to check |
+| Question text | yes (`enkeltsporsmal`, web page) | yes | yes |
+| Answer | **yes**: `svar`, and on the page a "Tilleggssvar" | no: in the referat (`besvart_dato` = meeting date) | no: in the referat, agenda item `dagsorden_saknummer` |
+| Citation | Dokument nr. 15:2815 (2025-2026) | Spørsmål nr. 2 i spørretimen (date) | Interpellasjon nr. 23 (2024-2025) |
+
+- **Single question:** `enkeltsporsmal?NSporsmalId=<id>` (the list's `<id>`)
+  or `?sporsmalid=<legacy_id>`; the web page is
+  `…/Sporsmal/Skriftlige-sporsmal-og-svar/Skriftlig-sporsmal/?qnid=<id>`
+  or `?qid=<legacy_id>` (the same page serves all three kinds).
+  **Mixing the two ids silently returns another question:**
+  `sporsmalid=108815` (the new id of 2024–25 no. 3234) redirected to
+  2025–26 no. 2815. Always check the returned number and session.
+- **Number → id:** only through the session list (1.7–10.8 MB, about 1 s
+  locally); no publication type for Dok. 15 (`publikasjoner` gives HTTP 400
+  for `dok15`). One list fetch per lookup, not cached between runs.
+- **Text:** the page's React props (`presentationQuestionText`,
+  `presentationQuestionReasonText`, `presentationAnswerText`, plus title,
+  "Sendt:", "Besvart: … av …", document title) and the API's
+  `sporsmal`/`begrunnelse`/`svar` hold the same text. The only markup is
+  `<br>` (20 sampled answers from 2024–25 and 1999–2000; no lists, tables
+  or emphasis). The page prefixes the asker's or minister's name
+  ("Bjørnar Skjæran: Innledningsvis …"), as the reader sees it.
+- **Personal data:** the API records carry dates of birth of the asker and
+  the minister. Print name, party and minister title only.
+
+### Plan
+
+1. **`get` for written questions.** `parse_ref` learns "Dokument (nr.)
+   15:N (S)", "Dok. 15:N", "skriftlig spørsmål nr. N (S)" and question URLs
+   (`qid`/`qnid`) — today "Dokument 15:N" falls into the Dokumentserien
+   pattern and must be caught first. Flow: session list → `<id>` →
+   web page (closest to what the reader sees; API as fallback) → check the
+   number. Output: header (Dokument nr. 15:N (S), from (name, party), to
+   (minister title), sent, answered by / on behalf of, moved to / rette
+   vedkommende, url), then `## Spørsmål`, `## Begrunnelse`, `## Svar`,
+   `## Tilleggssvar`; `<br>` becomes a paragraph break.
+2. **`sporsmal` to find questions:** filters on the session list (asker,
+   party, minister, date, `--grep` on the question's title, which is the
+   question text). The site also has its own search form for questions; by
+   the "search as the source searches" rule, probe its backend first and
+   offer the maintainer the choice (site search vs. list filters) before
+   building.
+3. **Oral questions and interpellations:** `get "Interpellasjon nr. 23
+   (2024-2025)"` prints the question and points to the answer: the meeting
+   date and agenda item, i.e. the `debate DATE --item N` to run (or the
+   section in a one-page meeting). Question time: date and question number,
+   found in the referat by "Spørsmål nr. N".
+4. **SKILL.md:** a coverage row, commands, the citation form; trigger
+   words ("skriftlig spørsmål", "Dok. 15", "svar fra statsråden",
+   "interpellasjon") within the 1,024-character description (now 979, so
+   other wording must be cut).
+5. **Tests:** ref parsing, the id check, the `<br>` conversion, a fixture
+   with "Person A"/"Person B" names.
+
+**Still to check before building:** coverage of oral questions and
+interpellations by year; whether written questions before 1999–2000 are on
+the web at all (else they are in the historical archive); whether older
+Dok. 15 were printed as PDF collections with page numbers that get cited;
+the list's download time from the cloud sandbox (10.8 MB).
+
+**Cost:** low: about 200 lines and tests, no PDF, one or two API calls and
+one page per lookup.
 
 ## Historical archive (phase 2)
 
@@ -352,7 +431,8 @@ fetched live; CLAUDE.md "Corpora").
    Text follows the source-text rules (`shared/source-text/`); page
    pinpoints come from PDFs. Hand over to lovdata-pro for a law's list of
    preparatory works and for pre-1996–97 bills.
-2. **Historical minimum** (above) and questions.
+2. **Questions** first (cheap, plan above), then the **historical
+   minimum** (above).
 3. **regjeringen.no skill**, optional OCR, Zotero.
 
 Both pre-build checks are done (2026-11-30): cloud reachability and the
@@ -435,3 +515,29 @@ Findings from the build that the code depends on:
   list's `henvisning`, which spells it "beslutning. O. nr. 51 (2006-2007)",
   in the document's session and the one before (the case is listed in the
   session the Ot.prp. was submitted).
+
+### 0.1.4 (2026-11-30, after the second Cowork test)
+
+The second round (T1–T6, 0.1.3): T1, T3, T4, T5, T6 passed, T2 partly.
+
+- **Wrong case in the `sak:` header and in `sak REF`.** Two causes: the
+  share widget sometimes carries an unrelated case link (intermittent),
+  and stortinget.no itself links Dokument 12:2 (2003–2004) to 27705, the
+  case of Dokument nr. 12:2 (1999–2000); the right one is 30220. The case
+  is now read only from the page's `relatedProceeding` ("Tilhører sak")
+  block, and the open data's `henvisning` wins when it names the document
+  (a `NOTE:` says when the page disagrees). Cost: one or two case-list
+  fetches (2–4 MB, ~0.5 s each). The page's link stays the fallback (the
+  1990s case lists are empty).
+- `get --out` always writes the file; short text is printed too, so Claude
+  does not fetch again to get a file.
+- No `BrokenPipeError` traceback when the output is piped to `head`.
+- SKILL.md: copy quotations from the tool output (one model misquote,
+  "ikkje er" for "er ikkje").
+
+**Handover (T6, "Finn forarbeidene til endringene i karanteneloven fra
+2025 …"):** Claude chose stortinget alone, found the Prop. by web search,
+then `sak` → Innst. → quotes with page; lovdata-pro was never loaded,
+although the description sends "a law's list of preparatory works" there.
+The answer was right for the Storting part but lacked the amending law's
+LOV id and in-force date. Open for the maintainer's decision.

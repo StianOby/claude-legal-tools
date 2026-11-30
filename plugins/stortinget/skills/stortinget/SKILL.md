@@ -80,6 +80,8 @@ stortinget.no URL.
 - `get` and `debate` print a short header (title, id, url, sak, pdf) and
   then the text. **Text over 40,000 characters goes to a file** in `--out`
   (use `/mnt/user-data/outputs`), and the answer prints only the headings.
+  Shorter text is printed whole, and with `--out` also written to the
+  file: read the file rather than fetching again.
   Read the parts you need with `grep -n` and `sed -n`; do not print the file
   whole. A whole Storting meeting is often 400,000+ characters.
 - The text is what the stortinget.no reading view shows, written out by
@@ -151,6 +153,9 @@ item's number, run `debate` with that date: its outline lists each
 
 ### Cases and decisions
 
+- The `sak:` in a header is the case that the open data's case list ties
+  to the document. When the stortinget.no page links another case (it
+  sometimes does), a `NOTE:` says so; trust the `sak:` line.
 - `sak` shows the case's title, committee, status, proposers (name and
   party only), the short summary of the decision ("vedtak i korthet") and
   every document in it, in order: the government's (`regjering`, link
@@ -180,4 +185,5 @@ Cite the Storting's own form, with session and page where there is one:
 *Innst. 106 L (2024–2025) s. 4*, *Dokument 8:5 S (2024–2025)*, *Lovvedtak
 31 (2024–2025)*, *S.tid. (2024–2025) s. 3696*, *Innst. S. nr. 200
 (1995–96) punkt 2*. Give the stortinget.no URL. Quote verbatim, with the
-emphasis markers as printed.
+emphasis markers as printed: copy the quotation from the tool output, do
+not retype it from memory.

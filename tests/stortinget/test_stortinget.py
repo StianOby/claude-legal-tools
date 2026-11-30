@@ -6,6 +6,7 @@ shape of stortinget.no's markup (names are "Person A" …).
 Run: python tests/stortinget/test_stortinget.py
 """
 
+import io
 import json
 import os
 import re
@@ -103,7 +104,8 @@ check("no letter variants before 2016",
 # ---------------------------------------------------------------- converter
 
 PAGE = """<html><head><title>Innst. 1 S (2024-2025) - stortinget.no</title></head><body>
-<a href="/no/Saker-og-publikasjoner/Saker/Sak/?p=12345">Tilhører sak</a>
+<script>{"socialSharing":{"url":"https://www.stortinget.no/no/Saker-og-publikasjoner/Saker/Sak/?p=200445"},
+"relatedProceeding":{"title":"Tilhører sak","links":[{"href":"/no/Saker-og-publikasjoner/Saker/Sak/?p=12345","text":"Sak"}]}}</script>
 <a href="/globalassets/pdf/innstillinger/stortinget/2024-2025/inns-202425-001s.pdf">PDF</a>
 <div class="bigdoc-content"><section>Til Stortinget</section></div>
 <div class="bigdoc-content"><div class="xmlimportinnstilling-react__text-block">
@@ -171,6 +173,27 @@ check("page_meta", st.page_meta(PAGE),
       {"title": "Innst. 1 S (2024-2025)", "sak": ["12345"],
        "pdfs": ["https://www.stortinget.no/globalassets/pdf/innstillinger/stortinget/2024-2025/inns-202425-001s.pdf"]})
 check("no bigdoc -> empty", st.html_to_text("<p>outside</p>"), "")
+
+# The case list beats the page's link; the page's link is the fallback.
+_orig = st.find_case_by_ref
+REF12 = st.parse_ref("Dokument 12:2 (2003-2004)")
+st.find_case_by_ref = lambda r: "30220"
+check("case_of: list disagrees", st.case_of(REF12, ["27705"])[0], "30220")
+check("case_of: note", "27705" in (st.case_of(REF12, ["27705"])[1] or ""), True)
+check("case_of: agree", st.case_of(REF12, ["30220"]), ("30220", None))
+st.find_case_by_ref = lambda r: None
+check("case_of: list silent", st.case_of(REF12, ["27705"]), ("27705", None))
+check("case_of: nothing", st.case_of(REF12, []), (None, None))
+st.find_case_by_ref = _orig
+
+# --out always gets the file; short text is printed too.
+import contextlib, tempfile  # noqa: E401,E402
+with tempfile.TemporaryDirectory() as td:
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        st.deliver("kort tekst", "x", td, False, "# H")
+    check("deliver --out short: file", (Path(td) / "x.md").exists(), True)
+    check("deliver --out short: printed", "kort tekst" in buf.getvalue(), True)
 
 # An older meeting's agenda-item page: number, title, note from the React
 # props, then the voting in the reading view.
