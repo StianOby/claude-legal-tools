@@ -163,17 +163,21 @@ page index:
   split numbers off the year and title and check them against the page
   order (as for meeting PDFs).
 
-**Follow-ups for lovdata-pro (separate work):**
+**Follow-ups for lovdata-pro.** Done in lovdata-pro 1.5.6 (2026-11-30):
 
-- `resolve` maps Dok. nr. 4 (2001–02) to `SDOK/…/dok4-200102`; Lovdata
-  files it as `STS/forarbeid/stsg-200102-12` (and has no text).
-- metadataOnly Innstillinger (1995–96) come back with no pointer to the
-  text. They could point to stortinget.no, or hand over to the stortinget
-  skill.
-- `references/lovdata-pro-mapping.md` overstates Innstilling coverage
-  ("from 1992/93").
-- When the stortinget skill is built, split the trigger descriptions:
-  lovdata-pro currently triggers on "Innst." and "Dok.".
+- `resolve` now gives a `stortinget` link (the stortinget.no page with the
+  text) for Innst., Dok. 8, Dok. 12, other Dokument series, Besl. O. and
+  Lovvedtak, within the sessions where those pages exist. SKILL.md: when
+  Lovdata has no text (`metadataOnly` without a pointer, `not_found`,
+  `missing_json`), give that link and stop; no search, no Klassisk.
+  This covers Dok. nr. 4 (2001–02), which Lovdata has only as an `STS`
+  case record without text, and the 1995–96 Innstillinger.
+- `references/lovdata-pro-mapping.md` corrects the Innstilling coverage
+  and documents the `STS` case record and the link patterns.
+
+Still open: when the stortinget skill is built, split the trigger
+descriptions (lovdata-pro triggers on "Innst." and "Dok."), and let
+lovdata-pro hand over to it instead of giving a bare link.
 
 ## regjeringen.no
 

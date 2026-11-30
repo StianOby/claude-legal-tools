@@ -6,7 +6,7 @@ innloggingstjenester*:
 (The free API used by `lovdata-api` is under NLOD 2.0 and is not affected.)
 The section is quoted in full in `plugins/lovdata-pro/skills/lovdata-pro/README.md`.
 
-**Last compared: 2026-11-26** (terms "Sist endret: 31.10.2025", unchanged
+**Last compared: 2026-11-30** (terms "Sist endret: 31.10.2025", unchanged
 since 2026-11-11, when the README quote was completed).
 
 ## Review routine

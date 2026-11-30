@@ -81,6 +81,33 @@ CASES = [
     ("Rt. 2000 p. 1811", None, ""),
 ]
 
+# (input, stortinget.no page or None). Every URL here returned 200 on
+# 2026-11-30; the None cases are outside the sessions with pages, or 2016-17
+# citations without a letter (their plain-id pages are 404).
+ST = "https://www.stortinget.no/no/Saker-og-publikasjoner/"
+STORTINGET = [
+    ("Innst. S. nr. 200 (1995-96)", ST + "Publikasjoner/Innstillinger/Stortinget/1995-1996/inns-199596-200/"),
+    ("Innst. O. nr. 10 (1993-94)", ST + "Publikasjoner/Innstillinger/Odelstinget/1993-1994/inno-199394-010/"),
+    ("Innst. O. nr. 45 (2004-2005) s. 3", ST + "Publikasjoner/Innstillinger/Odelstinget/2004-2005/inno-200405-045/"),
+    ("Innst. 10 S (2012-2013)", ST + "Publikasjoner/Innstillinger/Stortinget/2012-2013/inns-201213-010/"),
+    ("Innst. 106 L (2024-2025)", ST + "Publikasjoner/Innstillinger/Stortinget/2024-2025/inns-202425-106l/"),
+    ("Dok. 8:12 (1999-2000)", ST + "Publikasjoner/Representantforslag/1999-2000/dok8-199900-012/"),
+    ("Dokument 8:5 S (2024-2025)", ST + "Publikasjoner/Representantforslag/2024-2025/dok8-202425-005s/"),
+    ("Representantforslag 59 S (2016-2017)", ST + "Publikasjoner/Representantforslag/2016-2017/dok8-201617-059s/"),
+    ("Dokument 12:2 (2003-2004)", ST + "Publikasjoner/Grunnlovsforslag/2003-2004/dok12-200304-002/"),
+    ("Besl. O. nr. 10 (1998-99)", ST + "Vedtak/Beslutninger/Odelstinget/1998-1999/beso-199899-010/"),
+    ("Lovvedtak 10 (2012-2013)", ST + "Vedtak/Beslutninger/Lovvedtak/2012-2013/vedtak-201213-010/"),
+    ("Dokument nr. 4 (2001-2002)", ST + "Publikasjoner/Dokumentserien/2001-2002/dok4-200102/"),
+    ("Dokument 4:1 (2024-2025)", ST + "Publikasjoner/Dokumentserien/2024-2025/dok4-202425-001/"),
+    ("Innst. S. nr. 10 (1990-91)", None),
+    ("Innst. O. nr. VII (1898-99)", None),
+    ("Besl. O. nr. 10 (2010-2011)", None),
+    ("Dokument nr. 7 (1972-73)", None),
+    ("Innst. 253 (2016-2017)", None),
+    ("Dokument 8:1 (2016-2017)", None),
+    ("Prop. 71 L (2024-2025)", None),
+]
+
 # (input, search_hint)
 HINTS = [
     ("Rt. 2000 s. 1811 (Finanger I) på s. 1827", "Rt-2000-1811"),
@@ -120,7 +147,12 @@ def main():
     if got != "RFA/lov/2005-06-17-62":
         print(f"FAIL explain(LOV) forarbeider = {got!r}")
         errors += 1
-    total = attempted + len(CASES) + len(HINTS) + 4
+    for ref, want in STORTINGET:
+        got = lovdata_ref.explain(ref).get("stortinget")
+        if got != want:
+            print(f"FAIL explain({ref!r}) stortinget = {got!r}, want {want!r}")
+            errors += 1
+    total = attempted + len(CASES) + len(HINTS) + 4 + len(STORTINGET)
     print(f"{total - errors}/{total} passed")
     return 1 if errors else 0
 

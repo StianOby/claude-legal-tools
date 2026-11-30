@@ -219,6 +219,54 @@ def _encode_session(years):
     return f"{m.group(1)}{m.group(2)[-2:]}"
 
 
+# stortinget.no pages for Storting documents: where the authentic text is
+# when Lovdata has none (metadataOnly, or not_found). Built offline from
+# Stortinget's id pattern, only for the sessions in which the pages exist
+# (checked live 2026-11-30, docs/stortinget.md). The id uses the same
+# session code as Lovdata (1999-2000 -> 199900) and pads the number to three
+# digits; from 2016-17 the citation's letter follows (inns-202425-106l),
+# before that there is none (inns-201213-010).
+_STORTINGET = "https://www.stortinget.no/no/Saker-og-publikasjoner/"
+# kind: (path, id prefix, first session start year, last one or None)
+_STORTINGET_KINDS = {
+    "innst-s": ("Publikasjoner/Innstillinger/Stortinget", "inns", 1993, 2008),
+    "innst-o": ("Publikasjoner/Innstillinger/Odelstinget", "inno", 1993, 2008),
+    "innst": ("Publikasjoner/Innstillinger/Stortinget", "inns", 2009, None),
+    "dok8": ("Publikasjoner/Representantforslag", "dok8", 1998, None),
+    "dok12": ("Publikasjoner/Grunnlovsforslag", "dok12", 1999, None),
+    "beso": ("Vedtak/Beslutninger/Odelstinget", "beso", 1998, 2008),
+    "lovvedtak": ("Vedtak/Beslutninger/Lovvedtak", "vedtak", 2009, None),
+}
+
+
+def _stortinget_url(kind, num, sess, letter=""):
+    """stortinget.no page for a numbered Storting document, or ""."""
+    path, prefix, first, last = _STORTINGET_KINDS[kind]
+    start = int(sess[:4])
+    if not str(num).isdigit() or start < first or (last is not None and start > last):
+        return ""
+    letter = letter.lower() if letter.lower() in ("l", "s") else ""
+    if start < 2016:
+        # Before 2016-17 the id has no letter. L and S share one number
+        # series per session, so the number alone finds the document.
+        letter = ""
+    elif not letter and kind in ("innst", "dok8"):
+        # A few 2016-17 documents are cited without a letter (Innst. 253,
+        # Dokument 8:1); their pages are not at the plain id (404).
+        return ""
+    return f"{_STORTINGET}{path}/{start}-{start + 1}/{prefix}-{sess}-{int(num):03d}{letter}/"
+
+
+def _stortinget_dok_url(series, sub, sess):
+    """stortinget.no page for Dokument N (other series), from 1999-2000; ""."""
+    start = int(sess[:4])
+    if start < 1999:
+        return ""
+    tail = f"-{int(sub):03d}" if sub else ""
+    return (f"{_STORTINGET}Publikasjoner/Dokumentserien/{start}-{start + 1}/"
+            f"dok{series}-{sess}{tail}/")
+
+
 @dataclass
 class Reference:
     collection: str
@@ -229,6 +277,7 @@ class Reference:
     pinpoint: str = ""
     alt_slugs: tuple = ()
     note: str = ""
+    stortinget: str = ""
 
     @property
     def path(self):
@@ -449,12 +498,14 @@ def parse_reference(ref):
     if m:
         sess = _encode_session(m.group(2))
         if sess:
-            return ref_("LOVVED", "forarbeid", f"besl-o-{m.group(1)}-{sess}")
+            return ref_("LOVVED", "forarbeid", f"besl-o-{m.group(1)}-{sess}",
+                        stortinget=_stortinget_url("beso", m.group(1), sess))
     m = re.match(r"Lovvedtak\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", s, re.I)
     if m:
         sess = _encode_session(m.group(2))
         if sess:
-            return ref_("LOVVED", "forarbeid", f"lovvedtak-{m.group(1)}-{sess}")
+            return ref_("LOVVED", "forarbeid", f"lovvedtak-{m.group(1)}-{sess}",
+                        stortinget=_stortinget_url("lovvedtak", m.group(1), sess))
 
     # Innst. O./S. nr. N; the oldest ones are numbered in Roman numerals
     # (Innst. O. nr. VII (1898-99) is inns-o-vii-189899).
@@ -462,8 +513,10 @@ def parse_reference(ref):
     if m:
         sess = _encode_session(m.group(3))
         if sess:
+            chamber = m.group(1).lower()
             return ref_("INNST", "forarbeid",
-                        f"inns-{m.group(1).lower()}-{m.group(2).lower()}-{sess}")
+                        f"inns-{chamber}-{m.group(2).lower()}-{sess}",
+                        stortinget=_stortinget_url(f"innst-{chamber}", m.group(2), sess))
 
     # Innst. N L|S|... (YYYY-YY) - collection INNST, slug uses 'inns-'
     m = re.match(r"Innst\.?\s*(\d+)\s*([LSa-zA-Z]*)\s*\(([^)]+)\)", s, re.I)
@@ -472,7 +525,8 @@ def parse_reference(ref):
         sess = _encode_session(sess_raw)
         if sess:
             slug = f"inns-{n}-{kind}-{sess}" if kind else f"inns-{n}-{sess}"
-            return ref_("INNST", "forarbeid", slug)
+            return ref_("INNST", "forarbeid", slug,
+                        stortinget=_stortinget_url("innst", n, sess, kind))
 
     # Meld. St. N / St.meld. nr. N and St.prp. nr. N are handled by
     # search_hint(), not here: their slugs contain a Lovdata-assigned
@@ -485,12 +539,13 @@ def parse_reference(ref):
         sess = _encode_session(m.group(3))
         if sess:
             kind = m.group(2).lower()
+            st = _stortinget_url("dok8", m.group(1), sess, kind)
             if kind:
                 # From 2009 the id is representantforslag-N-sess; the dok8
                 # form with the letter resolves too (references).
                 return ref_("REPFOR", "forarbeid", f"representantforslag-{m.group(1)}-{sess}",
-                            alt_slugs=(f"dok8-{m.group(1)}-{kind}-{sess}",))
-            return ref_("REPFOR", "forarbeid", f"dok8-{m.group(1)}-{sess}")
+                            alt_slugs=(f"dok8-{m.group(1)}-{kind}-{sess}",), stortinget=st)
+            return ref_("REPFOR", "forarbeid", f"dok8-{m.group(1)}-{sess}", stortinget=st)
 
     # Representantforslag N S (YYYY-YY) — the same document as Dokument 8:N S.
     m = re.match(r"Representantforslag\s*(?:nr\.?\s*)?(\d+)\s*([LS]?)\s*\(([^)]+)\)", s, re.I)
@@ -499,7 +554,8 @@ def parse_reference(ref):
         if sess:
             kind = m.group(2).lower()
             alts = (f"dok8-{m.group(1)}-{kind}-{sess}",) if kind else (f"dok8-{m.group(1)}-{sess}",)
-            return ref_("REPFOR", "forarbeid", f"representantforslag-{m.group(1)}-{sess}", alt_slugs=alts)
+            return ref_("REPFOR", "forarbeid", f"representantforslag-{m.group(1)}-{sess}", alt_slugs=alts,
+                        stortinget=_stortinget_url("dok8", m.group(1), sess, kind))
 
     # Dokument 12:N / Grunnlovsforslag N (YYYY-YY) — GLFOR, id dok12-N-sess.
     m = (re.match(r"Dok(?:ument)?\.?\s*(?:nr\.?\s*)?12\s*:\s*(\d+)\s*\(([^)]+)\)", s, re.I)
@@ -507,11 +563,14 @@ def parse_reference(ref):
     if m:
         sess = _encode_session(m.group(2))
         if sess:
-            return ref_("GLFOR", "forarbeid", f"dok12-{m.group(1)}-{sess}")
+            return ref_("GLFOR", "forarbeid", f"dok12-{m.group(1)}-{sess}",
+                        stortinget=_stortinget_url("dok12", m.group(1), sess))
 
     # Other Dokument series (Dokument 5 (2025-2026), Dokument nr. 7 (1972-73))
     # — SDOK, id dokN-sess. With a sub-number (Dokument 3:2) the id is assumed
-    # to be dokN-M-sess (not yet seen in Pro).
+    # to be dokN-M-sess (not yet seen in Pro). Older ones may be missing from
+    # SDOK: Dokument nr. 4 (2001-2002) is only a case record without text,
+    # STS/forarbeid/stsg-200102-12 (Cowork test 2026-11-30).
     m = re.match(r"Dok(?:ument)?\.?\s*(?:nr\.?\s*)?(\d+)(?:\s*:\s*(\d+))?\s*\(([^)]+)\)", s, re.I)
     if m and m.group(1) not in ("8", "12"):
         sess = _encode_session(m.group(3))
@@ -519,7 +578,9 @@ def parse_reference(ref):
             sub = f"-{m.group(2)}" if m.group(2) else ""
             return ref_("SDOK", "forarbeid", f"dok{m.group(1)}{sub}-{sess}", note=(
                 "recent Stortingsdokumenter are often in Pro only as the original PDF: "
-                "load() then answers metadataOnly with originalFile"))
+                "load() then answers metadataOnly with originalFile; older ones may be "
+                "missing (not_found): then give the stortinget link, don't search"),
+                stortinget=_stortinget_dok_url(m.group(1), m.group(2), sess))
 
     # NOU YYYY: N (also "NOU YYYY:N" or "NOU YYYY N"), optional part letter
     # ("NOU 2001: 32 A" -> nou-2001-32a).
@@ -544,6 +605,9 @@ def explain(ref):
             out["pinpoint"] = parsed.pinpoint
         if parsed.note:
             out["note"] = parsed.note
+        if parsed.stortinget:
+            # The authentic text on stortinget.no, for when Lovdata has none.
+            out["stortinget"] = parsed.stortinget
         if parsed.type == "lov" and not parsed.collection:
             # Lovdata's register of the law's forarbeider (RFA).
             out["forarbeider"] = f"RFA/lov/{parsed.slug}"

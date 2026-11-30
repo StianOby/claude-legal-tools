@@ -89,7 +89,7 @@ SIV/STR split is by subject matter, and `tryPaths()` swaps automatically.
 | `Dok. 8:N`                 | `REPFOR` | `forarbeid` | `dok8-12-199900`. Confirmed live |
 | `Representantforslag N S (YYYY-YY)` / `Dokument 8:N S` | `REPFOR` | `forarbeid` | From 2009 the id is `representantforslag-N-YYYYYY` (no letter); `dok8-N-s-YYYYYY` resolves to it through `references` |
 | `Dokument 12:N` / `Grunnlovsforslag N` | `GLFOR` | `forarbeid` | `dok12-N-YYYYYY` |
-| `Dokument N (YYYY-YY)` (other series) | `SDOK` | `forarbeid` | `dokN-YYYYYY` (`dok5-202526`, `dok7-197273`). Recent ones are PDF only in pro2 (`originalFile`). `dokN-M-YYYYYY` for a sub-numbered series is assumed, not seen |
+| `Dokument N (YYYY-YY)` (other series) | `SDOK` | `forarbeid` | `dokN-YYYYYY` (`dok5-202526`, `dok7-197273`). Recent ones are PDF only in pro2 (`originalFile`). `dokN-M-YYYYYY` for a sub-numbered series is assumed, not seen. **Not every one is in `SDOK`:** Dokument nr. 4 (2001-2002) is not_found there; search finds only `STS/forarbeid/stsg-200102-12`, a case record (committee, rapporteur, steps) that is missing_json in the new Pro and metadata-only in Klassisk (Cowork test 2026-11-30). `resolve` gives a `stortinget` link for these |
 | `Ot.meld. nr. N` | `OTMELD` | `forarbeid` | `otmeld-N-YYYYYY`, 1927–2006/07 |
 | `Besl. O. nr. N` / `Lovvedtak N` | `LOVVED` | `forarbeid` | `besl-o-N-YYYYYY` / `lovvedtak-N-YYYYYY` |
 | `PRE-YYYY-MM-DD-N` (statsrådsforedrag) | `PRE` | `forarbeid` | `pre-YYYY-MM-DD-N`; a foredrag for two forskrifter resolves by either number |
@@ -127,11 +127,39 @@ Official Lovdata Pro coverage by document type:
 
 **Innstillinger:**
 - Law-related from session **1991/92** onwards; some older ones also available.
-- Other Innstillinger + budget from session **1992/93** onwards.
+- Other Innstillinger + budget from session **1992/93** onwards, according to
+  Lovdata. **Not borne out in the new Pro:** Innst. S. nr. 5 and nr. 200
+  (1995-96) are both `metadataOnly`, with no `originalFile` or `publication`
+  (Cowork test 2026-11-30). Expect 1990s Innst. S. to be metadata only.
 
 When a slug 404s and search returns no plausible match, surface a "likely not
 in Lovdata Pro as full text" message rather than a generic "document not
 found".
+
+### stortinget.no link (`stortinget` in `resolve`)
+
+For Storting documents `resolve` also gives the stortinget.no page with the
+authentic text, for when Lovdata has none. It is built offline from
+Stortinget's id pattern, only for sessions where the pages exist (every
+pattern checked live on 2026-11-30; details in the repo's
+`docs/stortinget.md`):
+
+| Citation | Sessions | Page |
+|---|---|---|
+| Innst. S. nr. N | 1993-94 – 2008-09 | `Publikasjoner/Innstillinger/Stortinget/<YYYY-YYYY>/inns-<sess>-NNN/` |
+| Innst. O. nr. N | 1993-94 – 2008-09 | `Publikasjoner/Innstillinger/Odelstinget/<YYYY-YYYY>/inno-<sess>-NNN/` |
+| Innst. N L/S | 2009-10 – | `…/Innstillinger/Stortinget/<YYYY-YYYY>/inns-<sess>-NNN[ls]/` |
+| Dok. 8:N / Representantforslag N S | 1998-99 – | `Publikasjoner/Representantforslag/<YYYY-YYYY>/dok8-<sess>-NNN[ls]/` |
+| Dok. 12:N / Grunnlovsforslag N | 1999-2000 – | `Publikasjoner/Grunnlovsforslag/<YYYY-YYYY>/dok12-<sess>-NNN/` |
+| Besl. O. nr. N | 1998-99 – 2008-09 | `Vedtak/Beslutninger/Odelstinget/<YYYY-YYYY>/beso-<sess>-NNN/` |
+| Lovvedtak N | 2009-10 – | `Vedtak/Beslutninger/Lovvedtak/<YYYY-YYYY>/vedtak-<sess>-NNN/` |
+| Dokument N[:M] (other series) | 1999-2000 – | `Publikasjoner/Dokumentserien/<YYYY-YYYY>/dokN-<sess>[-MMM]/` |
+
+The session code is the same as Lovdata's (1999-2000 → `199900`); `NNN` is
+the number padded to three digits. The L/S letter is in the id only from
+2016-17; earlier, L and S share one number series per session. A 2016-17
+citation without a letter (Innst. 253, Dokument 8:1) gets no link: its page
+is not at the plain id. The skill gives the link, never fetches it.
 
 ### Division (SIV vs STR)
 

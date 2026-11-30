@@ -148,6 +148,10 @@ kandidatlisten, klar for `__lp.load([...])`), og når de er aktuelle:
   St.prp. er ikke fulltekst i Pro: si det i stedet for å sitere fra andre
   kilder. Meld. St. dekkes ikke av skill-en: ikke søk etter dem i Lovdata;
   kanonisk kilde er regjeringen.no).
+- **`stortinget`** — siden på stortinget.no med dokumentets autentiske tekst
+  (Innst., Dok. 8, Dok. 12, andre Dokument-serier, Besl. O., Lovvedtak; fra
+  1993–99 og utover). Bruk den bare når Lovdata ikke har teksten (se
+  `metadataOnly` og Feilhåndtering): gi brukeren lenken, ikke hent den.
 
 `parsed:false`: prøv `load(pro2_ref)`; ellers Steg 3 med `search_hint`, og
 verifiser treffet.
@@ -187,9 +191,11 @@ Flagg i svaret:
 - **`metadataOnly`** — ingen brødtekst i Pro (St.prp., eldre NOU under
   `PUBG`). Sitér ikke fra posten. **`originalFile`** er
   original-PDF-en (nyere `SDOK`), **`publication`** publikasjonen med
-  teksten: gi brukeren lenken, hent den ikke selv. **Hent heller ikke
-  teksten andre steder** (WebFetch, curl, nye faner på regjeringen.no
-  e.l.): si at Lovdata ikke har teksten, gi lenken du har, og stopp der.
+  teksten: gi brukeren lenken, hent den ikke selv. Mangler begge, gi
+  `stortinget`-lenken fra `resolve` hvis den finnes (eldre innstillinger
+  er ofte bare metadata). **Hent heller ikke teksten andre steder**
+  (WebFetch, curl, nye faner på regjeringen.no e.l.): si at Lovdata ikke
+  har teksten, gi lenken du har, og stopp der.
 - **`alternatives`** — flere dokumenter deler referansen; `load()` tok det
   første. Sjekk tittelen.
 - **`noHeadings`** — ingen overskrifter (vanlig for dommer): bruk `grep` og
@@ -366,11 +372,15 @@ som regel hva du skal gjøre.
 
 - **`not_logged_in`** → be brukeren logge inn (Steg 0 punkt 4). Ikke debugg
   videre.
-- **`not_found`** → sjekk referansen, prøv `pro2_ref` eller Steg 3. Sjekk
-  dekningsgrensene i `references/lovdata-pro-mapping.md` (lovproposisjoner
-  fra 1984/85, NOU-er fra 1994, innstillinger fra 1991/92).
+- **`not_found`** → ga `resolve` en `stortinget`-lenke, har Lovdata ikke
+  dokumentet: si det, gi lenken og stopp (ikke søk, ikke Klassisk). Ellers:
+  sjekk referansen, prøv `pro2_ref` eller Steg 3. Sjekk dekningsgrensene i
+  `references/lovdata-pro-mapping.md` (lovproposisjoner fra 1984/85, NOU-er
+  fra 1994, lovinnstillinger fra 1991/92; andre innstillinger fra
+  1990-tallet kan være bare metadata).
 - **`missing_json`**, **`static_file`** → dokumentet har ingen tekst i nye
   Pro: prøv Klassisk (`references/klassisk.md`), eller si det til brukeren.
+  Har dokumentet en `stortinget`-lenke, gi den i stedet for Klassisk.
 - **`wrong_site`** → fanen står ikke på Lovdata Pro, eller kopien er for det
   andre nettstedet (`pasted`): `navigate` til standardadressen og lim inn
   `paste_site.py pro2`-kopien.
