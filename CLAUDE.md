@@ -172,7 +172,7 @@ the Cowork docs (claude.com/docs/cowork/guide/plugins) and test in Cowork.
 
 - **Pinned dependencies, kept current by Dependabot** (since 2026-11-09;
   until then nothing was pinned). A skill whose scripts install Python
-  packages (nbno, kildesjekk, stortinget) has `scripts/requirements.in` (its direct
+  packages (nbno, kildesjekk, stortinget, stortinget-historisk) has `scripts/requirements.in` (its direct
   dependencies, unversioned) and `scripts/requirements.txt`, the lock
   pip-compile makes from it with Python 3.13 (the cloud sandbox's), every
   package `==`, no hashes. They sit in `scripts/` because the local route

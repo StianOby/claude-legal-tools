@@ -171,6 +171,18 @@
       ]
     },
     {
+      "name": "stortinget-historisk",
+      "source": "./plugins/stortinget-historisk",
+      "description": "The Storting's historical proceedings (Stortingsforhandlinger 1814-2005, scanned): registers, cases, speakers, and PDFs or images of printed page ranges",
+      "category": "legal-research",
+      "keywords": [
+        "stortinget",
+        "stortingsforhandlinger",
+        "history",
+        "parliament"
+      ]
+    },
+    {
       "name": "untc",
       "source": "./plugins/untc",
       "description": "UN Treaty Collection — treaty texts and ratification status",

@@ -1,0 +1,132 @@
+---
+name: stortinget-historisk
+description: >
+  Use when the user needs the Storting's historical proceedings, Stortingsforhandlinger
+  1814-2005, from the scanned archive on stortinget.no: a case in the main registers
+  (hovedregistrene), its documents (Kongelige Propositioner, Indstillinger, Stortingstidende,
+  Odelstingstidende, Lagtingstidende, Dokumenter), a speaker's contributions
+  (talerregisteret), topics, and PDFs or images of printed page ranges. Triggers: "St.forh.
+  1911", "S.tid. 1911 s. 425", "Indst. O. II", "innst. S. nr. 73
+  (1911)", "Storthingsforhandlinger 1830 Marts 225", "hva sa Stortinget om … i 1905", "finn
+  debatten i 1950 om …", "hvem talte om … i 1880", a Stortingsforhandlinger/Lesevisning or
+  Saksside link. Page images only (no text): Claude reads the pages by looking at them;
+  printed page numbers are checked against the page header. No login, no browser. Do NOT
+  use for: Storting documents with text from 1993-94 on (stortinget: Innst., debates,
+  Lovvedtak, written questions); statutes (lovdata-api); later preparatory works
+  (lovdata-pro).
+---
+
+# Stortinget historisk — Stortingsforhandlinger 1814–2005 (scans)
+
+**First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it.
+
+The Storting's printed proceedings (Stortingsforhandlinger), 1814–2005, are
+scanned on stortinget.no with their printed registers: page images, no text.
+This skill searches the registers, lists a case's documents, and fetches
+page ranges as PDFs or single pages as images, live, from the cloud sandbox
+(`Bash`): no login, no browser, no copy.
+
+One CLI: `scripts/historisk.py` (`python3`, ≥ 3.10). Standard library, plus
+Pillow for page crops; when Pillow is missing the script installs it itself
+from the pinned lock (`scripts/requirements.txt`). `tesseract`, if present,
+reads page numbers; without it the script saves crops for you to read.
+
+**Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
+Use the printed path literally in later commands:
+```bash
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/stortinget-historisk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/stortinget-historisk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+```
+
+## Which skill
+
+- **From 1993–94 on, use stortinget** for Storting documents: it has their
+  text (Innst., debates, Lovvedtak, Dok. 8, written questions) and printed
+  pages. This skill covers the same years only as scans: use it for
+  1993–2005 when the user wants the printed page image, or the government's
+  documents (Ot.prp., St.prp., St.meld.) of those years, which the archive
+  holds as part of Stortingsforhandlinger.
+- Before 1993–94 everything is here.
+
+## Commands
+
+```bash
+H={SKILL_DIR}/scripts/historisk.py
+python3 $H find "karantene" --from 1900 --to 1930     # main registers: cases by session
+python3 $H case "<Saksside link>"                      # a case: its documents with printed references
+python3 $H topic "grunnlov"                            # topics and keywords (old spellings too)
+python3 $H list "<Saksliste link>"                     # a topic's cases in one register period
+python3 $H speaker "Michelsen" --from 1868 --to 1873   # talerregisteret: printed pages per speaker
+python3 $H pubs --session 1911 --type Stortingstidende # the session's publications (links)
+python3 $H pages "<Lesevisning link>" --printed 425-429 --at 424 --out /mnt/user-data/outputs
+python3 $H image "<Lesevisning link>" --printed 425 --out /mnt/user-data/outputs
+```
+
+`find`, `speaker` and `case` print links. A **Lesevisning link** opens a
+publication (Stortingstidende 1911, an Innstilling …) at one page; pass it
+to `pages` or `image`. Search results come 20 a page: `--page N` for more.
+
+## Finding a case
+
+1. `find "WORD"` with `--from`/`--to` years: the registers' case titles,
+   grouped by session. The registers use the period's spelling and
+   abbreviations (Indst., Oth. Besl., bev., kgl. prp.): if a modern word
+   finds nothing, try `topic` (it maps "grunnlov" to GRUNNLOVEN, Grunnloven.
+   and the period's topics) and then `list` on a period's link.
+2. `case "<Saksside link>"`: the case's documents in groups (propositions,
+   innstillinger, Stortingstidende …), each with its printed reference as
+   label ("innst. S. nr. 73", "beh. S.tid. 424—29.", "Marts 225") and a
+   link, then the register entry ("Fra hovedregister"), which summarises
+   the case and its outcome.
+
+For a speaker: `speaker "SURNAME"`; the entries name the matter and link
+each printed page.
+
+## Pages: printed page vs. position
+
+The site's page selector counts **positions** in the publication's image
+list, not printed pages; the two differ (S.tid. 1989–90: printed 3687 is at
+position 3664). `pages` and `image` take printed pages and map them:
+
+- **With an anchor (best):** a link from `case` or `speaker` opens a known
+  printed page: its label says which ("S.tid. 425" → `--at 425`, "beh.
+  S.tid. 424—29." → `--at 424`). Then `--printed` is exact near that page.
+- **Without an anchor** (a link from `pubs`), the first guess is position
+  = printed page, checked against the page header:
+  - with tesseract, a wrong guess is corrected automatically;
+  - otherwise the output says `CHECK:` and names two crop images (top and
+    bottom of the page). Look at them and read the printed page number. If
+    it is not the one asked for, rerun with `--shift D` (D = asked − shown,
+    e.g. asked 3687, shown 3710 → `--shift -23`), and check again.
+- **1814–1842 are paginated by month** ("Marts 225", "Mai 269"): page
+  numbers restart each month, so always anchor with `--at` from a link in
+  the same month.
+- `--positions A-B` takes positions directly (no mapping).
+
+Never cite a position as a page number. Say "printed page" only when the
+output says `checked:` or you have read the number on the page yourself.
+
+## Reading the pages
+
+The scans have no text layer. To read a page, run `image … --printed N`
+and look at the saved image; quote only what you can read clearly, and say
+that the text is read from a scan. Pages before about 1900 are often in
+Fraktur. For many pages, give the user the PDF from `pages` (at most 250
+pages per PDF; split longer ranges) instead of reading them all.
+
+## Citing
+
+Cite the printed series and page as the register does: *S.tid. 1911 s.
+425*, *Innst. S. nr. 73 (1911)*, *O.tid. 1999–2000 s. 457*,
+*Storthingsforhandlinger 1830, Marts s. 225*. Give the page view link the
+output prints. Say "Stortinget" is the source.
+
+## Errors
+
+- `the link has no publication (psid=…)` → use a document link from `case`,
+  `speaker` or `pubs`, not a case or search link.
+- `… outside this publication` → the printed page is not in that
+  publication (another volume or part): check the link and `--at`.
+- HTTP 403 or a Cloudflare page → say "This source is blocked from
+  Anthropic's cloud" and stop.
+- `Pillow … could not be installed` → run
+  `pip install -c {SKILL_DIR}/scripts/requirements.txt pillow` and retry.

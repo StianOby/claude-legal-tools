@@ -14,7 +14,7 @@ description: >
   browser. Do NOT use first for: "forarbeidene til lov X" (lovdata-pro lists them,
   then hands the Storting documents back here); propositions, Meld. St., NOU
   (regjeringen.no: link only); pre-1996 bills (lovdata-pro); statutes
-  (lovdata-api); Stortingsforhandlinger before 1993-94.
+  (lovdata-api); pre-1993 scans (stortinget-historisk).
 ---
 
 # Stortinget — documents, cases, decisions, debates and questions
@@ -68,9 +68,10 @@ for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skil
   `sak "Prop. … L (…)"` gives the Storting's part, and say that the law's
   LOV id and in-force date are not checked in Lovdata.
 - **Before 1993–94** the Storting's documents are scans in the historical
-  archive (Stortingsforhandlinger, 1814–2005), which this skill does not
-  cover yet. Point the user to
-  <https://www.stortinget.no/no/Saker-og-publikasjoner/Stortingsforhandlinger/>.
+  archive (Stortingsforhandlinger, 1814–2005): use **stortinget-historisk**
+  (registers, cases, page images and PDFs). It also has 1993–2005 as scans,
+  including the government's documents of those years, when the printed
+  page image is wanted.
 
 ## Commands
 
@@ -227,7 +228,7 @@ item's number, run `debate` with that date: its outline lists each
 ## Errors
 
 - `not found on stortinget.no` → check the number and session. A document
-  from before 1993–94 is in the historical archive (not covered).
+  from before 1993–94 is in the historical archive: use stortinget-historisk.
 - HTTP 403 or a Cloudflare page from stortinget.no or data.stortinget.no →
   say "This source is blocked from Anthropic's cloud" and stop.
 - `pypdf is not available` → run

@@ -457,8 +457,9 @@ fetched live; CLAUDE.md "Corpora").
    Text follows the source-text rules (`shared/source-text/`); page
    pinpoints come from PDFs. Hand over to lovdata-pro for a law's list of
    preparatory works and for pre-1996–97 bills.
-2. **Questions** first (cheap, plan above), then the **historical
-   minimum** (above).
+2. **Questions** first (cheap, plan above; built in 0.2.0), then the
+   **historical minimum**: built as its own skill, stortinget-historisk
+   (`docs/stortinget-historisk.md`).
 3. **regjeringen.no skill**, optional OCR, Zotero.
 
 Both pre-build checks are done (2026-11-30): cloud reachability and the

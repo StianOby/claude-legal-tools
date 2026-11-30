@@ -13,6 +13,7 @@ updates:
       - /plugins/nbno/skills/nbno/scripts
       - /plugins/kildesjekk/skills/kildesjekk/scripts
       - /plugins/stortinget/skills/stortinget/scripts
+      - /plugins/stortinget-historisk/skills/stortinget-historisk/scripts
     schedule:
       interval: weekly
     cooldown:

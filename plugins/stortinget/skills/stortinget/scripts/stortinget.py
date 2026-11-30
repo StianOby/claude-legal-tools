@@ -48,8 +48,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.2.0"
-UA = "stortinget-skill/0.2.0 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.1"
+UA = "stortinget-skill/0.2.1 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -824,7 +824,7 @@ def find_doc(ref):
         except NotFound:
             pass
     raise SystemExit(f"not found on stortinget.no: {ref} ({url}). Check the number and "
-                     "session; documents before 1993-94 are only in the historical archive.")
+                     "session; documents before 1993-94 are only in the historical archive (stortinget-historisk).")
 
 
 def cmd_resolve(a):
