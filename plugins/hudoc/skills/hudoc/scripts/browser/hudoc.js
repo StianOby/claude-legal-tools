@@ -32,7 +32,7 @@
 // the tab — pasted before a skill update — is replaced, dropping its cache;
 // the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '1.4.0';
+  const HELPER_VERSION = '1.5.0';
   if (root.window && root.window.__hd && root.window.__hd.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -51,14 +51,16 @@
     const DEFAULT_FIELDS = [
       'itemid', 'docname', 'appno', 'respondent', 'article', 'kpdate',
       'judgementdate', 'doctypebranch', 'doctype', 'documentcollectionid2',
-      'importance', 'languageisocode', 'conclusion', 'ecli', 'scl',
-      'extractedappno', 'kpthesaurus', 'originatingbody', 'issue',
-      'separateopinion',
+      'importance', 'languageisocode', 'conclusion', 'violation', 'nonviolation',
+      'ecli', 'scl', 'sclappnos', 'extractedappno', 'externalsources',
+      'kpthesaurus', 'originatingbody', 'issue', 'representedby',
+      'rulesofcourt', 'separateopinion', 'isplaceholder',
     ];
     // What search() returns unless asked for more: enough to pick a row.
     const SEARCH_FIELDS = [
       'itemid', 'docname', 'appno', 'respondent', 'kpdate', 'doctypebranch',
-      'doctype', 'languageisocode', 'importance', 'conclusion',
+      'doctype', 'languageisocode', 'importance', 'conclusion', 'violation',
+      'nonviolation', 'isplaceholder',
     ];
 
     // Injected so tests can swap in canned responses.
@@ -147,6 +149,10 @@
 
     const ITEMID_RE = /^\d{3}-\d+(?:-\d+)?$/;
     const ECLI_RE = /^ECLI:CE:ECHR:\d{4}:\d{4}[A-Z]{3}\d{9,12}$/i;
+    // Advisory-opinion request numbers and legal-summary titles (see
+    // ADVOP_RE and _SUMMARY_TITLE_RE in hudoc.py).
+    const ADVOP_RE = /^(?:A47|P16)-\d{4}-\d{3}$/i;
+    const SUMMARY_TITLE_RE = /^\s*(?:legal summary|résumé juridique)/i;
     // Application numbers, alone or listed after "no." / "nos." /
     // "Application no." / "n°" (see appnos_in in hudoc.py).
     const APPNO_PREFIX_RE = /^(?:(?:application|app\.|requête|req\.)\s*)?(?:nos?\.?|n[°º]s?\.?)?\s*/i;
@@ -210,8 +216,8 @@
       let kind;
       if (doctype === 'HEJUD' || doctype === 'HFJUD') kind = 0;
       else if (doctype === 'HEDEC' || doctype === 'HFDEC') kind = 1;
-      else if (['ADV', 'HEADV', 'HFADV'].includes(doctype)) kind = 2;
-      else if (doctype === 'CLIN' || doctype === 'INFONOTE') kind = 3;
+      else if (doctype.startsWith('ADV') || ['HEADV', 'HFADV'].includes(doctype)) kind = SUMMARY_TITLE_RE.test(c.docname || '') ? 3 : 2;
+      else if (doctype.startsWith('CLIN')) kind = 3;
       else if (doctype.startsWith('HERES') || doctype.startsWith('HFRES')) kind = 4;
       else if (doctype === 'PR') kind = 6;
       else kind = 5;
@@ -221,6 +227,10 @@
       const date = c.kpdate ? c.kpdate.replace(/\d/g, (d) => String(9 - Number(d))) : '9'.repeat(19);
       return [kind, branch, lang, date];
     }
+
+    // An empty stub for a language version that does not exist: metadata,
+    // but no HTML and no PDF (see is_placeholder in hudoc.py).
+    const isPlaceholder = (c) => String(c.isplaceholder || '').toLowerCase() === 'true';
 
     function compareKeys(a, b) {
       for (let i = 0; i < a.length; i++) {
@@ -236,6 +246,7 @@
       if (ITEMID_RE.test(ref)) return { clause: `itemid:"${ref}"`, length: 1 };
       const appnos = appnosIn(ref);
       if (appnos.length) return { clause: `appno:"${appnos[0]}"`, length: 50 };
+      if (ADVOP_RE.test(ref)) return { clause: `advopidentifier:"${ref.toUpperCase()}"`, length: 50 };
       if (ECLI_RE.test(ref)) return { clause: `ecli:"${ref.toUpperCase()}"`, length: 50 };
       if (ref.includes(':') && !ref.startsWith('"')) return { clause: ref, length: 50 };
       // A citation with its application number: the number is the key.
@@ -303,34 +314,57 @@
         }
         rows = filtered;
       }
-      if (ITEMID_RE.test(ref)) return { row: rows[0] };
-      // Whole-word name matches first (Kurt before Özkurt), then the rest.
-      const key = (x) => [nameMatches(x, name) ? 0 : 1, ...scoreKey(x, langPref)];
+      if (ITEMID_RE.test(ref)) {
+        const row = rows[0];
+        if (isPlaceholder(row) && row.appno) {
+          // An empty stub: fall back to the version that has the text.
+          const s = await query(`appno:"${row.appno.split(';')[0]}"`, { fields, length: 50 });
+          if (s.error) return s;
+          const real = s.rows.filter((x) => !isPlaceholder(x) && (x.doctype || '').slice(2) === (row.doctype || '').slice(2));
+          if (real.length) {
+            real.sort((a, b) => compareKeys(scoreKey(a, langPref), scoreKey(b, langPref)));
+            return { row: real[0], note: `${ref} is an empty placeholder (HUDOC has no ${row.languageisocode} version of this document); using ${real[0].itemid} (${real[0].languageisocode}) instead` };
+          }
+        }
+        return { row };
+      }
+      // Whole-word name matches first (Kurt before Özkurt), then rows with a
+      // text before empty placeholders, then the rest.
+      const key = (x) => [nameMatches(x, name) ? 0 : 1, isPlaceholder(x) ? 1 : 0, ...scoreKey(x, langPref)];
       rows.sort((a, b) => compareKeys(key(a), key(b)));
       return { row: rows[0] };
     }
 
     // --- citations (ported from parse_scl) ----------------------------------
 
-    const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December';
+    // French judgments cite in French ("no", "nos", "et", French months);
+    // see parse_scl in hudoc.py for the forms.
+    const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|' +
+      'janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre';
+    const APPNO = '\\d{1,6}/\\d{2}';
+    const APPNO_MARK = '(?:\\bnos?\\b\\.?|\\bn[°º]s?\\.?)';
+    const APPNO_IN_CITE = new RegExp(`${APPNO_MARK}\\s*(${APPNO}(?:\\s*(?:,|\\band\\b|\\bet\\b|&)\\s*${APPNO})*)`, 'i');
+    const DATE_IN_CITE = new RegExp(`(\\d{1,2}(?:er)?\\s+(?:${MONTHS})\\s+\\d{4})`, 'i');
+    const NAME_END = new RegExp(`,\\s*(?:${APPNO_MARK}\\s*\\d|\\d{1,2}(?:er)?\\s+(?:${MONTHS})\\s+\\d{4})`, 'i');
 
     function parseScl(scl) {
       const out = [];
       for (let raw of String(scl || '').split(/;\s*/)) {
         raw = raw.trim();
         if (!raw) continue;
-        const appnos = [];
-        const m = raw.match(/nos?\.\s*([\d/]+(?:\s*and\s*[\d/]+)*)/i);
-        if (m) {
-          for (const part of m[1].split(/\s+and\s+/i)) {
-            if (part.includes('/')) appnos.push(part.trim());
-          }
-        }
-        const name = raw.split(/,\s*nos?\./i)[0].trim();
-        const d = raw.match(new RegExp(`(\\d{1,2}\\s+(?:${MONTHS})\\s+\\d{4})`));
+        const m = raw.match(APPNO_IN_CITE);
+        const appnos = m ? m[1].match(new RegExp(APPNO, 'g')) : [];
+        const name = raw.split(NAME_END)[0].trim();
+        const d = raw.match(DATE_IN_CITE);
         out.push({ raw, name, appnos, date: d ? d[1] : null });
       }
       return out;
+    }
+
+    // Numbers in `sclappnos` that no parsed entry carries (see other_appnos).
+    function otherAppnos(cited, sclappnos) {
+      const shown = new Set(cited.flatMap((c) => c.appnos));
+      return [...new Set(String(sclappnos || '').split(';').map((x) => x.trim()))].filter((a) => a && !shown.has(a));
     }
 
     // --- HTML -> text (mirrors html_to_text in scripts/hudoc.py) ------------
@@ -630,13 +664,99 @@
       return { ok: true, VERSION: HELPER_VERSION, probe: r.rows[0] ? r.rows[0].docname : null };
     }
 
+    // --- code lists and search links (see taxonomy/labels/search_link in hudoc.py)
+
+    const TAXONOMY_SITES = 'Site[_global,_globaleng,echr,echrmain,echreng]';
+    const IMPORTANCE_LABELS = { 1: 'Key case', 2: 'level 1 (high)', 3: 'level 2 (medium)', 4: 'level 3 (low)' };
+    const taxCache = {};
+
+    async function taxonomy(name) {
+      if (taxCache[name]) return { tax: taxCache[name] };
+      const url = '/app/odata/resources?endpoint=Taxonomy&select=' + encodeURIComponent('TermParent,TermName,TermValue,ItemOrder') +
+        '&filter=' + encodeURIComponent(`${TAXONOMY_SITES} and Title[${name}]`) + '&order=siteDesc';
+      const r = await getJson(url);
+      if (r.error) return r;
+      const tax = {};
+      for (const x of r.json || []) tax[String(x.TermValue)] = { label: x.TermName, parent: x.TermParent ? String(x.TermParent) : null };
+      if (Object.keys(tax).length) taxCache[name] = tax;
+      return { tax };
+    }
+
+    async function labels(item) {
+      const out = {};
+      if (item.importance) out.importance = IMPORTANCE_LABELS[item.importance] || item.importance;
+      for (const [field, name] of [['kpthesaurus', 'ECHR Keywords'], ['applicability', 'Applicability'], ['originatingbody', 'OriginatingBody']]) {
+        const codes = String(item[field] || '').split(';').map((c) => c.trim()).filter(Boolean);
+        if (!codes.length) continue;
+        const r = await taxonomy(name);
+        if (r.error) { out[field] = `(labels unavailable: ${r.error})`; continue; }
+        const names = codes.map((c) => (r.tax[c] ? r.tax[c].label : c));
+        out[field === 'kpthesaurus' ? 'keywords' : field] = field === 'originatingbody' ? names[0] : names;
+      }
+      return out;
+    }
+
+    // HUDOC keyword codes (for kpthesaurus:"<code>"), found by label words.
+    async function keywords(term = '') {
+      const bad = checkOrigin();
+      if (bad) return bad;
+      const r = await taxonomy('ECHR Keywords');
+      if (r.error) return r;
+      const terms = String(term).toLowerCase().split(/\s+/).filter(Boolean);
+      const hits = Object.entries(r.tax).filter(([, v]) => terms.every((t) => v.label.toLowerCase().includes(t)))
+        .map(([code, v]) => ({ code, label: v.label, parent: v.parent && r.tax[v.parent] ? r.tax[v.parent].label : null }));
+      return fitRows({ count: hits.length, use_as: 'kpthesaurus:"<code>"', keywords: hits }, 'keywords');
+    }
+
+    // Same options and link as search_link in hudoc.py.
+    const LINK_PROPERTIES = {
+      text: ['fulltext', false], name: ['docname', false], appno: ['appno', true],
+      respondent: ['respondent', true], article: ['article', true], violation: ['violation', true],
+      nonviolation: ['nonviolation', true], keyword: ['kpthesaurus', true], importance: ['importance', true],
+      lang: ['languageisocode', true], collection: ['documentcollectionid2', true],
+      law: ['bodylaw', false], facts: ['bodyfacts', false], reasons: ['bodyreasons', false],
+      opinion: ['bodyseparateopinion', false], procedure: ['bodyprocedure', false],
+      complaints: ['bodycomplaints', false], appendix: ['bodyappendix', false],
+    };
+
+    // HUDOC's section search (its "Zoning" configuration); see ZONES and
+    // zone_clause in hudoc.py.
+    const ZONES = {
+      law: [['"THE LAW"', 1000], ['"EN DROIT"', 1000]],
+      facts: [['"THE FACTS"', 1000], ['"EN FAIT"', 1000]],
+      procedure: [['"PROCEDURE"', 1000], ['"PROCÉDURE"', 1000]],
+      complaints: [['"COMPLAINTS"', 1000], ['"GRIEFS"', 1000]],
+      reasons: [['"FOR THESE REASONS"', 1000], ['"PAR CES MOTIFS"', 1000]],
+      opinion: [['("SEPARATE OPINION" OR "SEPARATE OPINIONS")', 5000], ['"OPINION SÉPARÉE"', 5000]],
+      appendix: [['"APPENDIX"', 1000], ['"ANNEXE"', 1000]],
+    };
+    const zoneClause = (zone, text) => '(' + ZONES[zone].map(([h, n]) => `${h} ONEAR(n=${n}) ${String(text).trim()}`).join(' OR ') + ')';
+
+    function link(opts = {}) {
+      const props = {};
+      for (const [key, value] of Object.entries(opts)) {
+        if (!LINK_PROPERTIES[key]) return { error: 'not_found', detail: `unknown link option ${key}; use ${Object.keys(LINK_PROPERTIES).join(', ')}` };
+        if (!value) continue;
+        const [prop, isList] = LINK_PROPERTIES[key];
+        props[prop] = (isList ? String(value).split(',') : [String(value)]).map((v) => v.trim()).filter(Boolean);
+      }
+      return { url: ORIGIN + '/eng#' + encodeURI(JSON.stringify(props)) };
+    }
+
     // Lucene search, as in `hudoc.py search`. `select: 'full'` returns every
     // field of DEFAULT_FIELDS; the default is a compact set.
-    async function search(lucene, { length = 10, start = 0, sort = 'kpdate Descending', select = null } = {}) {
+    // Section options (law, facts, reasons, opinion …) add HUDOC's own
+    // section-search clause, as `hudoc.py search --law` does.
+    async function search(lucene, { length = 10, start = 0, sort = 'kpdate Descending', select = null, ...sections } = {}) {
       const bad = checkOrigin();
       if (bad) return bad;
       const fields = select === 'full' ? DEFAULT_FIELDS : (Array.isArray(select) ? select : SEARCH_FIELDS);
-      const r = await query(lucene, { fields, sort, start, length });
+      const parts = lucene && String(lucene).trim() ? [`(${lucene})`] : [];
+      for (const [zone, text] of Object.entries(sections)) {
+        if (!ZONES[zone]) return { error: 'not_found', detail: `unknown option ${zone}; sections are ${Object.keys(ZONES).join(', ')}` };
+        if (text) parts.push(zoneClause(zone, text));
+      }
+      const r = await query(parts.join(' AND '), { fields, sort, start, length });
       if (r.error) return r;
       return fitRows({ resultcount: r.resultcount, shown: r.rows.length, results: r.rows }, 'results');
     }
@@ -646,7 +766,7 @@
       if (bad) return bad;
       const r = await resolveRow(ref, { ...opts, fields: SEARCH_FIELDS.concat(['ecli', 'article']) });
       if (r.error) return r;
-      return { ...r.row, source_url: WEB_URL + r.row.itemid, pdf_url: pdfUrl(r.row.itemid) };
+      return { ...r.row, source_url: WEB_URL + r.row.itemid, pdf_url: pdfUrl(r.row.itemid), ...(r.note ? { note: r.note } : {}) };
     }
 
     async function metadata(ref, opts = {}) {
@@ -654,7 +774,8 @@
       if (bad) return bad;
       const r = await resolveRow(ref, opts);
       if (r.error) return r;
-      return fitRow({ ...r.row, source_url: WEB_URL + r.row.itemid, pdf_url: pdfUrl(r.row.itemid) });
+      const lab = await labels(r.row);
+      return fitRow({ ...r.row, labels: lab, source_url: WEB_URL + r.row.itemid, pdf_url: pdfUrl(r.row.itemid), ...(r.note ? { note: r.note } : {}) });
     }
 
     async function citations(ref, opts = {}) {
@@ -663,7 +784,8 @@
       const r = await resolveRow(ref, opts);
       if (r.error) return r;
       const cited = parseScl(r.row.scl);
-      return fitRows({ itemid: r.row.itemid, docname: r.row.docname, cited_count: cited.length, cited }, 'cited');
+      const other = otherAppnos(cited, r.row.sclappnos);
+      return fitRows({ itemid: r.row.itemid, docname: r.row.docname, cited_count: cited.length, other_appnos: other, cited }, 'cited');
     }
 
     // Fetch the HTML of HUDOC's reading view and convert it to text in the page. The text is
@@ -672,14 +794,19 @@
       const bad = checkOrigin();
       if (bad) return bad;
       let meta;
+      let note = null;
       const cachedId = ITEMID_RE.test(String(ref).trim()) ? String(ref).trim() : null;
       if (cachedId && cache.items[cachedId]) meta = cache.items[cachedId].meta;
       else {
         const r = await resolveRow(ref, opts);
         if (r.error) return r;
         meta = r.row;
+        note = r.note || null;
       }
       const id = meta.itemid;
+      if (!cache.items[id] && isPlaceholder(meta)) {
+        return { error: 'no_html', detail: `${id} is an empty placeholder: HUDOC has no ${meta.languageisocode} text of ${JSON.stringify(meta.docname)}, and no other version was found; try search('appno:"${String(meta.appno || '').split(';')[0]}"')` };
+      }
       if (!cache.items[id]) {
         const url = `${HTML_PATH}?library=ECHR&id=${encodeURIComponent(id)}`;
         let res, body;
@@ -716,6 +843,7 @@
         pages: Math.ceil(text.length / PAGE_SIZE),
         source_url: WEB_URL + id,
         pdf_url: pdfUrl(id),
+        ...(note ? { note } : {}),
       };
     }
 
@@ -817,13 +945,15 @@
       resolve,
       metadata,
       citations,
+      keywords,
+      link,
       load,
       page,
       grep,
       paragraph,
       // exposed for unit tests / debugging only:
       _deps: deps,
-      _internal: { referenceClause, appnosIn, respondentCode, nameMatches, scoreKey, compareKeys, parseScl, htmlToText, queryUrl, isChallenge, paragraphStarts },
+      _internal: { referenceClause, appnosIn, respondentCode, nameMatches, scoreKey, compareKeys, parseScl, otherAppnos, isPlaceholder, zoneClause, htmlToText, queryUrl, isChallenge, paragraphStarts },
     };
   })();
 

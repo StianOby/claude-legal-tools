@@ -55,7 +55,8 @@ const ROWS = [
   { itemid: '001-2', docname: 'CASE OF X v. Y', doctype: 'HEJUD', doctypebranch: 'CHAMBER', languageisocode: 'ENG', kpdate: '2018-09-13T00:00:00' },
   { itemid: '001-3', docname: 'AFFAIRE X c. Y', doctype: 'HFJUD', doctypebranch: 'GRANDCHAMBER', languageisocode: 'FRE', kpdate: '2021-05-25T00:00:00' },
   { itemid: '001-4', docname: 'CASE OF X v. Y', doctype: 'HEJUD', doctypebranch: 'GRANDCHAMBER', languageisocode: 'ENG', kpdate: '2021-05-25T00:00:00',
-    scl: 'Klass and Others v. Germany, 6 September 1978, Series A no. 28; Roman Zakharov v. Russia [GC], no. 47143/06, § 232, ECHR 2015' },
+    scl: 'Klass and Others v. Germany, 6 September 1978, Series A no. 28; Roman Zakharov v. Russia [GC], no. 47143/06, § 232, ECHR 2015',
+    sclappnos: '47143/06;5029/71' },
   { itemid: '001-5', docname: 'CASE OF X v. Y (dec.)', doctype: 'HEDEC', doctypebranch: 'ADMISSIBILITY', languageisocode: 'ENG', kpdate: '2015-01-01T00:00:00' },
 ];
 
@@ -147,7 +148,67 @@ function stub({ html = MINI_HTML, queryStatus = 200, queryBody = null, htmlStatu
   stub();
   const cit = await hd.citations('X v. Y');
   check('citations parsed from scl', cit.cited.map((c) => [c.name, c.appnos]),
-    [['Klass and Others v. Germany, 6 September 1978, Series A no. 28', []], ['Roman Zakharov v. Russia [GC]', ['47143/06']]]);
+    [['Klass and Others v. Germany', []], ['Roman Zakharov v. Russia [GC]', ['47143/06']]]);
+  check('other_appnos from sclappnos', cit.other_appnos, ['5029/71']);
+  // Same table as tests/hudoc/test_references.py runs through parse_scl.
+  for (const [raw, name, appnos, date] of JSON.parse(fs.readFileSync(path.join(FIX, 'scl.json'), 'utf8'))) {
+    const got = hd._internal.parseScl(raw)[0];
+    check('scl: ' + name, [got.name, got.appnos, got.date], [name, appnos, date]);
+  }
+
+  // Links: same table as test_references.py runs through search_link.
+  for (const [opts, url] of JSON.parse(fs.readFileSync(path.join(FIX, 'links.json'), 'utf8'))) {
+    check('link ' + Object.keys(opts).join(','), hd.link(opts).url, url);
+  }
+  check('link: unknown option', hd.link({ section: 'x' }).error, 'not_found');
+  // Section search, same strings as test_references.py.
+  check('zone: law', hd._internal.zoneClause('law', ' "margin of appreciation" '),
+    '("THE LAW" ONEAR(n=1000) "margin of appreciation" OR "EN DROIT" ONEAR(n=1000) "margin of appreciation")');
+  check('zone: separate opinion', hd._internal.zoneClause('opinion', 'dissent'),
+    '(("SEPARATE OPINION" OR "SEPARATE OPINIONS") ONEAR(n=5000) dissent OR "OPINION SÉPARÉE" ONEAR(n=5000) dissent)');
+  const zUrls = stub();
+  await hd.search('respondent:"NOR"', { law: 'best interests' });
+  check('search() adds the zone clause', decodeURIComponent(zUrls[0]).includes('AND ((respondent:"NOR") AND ("THE LAW" ONEAR(n=1000) best interests OR'), true);
+  check('search(): unknown section', (await hd.search('x', { lawz: 'y' })).error, 'not_found');
+  // Keyword codes from a stubbed Taxonomy endpoint.
+  stub();
+  hd._deps.fetch = async (url) => {
+    const rows = [{ TermValue: '451', TermName: '(Art. 8) Right to respect for private and family life', TermParent: '' },
+      { TermValue: '429', TermName: '(Art. 8-1) Respect for private life', TermParent: '451' }];
+    const ok = url.startsWith('/app/odata/resources?endpoint=Taxonomy') && decodeURIComponent(url).includes('Title[ECHR Keywords]');
+    return { ok: true, status: 200, text: async () => JSON.stringify(ok ? rows : []) };
+  };
+  const kw = await hd.keywords('private life');
+  check('keywords by label words, with parent', kw.keywords.map((k) => [k.code, k.parent]),
+    [['429', '(Art. 8) Right to respect for private and family life'], ['451', null]]);
+
+  // Advisory opinions: the opinion outranks its legal summary (same doctype)
+  // and the press release; see test_references.py.
+  const sk = (c) => hd._internal.scoreKey(c, ['ENG', 'FRE']);
+  check('advisory opinion > its legal summary > press release',
+    [sk({ doctype: 'ADVPRO16OPENG', docname: 'Advisory opinion concerning' })[0],
+      sk({ doctype: 'ADVPRO16OPENG', docname: 'Legal summary - Advisory opinion' })[0],
+      sk({ doctype: 'PR', docname: 'Advisory opinion P16-2018-001' })[0]], [2, 3, 6]);
+
+  // Placeholders: an English stub of a French-only judgment (Montecuollo v.
+  // Italy, live 2026-11-30) has metadata but no text; see test_references.py.
+  const STUB = { itemid: '001-253989', docname: 'CASE OF MONTECUOLLO v. ITALY', doctype: 'HEJUD', doctypebranch: 'COMMITTEE', languageisocode: 'ENG', isplaceholder: 'True', appno: '22025/24', kpdate: '2026-11-26T00:00:00' };
+  const REAL = { itemid: '001-253646', docname: 'AFFAIRE MONTECUOLLO c. ITALIE', doctype: 'HFJUD', doctypebranch: 'COMMITTEE', languageisocode: 'FRE', isplaceholder: 'False', appno: '22025/24', kpdate: '2026-11-26T00:00:00' };
+  const stubUrls = stub();
+  hd._deps.fetch = async (url) => {
+    stubUrls.push(url);
+    const rows = decodeURIComponent(url).includes('itemid:"001-253989"') ? [STUB] : [STUB, REAL];
+    const body = JSON.stringify({ resultcount: rows.length, results: rows.map((c) => ({ columns: c })) });
+    return { ok: true, status: 200, text: async () => body };
+  };
+  check('placeholder loses to the French text', (await hd.resolve('22025/24')).itemid, '001-253646');
+  const viaStub = await hd.resolve('001-253989');
+  check('placeholder itemid falls back, with a note', [viaStub.itemid, /empty placeholder/.test(viaStub.note)], ['001-253646', true]);
+  hd._deps.fetch = async (url) => {
+    const body = JSON.stringify({ resultcount: 1, results: [{ columns: STUB }] });
+    return { ok: true, status: 200, text: async () => body };
+  };
+  check('only a placeholder: no_html, said plainly', [(await hd.load('001-253989')).error, /empty placeholder/.test((await hd.load('001-253989')).detail)], ['no_html', true]);
 
   console.log('load(), paragraph(), grep(), page()');
   const seen = stub();

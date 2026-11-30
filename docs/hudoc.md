@@ -28,10 +28,117 @@ decision (001-252272) and an old item (001-1).
 - **Smaller download:** with gzip the HTML is about half the DOCX
   (Soering 44 KB vs 89 KB, Big Brother Watch 195 KB vs 398 KB). Uncompressed
   it is larger, so `hudoc.py` now sends `Accept-Encoding: gzip`.
-- **Same availability:** an item without a DOCX (e.g. a fresh French judgment,
-  001-253363) also has no HTML — the endpoint answers 204 with no body — so
-  nothing was lost by dropping the DOCX route. Both endpoints get the same
-  Cloudflare challenges.
+- **Same availability:** an item without a DOCX (e.g. 001-253363) also has
+  no HTML — the endpoint answers 204 with no body — so nothing was lost by
+  dropping the DOCX route. Both endpoints get the same Cloudflare challenges.
+  (001-253363 turned out to be an empty language placeholder; see below.)
+
+## Empty language placeholders (1.5.0)
+
+Probes on 2026-11-30 found 26,908 rows with `isplaceholder: True` and
+`application: NULL`: one per judgment whose other language does not exist
+(17,615 French stubs for English-only judgments, 9,300 English stubs for
+French-only ones, a handful of decisions). They carry the full metadata
+(articles, conclusion, ECLI, date) but have no HTML and no PDF, months later
+too, so they are not a conversion lag. 001-253363, cited above as "a fresh
+French judgment without HTML", is the French stub of *Gondal v. Greece*
+(English only, 001-252901).
+
+Up to 1.4.x, `resolve` ranked rows on doctype, chamber, language and date
+only, so a stub in the preferred language won: `fetch "Montecuollo v.
+Italy"` (French only) picked the English stub and failed with "Both HTML and
+PDF extraction failed", and `--lang-pref FRE,ENG` did the same to
+English-only judgments. Since 1.5.0 a stub ranks below every row with a
+text, and an itemid that is a stub resolves to the version with the text
+(same appno, same kind of document), with a note. Stubs also make up about
+half of the judgment rows in a metadata search (394 of 868 for Article 8
+v. Italy), so SKILL.md tells Claude to add `isplaceholder:False` when
+counting. Full-text and `extractedappno` searches never return them.
+
+The claim (from a third-party MCP server's README, pipeworx-io/mcp-hudoc)
+that very new judgments have no HTML for a few days did not reproduce: on
+2026-11-30 every judgment from 2026-11-26 had both HTML and PDF.
+
+## Checked against the HUDOC user manual (1.5.0)
+
+The Court's *HUDOC User Manual* (updated October 2022) was read on
+2026-11-30 and each claim used here was probed against the API:
+
+- **"Cited by":** the manual's "Strasbourg case-law" search is the `scl`
+  field. It is filled by hand only for Key cases and levels 1–2, and
+  `extractedappno` is incomplete too. A full-text search for the
+  application number finds far more (Soering, English judgments and
+  decisions: 337 vs 1 and 6), and for Hatton and Roman Zakharov it included
+  every hit of both fields. Judgments of the former Court are often cited
+  without a number, so the skill also searches the name.
+- **Importance:** the API's `1`–`4` are the manual's "Key cases", 1, 2, 3.
+  Level 3 (API `4`) has had no full analysis since 2007.
+- **Search syntax:** `NEAR` and `?` work through the API; the manual's
+  precedence braces (`{hearing conviction}`) return nothing.
+- **Not reachable here:** the Judge/Court/Organisation filters (the fields
+  come back empty), section search (Procedure, Facts …), and the separate
+  HUDOC databases (Communicated Cases 2008–2011 at `eng-comold`, press,
+  EXEC, ESC, CPT, ECRI, GRECO, GRETA, FCNM, GREVIO).
+- **Timing:** judgments are added on delivery days, decisions three weeks
+  and two days after delivery.
+- **Codes the skill had wrong:** `doctypebranch:ADVISORYOPINIONS` and
+  `RESOLUTIONS` do not exist (advisory opinions are `OPINIONS`,
+  `PANELREFUSALS`, `OTHERREQUESTS`, `ARTICLE47`; resolutions `EXECUTION`,
+  `MERITS`); `MERITS` holds Committee of Ministers resolutions, not
+  Commission reports; `HEADV`, `INFONOTE` and `kpresources` do not exist;
+  French legal summaries are `CLINF`. Advisory opinions have doctypes like
+  `ADVPRO16OPENG`, shared by their legal summaries, so up to 1.4.x
+  `resolve P16-2018-001` returned a press release.
+
+## HUDOC's own page: code lists, links, sections (1.5.0)
+
+HUDOC's search page (`/eng`, script `shared/compiled.js`) loads its setup
+from `/app/odata/resources?endpoint=Configuration|Labels|Taxonomy`, filtered
+by `Site[_global,_globaleng,echr,echrmain,echreng]` (the page's own site
+list; `Site[ECHR]` alone gives the configuration but no keywords). Probed
+2026-11-30 with the skill's honest User-Agent, no challenge.
+
+- **Taxonomy** `and Title[<name>]` gives the code lists: "ECHR Keywords"
+  (587 English keywords, the `kpthesaurus` codes; 492 is "(Art. 3)
+  Torture", as in the manual's example), "Applicability" (82),
+  "OriginatingBody" (19), "Importance" (1 = "Key cases", 2–4 = "1"–"3",
+  which settles the offset). `keywords` and `labels` fetch them live and
+  cache them for 30 days in `<cache>/taxonomy/`: one request each, so no
+  checked-in snapshot.
+- **Configuration** shows the engine is SharePoint search (`XRANK`
+  ranking rules, `ONEAR`) and lists the indexed metadata. Its "Zoning"
+  group is how the interface searches a section: `"THE LAW" ONEAR(n=1000)
+  {{bodylaw}}`, and likewise for THE FACTS, PROCEDURE, COMPLAINTS, FOR THESE
+  REASONS (1,000 words), SEPARATE OPINION (5,000) and APPENDIX, each with
+  the French heading. Sent to `/app/query/results`, these clauses did not
+  narrow anything: `"THE LAW" ONEAR(n=3) "margin of appreciation"` returned
+  the same 303 Grand Chamber judgments as the phrase alone, and the heading
+  phrase matches "the law" in running text. The page inserts the typed
+  text into each rule and ORs the languages; `search --law` etc. send that
+  same clause, so the skill's section search gives what a user of HUDOC
+  gets. The maintainer chose this over a precise local search (fetching
+  candidates and grepping between the heading lines `THE LAW`/`AS TO THE
+  LAW`/`EN DROIT` and `FOR THESE REASONS`/`PAR CES MOTIFS`, which stand on
+  lines of their own) on 2026-11-30: imperfect, but what users expect.
+- The interface's own "cited by" link searches `sclappnos`
+  (`#{"sclappnos":["<appno>"]}`), which finds fewer than a full-text search
+  for the number (Hatton: 91 vs 167 English judgments and decisions).
+- **Links:** the page reads its search from the URL hash
+  (`#{"property":["value",…]}`) with `decodeURI`; the properties and their
+  query types are in `window.properties`. `link` builds that hash, encoded
+  as `encodeURI` would. Without `documentcollectionid2` no collection
+  filter applies (the GC + Chamber default is set only for an empty hash).
+
+## Citations (1.5.0)
+
+`parse_scl` reads HUDOC's `scl` field. Up to 1.4.x it kept only the first
+number of a list ("nos. 58170/13, 62322/14 and 24960/15") and nothing of a
+French citation ("no 16225/08", "nos 69080/13 et 4 autres", "13 décembre
+2016"), which is how a French judgment's `scl` is written. Old Series A
+judgments are cited without an application number; HUDOC's `sclappnos`
+field has the numbers (for Big Brother Watch [GC]: 24 numbers, two of them,
+Klass and Malone, in no `scl` entry), and `citations` returns those as
+`other_appnos`.
 
 ## Rule: as little conversion as possible
 

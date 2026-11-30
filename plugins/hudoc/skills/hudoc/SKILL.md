@@ -25,7 +25,10 @@ This skill talks to `hudoc.echr.coe.int` to retrieve five things:
 1. **Search results** — filtered by case name, application number, article,
    respondent state, conclusion, court instance, importance, date.
 2. **Structured metadata** — itemid, ECLI, doctypebranch, conclusion,
-   articles invoked, importance level, language, date, separate opinions.
+   articles invoked, Articles found violated / not violated (`violation`,
+   `nonviolation`), importance level, language, date, separate opinions,
+   counsel (`representedby`), domestic law at issue (`issue`), and other
+   sources cited, such as Venice Commission reports (`externalsources`).
 3. **The full text of a judgment** — extracted from the HTML that HUDOC's own
    reading view shows (or the PDF for PDF-only items), with paragraph breaks
    preserved so paragraph numbering ("§ 47", "paragraph 88") is searchable,
@@ -105,11 +108,16 @@ query `Claude_Browser` and `max_results` 64, and use whatever prefix comes back.
 | Cases cited by this judgment | `python3 scripts/hudoc.py citations <ref>` |
 | Filtered search | `python3 scripts/hudoc.py search '(article:"8") AND (respondent:"NOR") AND (doctypebranch:GRANDCHAMBER)' -n 20` |
 | Search by free-text case name | `python3 scripts/hudoc.py search 'docname:(big brother watch)' -n 5` |
+| A phrase in "The Law" (HUDOC's section search) | `python3 scripts/hudoc.py search 'doctype:HEJUD' --law '"positive obligation"' --sort '' -n 20 --select itemid,docname` |
+| Judgments whose text contains a phrase | `python3 scripts/hudoc.py search '"bulk interception" AND (doctype:HEJUD)' --sort '' -n 20 --select itemid,docname,kpdate` |
 | Resolve a name to itemid only | `python3 scripts/hudoc.py resolve "Big Brother Watch v. UK"` |
+| HUDOC keyword codes for a topic | `python3 scripts/hudoc.py keywords private life` → then `search 'kpthesaurus:"429"'` |
+| A link the user can open in HUDOC | `python3 scripts/hudoc.py link --text '"margin of appreciation"' --respondent NOR --collection GRANDCHAMBER,CHAMBER` |
 | Re-print already-fetched text | `python3 scripts/hudoc.py show 001-57619` |
 
 `<ref>` is whatever the user gave you: a case name, an application number,
-an itemid, an ECLI, or a Lucene clause. `resolve`/`metadata`/`fetch`/
+an itemid, an ECLI, an advisory-opinion request number (`P16-2018-001`), or
+a Lucene clause. `resolve`/`metadata`/`fetch`/
 `citations` all accept the same reference forms — you don't need to disambiguate
 yourself; the script picks the best matching row (judgment over press release,
 GC over Chamber over Committee, English over French, most recent rehearing).
@@ -195,16 +203,103 @@ Use `search` with a Lucene-style query. The most useful filters:
 docname:(strand lobben)            free-text title match (AND of tokens)
 appno:"14038/88"                   exact application number
 respondent:"NOR"                   ISO-3 country code of the respondent state
+"margin of appreciation"           phrase anywhere in the document's text
 article:"8"                        substantive article invoked
+violation:"8"                      violation of Art. 8 found (also "8-1", "P1-1")
+nonviolation:"10"                  no violation of Art. 10 found
 conclusion:"Violation of Article 8"  conclusion text contains this phrase
-doctypebranch:GRANDCHAMBER         GC | CHAMBER | COMMITTEE | ADMISSIBILITY
-                                   | ADMISSIBILITYCOM | COMMUNICATEDCASES
-                                   | ADVISORYOPINIONS | CLIN | RESOLUTIONS
-                                   | EXECUTION
-importance:"1"                     1 (key cases) | 2 | 3 | 4 (least cited)
+doctypebranch:GRANDCHAMBER         GRANDCHAMBER | CHAMBER | COMMITTEE
+                                   | ADMISSIBILITY | DECGRANDCHAMBER
+                                   | DECCOMMISSION | ADMISSIBILITYCOM
+                                   | COMMUNICATEDCASES | CLIN
+                                   | OPINIONS | PANELREFUSALS | ARTICLE47
+                                     (advisory opinions) | EXECUTION | MERITS
+                                     (CM resolutions)
+importance:"1"                     1 = Key case | 2 | 3 | 4 (see below)
+advopidentifier:"P16-2018-001"     advisory-opinion request number
 languageisocode:"ENG"              ENG | FRE
 kpdate:[2020-01-01T00:00:00Z TO 2024-12-31T00:00:00Z]   date range
+isplaceholder:False                leave out empty language stubs (below)
 ```
+
+**Importance levels are numbered one off from HUDOC's interface.** The
+site and the HUDOC manual call them "Key cases", 1, 2 and 3; the API codes
+them 1–4. So a user's "importance level 1" is `importance:"2"`, and "key
+cases" is `importance:"1"`. Key cases are the judgments, decisions and
+advisory opinions since 1998 published in the Reports (1998–2015) or
+selected as key cases (2016 on). Judgments of the former Court (Series A,
+before November 1998) are never Key cases: Soering is `"2"`. Since 2007,
+level 3 (API `"4"`, about 70 % of judgments) gets no full analysis, so its
+`scl`, `rulesofcourt`, `applicability`, separate-opinion, domestic-law and
+`externalsources` fields are often empty.
+
+For outcomes, filter on `violation`/`nonviolation`, not on the
+`conclusion` phrase: older judgments write "Violation of Art. 8", which
+`conclusion:"Violation of Article 8"` misses (27 vs 24 judgments against
+Norway, 2026-11).
+
+**Empty language stubs.** Where a judgment exists in only one language,
+HUDOC lists the other language too, as an empty row with
+`isplaceholder: True`: full metadata, but no text and no PDF (about 27,000
+rows, e.g. the English row of a French-only Committee judgment). `resolve`
+and `fetch` never pick one when the real text exists. They count in
+metadata searches, though (394 of 868 Article 8 judgment rows against
+Italy), so add `AND isplaceholder:False` when you count or list cases, and
+read a stub row as "no text in this language".
+
+**Full-text search.** A quoted phrase with no field name matches the
+document's text (`"bulk interception"`); bare words are ANDed
+(`bulk interception`). `NEAR` finds terms close together
+(`"hot water" NEAR prison`), `*` replaces any number of letters
+(`interception*`), `?` one letter (`violate?`), and `OR`/`NOT` work as
+usual. Combine it with any filter, and pass `--sort ''` to rank by
+relevance instead of date. A hit means the words occur somewhere in the
+document, so fetch the text and grep it before relying on it.
+
+**Articles.** `article`, `violation` and `nonviolation` take HUDOC's
+article codes: `8`, `5-2` (Art. 5 § 2), `6-3-d` (Art. 6 § 3 (d)), `P1-2`
+(Art. 2 of Protocol No. 1), `14+3` (Art. 14 taken with Art. 3).
+
+**Keywords.** HUDOC indexes each judgment and decision under keywords from
+its own thesaurus, mostly the Convention's wording ("(Art. 8-1) Respect for
+private life", "(Art. 3) Torture"). `keywords <words>` looks codes up by
+label (fetched live from HUDOC, cached for a month); search with
+`kpthesaurus:"<code>"`. A keyword finds cases on an issue whatever words the
+judgment uses, so it complements a full-text search. `metadata` prints the
+keywords, importance, applicability and formation as readable `labels`.
+
+**Links for the user.** `link` gives a URL that opens HUDOC's own search
+page with the same filters, so the user can browse the hits, export them
+(CSV/Excel, max. 2,000) or subscribe by RSS. Options: `--text` (full text),
+`--name`, `--appno`, `--respondent`, `--article`, `--violation`,
+`--nonviolation`, `--keyword` (codes), `--importance`, `--lang`,
+`--collection` (`GRANDCHAMBER,CHAMBER,COMMITTEE` for judgments,
+`ADMISSIBILITY,DECGRANDCHAMBER` for decisions …), and the section boxes
+`--law`, `--facts`, `--procedure`, `--complaints`, `--reasons`, `--opinion`,
+`--appendix` (see **Sections** below).
+Without `--collection` the page searches every collection.
+
+**Sections ("as to the law").** `search` takes HUDOC's own section boxes:
+`--law`, `--facts`, `--procedure`, `--complaints`, `--reasons` (the
+operative part), `--opinion` (separate opinions), `--appendix`, each with
+plain words or a quoted phrase, alone or with a query:
+
+```bash
+python3 scripts/hudoc.py search 'doctype:HEJUD AND respondent:"NOR"' --law '"best interests"' --sort '' -n 20 --select itemid,docname,kpdate
+```
+
+It sends the query HUDOC's interface builds for the same box, so the
+results are what a user searching on hudoc.echr.coe.int gets. That search
+is approximate: the words must follow the heading words ("THE LAW" / "EN
+DROIT") within 1,000 words, and HUDOC matches those heading words anywhere
+in the text, so in practice it narrows little. Say "searched in The Law as
+HUDOC does" and check the quoted passage in the fetched text before
+attributing it to the Court's assessment.
+
+**Counts are approximate.** The Court says HUDOC is not meant for
+statistics (its manual points to the annual reports). When you give a
+number, say what was counted (doctype, language, placeholders left out)
+and that it is a HUDOC search count, not an official figure.
 
 **Reducing output size:** The default search output includes all metadata
 fields (including `scl` and `extractedappno`, which can be very long). For a
@@ -238,39 +333,55 @@ typically with paragraph numbers and dates. The output is:
      "name": "Roman Zakharov v. Russia [GC]",
      "appnos": ["47143/06"], "date": null},
     ...
-  ]
+  ],
+  "other_appnos": ["5029/71", "8691/79"]
 }
 ```
 
 To follow a citation chain, feed any `appnos[0]` value back into
-`fetch`/`metadata`. There's no in-bound "cited by" graph in the public API
+`fetch`/`metadata`. Old Series A judgments are cited by name and date only
+("Klass and Others v. Germany, 6 September 1978, Series A no. 28"), so their
+`appnos` is empty. `other_appnos` lists the numbers HUDOC links to the
+citations that no entry shows, usually those cases (here Klass and Malone).
+Match one to its entry with `metadata <appno>`, or look the case up by its
+name. There's no in-bound "cited by" graph in the public API
 — if the user wants that, see the next section.
 
 ### Finding cases that cite a known case (reverse lookup)
 
-The `extractedappno` field is HUDOC's machine-parsed list of application
-numbers that appear *inside* a judgment's body. Searching it is the most
-powerful way to find all cases that have cited a specific judgment:
+Search the **full text** for the cited case's application number: the
+Court cites by number, so this finds every document that does.
 
 ```bash
-# Find all English-language judgments and decisions that cite
-# Abdullah Yaşa v. Turkey (app. no. 44827/08):
-python3 scripts/hudoc.py search '(extractedappno:"44827/08") AND (doctype:HEJUD OR doctype:HEDEC)' -n 30 --select itemid,docname,kpdate,doctypebranch
+# English judgments and decisions that cite Roman Zakharov v. Russia [GC] (47143/06):
+python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD OR doctype:HEDEC) AND NOT appno:"47143/06"' -n 50 --select itemid,docname,kpdate,doctypebranch
 
-# Narrow to Grand Chamber cases citing Soering v. UK (14038/88):
-python3 scripts/hudoc.py search '(extractedappno:"14038/88") AND (doctypebranch:GRANDCHAMBER)' -n 20
+# Grand Chamber judgments citing it:
+python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD) AND (doctypebranch:GRANDCHAMBER)' -n 20
 ```
+
+Do not rely on the fields HUDOC fills for this. `extractedappno` (numbers
+machine-read from the text) and `scl` (the "Strasbourg case-law" field,
+filled by hand for key cases and importance 2–3) each miss many citing
+documents. English judgments and decisions citing Soering (14038/88): 337
+by full text, 6 by `extractedappno`, 1 by `scl` (2026-11). The full-text
+count also included every hit of the other two for Hatton and Roman Zakharov.
+
+**Old judgments cited without a number.** Judgments of the former Court
+are cited by name and date ("*Soering v. the United Kingdom*, 7 July 1989,
+Series A no. 161"). Search the name as well and merge:
+`"Soering v. the United Kingdom" AND (doctype:HEJUD OR doctype:HEDEC)` (393
+hits). A name search also finds a namesake, so check the hits.
 
 Always add the `doctype` filter (`HEJUD`/`HEDEC` for English originals,
 `HFJUD`/`HFDEC` for French): the collection also holds third-party
 translations, legal summaries and press releases (e.g. "[Czech Translation]
 summary by the Ministry of Justice"), which otherwise appear first because
 the default sort is date descending. Filtering on `doctypebranch` does not
-exclude them, since translations carry the branch of the original. This covers cases that explicitly
-discuss or distinguish the cited case, not just cases that appear in a
-table of citations. It also works for tracing how
-a legal principle has evolved: search `extractedappno` for an early leading
-case and sort by date to see the development line.
+exclude them, since translations carry the branch of the original. A
+full-text hit means the number occurs somewhere in the document, a table
+of applications included. For how a principle developed, sort by date
+(`--sort 'kpdate Ascending'`) to see the line.
 
 ### Fetching multiple cases in parallel
 
@@ -335,8 +446,11 @@ the same `appno` + `judgementdate`, so for a French translation of an
 English-only resolved case run:
 
 ```bash
-python3 scripts/hudoc.py search '(appno:"<appno>") AND (languageisocode:"FRE")'
+python3 scripts/hudoc.py search '(appno:"<appno>") AND (languageisocode:"FRE") AND (isplaceholder:False)'
 ```
+
+Without `isplaceholder:False` the search also returns the empty stub that
+stands in for a translation that does not exist.
 
 ## ECtHR terminology — dispositif vs reasoning
 
@@ -431,7 +545,7 @@ the same text the script would have cached — same paragraph breaks, same
    `request_access {url: "https://hudoc.echr.coe.int/", scope: "site"}`.
 2. Run `python3 {SKILL_DIR}/scripts/browser/paste.py
    {SKILL_DIR}/scripts/browser/hudoc.js` in Bash; it writes a copy without
-   comments or indentation (about 21,000 characters instead of 30,000) and
+   comments or indentation (about 32,000 characters instead of 46,000) and
    prints its path. Read that file and send **all** of it via
    `javascript_tool` (if `paste.py` fails, paste `hudoc.js` itself). Never
    trim or shorten it. Idempotent; an older helper from before a skill update is replaced
@@ -456,7 +570,9 @@ Lucene clause) and the same options (`{doctype: "ADMISSIBILITY"}`,
 | `resolve <ref>` | `await __hd.resolve("Soering v. UK")` |
 | `metadata <ref>` | `await __hd.metadata("14038/88")` |
 | `citations <ref>` | `await __hd.citations("001-210077")` |
-| `search '<lucene>'` | `await __hd.search('(article:"8") AND (respondent:"NOR")', {length: 20})` — compact fields; `{select: "full"}` for all |
+| `keywords private life` | `await __hd.keywords("private life")` |
+| `link --respondent NOR …` | `__hd.link({respondent: "NOR", collection: "GRANDCHAMBER,CHAMBER"})` → `{url}` |
+| `search '<lucene>'` | `await __hd.search('(article:"8") AND (respondent:"NOR")', {length: 20})` — compact fields; `{select: "full"}` for all; `{sort: ""}` ranks by relevance; `{law: '"best interests"'}` (and `facts`, `reasons`, `opinion` …) for a section |
 | `fetch <ref> --format text` | `await __hd.load("Soering v. UK")` → `{itemid, totalChars, …}`; then read it: |
 | `grep -n "^88\." judgment.txt` | `await __hd.paragraph("001-57619", 88)` (`, 88, 3)` for 88–90) |
 | `grep "phrase" judgment.txt` | `await __hd.grep("001-57619", "inhuman or degrading")` — literal; hits carry their paragraph number |
@@ -479,9 +595,24 @@ the script right now and to try again in a few minutes.
   testing; no agent string passes reliably.)
 
 - **Empty `scl`** — Older Commission decisions, Committee of Ministers
-  resolutions, press releases, and many committee-level admissibility
-  decisions have no Strasbourg case-law field. `citations` will return
-  `cited_count: 0`. This is informational, not an error.
+  resolutions, press releases, and most importance-4 judgments and
+  decisions since 2007 (HUDOC does not analyse them; see **Importance
+  levels**) have no Strasbourg case-law field. `citations` will return
+  `cited_count: 0`, which does not mean the judgment cites nothing: grep its
+  text for "no. " or "§" to find the citations.
+- **A recent document is not found** — Judgments go into HUDOC on the day
+  they are delivered (Tuesdays and Thursdays). Admissibility decisions go in
+  three weeks and two days after delivery (on a Thursday), and single-judge
+  decisions are not published. A decision from the last few weeks may
+  simply not be there yet: say so rather than that it does not exist.
+- **Communicated cases 2008–2011** — Most are not in the main collection
+  (71 in 2009, against 1,409 in 2013) but in a separate HUDOC database,
+  `https://hudoc.echr.coe.int/eng-comold`, which the script does not search.
+  Point the user there for one from those years.
+- **Advisory opinions** — Pass the request number (`P16-2018-001`,
+  `A47-2008-001`) or the title. Their itemids start with `003-`. The legal
+  summary of an opinion carries the opinion's own doctype; `resolve` tells
+  them apart by title and returns the opinion.
 - **Admissibility decision vs. later Grand Chamber judgment (same appno)** —
   When an application number has both an early admissibility decision *and* a
   later Grand Chamber judgment (e.g. 36813/97: decision 2003, GC judgment
@@ -510,12 +641,15 @@ the script right now and to try again in a few minutes.
   Searching by any one of the constituent application numbers returns the
   joined case. The `appno` metadata field lists all of them
   semicolon-separated.
-- **French-only judgments** — Some Chamber judgments against francophone
-  states (France, Belgium, Luxembourg, Switzerland, Monaco) were never
-  translated into English. The script will return the French text or PDF
-  without error; there is no English version to fall back to. If the
-  extracted text is entirely in French and the user expected English, check
-  `languageisocode` in `meta.json` and note this to the user. To search for
-  an English translation explicitly: `search '(appno:"<appno>") AND
-  (languageisocode:"ENG")'` — if it returns nothing, only the French version
-  exists.
+- **Judgments in one language only** — Many judgments exist only in French
+  (thousands of Committee and Chamber judgments, not only against
+  francophone states) or only in English. HUDOC still lists the missing
+  language as an empty stub (`isplaceholder: True`, see **Empty language
+  stubs**). `resolve` and `fetch` pass over it and return the text that
+  exists, so with the default `ENG,FRE` preference a French-only judgment
+  comes back in French: check `languageisocode` in the output and tell the
+  user when it is not the language they expected. A stub's own itemid
+  (e.g. 001-253363) resolves to the real version, with a note on stderr
+  (browser: `note`). To check whether an English text exists:
+  `search '(appno:"<appno>") AND (languageisocode:"ENG") AND (isplaceholder:False)'`.
+  If that returns nothing, there is none.

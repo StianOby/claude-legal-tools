@@ -18,6 +18,10 @@ sys.path.insert(0, str(SKILL / "scripts"))
 
 import hudoc  # noqa: E402
 
+# Case names and citations are not all cp1252 (a Windows console).
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 failures = []
 
 
@@ -90,6 +94,72 @@ check("whole-word match", [hudoc.name_matches({"docname": d}, ["Kurt"]) for d in
       [True, False, True])
 check("name leaves out 'and Others'", hudoc.reference_query("Lautsi and Others v. Italy [GC]")[3], ["Lautsi"])
 check("one-letter applicant", hudoc.reference_query("A v. Norway")[3], ["A"])
+
+# Citations in `scl`: comma lists, French citations, Series A without a
+# number. Same table as tests/hudoc/test_browser.js.
+for raw, name, appnos, date in json.loads((HERE / "fixtures" / "scl.json").read_text(encoding="utf-8")):
+    got = hudoc.parse_scl(raw)[0]
+    check("scl: " + name, [got["name"], got["appnos"], got["date"]], [name, appnos, date])
+cites = hudoc.parse_scl("Klass and Others v. Germany, 6 September 1978, Series A no. 28; "
+                        "Roman Zakharov v. Russia [GC], no. 47143/06, ECHR 2015")
+check("other_appnos: the numbers no entry shows", hudoc.other_appnos(cites, "47143/06;5029/71;5029/71"),
+      ["5029/71"])
+
+# Placeholders (live, 2026-11-30): Montecuollo v. Italy exists only in
+# French; its English row 001-253989 is an empty stub (isplaceholder=True,
+# no HTML, no PDF) and must not win on the English preference.
+STUB = {"itemid": "001-253989", "docname": "CASE OF MONTECUOLLO v. ITALY", "doctype": "HEJUD",
+        "doctypebranch": "COMMITTEE", "languageisocode": "ENG", "isplaceholder": "True",
+        "appno": "22025/24", "kpdate": "2026-11-26T00:00:00"}
+REAL = {"itemid": "001-253646", "docname": "AFFAIRE MONTECUOLLO c. ITALIE", "doctype": "HFJUD",
+        "doctypebranch": "COMMITTEE", "languageisocode": "FRE", "isplaceholder": "False",
+        "appno": "22025/24", "kpdate": "2026-11-26T00:00:00"}
+PR = {"itemid": "003-1", "docname": "Judgments of 26.11.2026", "doctype": "PR",
+      "languageisocode": "ENG", "isplaceholder": "False", "appno": "22025/24"}
+
+
+def stub_query(clause, **kw):
+    rows = [STUB] if clause.startswith("itemid:") else [STUB, PR, REAL]
+    return {"resultcount": len(rows), "results": [{"columns": dict(c)} for c in rows]}
+
+
+hudoc._query = stub_query
+check("placeholder loses to the French text", hudoc.resolve("22025/24")["itemid"], "001-253646")
+check("placeholder itemid falls back to the real version", hudoc.resolve("001-253989")["itemid"], "001-253646")
+check("is_placeholder", [hudoc.is_placeholder(STUB), hudoc.is_placeholder(REAL), hudoc.is_placeholder({})],
+      [True, False, False])
+
+# Advisory opinions (live, P16-2018-001): the opinion, its legal summary
+# (same doctype, ADVPRO16OPENG) and a press release share the request number.
+AO = [{"itemid": "003-6380685-8364782", "docname": "Advisory opinion P16-2018-001 ", "doctype": "PR",
+       "languageisocode": "ENG"},
+      {"itemid": "003-6380799-8365006", "docname": "Legal summary - Advisory opinion concerning the recognition",
+       "doctype": "ADVPRO16OPENG", "doctypebranch": "OPINIONS", "languageisocode": "ENG"},
+      {"itemid": "003-6380464-8364383", "docname": "Advisory opinion concerning the recognition",
+       "doctype": "ADVPRO16OPENG", "doctypebranch": "OPINIONS", "languageisocode": "ENG"}]
+hudoc._query = lambda clause, **kw: {"resultcount": 3, "results": [{"columns": dict(c)} for c in AO]}
+check("advisory opinion beats its summary and press release", hudoc.resolve("P16-2018-001")["itemid"],
+      "003-6380464-8364383")
+
+# Links to HUDOC's search page; same table as tests/hudoc/test_browser.js.
+for opts, url in json.loads((HERE / "fixtures" / "links.json").read_text(encoding="utf-8")):
+    check("link " + ",".join(opts), hudoc.search_link(opts), url)
+
+# Section search as HUDOC's interface builds it (same strings in test_browser.js).
+check("zone: law", hudoc.zone_clause("law", ' "margin of appreciation" '),
+      '("THE LAW" ONEAR(n=1000) "margin of appreciation" OR "EN DROIT" ONEAR(n=1000) "margin of appreciation")')
+check("zone: separate opinion", hudoc.zone_clause("opinion", "dissent"),
+      '(("SEPARATE OPINION" OR "SEPARATE OPINIONS") ONEAR(n=5000) dissent OR "OPINION SÉPARÉE" ONEAR(n=5000) dissent)')
+
+# Code-list labels, from a stubbed taxonomy (no network, no cache).
+TAX = {"ECHR Keywords": {"451": {"label": "(Art. 8) Right to respect for private and family life", "parent": None},
+                         "429": {"label": "(Art. 8-1) Respect for private life", "parent": "451"}},
+       "OriginatingBody": {"8": {"label": "Court (Grand Chamber)", "parent": None}}}
+hudoc.taxonomy = lambda name: TAX.get(name, {})
+check("labels", hudoc.labels({"importance": "2", "kpthesaurus": "451;429;999", "originatingbody": "8"}),
+      {"importance": "level 1 (high)",
+       "keywords": ["(Art. 8) Right to respect for private and family life", "(Art. 8-1) Respect for private life", "999"],
+       "originatingbody": "Court (Grand Chamber)"})
 
 print("%d failure(s)" % len(failures) if failures else "all ok")
 sys.exit(1 if failures else 0)

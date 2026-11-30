@@ -86,7 +86,7 @@ WEB_URL = f"{BASE}/eng?i="  # human-friendly URL Claude should cite
 # string passes reliably, so _http_get() only detects a challenge and says so.
 # $HUDOC_USER_AGENT overrides the string.
 USER_AGENT = os.environ.get("HUDOC_USER_AGENT") or (
-    "hudoc-skill/1.4.1 (+https://github.com/StianOby/claude-legal-tools)"
+    "hudoc-skill/1.5.0 (+https://github.com/StianOby/claude-legal-tools)"
 )
 
 # Default field set: everything the HUDOC UI itself exposes for a result row,
@@ -106,12 +106,19 @@ DEFAULT_FIELDS = [
     "languageisocode",
     "conclusion",
     "ecli",
+    "violation",      # Articles found violated ("8;8-1;10")
+    "nonviolation",   # Articles found not violated
     "scl",            # Strasbourg case-law cited
+    "sclappnos",      # appnos of the cases in scl, Series A ones included
     "extractedappno", # all appnos referenced in the document
+    "externalsources",  # other sources cited (Venice Commission, domestic reports …)
     "kpthesaurus",
     "originatingbody",
     "issue",
+    "representedby",
+    "rulesofcourt",
     "separateopinion",
+    "isplaceholder",  # True: an empty stub for a language version that does not exist
 ]
 
 # What a result must include to even be considered. ECHR is the public
@@ -126,9 +133,12 @@ DOCTYPEBRANCH = {
     "ADMISSIBILITY":"Admissibility decision",
     "ADMISSIBILITYCOM": "Commission admissibility decision",
     "COMMUNICATEDCASES": "Communicated case",
-    "ADVISORYOPINIONS": "Advisory opinion",
-    "MERITS":       "Old Commission report on the merits",
-    "RESOLUTIONS":  "Committee of Ministers resolution",
+    "OPINIONS":     "Advisory opinion (Protocol No. 16)",
+    "PANELREFUSALS": "Refusal of an advisory-opinion request (Protocol No. 16)",
+    "OTHERREQUESTS": "Other advisory-opinion document (Protocol No. 16)",
+    "ARTICLE47":    "Advisory opinion (Article 47)",
+    "MERITS":       "Committee of Ministers resolution on the merits (former Art. 32)",
+    "EXECUTION":    "Committee of Ministers resolution on execution",
     "CLIN":         "Case-Law Information Note legal summary",
 }
 
@@ -259,6 +269,12 @@ def _flatten_columns(api_result: dict) -> list[dict]:
 ITEMID_RE = re.compile(r"^\d{3}-\d+(?:-\d+)?$")
 # European Case Law Identifiers, e.g. ECLI:CE:ECHR:1989:0707JUD001403888
 ECLI_RE = re.compile(r"^ECLI:CE:ECHR:\d{4}:\d{4}[A-Z]{3}\d{9,12}$", re.IGNORECASE)
+# Advisory-opinion request numbers: A47-2008-001 (Article 47), P16-2018-001
+# (Protocol No. 16).
+ADVOP_RE = re.compile(r"^(?:A47|P16)-\d{4}-\d{3}$", re.IGNORECASE)
+# Legal summaries of advisory opinions carry the opinion's own doctype
+# (ADVPRO16OPENG …); only the title tells them apart.
+_SUMMARY_TITLE_RE = re.compile(r"^\s*(?:legal summary|résumé juridique)", re.IGNORECASE)
 
 
 # Application numbers are NUMBER/YY (e.g. 14038/88), alone or in a list:
@@ -368,6 +384,10 @@ def reference_query(ref: str) -> tuple[str, int, Optional[str], list[str]]:
     if appnos:
         # HUDOC indexes every appno of a joined case; the first one is enough.
         return f'appno:"{appnos[0]}"', 50, None, []
+    if ADVOP_RE.match(ref):
+        # An advisory-opinion request number; its rows are the opinion, its
+        # legal summary and translations, ranked by _score_candidate.
+        return f'advopidentifier:"{ref.upper()}"', 50, None, []
     if looks_like_ecli(ref):
         # An ECLI identifies one judgment; rows differ only by language /
         # translation, so the usual scoring picks the preferred version.
@@ -450,10 +470,12 @@ def _score_candidate(c: dict, lang_pref: list[str]) -> tuple:
         kind_score = 0
     elif doctype in ("HEDEC", "HFDEC"):
         kind_score = 1   # admissibility / strike-out decisions
-    elif doctype in ("ADV", "HEADV", "HFADV"):
-        kind_score = 2   # advisory opinions
-    elif doctype in ("CLIN", "INFONOTE"):
-        kind_score = 3   # legal summaries
+    elif doctype.startswith("ADV") or doctype in ("HEADV", "HFADV"):
+        # advisory opinions (ADVPRO16OPENG, ADVART47FRE …), their panel
+        # refusals, and their legal summaries, which share the doctype
+        kind_score = 3 if _SUMMARY_TITLE_RE.match(c.get("docname") or "") else 2
+    elif doctype.startswith("CLIN"):
+        kind_score = 3   # legal summaries (CLIN English, CLINF French)
     elif doctype.startswith("HERES") or doctype.startswith("HFRES"):
         kind_score = 4   # Committee of Ministers EXECUTION resolutions
     elif doctype == "PR":
@@ -466,7 +488,7 @@ def _score_candidate(c: dict, lang_pref: list[str]) -> tuple:
     branch_priority = {
         "GRANDCHAMBER": 0, "CHAMBER": 1, "COMMITTEE": 2,
         "ADMISSIBILITY": 3, "ADMISSIBILITYCOM": 4,
-        "MERITS": 5,  # old Commission
+        "MERITS": 5,  # CM merits resolutions (former Art. 32)
     }
     branch_score = branch_priority.get(branch, 9)
 
@@ -488,6 +510,14 @@ def _score_candidate(c: dict, lang_pref: list[str]) -> tuple:
     return (kind_score, branch_score, lang_score, date_score)
 
 
+def is_placeholder(row: dict) -> bool:
+    """HUDOC lists most judgments in both languages; where one version does
+    not exist (a French-only Committee judgment, an English-only one) the
+    other is an empty stub, isplaceholder=True, with the metadata but no
+    HTML and no PDF (~27,000 rows in 2026-11)."""
+    return str(row.get("isplaceholder") or "").lower() == "true"
+
+
 def resolve(
     reference: str,
     lang_pref: Optional[list[str]] = None,
@@ -500,6 +530,7 @@ def resolve(
       * raw itemid (skips network if cached)
       * application number ("14038/88")
       * ECLI ("ECLI:CE:ECHR:1989:0707JUD001403888")
+      * advisory-opinion request number ("P16-2018-001", "A47-2008-001")
       * case name ("Big Brother Watch v. UK", "Soering")
       * docname:"..." or any Lucene clause — passed straight through
 
@@ -518,7 +549,18 @@ def resolve(
         rows = _flatten_columns(api)
         if not rows:
             raise RuntimeError(f"No HUDOC item with itemid={ref}")
-        return rows[0]
+        row = rows[0]
+        if is_placeholder(row) and row.get("appno"):
+            # An empty stub: fall back to the version that has the text.
+            real = [r for r in _rows_for(f'appno:"{row["appno"].split(";")[0]}"', 50, [])
+                    if not is_placeholder(r) and r.get("doctype", "")[2:] == row.get("doctype", "")[2:]]
+            if real:
+                real.sort(key=lambda c: _score_candidate(c, lang_pref))
+                print(f"{ref} is an empty placeholder (HUDOC has no {row.get('languageisocode')} "
+                      f"version of this document); using {real[0]['itemid']} "
+                      f"({real[0].get('languageisocode')}) instead.", file=sys.stderr)
+                return real[0]
+        return row
 
     clause, length, fallback, name = reference_query(ref)
     rows = _rows_for(clause, length, name)
@@ -543,9 +585,10 @@ def resolve(
                 f"Pass the itemid directly to skip resolve filtering."
             )
         rows = filtered
-    # Whole-word name matches first (Kurt before Özkurt), then the usual
-    # judgment > decision, GC > Chamber, language, date ranking.
-    rows.sort(key=lambda c: (not name_matches(c, name),) + _score_candidate(c, lang_pref))
+    # Whole-word name matches first (Kurt before Özkurt), then rows with a
+    # text before empty placeholders, then the usual judgment > decision,
+    # GC > Chamber, language, date ranking.
+    rows.sort(key=lambda c: (not name_matches(c, name), is_placeholder(c)) + _score_candidate(c, lang_pref))
     return rows[0]
 
 
@@ -576,6 +619,124 @@ def _load_metadata(itemid: str) -> Optional[dict]:
 # ---------------------------------------------------------------------------
 # Document download (PDF / HTML / extracted text)
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Code lists (keywords, applicability, originating body) and search links
+# ---------------------------------------------------------------------------
+
+# HUDOC's own page reads its code lists from this endpoint (scripts loaded
+# by https://hudoc.echr.coe.int/eng, probed 2026-11-30). The site list is
+# the page's own for the English ECHR site; the labels are English.
+TAXONOMY_URL = f"{BASE}/app/odata/resources"
+TAXONOMY_SITES = "Site[_global,_globaleng,echr,echrmain,echreng]"
+TAXONOMY_MAX_AGE = 30 * 86400  # the lists change rarely; refetched monthly
+TAXONOMY_DIR = CACHE_DIR / "taxonomy"
+# The API's importance codes are one off from the labels the site shows.
+IMPORTANCE_LABELS = {"1": "Key case", "2": "level 1 (high)", "3": "level 2 (medium)", "4": "level 3 (low)"}
+
+
+def taxonomy(name: str) -> dict:
+    """{code: {"label", "parent"}} for one of HUDOC's code lists: "ECHR
+    Keywords" (kpthesaurus), "Applicability", "OriginatingBody"."""
+    p = TAXONOMY_DIR / (re.sub(r"\W+", "_", name) + ".json")
+    try:
+        if time.time() - p.stat().st_mtime < TAXONOMY_MAX_AGE:
+            return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    url = TAXONOMY_URL + "?" + urllib.parse.urlencode([
+        ("endpoint", "Taxonomy"), ("select", "TermParent,TermName,TermValue,ItemOrder"),
+        ("filter", f"{TAXONOMY_SITES} and Title[{name}]"), ("order", "siteDesc")],
+        quote_via=urllib.parse.quote)
+    rows = json.loads(_http_get(url).decode("utf-8"))
+    out = {str(r["TermValue"]): {"label": r["TermName"], "parent": str(r.get("TermParent") or "") or None}
+           for r in rows}
+    if out:
+        _write_text(p, json.dumps(out, ensure_ascii=False))
+    return out
+
+
+def labels(item: dict) -> dict:
+    """Readable labels for an item's coded fields. A code list that cannot
+    be fetched (a Cloudflare challenge) is left out, never fatal."""
+    out: dict = {}
+    if item.get("importance"):
+        out["importance"] = IMPORTANCE_LABELS.get(str(item["importance"]), item["importance"])
+    for field, name in (("kpthesaurus", "ECHR Keywords"), ("applicability", "Applicability"),
+                        ("originatingbody", "OriginatingBody")):
+        codes = [c for c in str(item.get(field) or "").split(";") if c.strip()]
+        if not codes:
+            continue
+        try:
+            tax = taxonomy(name)
+        except (RuntimeError, ValueError) as e:
+            out[field] = f"(labels unavailable: {str(e)[:80]})"
+            continue
+        names = [tax.get(c.strip(), {}).get("label", c.strip()) for c in codes]
+        out["keywords" if field == "kpthesaurus" else field] = names[0] if field == "originatingbody" else names
+    return out
+
+
+# HUDOC search page links: https://hudoc.echr.coe.int/eng#{...}, the hash
+# holding the page's own search properties (window.properties in its
+# script). Option name -> (property, takes a comma-separated list).
+LINK_PROPERTIES = {
+    "text": ("fulltext", False),
+    "name": ("docname", False),
+    "appno": ("appno", True),
+    "respondent": ("respondent", True),
+    "article": ("article", True),
+    "violation": ("violation", True),
+    "nonviolation": ("nonviolation", True),
+    "keyword": ("kpthesaurus", True),
+    "importance": ("importance", True),
+    "lang": ("languageisocode", True),
+    "collection": ("documentcollectionid2", True),
+    "law": ("bodylaw", False),
+    "facts": ("bodyfacts", False),
+    "reasons": ("bodyreasons", False),
+    "opinion": ("bodyseparateopinion", False),
+}
+
+
+LINK_PROPERTIES.update({
+    "procedure": ("bodyprocedure", False),
+    "complaints": ("bodycomplaints", False),
+    "appendix": ("bodyappendix", False),
+})
+
+# Search in a section, as HUDOC's interface does it: its "Zoning"
+# configuration (/app/odata/resources?endpoint=Configuration, 2026-11-30)
+# turns the text typed in a section box into "<heading>" ONEAR(n=…) <text>,
+# one rule per language, ORed. Option name -> [(heading clause, window)].
+ZONES = {
+    "law": [('"THE LAW"', 1000), ('"EN DROIT"', 1000)],
+    "facts": [('"THE FACTS"', 1000), ('"EN FAIT"', 1000)],
+    "procedure": [('"PROCEDURE"', 1000), ('"PROCÉDURE"', 1000)],
+    "complaints": [('"COMPLAINTS"', 1000), ('"GRIEFS"', 1000)],
+    "reasons": [('"FOR THESE REASONS"', 1000), ('"PAR CES MOTIFS"', 1000)],
+    "opinion": [('("SEPARATE OPINION" OR "SEPARATE OPINIONS")', 5000), ('"OPINION SÉPARÉE"', 5000)],
+    "appendix": [('"APPENDIX"', 1000), ('"ANNEXE"', 1000)],
+}
+
+
+def zone_clause(zone: str, text: str) -> str:
+    """HUDOC's query for `text` typed in the `zone` section box."""
+    return "(" + " OR ".join(f"{heading} ONEAR(n={n}) {text.strip()}" for heading, n in ZONES[zone]) + ")"
+
+
+def search_link(opts: dict) -> str:
+    """A link that opens HUDOC's search page with these filters, for the
+    user to browse. The page reads the hash with decodeURI, so it is
+    encoded as encodeURI would encode it."""
+    props = {}
+    for key, value in opts.items():
+        prop, is_list = LINK_PROPERTIES[key]
+        values = [v.strip() for v in value.split(",")] if is_list else [value.strip()]
+        props[prop] = [v for v in values if v]
+    raw = json.dumps(props, ensure_ascii=False, separators=(",", ":"))
+    return f"{BASE}/eng#" + urllib.parse.quote(raw, safe=";,/?:@&=+$-_.!~*'()#")
+
 
 def _download(url: str) -> bytes:
     return _http_get(url, accept="*/*")
@@ -960,13 +1121,26 @@ def fetch_text(itemid: str) -> Path:
 
 # An scl entry looks like:
 #   "Cristescu v. Romania, no. 13589/07, § 50, 10 January 2012"
-#   "Radomilja and Others v. Croatia [GC], nos. 37685/10 and 22768/12, § 114, 20 March 2018"
+#   "Big Brother Watch and Others v. the United Kingdom [GC], nos. 58170/13,
+#    62322/14 and 24960/15, § 332, 25 May 2021"
+#   "Aksüngür et autres c. Serbie, nos 69080/13 et 4 autres, § 117, 24 juin 2025"
+#   "Klass and Others v. Germany, 6 September 1978, Series A no. 28"
+# A French judgment cites in French ("no", "nos", "et", French months). Old
+# Series A judgments are cited without an application number; the separate
+# `sclappnos` field usually has it.
 # We split on ';' (HUDOC's chosen separator), then pull out appno + date.
 _CITE_SPLIT = re.compile(r";\s*")
-_APPNO_IN_CITE = re.compile(r"nos?\.\s*([\d/]+(?:\s*and\s*[\d/]+)*)", re.IGNORECASE)
-_DATE_IN_CITE = re.compile(
-    r"(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})"
-)
+_APPNO = r"\d{1,6}/\d{2}"
+_APPNO_MARK = r"(?:\bnos?\b\.?|\bn[°º]s?\.?)"
+_APPNO_IN_CITE = re.compile(
+    _APPNO_MARK + r"\s*(" + _APPNO + r"(?:\s*(?:,|\band\b|\bet\b|&)\s*" + _APPNO + r")*)",
+    re.IGNORECASE)
+_MONTHS = ("January|February|March|April|May|June|July|August|September|October|November|December|"
+           "janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre")
+_DATE_IN_CITE = re.compile(r"(\d{1,2}(?:er)?\s+(?:" + _MONTHS + r")\s+\d{4})", re.IGNORECASE)
+# The case name ends at the first ", no." / ", nos" or ", <date>".
+_NAME_END = re.compile(r",\s*(?:" + _APPNO_MARK + r"\s*\d|\d{1,2}(?:er)?\s+(?:" + _MONTHS + r")\s+\d{4})",
+                       re.IGNORECASE)
 
 
 def parse_scl(scl: str) -> list[dict]:
@@ -976,22 +1150,19 @@ def parse_scl(scl: str) -> list[dict]:
         raw = raw.strip()
         if not raw:
             continue
-        appnos: list[str] = []
         m = _APPNO_IN_CITE.search(raw)
-        if m:
-            # "37685/10 and 22768/12" → ["37685/10", "22768/12"]
-            for part in re.split(r"\s+and\s+", m.group(1), flags=re.IGNORECASE):
-                part = part.strip()
-                if "/" in part:
-                    appnos.append(part)
-        # The case name is everything before the first "no." marker
-        name = re.split(r",\s*nos?\.", raw, maxsplit=1, flags=re.IGNORECASE)[0]
-        date = None
+        appnos = re.findall(_APPNO, m.group(1)) if m else []
+        name = _NAME_END.split(raw, maxsplit=1)[0]
         d = _DATE_IN_CITE.search(raw)
-        if d:
-            date = d.group(1)
-        out.append({"raw": raw, "name": name.strip(), "appnos": appnos, "date": date})
+        out.append({"raw": raw, "name": name.strip(), "appnos": appnos, "date": d.group(1) if d else None})
     return out
+
+
+def other_appnos(cites: list[dict], sclappnos: str) -> list[str]:
+    """Application numbers in HUDOC's `sclappnos` that no parsed entry
+    carries: mostly old Series A judgments cited by name and date only."""
+    shown = {a for c in cites for a in c["appnos"]}
+    return [a for a in dict.fromkeys(x.strip() for x in (sclappnos or "").split(";")) if a and a not in shown]
 
 
 # ---------------------------------------------------------------------------
@@ -1000,8 +1171,12 @@ def parse_scl(scl: str) -> list[dict]:
 
 def cmd_search(args: argparse.Namespace) -> int:
     """Run a Lucene-style search and print JSON to stdout."""
+    parts = [f"({args.query})"] if args.query.strip() else []
+    parts += [zone_clause(z, getattr(args, z)) for z in ZONES if getattr(args, z, None)]
+    if not parts:
+        raise SystemExit("search: give a query or a section option such as --law")
     api = _query(
-        args.query,
+        " AND ".join(parts),
         sort=args.sort,
         start=args.start,
         length=args.length,
@@ -1024,17 +1199,39 @@ def cmd_resolve(args: argparse.Namespace) -> int:
 
 
 def cmd_metadata(args: argparse.Namespace) -> int:
+    item = None
     if looks_like_itemid(args.reference):
         cached = _load_metadata(args.reference)
-        if cached and not args.refresh:
-            print(json.dumps(cached, indent=2, ensure_ascii=False))
-            return 0
-        item = resolve(args.reference, doctype_filter=args.doctype)
+        # A meta.json from before 1.5.0 lacks isplaceholder, violation …
+        if cached and not args.refresh and "isplaceholder" in cached:
+            item = cached
+        else:
+            item = resolve(args.reference, doctype_filter=args.doctype)
     else:
         item = resolve(args.reference, lang_pref=args.lang_pref.split(","),
                        doctype_filter=args.doctype)
     _save_metadata(item)
-    print(json.dumps(item, indent=2, ensure_ascii=False))
+    print(json.dumps({**item, "labels": labels(item)}, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_keywords(args: argparse.Namespace) -> int:
+    """HUDOC's keyword list (the Keywords filter), searched by label."""
+    terms = [t.lower() for t in args.term]
+    tax = taxonomy("ECHR Keywords")
+    hits = [{"code": code, "label": v["label"],
+             "parent": tax.get(v["parent"], {}).get("label") if v["parent"] else None}
+            for code, v in tax.items() if all(t in v["label"].lower() for t in terms)]
+    print(json.dumps({"count": len(hits), "use_as": 'kpthesaurus:"<code>"', "keywords": hits},
+                     indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_link(args: argparse.Namespace) -> int:
+    opts = {k: getattr(args, k) for k in LINK_PROPERTIES if getattr(args, k, None)}
+    if not opts:
+        raise SystemExit("link: give at least one option, e.g. --text '\"bulk interception\"'")
+    print(search_link(opts))
     return 0
 
 
@@ -1043,6 +1240,11 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                    doctype_filter=args.doctype)
     itemid = item["itemid"]
     _save_metadata(item)
+    if is_placeholder(item):
+        raise RuntimeError(
+            f"{itemid} is an empty placeholder: HUDOC has no {item.get('languageisocode')} text "
+            f"of {item.get('docname')!r}, and no other version was found. Try "
+            f"`search 'appno:\"{(item.get('appno') or '').split(';')[0]}\"'`.")
 
     fmt = args.format
     if fmt == "pdf":
@@ -1092,6 +1294,7 @@ def cmd_citations(args: argparse.Namespace) -> int:
         "docname": item.get("docname"),
         "cited_count": len(cites),
         "cited": cites,
+        "other_appnos": other_appnos(cites, item.get("sclappnos") or ""),
     }, indent=2, ensure_ascii=False))
     return 0
 
@@ -1128,13 +1331,17 @@ def main(argv: Optional[list[str]] = None) -> int:
                            "decision and a later judgment.")
 
     sp = sub.add_parser("search", help="Lucene-style search; returns JSON.")
-    sp.add_argument("query", help='e.g. \'docname:"big brother"\' or \'(article:"8") AND (respondent:"NOR")\'')
+    sp.add_argument("query", nargs="?", default="",
+                    help='e.g. \'docname:"big brother"\' or \'(article:"8") AND (respondent:"NOR")\'')
     sp.add_argument("--sort", default="kpdate Descending",
                     help='HUDOC sort string. Default: "kpdate Descending"')
     sp.add_argument("-n", "--length", type=int, default=10)
     sp.add_argument("--start", type=int, default=0)
     sp.add_argument("--select", default="",
                     help="Comma-sep field list. Empty = full default set.")
+    for zone in ZONES:
+        sp.add_argument("--" + zone, metavar="TEXT",
+                        help=f"words or a quoted phrase in the {zone} section, as HUDOC's section search finds them")
     sp.set_defaults(func=cmd_search)
 
     sp = sub.add_parser("resolve", help="Map a name/appno/itemid to a single best HUDOC row.")
@@ -1167,6 +1374,15 @@ def main(argv: Optional[list[str]] = None) -> int:
     sp.add_argument(*lang_arg, **lang_kw)
     sp.add_argument(*doctype_arg, **doctype_kw)
     sp.set_defaults(func=cmd_citations)
+
+    sp = sub.add_parser("keywords", help="Find HUDOC keyword codes (for kpthesaurus:) by label.")
+    sp.add_argument("term", nargs="*", help='words that must all occur in the label, e.g. "private life"')
+    sp.set_defaults(func=cmd_keywords)
+
+    sp = sub.add_parser("link", help="A link to HUDOC's search page with these filters, for the user.")
+    for key, (prop, is_list) in LINK_PROPERTIES.items():
+        sp.add_argument("--" + key, help=prop + (" (comma-separated)" if is_list else ""))
+    sp.set_defaults(func=cmd_link)
 
     sp = sub.add_parser("show", help="Print previously fetched plain text from cache.")
     sp.add_argument("itemid")

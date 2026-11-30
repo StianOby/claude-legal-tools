@@ -20,5 +20,7 @@
   ["Strand Lobben and Others v. Norway", "docname:Strand AND docname:Lobben AND docname:and AND docname:Others AND respondent:\"NOR\"", "docname:Strand AND docname:Lobben AND docname:and AND docname:Others"],
   ["Ilaşcu and Others v. Moldova and Russia", "docname:Ilaşcu AND docname:and AND docname:Others", null],
   ["Kurt v. Narnia", "docname:Kurt", null],
-  ["Soering", "docname:Soering", null]
+  ["Soering", "docname:Soering", null],
+  ["P16-2018-001", "advopidentifier:\"P16-2018-001\"", null],
+  ["a47-2008-001", "advopidentifier:\"A47-2008-001\"", null]
 ]
