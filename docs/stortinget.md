@@ -424,3 +424,14 @@ Findings from the build that the code depends on:
 - PDF text keeps line-end hyphens and running heads (source-text rule);
   SKILL.md tells Claude to join broken words and drop the running head when
   quoting.
+
+### 0.1.3 (2026-11-30, local smoke test before the second Cowork round)
+
+- All Phase 1 types not yet tried in Cowork were run locally (Dok. 8, Dok.
+  12, Lovvedtak, Besl. O., Innberetning, Budsjett-innst., Innst. O., a
+  letterless 2016-17 Innst., URL input, `sak`, `list`, `--chamber
+  odelstinget`, `--agenda`, `get` on a Prop.): all as expected, but one.
+- **Besl. O. pages link to no case.** `sak` now falls back to the case
+  list's `henvisning`, which spells it "beslutning. O. nr. 51 (2006-2007)",
+  in the document's session and the one before (the case is listed in the
+  session the Ot.prp. was submitted).

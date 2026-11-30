@@ -57,6 +57,8 @@ REFS = [
      PUB + "Vedtak/Beslutninger/Lovvedtak/2024-2025/vedtak-202425-005/"),
     ("Besl. O. nr. 51 (2006-2007)", "beso-200607-051",
      PUB + "Vedtak/Beslutninger/Odelstinget/2006-2007/beso-200607-051/"),
+    # the case list's henvisning spells it out
+    ("beslutning. O. nr. 51 (2006-2007)", "beso-200607-051", None),
     ("Innberetning 3 (2024-2025)", "iber-202425-003",
      PUB + "Publikasjoner/Innberetninger/2024-2025/iber-202425-003/"),
     ("inns-202425-106l", "inns-202425-106l", None),

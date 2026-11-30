@@ -46,8 +46,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.1.2"
-UA = "stortinget-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.3"
+UA = "stortinget-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -184,7 +184,7 @@ def parse_ref(ref):
         (r"(?:Dok(?:ument)?\.?\s*(?:nr\.?\s*)?12\s*:\s*|Grunnlovsforslag\s*(?:nr\.?\s*)?)(\d+)\s*\(([^)]+)\)",
          lambda m, se: mk("dok12", m[1], se)),
         (r"Lovvedtak\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", lambda m, se: mk("vedtak", m[1], se)),
-        (r"Besl\.?\s*O\.?\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", lambda m, se: mk("beso", m[1], se)),
+        (r"(?:Besl|beslutning)\.?\s*O\.?\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", lambda m, se: mk("beso", m[1], se)),
         (r"Innberetning\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", lambda m, se: mk("iber", m[1], se)),
     ]
     for pat, build in pats:
@@ -737,6 +737,26 @@ def find_case_by_doc(g):
     return None
 
 
+def find_case_by_ref(r):
+    """The case a Storting document belongs to, when its page names none
+    (Besl. O.): the case list's `henvisning` names it ("Ot.prp. nr. 75
+    (2006-2007), Innst. O. nr. 42 (2007-2008), beslutning. O. nr. 51
+    (2007-2008)"). The case is listed in the session it was submitted, so
+    try the document's session and the one before."""
+    if not r.get("session"):
+        return None
+    y = int(r["session"][:4])
+    for sy in (y, y - 1):
+        x = fetch(f"{API}saker?sesjonid={sy}-{sy + 1}")
+        for rec in re.findall(r"<sak>(.*?)\n    </sak>", x, re.S):
+            hv = _x(rec, "henvisning")
+            if any((parse_ref(p.strip()) or {}).get("id") == r["id"] for p in hv.split(",")):
+                m = re.search(r"\n      <id>(\d+)</id>", rec)
+                if m:
+                    return m[1]
+    return None
+
+
 def find_doc(ref):
     r = parse_ref(ref)
     if not r:
@@ -847,11 +867,12 @@ def cmd_sak(a):
             raise SystemExit(f"no Storting case found that names {ref} (an NOU is not sent to the "
                              f"Storting). regjeringen.no: {g['link']} (link only; not fetched)")
     else:
-        _, _, page = find_doc(ref)
+        r, _, page = find_doc(ref)
         ids = page_meta(page)["sak"]
-        if not ids:
-            raise SystemExit("this document's page links to no case")
-        sakid = ids[0]
+        sakid = ids[0] if ids else find_case_by_ref(r)
+        if not sakid:
+            raise SystemExit("no case found: the document's page links to none, and no case "
+                             "in the case list names it")
     try:
         x = fetch(f"{API}sak?sakid={sakid}")
     except (NotFound, RuntimeError):
