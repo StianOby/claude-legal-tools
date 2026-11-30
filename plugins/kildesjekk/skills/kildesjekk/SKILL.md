@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, EFTA Court, UNTC, ETS, Norges traktater, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -51,9 +51,10 @@ Verify that you have access to all the relevant tools:
 		- lovdata-pro
 		- norges-traktater
 		- nbno
+		- stortinget
 		- untc
 	
-Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for reading ICJ judgment PDFs in §13, for the hudoc fallback in §14 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) and for nbno in §15 — and a manuscript without ICJ cases does not need /icj.
+Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for reading ICJ judgment PDFs in §13, for the hudoc fallback in §14 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) and for nbno in §15 — and a manuscript without ICJ cases does not need /icj. If /stortinget is missing, §7 uses /lovdata-pro for Storting documents instead.
 
 **Local shell.** /lovdata-api (§6) and Bokhylla/legal-deposit books (§15) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. The user chooses the folder: if `device_request_folder_access` can be called without a path and lets the user pick, do that; otherwise ask which folder first (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder"), then request exactly that one. Once the references are extracted (below), stop and explain if a missing tool is needed by a category that actually occurs — say which rows it affects — and suggest a solution. If nothing in the manuscript needs the missing tool, note it in your reply and continue. All skills mentioned are available in this GitHub repo: https://github.com/StianOby/claude-legal-tools. The MCP servers can be found here: zoteus MCP: https://github.com/oscardvs/zoteus — eurlex MCP: https://github.com/Honeyfield-Org/eurlex-mcp-server
 
@@ -78,6 +79,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 | `scripts/worklist.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
 | Source steps for EEA-Lex, HUDOC, ICJ, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | lovdata-pro, eu-agreements-treaties, browser fallbacks | browser pane |
 | lovdata-api (§6) | the **local shell** (lovdata-api's local route) |
 | norges-traktater (§12) | the **browser pane** (its `__nt` helper) |
@@ -372,7 +374,16 @@ Lookup recipe:
 
 Worked examples for both models, covering Ot.prp./Prop./St.prp., NOU and Innst., plus the fallback when the year search returns too many hits, are in `references/zoteus-prepworks.md`. Read that file before searching.
 
-**For Norwegian preparatory works *not* found in Zotero**, use the /lovdata-pro skill. If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
+**For Norwegian preparatory works *not* found in Zotero**, split by who published them:
+
+- **Storting documents** (Innst., Innst. S./O., Budsjett-innst., Lovvedtak, Besl. O., Dok. 8 and Dok. 12, the Dokument series, Innberetning, Stortingstidende/referater, stortingsvedtak, written questions and answers in Dokument 15 and interpellations), 1993–94 onwards: use the /stortinget skill. It gives the authentic text from stortinget.no and the printed pages from the PDF.
+	- **Pinpoint:** `get REF --page N` gives the printed page N (`[s. N]`); check that the quotation and the claim are on that page. To find the page of a quotation with no pinpoint or a wrong one, use `get REF --page 1-999` and search it. *S.tid.* pages: `stid --session S --page N`. Written questions (*Dokument nr. 15:N (session)*) are cited by number and have no page: `get REF`.
+	- **Verbatim and emphasis:** compare the quotation with the web text (`get REF`, which keeps italics and bold), not the `--page` text: PDF text has no emphasis and keeps line-end hyphens and running heads. Words broken at a line end count as joined.
+	- **No printed pages on stortinget.no** (the header says `pages: none on stortinget.no`, or `NOTE: … PDF page numbers`): take the page from /lovdata-pro, whose text marks Lovdata's pages as "Side N"; keep checking the wording against stortinget's text. If Lovdata has no page markers either, say in the description that the page could not be verified.
+	- Without /stortinget (not installed), or for Storting documents before 1993–94, use /lovdata-pro.
+- **Government documents** (NOU, Prop., Ot.prp., St.prp., St.meld., Meld. St.) and a law's list of preparatory works: use the /lovdata-pro skill. stortinget only links these.
+
+If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
 
 # 8) Check Norwegian case law
 Norwegian court judgments are stored in Zotero as item type `case` with this pattern:

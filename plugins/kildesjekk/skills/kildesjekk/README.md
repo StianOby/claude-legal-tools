@@ -85,6 +85,7 @@ For the skill to work you need:
 | [`lovdata-pro`](../lovdata-pro/README.md) | Norwegian case law and preparatory works |
 | [`nbno`](../nbno/README.md) | Norwegian books at Nasjonalbiblioteket |
 | [`norges-traktater`](../norges-traktater/README.md) | Treaties to which Norway is a party |
+| [`stortinget`](../stortinget/README.md) | Storting documents (Innst., Lovvedtak, Dok. 8, debates …) with printed pages, from stortinget.no |
 | [`untc`](../untc/README.md) | UN treaty database (UNTC/UNTS) |
 
 All skills are available in this repository. Install them alongside kildesjekk
