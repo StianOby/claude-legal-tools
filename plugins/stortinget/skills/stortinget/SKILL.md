@@ -63,6 +63,7 @@ python3 $S sak 97340                                    # by sak id
 python3 $S sak "Prop. 95 L (2023-2024)"                 # the case a government document went to
 python3 $S debate 2025-05-15 --out /mnt/user-data/outputs           # a Storting meeting
 python3 $S debate 2002-02-19 --chamber odelstinget --out /mnt/user-data/outputs
+python3 $S debate 2005-12-12 --agenda                   # older meeting: the items with titles only
 python3 $S debate s051212 --item 3                      # older meeting: item 3 (and 3k)
 python3 $S stid --session 2024-2025 --page 3696         # Stortingstidende page → meeting + page text
 python3 $S vedtak --session 2024-2025 --number 18
@@ -95,7 +96,8 @@ stortinget.no URL.
 - Documents with no web text (most of Dokumentserien), and every `--page`
   answer, come from the PDF: the header says `source: PDF text`, with
   `[s. N]` before each page. PDF text has no emphasis, and keeps the printed
-  lines: words broken at a line end keep their hyphen ("fort-\nsatt"), and
+  lines: words broken at a line end keep their hyphen ("fort-\nsatt", and
+  often with a space before it: "prø -\nveordning"), and
   the running head (page number, date, title, often run together:
   "3696 202515. mai – …") is part of the page. When quoting, join a word
   broken at a line end and leave out the running head; if unsure whether a
@@ -118,26 +120,32 @@ page is the printed one, not the PDF's page count:
 
 For a Stortingstidende page (S.tid. 2024–2025 s. 3696), use `stid`. It finds
 the meeting whose PDF holds the page (a few PDF downloads: 5–60 s) and
-prints the meeting's date and link, the page's running head (which names
-the agenda item) and the page. Then use `debate` with that date to read the
-whole debate.
+prints the meeting's date and link, the page's running head (the date and
+the agenda item's title; older PDFs shorten it) and the page. To get the
+item's number, run `debate` with that date: its outline lists each
+"Sak nr. N" with its title, so match the running head's title there.
 
 ### Debates
 
 - `debate DATE` reads one meeting. From about 2017 a meeting is one page,
-  and the outline lists its agenda items (`## Sak nr. 1 [10:01:06]`); the
-  item's title is the first paragraph under it.
-- Older meetings are one page per agenda item; the header lists the items
-  (`formalia, 1, 2, 3, 3k, voteringer …`) and each comes as `## [item]`.
+  and the outline lists its agenda items with their titles
+  (`## Sak nr. 1 [10:01:06] — Innstilling fra …`): find the item by subject
+  there, then read its section in the file.
+- Older meetings are one page per agenda item. **Start with
+  `debate DATE --agenda`**: it lists the items with their titles (and the
+  documents they concern) and fetches nothing more; pick the item by subject,
+  then fetch it with `--item`. Without `--item` every item is fetched, each
+  as `## [item]`.
   An item with `k` (`3k`) is the same item continued in a later (evening)
   meeting ("videre behandling av sak nr. 1, 2 og 3"): the debate runs over
   both, so read both. Several items are often debated together ("Sakene 1-3
   ble behandlet i samme debatt, se referat fra sak nr. 3"): read that item
   and its `k`. `--item 3` fetches item 3 and 3k only.
 - Speakers appear as "Name (Party) :" (a space before the colon, as on the
-  page), "Presidenten [hh:mm:ss]:", or with a title instead of a party
-  (statsråd …, members of the presidency). To find a party's speakers, grep
-  for "(Sp)" without the colon, then read the names.
+  page) or with a time, "Name (Party) [10:03:38]:"; the president as
+  "Presidenten [hh:mm:ss]:"; ministers and members of the presidency with a
+  title instead of a party. To find a party's speakers, grep for "(Sp)"
+  alone, then read the names.
 - To find the debate on a document, run `sak` on it: the case lists the
   meetings (`referat` lines) where it was debated and voted on.
 

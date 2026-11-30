@@ -46,8 +46,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.1.1"
-UA = "stortinget-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.2"
+UA = "stortinget-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -642,7 +642,20 @@ def pdf_with_pages(data, years, first=None, last=None):
 # ---------------------------------------------------------------- output
 
 def outline(text, limit=60):
-    heads = [ln for ln in text.splitlines() if ln.startswith("#")]
+    """The headings; an agenda item ("## Sak nr. 3 [10:01:06]") also gets its
+    title, the first paragraph under it, so an item can be found by subject."""
+    lines = text.split("\n")
+    heads = []
+    for i, ln in enumerate(lines):
+        if not ln.startswith("#"):
+            continue
+        if re.match(r"#+ Sak nr\.", ln):
+            nxt = next((x for x in lines[i + 1:i + 4] if x.strip() and not x.startswith("#")), "")
+            if nxt:
+                # a summary, not a quotation: without the emphasis markers
+                nxt = re.sub(r"(?<!\w)\*+|\*+(?!\w)", "", nxt)
+                ln += " — " + (nxt[:160] + "…" if len(nxt) > 160 else nxt)
+        heads.append(ln)
     return heads[:limit] + ([f"… {len(heads) - limit} more headings"] if len(heads) > limit else [])
 
 
@@ -729,10 +742,11 @@ def find_doc(ref):
     if not r:
         g = gov_doc(ref)
         if g:
-            raise SystemExit(
-                f"{ref} is the government's document, published on regjeringen.no, not on "
-                f"stortinget.no: {g['link']} (link only; not fetched). For its handling in the "
-                f"Storting run: sak \"{ref}\". For its text, use lovdata-pro.")
+            # An answer, not a failure: exit 0.
+            print(f"{ref} is the government's document, published on regjeringen.no, not on "
+                  f"stortinget.no: {g['link']} (link only; not fetched). For its handling in the "
+                  f"Storting run: sak \"{ref}\". For its text, use lovdata-pro.")
+            sys.exit(0)
         raise SystemExit(f"not understood: {ref!r}. Give a citation such as "
                          "'Innst. 106 L (2024-2025)', an id such as inns-202425-106l, or a URL.")
     url = web_url(r)
@@ -982,10 +996,23 @@ def cmd_debate(a):
     if len(text) < 300:
         # Older meetings: one page per agenda item.
         base = urllib.parse.urlparse(url).path
-        items = []
-        for h in re.findall(r'href="(' + re.escape(base) + r'[^"#?]+/)"', page):
-            if h not in items:
-                items.append(h)
+        items, agenda = [], []
+        links = list(re.finditer(r'<a [^>]*href="(' + re.escape(base) + r'[^"#?]+/)"[^>]*>(.*?)</a>',
+                                 page, re.S))
+        for k, m in enumerate(links):
+            h = m[1]
+            if h in items:
+                continue
+            items.append(h)
+            # The agenda prints each item's title after its link.
+            # (the last link's own text only: after it come the page footer)
+            end = links[k + 1].start() if k + 1 < len(links) else m.end()
+            seg = re.sub(r"<[^>]+>", " ", page[m.start():end])
+            seg = re.sub(r"\s+", " ", html.unescape(seg)).strip()
+            agenda.append(f"  {h.rstrip('/').rsplit('/', 1)[1]}: {seg[:400]}")
+        if a.agenda:
+            print("\n".join(head + ["agenda:"] + agenda))
+            return 0
         parts = []
         for h in items:
             # --item 3 also takes 3k: "k" is the item's continuation in a
@@ -997,7 +1024,7 @@ def cmd_debate(a):
             if t.strip():
                 parts.append(f"## [{h.rstrip('/').rsplit('/', 1)[1]}]\n\n{t}")
         text = "\n\n".join(parts)
-        head.append("items: " + ", ".join(h.rstrip("/").rsplit("/", 1)[1] for h in items))
+        head += ["agenda:"] + agenda
     deliver(text, pid, a.out, a.full, "\n".join(head))
     return 0
 
@@ -1065,7 +1092,13 @@ def cmd_stid(a):
             if hits:
                 i0, t0 = hits[0]
                 lines = [ln.strip() for ln in t0.splitlines() if ln.strip()]
-                heads = [ln for ln in lines[:3] + lines[-3:] if str(i0 + first) in ln][:1]
+                n = str(i0 + first)
+                # A long title at the top wraps onto the next line: take it
+                # too. Older PDFs print a one-line head at the bottom.
+                for j in list(range(min(3, len(lines)))) + list(range(max(0, len(lines) - 3), len(lines))):
+                    if n in lines[j]:
+                        heads = lines[j:j + 2] if j < 3 else [lines[j]]
+                        break
             print(f"# Stortingstidende {long_session(sess)} s. {a.page}")
             print(f"meeting: {d} ({pid})  pages {first}-{last}")
             if heads:
@@ -1108,6 +1141,8 @@ def main(argv=None):
     sp.add_argument("ref", help="meeting date YYYY-MM-DD, or id (refs-202425-05-15, s051212)")
     sp.add_argument("--chamber", choices=["stortinget", "odelstinget", "lagtinget"])
     sp.add_argument("--item", help="older meetings: only this agenda item (1, 3k, voteringer …)")
+    sp.add_argument("--agenda", action="store_true",
+                    help="older meetings: list the agenda items with titles, fetch nothing more")
     sp.add_argument("--out")
     sp.add_argument("--full", action="store_true")
     sp = sub.add_parser("stid")

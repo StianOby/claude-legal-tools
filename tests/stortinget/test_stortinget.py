@@ -187,6 +187,11 @@ ITEM2 = ('<script>ReactDOM.hydrate(React.createElement(Components.SiteLayout, '
          + json.dumps(props) + '), x);</script>')
 check("item_page_text plain title", st.item_page_text(ITEM2).split("\n\n")[1], "Plain title")
 
+# The outline gives an agenda item its title (the first paragraph under it).
+check("outline with item titles",
+      st.outline("## Formalia\n\ntekst\n\n## Sak nr. 1 [10:01:06]\n\n*Innstilling om noe*\n\nPresidenten: …"),
+      ["## Formalia", "## Sak nr. 1 [10:01:06] — Innstilling om noe"])
+
 # ---------------------------------------------------------------- page numbers
 
 # Innstilling: cover without a number, then "N Innst. 1 S – 2024–2025".
