@@ -90,14 +90,15 @@ du bruker dem noe sted, også i argumentene til Skill-kallet og i `resolve`.
    inn i brukerens historikk (smulesti).
    Ber et verktøy om tilgang og `request_access` finnes:
    `request_access {url: "https://pro2.lovdata.no/", scope: "site"}`.
-3. **Hjelperen.** Sjekk først om den alt er der: `javascript_tool` med
+3. **Hjelperen.** Har du nettopp åpnet fanen, er den ikke der: gå rett til
+   innlimingen. Ellers sjekk først om den alt er der: `javascript_tool` med
    `[window.__lp && __lp.VERSION, window.__lp && __lp.SITE]`, og
    `grep -m1 "HELPER_VERSION = " {SKILL_DIR}/scripts/browser/lovdata_pro.js`
    i Bash. Samme versjon og `SITE` = `pro2`: hopp til punkt 4.
    Ellers: kjør `python3 {SKILL_DIR}/scripts/browser/paste_site.py pro2`, les
    filen den skriver ut, og send **hele** innholdet via `javascript_tool`
    (`action: "javascript_exec"`) uten å legge til noe. Svaret skal være
-   `[VERSION, SITE]` (f.eks. `["1.5.4", "pro2"]`; versjonen er hjelperens `HELPER_VERSION`). Virker ikke
+   `[VERSION, SITE]` (f.eks. `["1.5.7", "pro2"]`; versjonen er hjelperens `HELPER_VERSION`). Virker ikke
    `paste_site.py`: `python3 {SKILL_DIR}/scripts/browser/paste.py
    {SKILL_DIR}/scripts/browser/lovdata_pro.js` (begge nettstedene).
    **Innlimingen er ikke valgfri** og kortes aldri ned: ikke hopp over den

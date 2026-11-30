@@ -27,8 +27,12 @@
 // The markers must be on lines of their own and never nest; no code outside
 // a block may name anything defined inside one.
 (() => {
-  const HELPER_VERSION = '1.5.4';
+  const HELPER_VERSION = '1.5.7';
   const HELPER_SITE = 'all';
+  // When Lovdata has no text of a Storting document, resolve's `stortinget`
+  // link points to it on stortinget.no (SKILL.md, Feilhåndtering).
+  const STORTINGET_HINT = 'If lovdata_ref.py resolve gave a stortinget link for this reference, '
+    + 'Lovdata has no text: give the user that link (do not fetch it) and stop; no search, no Klassisk.';
   if (window.__lp && window.__lp.VERSION === HELPER_VERSION && window.__lp.SITE === HELPER_SITE) return;
   window.__lp = (() => {
     // javascript_tool errors above ~49-50K raw characters ("result exceeds
@@ -245,7 +249,7 @@
           if (t === 'Success') return { path, part: parts.slice(3).join('/') || null };
           if (t === 'RedirectTo' && r.json.documentURI) return { path: uriPath(r.json.documentURI), part: r.json.documentURI.part || null, redirectedFrom: path };
           if (t === 'StaticFile') return { error: 'static_file', detail: `${path} is a static file in Lovdata Pro, not a text document`, file: r.json.url || null, fileType: r.json.fileType || null };
-          if (t === 'MissingJSON') return { error: 'missing_json', detail: `${path} has no text version in the new Lovdata Pro; try Lovdata Pro Klassisk (${KLASSISK_URL})`, proURL: r.json.proURL || null };
+          if (t === 'MissingJSON') return { error: 'missing_json', detail: `${path} has no text version in the new Lovdata Pro; try Lovdata Pro Klassisk (${KLASSISK_URL}). ${STORTINGET_HINT}`, proURL: r.json.proURL || null };
           shorts.push(parts.slice(1).join('/'));
         } else if (parts.length >= 2) {
           shorts.push(parts.join('/'));
@@ -264,7 +268,7 @@
           return out;
         }
       }
-      return { error: 'not_found', detail: `tried: ${tried.join('; ')}` };
+      return { error: 'not_found', detail: `tried: ${tried.join('; ')}. ${STORTINGET_HINT}` };
     }
 
     // documentContent is JSON-ML: an element is [tag, {attrs}, [children]],
@@ -660,7 +664,7 @@
           if (alt && !seen.has(alt)) { seen.add(alt); queue.push(alt); }
         }
       }
-      return { error: 'not_found', detail: `tried: ${queue.join(', ')}` };
+      return { error: 'not_found', detail: `tried: ${queue.join(', ')}. ${STORTINGET_HINT}` };
     }
 
     // --- HTML -> text --------------------------------------------------------
@@ -1163,7 +1167,8 @@
         out.metadataOnly = true;
         out.warning = 'no body text in Pro — this is a header/metadata-only record '
           + '(typically a non-law proposition or an older document available as PDF only). '
-          + 'Do not quote from it; tell the user the full text is not in Lovdata Pro.';
+          + 'Do not quote from it; tell the user the full text is not in Lovdata Pro. '
+          + STORTINGET_HINT;
         if (entry.originalFile) {
           out.originalFile = entry.originalFile;
           out.warning = 'no body text in Pro: this record has only metadata and the original PDF (originalFile, '
