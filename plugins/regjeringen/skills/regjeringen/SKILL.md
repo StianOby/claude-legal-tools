@@ -44,7 +44,8 @@ the documents the question actually needs. The script enforces this too
 (exit 4: a cap on requests per run and on result pages per search).
 
 One CLI, `scripts/regjeringen.py` (Python 3.13 via `local_python.sh`;
-`pypdf` for the PDF commands, installed on first use).
+`pypdf` and `cryptography` for the PDF commands, installed into `<dir>/pylib`
+from the pinned lock on first use, then reused).
 
 ## Where it runs
 
@@ -66,12 +67,17 @@ try the browser, WebFetch or another User-Agent instead.
      `test -f <dir>/.ready || exit 4; PYTHONUTF8=1 <py> <dir>/scripts/regjeringen.py doc "NOU 2023: 1"`.
    - One `<dir>` per conversation: reuse it for every later lookup (the
      `.ready` check tells you if it is gone; then copy the scripts in again).
-   - Files the user keeps (long texts, PDFs) go to
-     `<connected folder>/regjeringen/` (`--out`).
+   - **Write into the user's folder only when they ask for a file.**
+     `--out <connected folder>/regjeringen` then; otherwise leave `--out`
+     out: text too long to print goes to `<dir>/out/` by itself (the
+     command says where), and you read it there.
    - When you are done with regjeringen.no in the conversation: `rm -rf <dir>`.
 
 In the commands below, `rg` stands for
 `test -f <dir>/.ready || exit 4; PYTHONUTF8=1 <py> <dir>/scripts/regjeringen.py`.
+`device_bash` shows no exit status, and a pipe hides it: run the script
+**without a pipe** (`| head`, `| grep`) and read its output whole. A
+non-zero exit ends with `EXIT n` on its own line; no such line means 0.
 
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
@@ -103,8 +109,8 @@ this version.
 | Metadata, files, Storting link, related documents, table of contents | `rg doc "<ref>"` (`--depth 3` for deeper contents) |
 | One section's text | `rg text "<ref>" --section 11.3.2` |
 | One chapter's text | `rg text "<ref>" --ch 5` (the `[ch N]` numbers from `doc`) |
-| The whole document | `rg text "<ref>" --all --out <connected folder>/regjeringen` |
-| Printed pages, for a pinpoint | `rg pages "<ref>" 33-35` |
+| The whole document | `rg text "<ref>" --all` (goes to `<dir>/out/`; read the parts you need) |
+| Printed pages, for a pinpoint | `rg pages "<ref>" 33-35` (`--file N`: another PDF, numbered as in `doc`) |
 | The PDF for the user | `rg pdf "<ref>" --out <connected folder>/regjeringen` (`--pages 33-35` for a range) |
 | Search | `rg search "<words>" --type prop\|meld\|nou\|rundskriv\|all` (`--page N`, `--newest`, `--excerpts`) |
 
@@ -115,10 +121,13 @@ the chapter) or an `/id/` link.
   number.** In an NOU, `[ch 1]` is usually the preface, so chapter 11 can be
   `[ch 12]`. Prefer `--section 11.5` (by the printed number); read the
   `[ch N]` from `doc` otherwise.
-- **Text longer than 40,000 characters** is not printed: the command says
-  so and prints the outline. Run it again with `--out <connected
-  folder>/regjeringen`, then read the parts you need from the file (`grep`,
-  or by heading) in `device_bash`; never print the whole file.
+- **Text longer than 40,000 characters** is not printed: it goes to
+  `<dir>/out/<name>.md`, and the command prints the path and the outline.
+  Read the parts you need from that file (`grep`, `sed -n`) in
+  `device_bash`; never print it whole. Do not run the command again with
+  `--out` just to get the text.
+- **`--file N`** counts the files as `doc` numbers them (`[1]`, `[2]` …,
+  EPUB and Word included); it must name a PDF.
 - **Search** sends the query the site's own search builds (best match first
   when there are search terms; `--newest` sorts by date) in the lists for
   propositions (Prop., Ot.prp., St.prp.), white papers, NOUs or rundskriv,
@@ -176,6 +185,9 @@ text. Many recent rundskriv are PDF only: `doc` says so; use `pages REF 1-3`.
   Say so when you quote it.
 - **Correction letter (rettebrev)** among the files: tell the user, and
   check it (`pages` with `--file N`) before quoting the corrected passage.
+- **Original edition (Opprinnelig utgave)** among the files: the edition
+  before the corrections. The main PDF (the default) is the corrected
+  edition: quote and cite that one.
 - **"This PDF has no text layer (a scan)"**: there is no OCR in this
   version. Give the user the page link; do not quote what you have not
   read.

@@ -211,6 +211,50 @@ TOC = """<a title="Åpne 11 Øk" href="/no/dokumenter/x/id1/?ch=11" data-longdoc
 check("toc", rg.toc_of(TOC), [(11, "", "11 Økonomiske konsekvenser"), (11, "kap11-3-2", "11.3.2 Samboere og adopsjon")])
 check("depth", (rg.depth_of("11.3.2 Samboere"), rg.depth_of("Tilråding")), (3, 1))
 
+# Meld. St. 1 (2024–2025)'s files (Cowork test R8): the original edition
+# and the correction letter are never the main PDF; --file counts as doc.
+FILES = [("Dokumentet i PDF format", "https://x/no/pdfs/stm202420250001000dddpdfs.pdf"),
+         ("Dokumentet i EPUB format", "https://x/no/epub/stm202420250001000dddepub.epub"),
+         ("Dokumentet i Word format", "https://x/no/docx/stm202420250001000ddddocx.docx"),
+         ("Opprinnelig utgave", "https://x/no/opri/stm202420250001000dddopri.pdf"),
+         ("Rettebrev 11.11.2024", "https://x/no/rett/rettebrev11112024.pdf")]
+check("main pdf: not the original edition", rg.main_pdf(FILES[3:4] + FILES[:1], "STM202420250001000DDDEPIS")[1],
+      FILES[0][1])
+check("main pdf: only a rettebrev → it", rg.main_pdf(FILES[4:], "")[1], FILES[4][1])
+check("is_original / is_rettebrev", (rg.is_original(FILES[3][1]), rg.is_rettebrev(FILES[4][1])), (True, True))
+ff = {"files": FILES, "id": "STM202420250001000DDDEPIS", "title": "", "h1": "", "type": "Stortingsmelding",
+      "ministry": "", "date": "", "url": "", "preliminary": False}
+check("--file 5 is the rettebrev (doc numbering)", rg.pick_pdf(ff, 5)[0][1], FILES[4][1])
+exits("--file 2 is the EPUB → refused", lambda: rg.pick_pdf(ff, 2), "--file 2 is not a PDF "
+      "(Dokumentet i EPUB format); doc REF lists the files")
+
+# Long text goes to the run directory, never the user's folder unasked.
+_out = io.StringIO()
+_old, sys.stdout = sys.stdout, _out
+try:
+    rg.deliver("x" * (rg.INLINE_LIMIT + 1), "t_long", None, "head")
+finally:
+    sys.stdout = _old
+_long = rg.SCRIPTS.parent / "out" / "t_long.md"
+check("long text → <dir>/out", _long.exists() and str(_long) in _out.getvalue(), True)
+_long.unlink(missing_ok=True)
+try:
+    _long.parent.rmdir()
+except OSError:
+    pass
+
+# The exit code is printed when it is not 0 (device_bash shows none).
+_err = io.StringIO()
+_old, sys.stderr = sys.stderr, _err
+_argv = sys.argv
+sys.argv = ["regjeringen.py", "search", "x", "--page", str(rg.MAX_SEARCH_PAGE + 1)]
+try:
+    code = rg.run()
+finally:
+    sys.stderr, sys.argv = _old, _argv
+check("run() returns the code", code, 4)
+check("run() prints EXIT n last", _err.getvalue().rstrip().splitlines()[-1], "EXIT 4")
+
 # ---------------------------------------------------------------- PDF pages
 
 pages = ["Prop. 171 L\nForside", "2 Prop. 171 L\ntekst", "2012–2013 Prop. 171 L 3\ntekst", "4 Prop. 171 L\ntekst"]

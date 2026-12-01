@@ -51,8 +51,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.1.0"
-UA = "regjeringen-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.1"
+UA = "regjeringen-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.regjeringen.no"
 SCRIPTS = Path(__file__).resolve().parent
 CONSTRAINTS = SCRIPTS / "requirements.txt"
@@ -427,10 +427,21 @@ def files_of(page):
     return out
 
 
+def is_rettebrev(u):
+    return "/rett/" in u or "rettebrev" in u.lower()
+
+
+def is_original(u):
+    """'Opprinnelig utgave': the edition before corrections (/opri/)."""
+    return "/opri/" in u
+
+
 def main_pdf(files, unik_id=""):
     """The document's own PDF: the one named after the id, else under
-    /pdfs/ or /pdfa/, else the first PDF."""
+    /pdfs/ or /pdfa/, else the first PDF; never a correction letter or the
+    original edition when there is another."""
     pdfs = [f for f in files if f[1].lower().endswith(".pdf")]
+    pdfs = [f for f in pdfs if not (is_rettebrev(f[1]) or is_original(f[1]))] or pdfs
     uid = unik_id.lower().replace("epis", "")
     for f in pdfs:
         if uid and uid in f[1].lower():
@@ -744,28 +755,30 @@ def outline(text, limit=80):
 
 def deliver(text, name, out_dir, header):
     print(header)
+    long = len(text) > INLINE_LIMIT
     f = None
-    if out_dir:
-        d = Path(out_dir)
+    # --out only when the user wants a file in their folder. Text too long
+    # to print goes to the run directory (removed with it at the end), so
+    # nothing lands in the user's folder unasked (Cowork test R8).
+    d = Path(out_dir) if out_dir else (SCRIPTS.parent / "out" if long else None)
+    if d:
         d.mkdir(parents=True, exist_ok=True)
         f = d / f"{name}.md"
         f.write_text(header + "\n\n" + text + "\n", encoding="utf-8")
-    if len(text) <= INLINE_LIMIT:
+    if not long:
         if f:
             print(f"text: {len(text)} chars, also written to {f}")
         print()
         print(text)
         return 0
-    if not f:
-        print(f"text: {len(text)} chars: too long to print. Run again with --out "
-              "<connected folder>/regjeringen, then read the parts you need from the file.")
-    else:
-        print(f"text: {len(text)} chars, written to {f}")
-    print("outline:")
-    for h in outline(text):
-        print("  " + h)
-    if f:
-        print("Read the parts you need from the file (grep, or by heading); do not print it whole.")
+    print(f"text: {len(text)} chars, too long to print: written to {f}")
+    heads = outline(text)
+    if heads:
+        print("outline:")
+        for h in heads:
+            print("  " + h)
+    print("Read the parts you need from the file (grep, or sed -n by line), in the same shell; "
+          "do not print it whole.")
     return 0
 
 
@@ -811,13 +824,23 @@ def cmd_doc(a):
         for x in f["info"]:
             print(f"  {x}")
     if f["files"]:
-        print("files:")
-        for label, u in f["files"]:
-            tag = "  (correction letter / rettebrev)" if "/rett/" in u or "rettebrev" in u.lower() else ""
-            print(f"  - {label}: {u}{tag}")
-    if any("/rett/" in u or "rettebrev" in u.lower() for _, u in f["files"]):
+        main = main_pdf(f["files"], f["id"])
+        print("files (--file N picks a PDF for pages/pdf):")
+        for n, (label, u) in enumerate(f["files"], 1):
+            tag = ("  (correction letter / rettebrev)" if is_rettebrev(u)
+                   else "  (original edition, before corrections)" if is_original(u)
+                   else "  (main PDF: the default)" if main and u == main[1] else "")
+            print(f"  [{n}] {label}: {u}{tag}")
+    if any(is_rettebrev(u) for _, u in f["files"]):
         print("NOTE: a correction letter (rettebrev) is published with this document: check it "
               "before quoting.")
+    if any(is_original(u) for _, u in f["files"]):
+        print("NOTE: the original edition (Opprinnelig utgave) is also published; the main PDF is "
+              "the corrected edition: quote and cite that.")
+    if f["type"] != "Rundskriv" and not any(u.lower().endswith(".pdf") for _, u in f["files"]):
+        print("NOTE: no PDF on regjeringen.no, so no printed page numbers here: cite by "
+              "chapter/section, or take the printed page from stortinget-historisk (scans to "
+              "2005) or lovdata-pro.")
     for s in f["storting"]:
         print(f"Storting: {s}  (the case: stortinget skill, sak \"{cite or f['h1']}\")")
     if f["related"]:
@@ -920,35 +943,54 @@ def cmd_text(a):
 
 # ---------------------------------------------------------------- PDFs
 
-def _ensure_pypdf():
+# pypdf, and cryptography for the AES-encrypted PDFs regjeringen.no serves
+# (Prop. 171 L (2012–2013): /Encrypt V4; Cowork test 2026-12-01).
+PDF_PACKAGES = ["pypdf", "cryptography"]
+
+
+def _have_pdf_packages():
     try:
         import pypdf  # noqa: F401
+        import cryptography  # noqa: F401
         return True
     except ImportError:
-        pass
+        return False
+
+
+def _ensure_pypdf():
+    # The run directory's pylib first, so a copy installed by an earlier
+    # call in this conversation is found and pip does not run again.
     target = SCRIPTS.parent / "pylib"
+    if str(target) not in sys.path:
+        sys.path.insert(0, str(target))
+    if _have_pdf_packages():
+        return True
     target.mkdir(exist_ok=True)
-    sys.path.insert(0, str(target))
     base = [sys.executable, "-m", "pip", "install", "--quiet", "--no-cache-dir",
             "--break-system-packages", "--target", str(target)]
-    rc = subprocess.call(base + ["-c", str(CONSTRAINTS), "pypdf"], stdout=subprocess.DEVNULL) \
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    rc = subprocess.call(base + ["-c", str(CONSTRAINTS)] + PDF_PACKAGES, **quiet) \
         if CONSTRAINTS.exists() else 1
     if rc != 0:
-        print(f"[pip] WARNING: the pinned pypdf in {CONSTRAINTS.name} could not be installed on "
-              f"Python {sys.version.split()[0]}; retrying without the pin", file=sys.stderr)
-        subprocess.call(base + ["pypdf"], stdout=subprocess.DEVNULL)
-    try:
-        import importlib
-        importlib.invalidate_caches()
-        import pypdf  # noqa: F401
-        return True
-    except Exception:
-        return False
+        print(f"[pip] WARNING: the pinned {' and '.join(PDF_PACKAGES)} in {CONSTRAINTS.name} could "
+              f"not be installed on Python {sys.version.split()[0]}; retrying without the pins",
+              file=sys.stderr)
+        subprocess.call(base + PDF_PACKAGES, **quiet)
+    import importlib
+    importlib.invalidate_caches()
+    return _have_pdf_packages()
 
 
 def pdf_reader(data):
     if not _ensure_pypdf():
-        raise RuntimeError(f"pypdf is not available: pip install -c {CONSTRAINTS} pypdf")
+        raise RuntimeError(f"pypdf/cryptography are not available: pip install --target "
+                           f"{SCRIPTS.parent / 'pylib'} -c {CONSTRAINTS} {' '.join(PDF_PACKAGES)}")
+    import logging
+    import warnings
+    # pypdf logs font warnings (and dumps font dictionaries) while
+    # extracting text; they are noise in the answer.
+    logging.getLogger("pypdf").setLevel(logging.ERROR)
+    warnings.filterwarnings("ignore", module="pypdf")
     import pypdf
     return pypdf.PdfReader(io.BytesIO(data))
 
@@ -998,9 +1040,13 @@ def pick_pdf(f, which):
               "page from stortinget-historisk (the scanned volumes to 2005) or lovdata-pro.")
         raise SystemExit(2)
     if which:
-        if not 1 <= which <= len(pdfs):
-            raise SystemExit(f"--file {which}: there are {len(pdfs)} PDFs (doc REF lists them)")
-        return pdfs[which - 1], pdfs
+        # The same numbering as doc's file list, which includes EPUB/Word.
+        if not 1 <= which <= len(f["files"]):
+            raise SystemExit(f"--file {which}: doc REF lists {len(f['files'])} files ([1]–[{len(f['files'])}])")
+        pick = f["files"][which - 1]
+        if not pick[1].lower().endswith(".pdf"):
+            raise SystemExit(f"--file {which} is not a PDF ({pick[0]}); doc REF lists the files")
+        return pick, pdfs
     return main_pdf(f["files"], f["id"]), pdfs
 
 
@@ -1133,5 +1179,22 @@ def main(argv=None):
         return 1
 
 
+def run():
+    """main() with the exit code printed last when it is not 0: device_bash
+    shows no exit status, and a pipe hides it (Cowork test 2026-12-01)."""
+    try:
+        code = main()
+    except SystemExit as e:
+        code = e.code
+    if isinstance(code, str):
+        sys.stderr.write(code + "\n")
+        code = 1
+    code = code or 0
+    sys.stdout.flush()
+    if code:
+        sys.stderr.write(f"EXIT {code}\n")
+    return code
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())

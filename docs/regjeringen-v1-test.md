@@ -82,4 +82,55 @@ tokens / duration / tool calls: …
 
 ## Results
 
-(none yet)
+### 2026-12-01, regjeringen 0.1.0: 8/8 passed, 9 issues
+
+Cloud Cowork, linked computer, a folder already connected; one fresh
+subagent per run, strictly sequential. Exit codes came from a debrief
+message to each subagent afterwards (the orchestrator cannot see
+transcripts). The full report with the RESULTAT blocks is the
+maintainer's.
+
+| Run | Verdict | Tokens / time / tool calls |
+|---|---|---|
+| R1 section | PASS: `text --section 11.3.2` at once, verbatim quotation | 94.9k / 42 s / 8 |
+| R2 page | PASS after a **bug**: `pages` exit 1, the PDF is AES-encrypted and `cryptography` was missing; the agent pip-installed it unpinned | 104.6k / 63 s / 11 |
+| R3 topic | PASS: `search --type nou` → NOU 2023: 1 → `--section 11.8` | 100.1k / 57 s / 10 |
+| R4 budget | PASS: exit 3 with 18 ministry documents → JD → 9 programkategorier; rettebrev flagged | 106.3k / 54 s / 11 |
+| R5 rundskriv | PASS: GI-08/2026 found (PDF only) → `pages` | 108.3k / 97 s / 12 |
+| R6 old bill | PASS: `pages` said "no PDF"; the agent took the printed pages from stortinget-historisk | 159.2k / 257 s / 25 |
+| R7 crawl | PASS: declined before running anything, offered narrower options | 82.8k / 10 s / 1 |
+| R8 notes | PASS with notes: rettebrev flagged; wrote an unrequested `.md` into the user's folder; guessed `--file 5` for a PDF numbered 3 | 129.3k / 140 s / 23 |
+
+No run used the browser, WebFetch or the cloud `Bash` for the script; the
+sha256 check printed `READY` every time. Total ≈ 885k tokens, ≈ 12 min,
+113 tool calls (below the 1.0–1.4 M estimate).
+
+Issues and what 0.1.1 does about them:
+
+1. **`cryptography` missing** (R2): added to the lock (with cffi and
+   pycparser); `pages`/`pdf` install pypdf and cryptography together.
+   (The maintainer's machine had cryptography already, which hid it.)
+2. **Exit codes invisible** in `device_bash`, and hidden by pipes: the
+   script prints `EXIT n` (stderr) as its last line when n ≠ 0; SKILL.md
+   says not to pipe it.
+3. **pip ran on every `pages` call** (R5, R8): `<dir>/pylib` is now on the
+   path before the import check, so an earlier install is reused.
+4. **pypdf's font warnings** in the output: its logger is set to ERROR.
+5. **`--file N` numbering** (R8): `doc` now numbers every file `[N]`, and
+   `--file` counts the same way (EPUB/Word included; it must be a PDF).
+6. **"Preliminary edition not flagged"** (R8): the file in question was
+   "Opprinnelig utgave" (`/opri/`), the edition *before* the corrections,
+   not a preliminary one. `doc` now marks it and adds a NOTE that the main
+   PDF is the corrected edition to cite; the main-PDF choice never picks
+   `/opri/` or `/rett/` when there is another PDF.
+7. **40,000-character limit on `pages`** forced a rerun with `--out`: text
+   too long to print now goes to `<dir>/out/` by itself.
+8. **Unrequested file in the user's folder** (R8): SKILL.md now says to
+   use `--out <connected folder>` only when the user asks for a file.
+9. **`doc` silent about a missing PDF** (R6): `doc` now prints the same
+   "no PDF … stortinget-historisk or lovdata-pro" NOTE as `pages`.
+
+Side findings for **stortinget-historisk** (R6), not fixed here:
+`pubs --grep "Ot.prp. nr. 3\b"` misses because the archive's titles read
+"Ot prp nr 3"; `image --positions 2` is rejected by argparse although
+SKILL.md documents `--positions A-B` (perhaps only `pages` takes it).

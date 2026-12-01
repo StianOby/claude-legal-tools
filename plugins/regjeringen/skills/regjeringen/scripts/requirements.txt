@@ -4,6 +4,12 @@
 #
 #    pip-compile --no-emit-index-url --strip-extras requirements.in
 #
+cffi==2.1.1
+    # via cryptography
+cryptography==50.0.2
+    # via -r requirements.in
+pycparser==3.12
+    # via cffi
 pypdf==7.2.0
     # via -r requirements.in
 uv==0.13.10

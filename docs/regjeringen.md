@@ -3,8 +3,8 @@
 Phase 3 of the Stortinget plan (`docs/stortinget.md`, "regjeringen.no"):
 a separate skill for the government documents that exist only on
 www.regjeringen.no: Prop., Meld. St., NOU and the older Ot.prp., St.prp.
-and St.meld. Status 2026-12-01: **v0.1.0 built** ("Built in 0.1.0" at the
-end), not yet tested in Cowork. Routing against lovdata-pro waits for a
+and St.meld. Status 2026-12-01: **0.1.1** ("Built in 0.1.0", "0.1.1" at the
+end); 0.1.0 tested in Cowork (8/8, `docs/regjeringen-v1-test.md`). Routing against lovdata-pro waits for a
 Cowork comparison (decision 8).
 
 All findings come from probes from a residential IP on 2026-12-01 with an
@@ -285,3 +285,14 @@ Facts found while building (2026-12-01):
 - "Opprinnelig utgitt av" is a `span.date` in the article-info.
 - Some download links put `title` before `href` (NOU 1991: 1): the link
   patterns accept any attribute order.
+
+## 0.1.1 (2026-12-01, after the first Cowork test)
+
+The first Cowork test (`docs/regjeringen-v1-test.md`) passed 8/8 and
+found 9 issues, all handled in 0.1.1: `cryptography` in the lock (the
+PDFs are AES-encrypted), `EXIT n` printed for non-zero exits, the PDF
+packages installed once per run directory, pypdf's warnings silenced,
+`doc` numbering files as `--file` counts them, the original edition
+(`/opri/`, "Opprinnelig utgave") marked and never taken as the main PDF,
+long text written to `<dir>/out/` instead of needing `--out`, `--out` into
+the user's folder only on request, and a "no PDF" NOTE in `doc`.
