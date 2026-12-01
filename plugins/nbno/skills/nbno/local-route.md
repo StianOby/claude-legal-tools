@@ -41,8 +41,15 @@ a cookie — so they are not asked for those and then told it cannot run.
    asleep) → retry **once**; if it fails again or the remote-devices tools
    disappear, stop with message **A**.
 4. `device_bash` works → find the connected folder (section 3). None →
-   if a `device_request_folder_access` tool exists, use it to ask the user to
-   connect one, then look again. **The user chooses the folder; never
+   **stop and ask for one; this is mandatory and comes before anything
+   else.** Never answer the step from another source instead (another
+   skill, a related document, the source's website, web search, memory),
+   and never decide for the user that the step is not worth a folder or
+   that another source will do — not even mid-task. Only if the user
+   declines or asks for another source themselves may anything else
+   happen, and then say plainly that the text is not from the skill's
+   source. If a `device_request_folder_access` tool exists, use it to ask
+   the user to connect one, then look again. **The user chooses the folder; never
    request one they did not pick.** If the tool can be called without a
    path (check its schema) and then lets the user pick, do that. Otherwise
    ask first, with your question tool if you have one, else in chat, and

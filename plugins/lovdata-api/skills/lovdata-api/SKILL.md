@@ -19,6 +19,25 @@ description: >
 
 **Første steg, før alle kommandoer:** finn `{SKILL_DIR}` som beskrevet under «Skill-katalogen» nedenfor, og bruk den utskrevne stien bokstavelig. Gjett den aldri (f.eks. `/mnt/skills/...`).
 
+> **UFRAVIKELIG: ingen tilkoblet mappe → STOPP og be om en mappe.**
+> Skillen kan bare kjøre i det lokale shellet, og det starter ikke uten en
+> tilkoblet mappe. Mangler mappen, er det **eneste** tillatte neste steget å
+> be brukeren koble til en (`local-route.md` §1 punkt 4) og **vente på
+> svaret** før du gjør noe annet med lovteksten. Du skal **ikke**, i stedet:
+> - bytte til en annen skill eller kilde (stortinget, lovdata-pro,
+>   Lovvedtak, Innst., forarbeider, lovdata.no i browser eller WebFetch),
+> - websøke,
+> - svare fra hukommelsen,
+> - selv avgjøre at spørsmålet ikke er verdt en mappe, eller at en annen
+>   kilde «holder».
+>
+> Dette gjelder også når en annen kilde ser ut til å kunne svare, og også
+> midt i en større oppgave (f.eks. en kildesjekk): stopp, spør, vent.
+> Avslår brukeren, stopp med melding B (bare første setning, se
+> `local-route.md`); neste steg er brukerens. Bare hvis brukeren **selv**
+> ber om en annen kilde, går du dit, og da sier du tydelig i svaret at
+> teksten ikke er hentet fra Lovdata.
+
 Dette ferdighetsdokumentet er på norsk, men **svaret til brukeren skal alltid
 tilpasses brukerens eget språk** (se Språkregler nedenfor).
 
