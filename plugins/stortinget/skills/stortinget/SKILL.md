@@ -57,7 +57,9 @@ for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skil
 - **Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU** are the government's,
   published on regjeringen.no. `get` on one says so and gives its
   regjeringen.no link; `sak "Prop. 95 L (2023-2024)"` finds the Storting case
-  it went to (Innstilling, debates, decision). Never fetch regjeringen.no (it
+  it went to (Innstilling, debates, decision). The budget (Prop. 1 S, St.prp.
+  nr. 1) is one document per ministry and goes to many cases: `sak` lists
+  them, and the link is regjeringen.no's search for the ministries' documents. Never fetch regjeringen.no (it
   blocks Anthropic's cloud): give the user the link. For the text, a law's
   list of preparatory works, or Ot.prp. before 1996–97, use **lovdata-pro**.
 - **"Forarbeidene til lov X"** (a law's preparatory works): start with

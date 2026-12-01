@@ -48,8 +48,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.2.3"
-UA = "stortinget-skill/0.2.3 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.4"
+UA = "stortinget-skill/0.2.4 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -766,9 +766,23 @@ def gov_doc(ref):
             sess = encode_session(m[3])
             if not sess:
                 return None
-            y = int(sess[:4])
-            return {"key": (kind, int(m[1]), sess), "session": sess,
-                    "link": f"https://www.regjeringen.no/id/{code}{y}{y + 1}{int(m[1]):04d}000DDDEPIS"}
+            y, n, letter = int(sess[:4]), int(m[1]), (m[2] or "").upper()
+            g = {"key": (kind, n, sess), "letter": letter, "session": sess,
+                 "link": f"https://www.regjeringen.no/id/{code}{y}{y + 1}{n:04d}000DDDEPIS"}
+            # The budget documents are the exception (probed 2026-12-01):
+            # the three digits after the number are a sub-code. Prop. 1 LS
+            # is …0001LS0DDDEPIS; Prop. 1 S and St.prp. nr. 1 are one
+            # document per ministry (…0001BFDDDDEPIS), so there is no
+            # single id: give the site's search, which lists them all.
+            if n == 1 and code == "PRP" and letter == "LS":
+                g["link"] = f"https://www.regjeringen.no/id/PRP{y}{y + 1}0001LS0DDDEPIS"
+            elif n == 1 and ((code == "PRP" and letter != "L") or code == "STP"):
+                cite = (f"Prop. 1 S ({y}–{y + 1})" if code == "PRP"
+                        else f"St.prp. nr. 1 ({y}-{y + 1})")
+                g["link"] = ("https://www.regjeringen.no/no/sok/id86008/?term="
+                             + urllib.parse.quote_plus(cite))
+                g["per_ministry"] = True
+            return g
     m = re.match(r"NOU\s*(\d{4})\s*[:\s]\s*(\d+)", s, re.I)
     if m:
         y = int(m[1])
@@ -777,23 +791,43 @@ def gov_doc(ref):
     return None
 
 
-def find_case_by_doc(g):
-    """The Storting case a government document went to: the case list's
-    `henvisning` names it ("Prop. 95 L (2023-2024), Innst. 106 L …"). The
-    case is listed in the session it was submitted, so try that one and the
-    next."""
+def gov_link_text(g):
+    """How to show a government document's regjeringen.no link."""
+    if g.get("per_ministry"):
+        return ("one document per ministry, so no single link; regjeringen.no's search "
+                f"lists them: {g['link']}")
+    return f"{g['link']} (link only; not fetched)"
+
+
+def same_gov_doc(a, b):
+    """Same document: same kind, number and session, and the same letter
+    when both give one (Prop. 1 S and Prop. 1 LS are different documents;
+    "Prop. 95 (2023-2024)" without a letter still matches Prop. 95 L)."""
+    return (a["key"] == b["key"]
+            and (not a.get("letter") or not b.get("letter") or a["letter"] == b["letter"]))
+
+
+def find_cases_by_doc(g):
+    """The Storting cases a government document went to, as [(id, short
+    title)]: the case list's `henvisning` names it ("Prop. 95 L
+    (2023-2024), Innst. 106 L …"). Usually one; the budget (Prop. 1 S) goes
+    to many committees. The cases are listed in the session it was
+    submitted, so try that one, then the next."""
     if not g["session"]:
-        return None
+        return []
     y = int(g["session"][:4])
     for sy in (y, y + 1):
         x = fetch(f"{API}saker?sesjonid={sy}-{sy + 1}")
+        found = []
         for rec in re.findall(r"<sak>(.*?)\n    </sak>", x, re.S):
             hv = _x(rec, "henvisning")
-            if any((gov_doc(part) or {}).get("key") == g["key"] for part in hv.split(",")):
+            if any(same_gov_doc(p, g) for p in filter(None, map(gov_doc, hv.split(",")))):
                 m = re.search(r"\n      <id>(\d+)</id>", rec)
-                if m:
-                    return m[1]
-    return None
+                if m and m[1] not in (f[0] for f in found):
+                    found.append((m[1], _x(rec, "korttittel")))
+        if found:
+            return found
+    return []
 
 
 def find_case_by_ref(r):
@@ -841,7 +875,7 @@ def find_doc(ref):
         if g:
             # An answer, not a failure: exit 0.
             print(f"{ref} is the government's document, published on regjeringen.no, not on "
-                  f"stortinget.no: {g['link']} (link only; not fetched). For its handling in the "
+                  f"stortinget.no: {gov_link_text(g)}. For its handling in the "
                   f"Storting run: sak \"{ref}\". For its text, use lovdata-pro.")
             sys.exit(0)
         raise SystemExit(f"not understood: {ref!r}. Give a citation such as "
@@ -954,10 +988,17 @@ def cmd_sak(a):
     if ref.isdigit():
         sakid = ref
     elif g:
-        sakid = find_case_by_doc(g)
-        if not sakid:
+        cases = find_cases_by_doc(g)
+        if not cases:
             not_here(f"no Storting case found that names {ref} (an NOU is not sent to the "
-                     f"Storting). regjeringen.no: {g['link']} (link only; not fetched)")
+                     f"Storting). regjeringen.no: {gov_link_text(g)}")
+        if len(cases) > 1:
+            print(f"{ref} went to {len(cases)} Storting cases. Run sak <id> for one:")
+            for cid, title in cases:
+                print(f"  {cid:8} {title}  ({PUB}Saker/Sak/?p={cid})")
+            print(f"regjeringen.no: {gov_link_text(g)}")
+            return 0
+        sakid = cases[0][0]
     else:
         r, _, page = find_doc(ref)
         sakid, note = case_of(r, page_meta(page)["sak"])

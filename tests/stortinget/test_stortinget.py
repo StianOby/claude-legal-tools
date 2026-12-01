@@ -88,8 +88,22 @@ for ref, link in [
     ("Ot.prp. nr. 14 (1996-97)", RG + "OTP199619970014000DDDEPIS"),
     ("St.prp. nr. 9 (1996-97)", RG + "STP199619970009000DDDEPIS"),
     ("NOU 1994: 1", RG + "NOU199419940001000DDDEPIS"),
+    # Budget documents (probed 2026-12-01): Prop. 1 LS has its own
+    # sub-code; Prop. 1 S and St.prp. nr. 1 are one per ministry, so the
+    # link is the site's search.
+    ("Prop. 1 LS (2024-2025)", RG + "PRP202420250001LS0DDDEPIS"),
+    ("Prop. 1 S (2024-2025)",
+     "https://www.regjeringen.no/no/sok/id86008/?term=Prop.+1+S+%282024%E2%80%932025%29"),
+    ("St.prp. nr. 1 (2003-2004)",
+     "https://www.regjeringen.no/no/sok/id86008/?term=St.prp.+nr.+1+%282003-2004%29"),
 ]:
     check(f"gov_doc({ref!r}).link", (st.gov_doc(ref) or {}).get("link"), link)
+check("Prop. 1 S per ministry", st.gov_doc("Prop. 1 S (2024-2025)").get("per_ministry"), True)
+check("Prop. 1 LS not per ministry", st.gov_doc("Prop. 1 LS (2024-2025)").get("per_ministry"), None)
+check("same_gov_doc: 1 S is not 1 LS",
+      st.same_gov_doc(st.gov_doc("Prop. 1 S (2024-2025)"), st.gov_doc("Prop. 1 LS (2024-2025)")), False)
+check("same_gov_doc: no letter matches L",
+      st.same_gov_doc(st.gov_doc("Prop. 95 (2023-2024)"), st.gov_doc("Prop. 95 L (2023-2024)")), True)
 check("gov_doc key matches henvisning form",
       st.gov_doc("Prop. 95 L (2023–24)")["key"], st.gov_doc(" Prop. 95 L (2023-2024)")["key"])
 check("gov_doc(Innst.)", st.gov_doc("Innst. 106 L (2024-2025)"), None)

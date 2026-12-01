@@ -77,7 +77,7 @@ Stortinget").
 |---|---|---|
 | data.stortinget.no | XML API, no auth, honest UA OK | NLOD. **100 calls/min** (HTTP 429 above). Stortinget must be named as the source |
 | www.stortinget.no | HTML. Pages are React with server-rendered props: the data sits as JSON in `ReactDOM.hydrate(React.createElement(Components.X, {…}))` | robots.txt: `Crawl-delay: 5`. Fine for lookups, not for bulk |
-| www.regjeringen.no | HTML + PDF. Honest UA OK from a residential IP; **403 Cloudflare challenge from the cloud sandbox, any UA** | robots.txt disallows only `/contentassets/*.xml$` |
+| www.regjeringen.no | HTML + PDF. Honest UA OK from a residential IP; **403 Cloudflare challenge from the cloud sandbox, any UA** | robots.txt (2026-12-01) disallows the search's query parameters (`?term`, `?q`, `?ownerid`, …), `/api/*`, `/no/dokumentarkiv/*` and some XML; documents, `/id/` and the sitemap are allowed. How the regjeringen skill treats the search: `docs/regjeringen.md`, decision 3 |
 
 Useful API calls (`https://data.stortinget.no/eksport/…`):
 
@@ -625,3 +625,19 @@ quotation still comes from stortinget's text.
 - kildesjekk 1.7.5 sends Storting documents, including Dokument 15, to
   stortinget first (§7).
 - Next in phase 2: the historical archive minimum.
+
+### 0.2.4 (2026-12-01): budget documents
+
+- Probed while planning the regjeringen skill (`docs/regjeringen.md`):
+  for number 1 the three digits after the number in a regjeringen.no id
+  are a sub-code. Prop. 1 LS is `PRP…0001LS0DDDEPIS`; Prop. 1 S and
+  St.prp. nr. 1 are one document per ministry (`PRP202420250001BFDDDDEPIS`),
+  so the built `…0001000DDDEPIS` gave 404. Now Prop. 1 LS gets its id, and
+  Prop. 1 S / St.prp. nr. 1 get regjeringen.no's search for the
+  ministries' documents, marked as such.
+- Matching a government document to the case list's `henvisning` now
+  compares the letter when both give one: `sak "Prop. 1 S (2024-2025)"`
+  returned the Prop. 1 LS case (Skatter og avgifter).
+- `sak` lists every case a document went to when there are several
+  (Prop. 1 S (2024–2025): 15, one per committee) instead of taking the
+  first.
