@@ -159,6 +159,18 @@
       ]
     },
     {
+      "name": "regjeringen",
+      "source": "./plugins/regjeringen",
+      "description": "The government's documents from regjeringen.no: propositions, Meld. St., NOU and rundskriv, with printed-page pinpoints",
+      "category": "legal-research",
+      "keywords": [
+        "regjeringen",
+        "proposisjon",
+        "nou",
+        "forarbeider"
+      ]
+    },
+    {
       "name": "stortinget",
       "source": "./plugins/stortinget",
       "description": "Storting documents, cases, decisions, debates and questions from stortinget.no and its open data, with printed-page pinpoints",

@@ -1,11 +1,11 @@
-# regjeringen — plan
+# regjeringen — plan and design notes
 
 Phase 3 of the Stortinget plan (`docs/stortinget.md`, "regjeringen.no"):
 a separate skill for the government documents that exist only on
 www.regjeringen.no: Prop., Meld. St., NOU and the older Ot.prp., St.prp.
-and St.meld. Status 2026-12-01: **probed, decisions made, pre-build
-checks passed, not built.**
-Routing against lovdata-pro waits for a Cowork comparison (decision 8).
+and St.meld. Status 2026-12-01: **v0.1.0 built** ("Built in 0.1.0" at the
+end), not yet tested in Cowork. Routing against lovdata-pro waits for a
+Cowork comparison (decision 8).
 
 All findings come from probes from a residential IP on 2026-12-01 with an
 honest UA (`regjeringen-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)`),
@@ -228,3 +228,60 @@ the PDF; the scanned ones need OCR.
 - Personal data: fetched live, nothing bundled; fixtures anonymised.
 - No Python dependencies beyond the PDF text library (pypdf, through
   `requirements.in` and the lock).
+
+## Built in 0.1.0 (2026-12-01)
+
+One script, `scripts/regjeringen.py`, on the local route only (exit 6 on
+a Cloudflare challenge, i.e. when run in the cloud by mistake):
+
+- `doc REF`: metadata (Dublin Core tags; ministry as named at the time),
+  the article-info lines, files (correction letters flagged), the Storting
+  link, related documents, and the table of contents with `[ch N]`.
+- `text REF --ch N | --section 3.1 | --all`: the reading view through
+  `source_text.py`. `--section` takes the section's div and its
+  subsections' (`kap11-3`, `kap11-3-…`) plus the chapter's footnotes the
+  section cites. Single pages (rundskriv, old layouts) from
+  `div.article-body`; the 1995–96 layout's chapter pages as `[ch N]`.
+- `pages REF 33-35`: PDF text with `[s. N]` markers (printed numbers voted
+  from the page edges, as in stortinget), `--file N` for another PDF; a
+  scan without a text layer is reported (no OCR in v1).
+- `pdf REF --out DIR [--pages A-B]`: the whole PDF or a printed range.
+- `search TEXT --type prop|meld|nou|rundskriv|all`: the site's search.
+- REF: citations (the `/id/` scheme, budget documents by search, exit 3
+  with the ministries' documents), rundskriv numbers, URLs.
+- Anti-crawling (decision 3): `MAX_REQUESTS` 60 per run (one long
+  document read in full is ~15–25), `MAX_SEARCH_PAGE` 5, a 1 s gap, no
+  command that takes a list; SKILL.md tells Claude to decline harvesting.
+- pypdf installs on first use into `<dir>/pylib` with the lock as
+  constraints (falls back to unpinned, and says so).
+
+Facts found while building (2026-12-01):
+
+- **No whole-document view** (`?ch=all` gives the front page); the table
+  of contents is only on the chapter pages (`a[data-longdoc-hash]`). A
+  14-chapter Prop. reads in ~15 s.
+- **`[ch N]` is the site's page, not the chapter number:** NOU 2023: 1
+  `[ch 12]` is chapter 11 (`[ch 1]` is the preface). SKILL.md says to
+  prefer `--section`.
+- **Footnote references** are `span.krnl_footnote > a` (no `<sup>`); the
+  notes sit at the chapter's end in `div.footnotecontainer` under a
+  "Fotnoter" heading, each `a.footnoteitem` then a `<p>`.
+- **List markers come from the site's CSS** (read from its stylesheet):
+  `ul.krnl_list_line` draws "- " (the number in "- 1. Loven gjelder …" is
+  typed in the text), `krnl_list_lower-alpha-parenthesis` draws "a) ",
+  `krnl_list_none` nothing, and `krnl_list_decimal`, `lower-alpha`,
+  `lower-roman` … are CSS list styles. `ul_style()` maps them.
+- **Headings:** chapter classes (`K-DEL-KAPITTEL`, `-VEDLEGG`, `-VEDTAK`,
+  `-TILRSTAD`, `O-TIT-KAPITTEL`) are `#`; numbered headings by the
+  number's depth; unnumbered ones (`K-TIT-MUTIT`, box titles) one level
+  below the last numbered heading.
+- The list pages show **50 hits a page**, the general search 20; a term
+  search is sorted by best match (`sortby=0`, "Beste treff"); `sortby=1`
+  ("Dato") gives newest first.
+- **Rundskriv by number:** the search, then prefix + number without the
+  year, then the "Nr:" field of the first three hits, then (for this
+  year or last) the first two pages of the newest-first list. GI-08/2026
+  is found only by the last step.
+- "Opprinnelig utgitt av" is a `span.date` in the article-info.
+- Some download links put `title` before `href` (NOU 1991: 1): the link
+  patterns accept any attribute order.

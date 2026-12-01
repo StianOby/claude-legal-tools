@@ -1,0 +1,192 @@
+---
+name: regjeringen
+description: >
+  Use when the user needs the Norwegian government's own documents from
+  regjeringen.no: propositions (Prop. 171 L (2012–2013), Prop. 1 S, Ot.prp.
+  nr. 3 (1998–99), St.prp.), white papers (Meld. St., St.meld.), NOU reports
+  (NOU 2023: 1) and rundskriv (G-05/2025, H-25/92): text by chapter or
+  section, printed-page pinpoints from the official PDF ("Prop. 171 L s. 33"),
+  the PDF, metadata (ministry, date, correction letters, preliminary
+  edition), the Storting case link, and the site's own search. Triggers: "hva
+  sier proposisjonen om …", "finn NOU-en om …", "Meld. St. 1 (2024–2025) kap.
+  3", "departementets vurdering i Prop. …", "rundskriv om …", a regjeringen.no
+  link. Covers about 1995–96 on (some NOUs earlier). Runs on the user's
+  computer (asks for a connected folder). Research lookups only, never bulk
+  download. Do NOT use for: the Storting's handling (Innst., debates, vedtak:
+  stortinget); a law's list of preparatory works, or bills before 1995–96
+  (lovdata-pro); statutes (lovdata-api); høringer.
+---
+
+# regjeringen — the government's documents
+
+**First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it.
+
+> **NO EXCEPTIONS: no connected folder → STOP and ask for one.**
+> The skill runs only in the local shell, which does not start without a
+> connected folder. If there is none, the **only** allowed next step is to
+> ask the user to connect one (`local-route.md` §1 step 4) and **wait for
+> the answer**. Do **not** instead switch to another skill or source
+> (lovdata-pro, stortinget, regjeringen.no in the browser, WebFetch), search
+> the web, answer from memory, or decide that the question is not worth a
+> folder. This holds also mid-task (e.g. in a kildesjekk): stop, ask, wait.
+> If the user declines, stop with message **B** (first sentence only, see
+> `local-route.md`). Only if the user **asks** for another source, go there,
+> and say plainly in the answer that the text is not from regjeringen.no.
+
+**Research lookups only.** The skill uses regjeringen.no's own search,
+which its robots.txt asks crawlers to leave alone; the maintainer allows it
+for research on condition that the skill is **never used for crawling or
+mass lookup**. Serve the user's research question, one document or search
+at a time. **Decline** requests to harvest, mirror or bulk-download the
+site ("every Prop. from 2010–2020", "all NOUs as PDFs", "go through every
+page of results"): say why in one sentence, and offer a narrower search or
+the documents the question actually needs. The script enforces this too
+(exit 4: a cap on requests per run and on result pages per search).
+
+One CLI, `scripts/regjeringen.py` (Python 3.13 via `local_python.sh`;
+`pypdf` for the PDF commands, installed on first use).
+
+## Where it runs
+
+regjeringen.no answers Anthropic's cloud with a Cloudflare challenge on
+every request (tested 2026-12-01), so the script **never runs in `Bash`**;
+it runs in the **local shell** (`device_bash`, the user's own connection),
+with no browser and no login. Exit **6** (`BLOCKED: … Cloudflare
+challenge`) means it was run in the cloud by mistake: run it locally. Do not
+try the browser, WebFetch or another User-Agent instead.
+
+1. **Local route**: follow [`local-route.md`](local-route.md) (it decides
+   whether `device_bash` and a connected folder exist, and has the fixed
+   messages if not). Once `READY <dir>` is printed:
+   - Get the Python once (`local-route.md` §3):
+     `test -f <dir>/.ready || exit 4; bash <dir>/scripts/local_python.sh <dir>` prints `<py>`,
+     a Python 3.13 (exit 1 → use `python3`).
+   - Always call the script with its absolute path and `PYTHONUTF8=1`, and
+     start every call with `test -f <dir>/.ready || exit 4;`, e.g.
+     `test -f <dir>/.ready || exit 4; PYTHONUTF8=1 <py> <dir>/scripts/regjeringen.py doc "NOU 2023: 1"`.
+   - One `<dir>` per conversation: reuse it for every later lookup (the
+     `.ready` check tells you if it is gone; then copy the scripts in again).
+   - Files the user keeps (long texts, PDFs) go to
+     `<connected folder>/regjeringen/` (`--out`).
+   - When you are done with regjeringen.no in the conversation: `rm -rf <dir>`.
+
+In the commands below, `rg` stands for
+`test -f <dir>/.ready || exit 4; PYTHONUTF8=1 <py> <dir>/scripts/regjeringen.py`.
+
+**Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
+Use the printed path literally in later commands:
+```bash
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/regjeringen}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/regjeringen/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+```
+Replace `{SKILL_DIR}` with that path.
+
+## What it covers
+
+| Material | Cite as | From |
+|---|---|---|
+| Propositions | Prop. 171 L (2012–2013), Prop. 100 LS (2024–2025), Ot.prp. nr. 3 (1998–99), St.prp. nr. 9 (1996–97) | about 1995–96 |
+| White papers | Meld. St. 1 (2024–2025), St.meld. nr. 42 (1999–2000) | about 1995–96 |
+| NOU | NOU 2023: 1, NOU 1999: 2 | some from 1991 |
+| Rundskriv | G-05/2025, GI-08/2026, H-25/92, F-01-26 (numbering differs by ministry) | some from 1992 |
+
+**Not covered:** the Storting's handling of a document (Innstilling,
+debates, decision; the `doc` output gives the Storting link) → the
+**stortinget** skill, `sak "<citation>"`. A law's list of preparatory works,
+and bills before about 1995–96 → **lovdata-pro**; the printed volumes to
+2005 (scans) → **stortinget-historisk**. Høringer (consultations) are not in
+this version.
+
+## Commands
+
+| Need | Command |
+|---|---|
+| Metadata, files, Storting link, related documents, table of contents | `rg doc "<ref>"` (`--depth 3` for deeper contents) |
+| One section's text | `rg text "<ref>" --section 11.3.2` |
+| One chapter's text | `rg text "<ref>" --ch 5` (the `[ch N]` numbers from `doc`) |
+| The whole document | `rg text "<ref>" --all --out <connected folder>/regjeringen` |
+| Printed pages, for a pinpoint | `rg pages "<ref>" 33-35` |
+| The PDF for the user | `rg pdf "<ref>" --out <connected folder>/regjeringen` (`--pages 33-35` for a range) |
+| Search | `rg search "<words>" --type prop\|meld\|nou\|rundskriv\|all` (`--page N`, `--newest`, `--excerpts`) |
+
+`<ref>` is a citation (above), a regjeringen.no URL (a `?ch=N` in it picks
+the chapter) or an `/id/` link.
+
+- **`[ch N]` is the site's page number, not the document's chapter
+  number.** In an NOU, `[ch 1]` is usually the preface, so chapter 11 can be
+  `[ch 12]`. Prefer `--section 11.5` (by the printed number); read the
+  `[ch N]` from `doc` otherwise.
+- **Text longer than 40,000 characters** is not printed: the command says
+  so and prints the outline. Run it again with `--out <connected
+  folder>/regjeringen`, then read the parts you need from the file (`grep`,
+  or by heading) in `device_bash`; never print the whole file.
+- **Search** sends the query the site's own search builds (best match first
+  when there are search terms; `--newest` sorts by date) in the lists for
+  propositions (Prop., Ot.prp., St.prp.), white papers, NOUs or rundskriv,
+  or the whole site (`all`). Its tokenizer is weak on numbers ("GI-08/2026"
+  finds nothing), so search by subject words, and look up a known citation
+  with `doc`, not `search`. One search reads at most 5 result pages.
+
+## Workflows
+
+**The user names a document** ("hva sier Prop. 171 L (2012–2013) om
+samboere?"): `doc` for the contents → `text --section` for the relevant
+section(s) → quote. Read the department's assessment ("Departementets
+vurdering") and the special remarks on the provisions ("Merknader til de
+enkelte paragrafer"/"bestemmelser") when the question is about a provision.
+
+**A page pinpoint** ("Prop. 171 L (2012–2013) s. 33"): `pages "<ref>" 33`.
+The reading view has no printed page numbers, so quote from the reading
+view (`text`) when you can and take the page from `pages`: the PDF text has
+the printed line breaks, hyphenation at line ends and no italics. Check
+that the passage is on that page (`[s. N]` markers).
+
+**Prop. 1 S / St.prp. nr. 1** (the budget) is one document per ministry:
+`doc` lists them (exit 3); ask which ministry, or take the one the question
+names, and pass its URL.
+
+**A rundskriv by number**: `doc "G-05/2025"`. If the site's search misses
+the number (exit 2 with the closest hits), search by subject with `--type
+rundskriv`, or ask for the ministry. Old rundskriv: the date shown is when
+it was put on the web; the script says so; take the real date from the
+text. Many recent rundskriv are PDF only: `doc` says so; use `pages REF 1-3`.
+
+**Finding documents on a topic**: `search "<words>" --type nou` (or
+`prop`, `meld`, `rundskriv`); then `doc` on the hits that matter.
+
+## Quoting and the text
+
+- The reading view's text is what the site shows: `#`… headings (by the
+  section number's depth), *italic* and **bold** as `*…*`/`**…**`, list
+  markers as the page draws them, tables as ` | ` rows, footnotes as
+  `[fn N]` in the text and `[fn N] …` under "# Fotnoter". Emphasis is part
+  of the text: keep it in quotations. The markers are not: drop `[fn N]` and
+  the `#` from a quotation. `--section` adds the chapter's footnotes that
+  the section cites.
+- A plain `grep` for a phrase can miss: emphasis markers, footnote markers
+  and line ends sit inside sentences. Search for single words, or a short
+  phrase without punctuation.
+- Quote in the original Norwegian; answer in the user's language.
+- **Cite** as the document cites itself: *Prop. 171 L (2012–2013) s. 33*,
+  *NOU 2023: 1 punkt 11.5*, *Meld. St. 1 (2024–2025) kapittel 3*; the
+  ministry as named at the time (`doc` prints it).
+
+## Notes the script prints, which you must pass on
+
+- **"Foreløpig utgave"** (preliminary edition): the final text may differ.
+  Say so when you quote it.
+- **Correction letter (rettebrev)** among the files: tell the user, and
+  check it (`pages` with `--file N`) before quoting the corrected passage.
+- **"This PDF has no text layer (a scan)"**: there is no OCR in this
+  version. Give the user the page link; do not quote what you have not
+  read.
+- **"no PDF on regjeringen.no"** (about 1996–2000): cite by section, or take
+  the printed page from stortinget-historisk (scans to 2005) or lovdata-pro.
+- **Not on regjeringen.no** (exit 2, 404): the script says where to go.
+
+## Exit codes
+
+0 ok · 1 network or parse failure (say so; do not answer from memory) ·
+2 not found / not on regjeringen.no / no text here (the message says what
+next) · 3 several documents (budget): pick one · 4 a cap was reached (the
+request is too broad for a research lookup: narrow it) · 6 Cloudflare
+challenge: you ran it in the cloud, run it in `device_bash`.
