@@ -60,7 +60,7 @@ python3 $H pubs --session 1999-2000 --type "Proposisjoner" --grep "Ot.prp. nr. 5
 python3 $H pubs --session 1830 --heads --out /mnt/user-data/outputs   # 1814-1842: which month each volume holds
 python3 $H pages "<Lesevisning link>" --printed 425-429 --at 424 --out /mnt/user-data/outputs
 python3 $H image "<Lesevisning link>" --printed 425 --out /mnt/user-data/outputs
-python3 $H image "<Lesevisning link>" --here --head      # the page the link opens (a pubs link: its first page)
+python3 $H image "<Lesevisning link>" --here --head      # the page the link opens (not for a 1993– innstilling: see below)
 ```
 
 `find`, `speaker` and `case` print links. A **Lesevisning link** opens a
@@ -115,6 +115,12 @@ position 3664). `pages` and `image` take printed pages and map them:
     bottom of the page). Look at them and read the printed page number. If
     it is not the one asked for, rerun with `--shift D` (D = asked − shown,
     e.g. asked 3687, shown 3710 → `--shift -23`), and check again.
+  - **From 1993–94, an innstilling from `pubs`** (the route stortinget's
+    `pages: none` header gives) has its own pages from 1, and its first page
+    is an unnumbered title page. Skip `--here --head` and ask straight for
+    `image LINK --printed N`: the guess corrects itself (Budsjett-innst. S.
+    nr. 6 (1997–98): one position off, corrected and checked). An early page
+    such as a contents page may carry no number; then `CHECK:` is expected.
   - A `CHECK:` about the **last** page means the numbering jumps inside
     the range (a plate, a new volume): look, and shorten or split it.
 - **1814–1842 are paginated by month** ("Marts 225", "Mai 269"): page

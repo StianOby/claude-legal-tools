@@ -48,8 +48,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.2.2"
-UA = "stortinget-skill/0.2.2 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.3"
+UA = "stortinget-skill/0.2.3 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -645,7 +645,14 @@ def pdf_with_pages(data, years, first=None, last=None):
     if first is not None and not out:
         lo, hi = offset, len(pages) - 1 + offset
         raise SystemExit(f"page {first}-{last} is not in this PDF (printed pages {lo}-{hi})")
-    return "\n\n".join(out), note
+    return "\n\n".join(out), note, offset
+
+
+def page_link(pdf, n, offset):
+    """The PDF link that opens printed page n: #page= counts PDF pages,
+    which differ from printed ones when the PDF has a cover or the series
+    continues its numbering (Dokument 12)."""
+    return f"{pdf}#page={n - offset + 1}"
 
 
 # ---------------------------------------------------------------- output
@@ -894,8 +901,11 @@ def cmd_get(a):
             not_here("this document has no PDF on stortinget.no, so it has no printed pages "
                      "here (web text only). " + no_pages(r))
         first, last = page_range(a.page)
-        text, note = pdf_with_pages(fetch(meta["pdfs"][0], binary=True), _years(r["session"]), first, last)
+        text, note, offset = pdf_with_pages(fetch(meta["pdfs"][0], binary=True),
+                                            _years(r["session"]), first, last)
         head.append("source: PDF text, printed pages (line-end hyphens and running heads as printed)")
+        head.append(f"page link: s. {first} = {page_link(meta['pdfs'][0], first, offset)}"
+                    " (#page= counts PDF pages: use this, do not put the printed number there)")
         print("\n".join(head + ([note] if note else [])))
         print()
         print(text)
@@ -914,7 +924,7 @@ def cmd_get(a):
     if len(text) < 300 and meta["pdfs"]:
         parts = []
         for i, p in enumerate(meta["pdfs"]):
-            t, note = pdf_with_pages(fetch(p, binary=True), _years(r["session"]))
+            t, note, _ = pdf_with_pages(fetch(p, binary=True), _years(r["session"]))
             parts.append((f"## PDF {i + 1}: {p}\n" if len(meta["pdfs"]) > 1 else "") +
                          (note + "\n\n" if note else "") + t)
         text = "\n\n".join(parts)
@@ -1356,8 +1366,12 @@ def cmd_question(q, a):
             msg = f"no {q['kind']} question nr. {q['num']} in {sess} on stortinget.no ({why})."
             link = volume_link(q) if q["kind"] == "skriftlig" else None
             if link:
-                not_here(msg + f" It is in the printed volume {link} (a PDF; older volumes are "
-                         "scans): give the user the link.")
+                # Checked 2026-12-01: the 1996-97 and 1997-98 volumes have no
+                # text layer; from 1998-99 they have one.
+                kind = ("a scanned PDF, no text layer" if q["session"] < "199899"
+                        else "a PDF with text")
+                not_here(msg + f" It is in the printed volume {link} ({kind}): give the user "
+                         "the link.")
             raise SystemExit(msg)
         url = f"{QPAGE}?qnid={nid}"
     page = fetch(url)

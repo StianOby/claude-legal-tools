@@ -349,6 +349,10 @@ check("no_pages: O. pattern",
 check("no_pages: after 2005 lovdata-pro only",
       "stortinget-historisk" in st.no_pages(st.parse_ref("Innst. 106 L (2024-2025)")), False)
 
+# #page= counts PDF pages: Dokument 12 starting at printed page 7.
+check("page_link same", st.page_link("https://x/a.pdf", 4, 1), "https://x/a.pdf#page=4")
+check("page_link offset", st.page_link("https://x/a.pdf", 9, 7), "https://x/a.pdf#page=3")
+
 # The search's own sort values.
 check("sort values", st.SORTS, {"relevance": "relevance", "newest": "datedesc", "oldest": "dateasc"})
 
