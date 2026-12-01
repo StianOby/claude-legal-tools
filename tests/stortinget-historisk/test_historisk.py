@@ -213,5 +213,25 @@ check("UA carries the version", h.UA, f"stortinget-historisk-skill/{manifest['ve
       "(+https://github.com/StianOby/claude-legal-tools)")
 check("UA is not a browser or urllib UA", bool(re.match(r"(Mozilla|Python-urllib)/", h.UA)), False)
 
+# --grep on titles without dots and with a long dash (regjeringen Cowork
+# test, 2026-12-01): "St prp nr 40 (1998—99)".
+T = "DET KONGELIGE UTENRIKSDEPARTEMENT St prp nr 40 (1998—99) Om samtykke"
+for pat, want in [
+    (r"St.prp. nr. 40\b", True),
+    (r"St\.prp\. nr\. 40\b", True),
+    (r"St.prp. nr. 4\b", False),
+    (r"nr 40 \(1998-99\)", True),
+    (r"St.*nr 40", True),
+    (r"Ot.prp. nr. 40\b", False),
+    (r"St.prp.nr.40\b", True),
+]:
+    check(f"title_matches({pat!r})", h.title_matches(pat, T), want)
+check("title_matches: dotted title still", h.title_matches(r"Ot.prp. nr. 3\b", "Ot.prp. nr. 3 (1998-99)"), True)
+try:
+    h.title_matches(r"nr (", T)
+    check("title_matches: bad regex stops", "no exit", "SystemExit")
+except SystemExit:
+    check("title_matches: bad regex stops", "SystemExit", "SystemExit")
+
 print(f"{total - errors}/{total} passed")
 sys.exit(1 if errors else 0)

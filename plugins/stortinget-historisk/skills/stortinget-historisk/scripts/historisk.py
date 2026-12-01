@@ -38,8 +38,8 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
-VERSION = "0.1.3"
-UA = "stortinget-historisk-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.4"
+UA = "stortinget-historisk-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 BASE = WEB + "/no/Saker-og-publikasjoner/Stortingsforhandlinger/"
 SCRIPTS = Path(__file__).resolve().parent
@@ -337,6 +337,37 @@ def session_param(session):
     raise SystemExit(f"no session {session!r} in the historical archive (1814-2005)")
 
 
+# The archive's titles often drop the dots and use a long dash: "St prp nr 40
+# (1998—99)", where a user types "St.prp. nr. 40 (1998-99)" (regjeringen
+# Cowork test, 2026-12-01). The fold reads a dot as a space and every dash
+# as "-", in the title and in the pattern alike.
+_DASHES = {ord(c): "-" for c in "‐‑‒–—"}
+
+
+def _fold_title(s):
+    return re.sub(r"\s+", " ", s.translate(_DASHES).replace(".", " "))
+
+
+def _fold_pattern(p):
+    # an escaped dot, or a bare dot that is not part of ".*", ".+", ".?", ".{n}"
+    p = re.sub(r"\\\.|(?<!\\)\.(?![*+?{])", " ", p.translate(_DASHES))
+    return re.sub(r" {2,}", " ", p)
+
+
+def title_matches(pattern, title):
+    """--grep: the regex as given, else on the folded title. An invalid
+    regex stops with a message."""
+    try:
+        if re.search(pattern, title, re.I):
+            return True
+    except re.error as e:
+        raise SystemExit(f"--grep {pattern!r} is not a valid regular expression: {e}")
+    try:
+        return bool(re.search(_fold_pattern(pattern), _fold_title(title), re.I))
+    except re.error:
+        return False
+
+
 def cmd_pubs(a):
     pid, sess = session_param(a.session)
     first = fetch(search_url("Publication", "", extra={"pid": pid, "p": sess, "ptid": "-1"}))
@@ -360,7 +391,7 @@ def cmd_pubs(a):
             print(f"result: {info}")
         for _, text, links in items:
             lab, u = links[0]
-            if a.grep and not re.search(a.grep, lab or text, re.I):
+            if a.grep and not title_matches(a.grep, lab or text):
                 continue
             print(f"- {lab or text}\n    {u}")
             shown += 1
@@ -818,7 +849,10 @@ def main(argv=None):
             sp.add_argument("--positions", help="positions in the image list instead")
         else:
             sp.add_argument("--printed", type=int)
-            sp.add_argument("--position", type=int)
+            # --positions too: pages takes --positions A-B, and an agent
+            # carried it over to image (regjeringen Cowork test, 2026-12-01).
+            sp.add_argument("--position", "--positions", dest="position", type=int,
+                            help="one position in the image list instead of a printed page")
             sp.add_argument("--head", action="store_true", help="only the top of the page")
             sp.add_argument("--here", action="store_true", help="the page the link itself opens")
         sp.add_argument("--at", type=int, help="the link's own page is this printed page")

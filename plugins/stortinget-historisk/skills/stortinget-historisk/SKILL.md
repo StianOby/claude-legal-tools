@@ -68,7 +68,10 @@ publication (Stortingstidende 1911, an Innstilling …) at one page; pass it
 to `pages` or `image`. Search results come 20 a page: `--page N` for more.
 `pubs` lists up to 10 result pages (200 publications); with `--grep` it reads
 them all (a big session such as 1999–2000, 764 publications, takes ~15 s with
-`--type`). If it stops early it says how many it read.
+`--type`). If it stops early it says how many it read. The archive's titles
+often drop the dots and use a long dash ("St prp nr 40 (1998—99)"); `--grep`
+allows for that (a dot matches a space, any dash a dash), so write the
+citation as usual.
 
 ## Finding a case
 
@@ -129,7 +132,8 @@ position 3664). `pages` and `image` take printed pages and map them:
   `pubs --session YEAR --heads`: it saves the top of an early page of each
   volume; look at them to see which month each holds ("Odelsthinget 2den
   August"), then use that volume's link.
-- `--positions A-B` takes positions directly (no mapping).
+- `pages … --positions A-B` and `image … --position N` take positions
+  directly (no mapping); `image` takes one position.
 
 Never cite a position as a page number. Say "printed page" only when the
 output says `checked:`, the position rests on an `--at` anchor, or you have

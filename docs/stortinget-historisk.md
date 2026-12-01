@@ -117,3 +117,16 @@ August volume) were right. Fixed:
   was read (the SKILL.md example missed Ot.prp. nr. 57 at item 200+).
 - `image --here` on a link without pgid (from `pubs`) opens position 1.
 - SKILL.md: register spelling varies; try both.
+
+## 0.1.4 (2026-12-01, from the regjeringen Cowork test)
+
+Two side findings of the regjeringen test (`docs/regjeringen-v1-test.md`,
+R6), where an agent went on to stortinget-historisk for printed pages:
+
+- `pubs --grep "Ot.prp. nr. 3\b"` found nothing: the archive's titles drop
+  the dots and use a long dash ("Ot prp nr 3 (1998—99)"). `--grep` now
+  tries the regex as given, then on a folded title and pattern (a dot read
+  as a space, every dash as "-"); an invalid regex stops with a message.
+- `image --positions 2` was rejected: `pages` takes `--positions A-B`,
+  `image` only `--position N`. `image` now accepts `--positions` as the
+  same option; SKILL.md names both forms.
