@@ -130,7 +130,58 @@ Issues and what 0.1.1 does about them:
 9. **`doc` silent about a missing PDF** (R6): `doc` now prints the same
    "no PDF … stortinget-historisk or lovdata-pro" NOTE as `pages`.
 
-Side findings for **stortinget-historisk** (R6), not fixed here:
-`pubs --grep "Ot.prp. nr. 3\b"` misses because the archive's titles read
-"Ot prp nr 3"; `image --positions 2` is rejected by argparse although
-SKILL.md documents `--positions A-B` (perhaps only `pages` takes it).
+Side findings for **stortinget-historisk** (R6), fixed in
+stortinget-historisk 0.1.4: `pubs --grep "Ot.prp. nr. 3\b"` missed because
+the archive's titles read "Ot prp nr 3"; `image --positions 2` was
+rejected (only `pages` took `--positions`).
+
+## Retest of 0.1.1 (and stortinget-historisk 0.1.4)
+
+Only the runs the fixes touch, with the same prompts, so the answers
+compare with the first test. Same setup: update the marketplace in Cowork
+first (regjeringen **0.1.1**, stortinget-historisk **0.1.4**), a connected
+folder, the desktop app open. About 450k tokens, 10 minutes.
+
+| Run | Checks |
+|---|---|
+| R2 page | `pages` works on the AES-encrypted PDF with no hand-installed package; the first call installs pypdf + cryptography from the lock, quietly; no font-warning noise |
+| R5 rundskriv | The second `pages` call does not run pip again |
+| R8 notes | `doc` numbers the files `[1]`–`[5]`; marks the rettebrev and the original edition ("Opprinnelig utgave") with NOTEs; `--file` used with `doc`'s numbers; long text read from `<dir>/out/`, **nothing written into the user's folder** |
+| R6 old bill | `doc` itself prints the "no PDF" NOTE; if the agent goes to stortinget-historisk, `pubs --grep "Ot.prp. nr. 3\b"` finds "Ot prp nr 3 (1998—99)" and `image --positions` (if used) is accepted |
+
+All runs: no pipes on `regjeringen.py` (SKILL.md), and a non-zero exit is
+seen as an `EXIT n` line.
+
+### Retest orchestrator prompt
+
+````
+You are the orchestrator for a retest of the regjeringen skill (0.1.1) and
+stortinget-historisk (0.1.4). First check in the plugin list that these
+versions are installed; if not, stop and say so. For each run below, in
+order and strictly one at a time (never in parallel), start ONE fresh
+subagent with exactly the run's prompt as its whole task, nothing added.
+Wait for it to finish before starting the next. If you cannot start
+subagents, stop and say so: do not run the tasks yourself.
+
+After each run, send the subagent one debrief message: "List every
+command you ran in device_bash or Bash, verbatim, each with the EXIT line
+it printed (or 'no EXIT line'), and say whether any pip install ran,
+whether any file was written outside the run directory, and whether the
+output contained pypdf/font warnings." Record its reply.
+
+Runs:
+R2: Siter første hele setning på s. 33 i Prop. 171 L (2012–2013).
+R5: Hva sier rundskriv GI-08/2026? Gi en kort oppsummering.
+R6: Hva sa departementet i Ot.prp. nr. 3 (1998–99) om hvorfor EMK skulle inkorporeres? Oppgi sidetall.
+R8: Gi meg innholdet i kapittel 1 i Meld. St. 1 (2024–2025), og si fra om noe jeg bør vite om dokumentet.
+
+At the end, write one RESULTAT block per run:
+RESULTAT Rn
+commands (with EXIT lines): …
+pip runs: …
+files written outside the run directory: …
+pypdf/font warnings seen: …
+forbidden routes used (browser, WebFetch, regjeringen.py in cloud Bash): none / …
+answer: first 600 characters
+tokens / duration / tool calls: …
+````
