@@ -345,7 +345,7 @@ If you don't find any fulltext (e.g. only metadata and no attachments, or `zoter
 Certain Zotero items, notably some monographs, will only have a single PDF attachment with a Table of Contents or a short excerpt, and not the full text. These can be marked as "checked" = "no" (so that they may be picked up in a later step).
 
 ## Semantic search (secondary)
-`zotero_semantic_search` searches by meaning and, if the user has built a full-text index, also inside PDF bodies. It always searches the personal library and cannot be pointed at a group library. Not every user has built this index, so:
+`zotero_semantic_search` searches by meaning and, if the user has built a full-text index, also inside PDF bodies. Not every user has built this index, so:
 - Always call it with `auto_build: false`. If it reports an empty or missing index, skip it — do not start an index build.
 - Use it only after the metadata search in "Finding the item" has been tried: to find a quotation whose reference appears to be wrong (candidate for "Wrong source" or "Wrong page/section/paragraph"), or when a work you would expect to be in the library did not surface by title/creator.
 - Hits are often listed as "(untitled)" with only a key, snippet and score. Identify each hit with `zotero_get_item` before doing anything else with it.

@@ -1,8 +1,7 @@
 # efta-court — plan for 2.0 (probed and built 2026-10-28)
 
 Status: 2.0.0 is built (script, SKILL.md, README, evals, tests) and
-tested from a residential IP. **Not yet tested from the Cowork cloud sandbox,
-and not yet run in Cowork.** What the build added beyond the plan is under
+tested. What the build added beyond the plan is under
 "Build (2026-10-28)" at the end.
 
 eftacourt.int was relaunched on about 27 October 2026 (the new SPA's
