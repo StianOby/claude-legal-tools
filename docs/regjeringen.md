@@ -205,7 +205,8 @@ the PDF; the scanned ones need OCR.
    an NOU passage, a 1998–99 Ot.prp., a Prop. 1 S), measuring time, tokens
    and correctness, one subagent per run. The descriptions of
    stortinget, lovdata-pro and kildesjekk are set after that test;
-   kildesjekk wiring later.
+   kildesjekk wiring later. Protocol, decision rule and orchestrator
+   prompt: `docs/regjeringen-lovdata-pro-comparison.md`.
 
 ## Pre-build checks
 
