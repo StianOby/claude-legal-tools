@@ -51,8 +51,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.1.1"
-UA = "regjeringen-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.2"
+UA = "regjeringen-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.regjeringen.no"
 SCRIPTS = Path(__file__).resolve().parent
 CONSTRAINTS = SCRIPTS / "requirements.txt"
@@ -966,6 +966,10 @@ def _ensure_pypdf():
     if _have_pdf_packages():
         return True
     target.mkdir(exist_ok=True)
+    # One line, so a later call without it shows the install was reused
+    # (Cowork retest R5, 2026-12-01).
+    print(f"[pylib] installing {' and '.join(PDF_PACKAGES)} (pinned) into {target}; "
+          "later calls in this run directory reuse them", file=sys.stderr)
     base = [sys.executable, "-m", "pip", "install", "--quiet", "--no-cache-dir",
             "--break-system-packages", "--target", str(target)]
     quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}

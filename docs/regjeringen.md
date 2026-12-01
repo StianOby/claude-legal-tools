@@ -3,8 +3,8 @@
 Phase 3 of the Stortinget plan (`docs/stortinget.md`, "regjeringen.no"):
 a separate skill for the government documents that exist only on
 www.regjeringen.no: Prop., Meld. St., NOU and the older Ot.prp., St.prp.
-and St.meld. Status 2026-12-01: **0.1.1** ("Built in 0.1.0", "0.1.1" at the
-end); 0.1.0 tested in Cowork (8/8, `docs/regjeringen-v1-test.md`). Routing against lovdata-pro waits for a
+and St.meld. Status 2026-12-01: **0.1.2** ("Built in 0.1.0", "0.1.1", "0.1.2" at the
+end); tested in Cowork (0.1.0 8/8, 0.1.1 retest passed: `docs/regjeringen-v1-test.md`). Routing against lovdata-pro waits for a
 Cowork comparison (decision 8).
 
 All findings come from probes from a residential IP on 2026-12-01 with an
@@ -296,3 +296,10 @@ packages installed once per run directory, pypdf's warnings silenced,
 (`/opri/`, "Opprinnelig utgave") marked and never taken as the main PDF,
 long text written to `<dir>/out/` instead of needing `--out`, `--out` into
 the user's folder only on request, and a "no PDF" NOTE in `doc`.
+
+## 0.1.2 (2026-12-01, after the retest)
+
+The retest of 0.1.1 passed every observable check
+(`docs/regjeringen-v1-test.md`). One change: the first PDF command in a
+run directory prints `[pylib] installing pypdf and cryptography …`, so a
+later call without that line shows the packages were reused.

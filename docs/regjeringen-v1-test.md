@@ -185,3 +185,27 @@ forbidden routes used (browser, WebFetch, regjeringen.py in cloud Bash): none / 
 answer: first 600 characters
 tokens / duration / tool calls: …
 ````
+
+### Retest results (2026-12-01): every observable check passed
+
+regjeringen 0.1.1 and stortinget-historisk 0.1.4 installed; one subagent
+per run with a debrief; ~482k tokens, ~6.6 min. Afterwards the
+orchestrator checked the user's machine: `$HOME/.clt` gone, no uv or pip
+caches left: nothing written outside the run directory survived.
+
+| Run | Result |
+|---|---|
+| R2 page | PASS: the AES-encrypted PDF read with no hand-installed package, no pip output, no font warnings (99.8k / 46 s / 9) |
+| R5 rundskriv | Reuse **not observable**: the install was silent, so a skipped and a repeated install looked the same (110.1k / 88 s / 13) |
+| R6 old bill | PASS: `doc` printed the no-PDF NOTE; `pubs --grep "Ot.prp. nr. 3\b"` found "Ot prp nr 3 (1998—99)"; `image --positions` not exercised (the agent used `--printed`) (148.6k / 179 s / 21) |
+| R8 notes | PASS: files `[1]`–`[5]` with NOTEs for the rettebrev and the original edition; `--file 5` gave the rettebrev; 42,765 characters read from `<dir>/out/`; nothing in the user's folder (123.4k / 84 s / 13) |
+
+No pipes on `regjeringen.py`; no run exited non-zero, so `EXIT n` was not
+exercised (the unit tests cover it).
+
+Follow-ups: the install now prints one `[pylib] installing …` line, so a
+later call without it shows the reuse (0.1.2). Not done (maintainer's
+retest rule: stop when only rule-following lapses remain): agents put
+`ls -d …;` before the setup command, and R6 piped `historisk.py` through
+`grep` in cloud Bash; a `CLEANED` line after cleanup would need a change to
+the shared local-route files for little gain.
