@@ -38,8 +38,8 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
-VERSION = "0.1.1"
-UA = "stortinget-historisk-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.2"
+UA = "stortinget-historisk-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 BASE = WEB + "/no/Saker-og-publikasjoner/Stortingsforhandlinger/"
 SCRIPTS = Path(__file__).resolve().parent
@@ -367,7 +367,12 @@ def cmd_pubs(a):
             if a.heads:
                 heads.append(u)
         m = re.search(r"\(\d+\s*-\s*(\d+)\s*av\s*(\d+)\)", info)
-        if not m or int(m[1]) >= int(m[2]) or n >= a.max_pages:
+        limit = a.max_pages or (100 if a.grep else 10)
+        if not m or int(m[1]) >= int(m[2]):
+            break
+        if n >= limit:
+            print(f"(read {m[1]} of {m[2]}: stopped at {limit} result pages; "
+                  f"--max-pages {-(-int(m[2]) // 20)} reads all)")
             break
         n += 1
     if shown == 0:
@@ -509,26 +514,40 @@ def ocr_text(img):
 _NUM = re.compile(r"^[\W_]*?(\d{1,4})[\W_]*?$")
 
 
+def _words(line):
+    """A line's words without the OCR noise at its edges: a column rule or a
+    speck read as "|", ":" or "~" must not hide the page number."""
+    words = line.split()
+    while words and not re.search(r"\w", words[0]):
+        words.pop(0)
+    while words and not re.search(r"\w", words[-1]):
+        words.pop()
+    return words
+
+
 def header_numbers(text):
     """Page-number candidates in a header: a number that is the first or last
-    word of a line ("3710 1990. 30. mai — Spørretime", "… (nr. 54). 425").
-    Words such as "1911." or "54)." do not count."""
+    word of the running head, i.e. the strip's first two lines ("3710 1990.
+    30. mai — Spørretime", "… (nr. 54). 425"). Words such as "1911." or
+    "54)." do not count, nor do body lines below the head."""
     out = []
-    for line in (text or "").splitlines():
-        words = line.split()
-        for w in (words[:1] + words[-1:]) if words else []:
+    lines = [ln for ln in (text or "").splitlines() if _words(ln)][:2]
+    for line in lines:
+        words = _words(line)
+        for w in dict.fromkeys(words[:1] + words[-1:]):
             if re.fullmatch(r"\d{1,4}", w):
                 out.append(int(w))
     return out
 
 
 def footer_numbers(text):
-    """Page-number candidates in a footer: a line that is only a number
-    ("12", "— 12 —"). Body text in the strip does not count."""
+    """Page-number candidates in a footer: one of the strip's last two lines
+    that is only a number ("12", "— 12 —"). Body text does not count."""
     out = []
-    for line in (text or "").splitlines():
-        m = _NUM.match(line.strip())
-        if m and line.strip():
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()][-2:]
+    for line in lines:
+        m = _NUM.match(line)
+        if m:
             out.append(int(m[1]))
     return out
 
@@ -548,6 +567,8 @@ def judge(want, here, nxt):
     as 426) cannot move a range. Returns ("ok"|"single"|"off"|"look", n)."""
     if here is None:
         return "look", None
+    if not here:
+        return "none", None
     nxt = nxt or []
     if want in here and want + 1 in nxt:
         return "ok", want
@@ -582,7 +603,7 @@ def check_position(q, ids, pos, want, out_dir, tag):
     here, crops = page_numbers(q, ids, pos)
     nxt = page_numbers(q, ids, pos + 1)[0] if here is not None and pos < len(ids) else []
     status, found = judge(want, here, nxt)
-    paths = save_crops(crops, out_dir, tag) if status in ("look", "off") else []
+    paths = save_crops(crops, out_dir, tag) if status in ("look", "off", "none") else []
     return status, found, paths
 
 
@@ -601,6 +622,9 @@ def resolve_positions(q, ids, first, last, at, shift, out_dir, check=True):
     if not check:
         return first + off, last + off, note + ["not checked (--no-check)"]
     st, found, crops = check_position(q, ids, first + off, first, out_dir, f"p{first}")
+    nonum = st == "none"
+    if nonum:
+        st = "look"
     if st == "outside":
         raise SystemExit(f"printed page {first} would be at position {first + off}, outside "
                          f"this publication (1-{len(ids)}). Check the publication and --at.")
@@ -633,9 +657,24 @@ def resolve_positions(q, ids, first, last, at, shift, out_dir, check=True):
                     f"printed page {first}; the next page's number was not read")
     elif st == "look":
         note.append(LOOK.format(crops=" and ".join(str(p) for p in crops), want=first,
-                                shift=shift or 0))
+                                shift=shift or 0)
+                    + (" No page number was found on this page at all: a title page has "
+                       "none, so look at it rather than shifting." if nonum else ""))
+    if last != first and st == "look":
+        # I-3: the last page is evidence too, though it never confirms the first.
+        st3, found3, crops3 = check_position(q, ids, last + off, last, out_dir, f"p{last}")
+        if st3 in ("ok", "single"):
+            note.append(f"the last page, position {last + off}, reads printed page {last} (the "
+                        "first page still needs the look above)")
+        elif st3 == "outside":
+            raise SystemExit(f"printed page {last} would be at position {last + off}, outside "
+                             f"this publication (1-{len(ids)}): the range runs past its end")
+        else:
+            note.append(f"the last page, position {last + off}, was not confirmed as printed page "
+                        f"{last} either: look at " + " and ".join(str(p) for p in crops3))
     if last != first and st in ("ok", "single", "anchored"):
         st3, found3, crops3 = check_position(q, ids, last + off, last, out_dir, f"p{last}")
+        st3 = "look" if st3 == "none" else st3
         if st3 in ("ok", "single"):
             note.append(f"checked: the last page, position {last + off}, shows printed page {last}")
         elif st3 == "outside":
@@ -708,9 +747,10 @@ def cmd_image(a):
     q, ids, title, vol = reading_view(a.link)
     out = default_out(a.out)
     if a.here:
-        if q.get("pgid") not in ids:
-            raise SystemExit("the link opens no particular page (no pgid=…)")
-        pos, notes = ids.index(q["pgid"]) + 1, ["the link's own page"]
+        if q.get("pgid") in ids:
+            pos, notes = ids.index(q["pgid"]) + 1, ["the link's own page"]
+        else:
+            pos, notes = 1, ["the link names no page: the publication's first page (position 1)"]
     elif a.position:
         pos, notes = a.position, ["position given directly"]
     else:
@@ -765,7 +805,8 @@ def main(argv=None):
     sp.add_argument("--session", required=True, help="1911, 1868-69, 1989-90 …")
     sp.add_argument("--type", help="regex on the publication type (Stortingstidende, Indstillinger …)")
     sp.add_argument("--grep", help="regex on the publication title")
-    sp.add_argument("--max-pages", type=int, default=10, help="result pages to read (20 each)")
+    sp.add_argument("--max-pages", type=int,
+                    help="result pages to read, 20 each (default 10; all with --grep)")
     sp.add_argument("--heads", action="store_true",
                     help="save the top of an early page of each listed publication (1814-1842: the month)")
     sp.add_argument("--out", help="folder for --heads (default /mnt/user-data/outputs, else cwd)")

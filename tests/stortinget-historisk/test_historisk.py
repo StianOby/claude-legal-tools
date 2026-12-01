@@ -102,7 +102,7 @@ check("judge: misread digit does not move (test report H1/H2)",
       h.judge(425, [426, 27], [9, 426, 27, 92]), ("look", None))
 check("judge: off when the pair agrees", h.judge(3687, [3710], [3711]), ("off", 3710))
 check("judge: single", h.judge(425, [425], []), ("single", 425))
-check("judge: title page without number (H7)", h.judge(1, [], [2]), ("look", None))
+check("judge: title page without number (H7)", h.judge(1, [], [2]), ("none", None))
 check("judge: no tesseract", h.judge(425, None, None), ("look", None))
 
 _orig = h.check_position
@@ -163,6 +163,40 @@ def nopil(q_, ids_, pos, want, out_dir, tag):
 
 
 check("resolve: nopil", run(nopil)[2], ["unchecked: Pillow is not available"])
+
+# Re-test report 0.1.1, I-4: the OCR texts tesseract gave for these heads.
+check("header_numbers: rule read as | (Innst. p. 123)",
+      h.header_numbers("Indst. S. nr. 73 — 1911 123 |\nSom ekstraordinzr bevilgning\n6 825.00, der fordeler sig"),
+      [123])
+check("header_numbers: speck read as : (S.tid. p. 424)",
+      h.header_numbers(": 424 1914. Efterm: 27 februar — : Bev. til fattigvæsenet\nkap. 9 noe"), [424])
+check("header_numbers: body lines below the head do not count",
+      h.header_numbers("Forhandlinger 1 Stortinget (nr.54). ~ 426\nfoo bar\n9 kap. 6"), [426])
+check("header_numbers: Ot.prp. p. 2", h.header_numbers("2 Ot.prp. nr. 57 1999-2000\nOm lov"), [2])
+check("footer_numbers: only the last two lines",
+      h.footer_numbers("12\nbody text 1999\nmore body\n— 7 —"), [7])
+
+
+# I-3: the last page is read even when the first needs a look.
+def first_look(q_, ids_, pos, want, out_dir, tag):
+    calls.append(pos)
+    return ("ok", want, []) if pos == 429 else ("look", None, [Path(f"{tag}.png")])
+
+
+p1, p2, notes = run(first_look, first=425, last=429)
+check("resolve: last page read after a first-page look", calls, [425, 429])
+check("resolve: last page reported, first still CHECK",
+      (any(n.startswith("CHECK") for n in notes),
+       any("reads printed page 429" in n and "still needs the look" in n for n in notes)), (True, True))
+
+
+# I-5: no number at all on the page.
+def title_page(q_, ids_, pos, want, out_dir, tag):
+    return ("none", None, [Path(f"{tag}.png")])
+
+
+notes = run(title_page, first=1, last=1)[2]
+check("resolve: title page says so", any("No page number was found" in n for n in notes), True)
 
 u = h.pdf_url(q, "a", 425, 429, "x")
 check("pdf_url", dict(re.findall(r"(\w+)=([^&]*)", u.split("?", 1)[1])),

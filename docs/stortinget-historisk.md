@@ -98,3 +98,22 @@ Now:
   Ot.prp./St.prp./St.meld.) where routing happens.
 - The test's H5 premise was wrong (1830 Marts 225 is not the Bergen law,
   which is at Aug. 836/863); fix it in the next round.
+
+## 0.1.2 (2026-12-01, after the re-test R1-R7)
+
+No wrong page in any run: the 0.1.0 misread (bold 425 read as 426) now
+ends in CHECK, and both corrections (-23 in S.tid. 1989-90, -2 in the 1830
+August volume) were right. Fixed:
+
+- `header_numbers` uses only the running head (the strip's first two
+  lines) and drops edge words without letters or digits: a column rule or
+  speck read as "|", ":" or "~" hid clear numbers (Innst. p. 123, S.tid.
+  p. 424), and body lines in the strip gave candidates ("6 825.00").
+  `footer_numbers` uses only the strip's last two lines.
+- The last page of a range is read also when the first needs a look (it
+  never confirms the first page).
+- A page with no number at all (a title page) says so in the CHECK.
+- `pubs --grep` reads every result page, and any early stop says how much
+  was read (the SKILL.md example missed Ot.prp. nr. 57 at item 200+).
+- `image --here` on a link without pgid (from `pubs`) opens position 1.
+- SKILL.md: register spelling varies; try both.

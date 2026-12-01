@@ -60,14 +60,15 @@ python3 $H pubs --session 1999-2000 --type "Proposisjoner" --grep "Ot.prp. nr. 5
 python3 $H pubs --session 1830 --heads --out /mnt/user-data/outputs   # 1814-1842: which month each volume holds
 python3 $H pages "<Lesevisning link>" --printed 425-429 --at 424 --out /mnt/user-data/outputs
 python3 $H image "<Lesevisning link>" --printed 425 --out /mnt/user-data/outputs
-python3 $H image "<Lesevisning link>" --here --head      # the page the link opens: read its number
+python3 $H image "<Lesevisning link>" --here --head      # the page the link opens (a pubs link: its first page)
 ```
 
 `find`, `speaker` and `case` print links. A **Lesevisning link** opens a
 publication (Stortingstidende 1911, an Innstilling …) at one page; pass it
 to `pages` or `image`. Search results come 20 a page: `--page N` for more.
-`pubs` reads up to 10 result pages (200 publications): a big session (1999–2000
-has 764) needs `--type`, a `--grep` on the title, or `--max-pages`.
+`pubs` lists up to 10 result pages (200 publications); with `--grep` it reads
+them all (a big session such as 1999–2000, 764 publications, takes ~15 s with
+`--type`). If it stops early it says how many it read.
 
 ## Finding a case
 
@@ -77,7 +78,9 @@ has 764) needs `--type`, a `--grep` on the title, or `--max-pages`.
    finds nothing, try `topic` (it maps "grunnlov" to GRUNNLOVEN, Grunnloven.
    and the period's topics) and then `list` on a period's link. The search
    matches whole words, not stems: "Bygningsvæsen" misses "Bygningsvæsenet";
-   use the full inflected form or a place or person name.
+   use the full inflected form or a place or person name. The registers'
+   spelling varies (the 1911 entry reads "medisinalvesen", not
+   "medicinalvæsen"; later registers often modernise): try both spellings.
 2. `case "<Saksside link>"`: the case's documents in groups (propositions,
    innstillinger, Stortingstidende …), each with its printed reference as
    label ("innst. S. nr. 73", "beh. S.tid. 424—29.", "Marts 225") and a
