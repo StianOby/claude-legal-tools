@@ -38,6 +38,20 @@ Stortinget").
 - **Handover from lovdata-pro:** decided later, after the skill has been
   tested in Cowork. Until then lovdata-pro gives the stortinget.no link only
   when Lovdata has no text (1.5.6–1.5.7).
+- **Pages for documents with no PDF (1993–99), 0.2.2:** stortinget-historisk
+  first, lovdata-pro as the fallback. In the 0.2.0 test run Lovdata held
+  only metadata for Innst. S. nr. 200 (1995–96); the scanned volume had
+  printed page 2 with the running head "2 Innst. S. nr. 200 - 1995-96".
+  The header prints the `pubs --grep` and `image --printed` commands.
+- **Exit 2, 0.2.2:** "not on stortinget.no, the message says where it is
+  or how to cite it" (question only in a printed volume, `--page` on a
+  question or a document with no PDF, an NOU's case). Exit 1 stays for
+  failures, so kildesjekk can tell them apart.
+- **Interpellation placeholder, 0.2.2:** an orally answered question's page
+  keeps «Svaret er ennå ikke tilgjengelig» in its Svar field. When the open
+  data gives the meeting date, `get` leaves that field out and says so in
+  the header; a written question with the placeholder keeps it (it is
+  true there).
 
 ## Summary
 

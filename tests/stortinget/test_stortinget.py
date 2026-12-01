@@ -287,7 +287,70 @@ try:
     check("question: wrong page refused", "accepted", "refused")
 except SystemExit as e:
     check("question: wrong page refused", "15:2815" in str(e), True)
+
+
+def run_question(q, page=None):
+    """cmd_question's (exit code, stderr, stdout)."""
+    err, out = io.StringIO(), io.StringIO()
+    old = sys.stderr, sys.stdout
+    sys.stderr, sys.stdout = err, out
+    try:
+        code = st.cmd_question(q, argparse.Namespace(page=page, out=None, full=False))
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else (err.write(str(e.code)) and 1)
+    finally:
+        sys.stderr, sys.stdout = old
+    return code, err.getvalue(), out.getvalue()
+
+
+# Not on the question pages: the reason names the gap, the volume link
+# exits 2 (an answer, not a failure).
+st.question_id = lambda q: None
+st.volume_link = lambda q: "Dokument nr. 15 (2004-2005): https://x/dok15.pdf"
+code, err, _ = run_question({"kind": "skriftlig", "num": 1000, "session": "200405"})
+check("gap 2004-05: exit 2", code, 2)
+check("gap 2004-05: reason", "lack 2004-2005 nos. 994-1238" in err, True)
+code, err, _ = run_question({"kind": "skriftlig", "num": 3, "session": "199798"})
+check("gap 1997-98: reason", "start in 1999-2000" in err, True)
+st.volume_link = lambda q: None
+code, err, _ = run_question({"kind": "skriftlig", "num": 99999, "session": "202425"})
+check("no question, no volume: exit 1", code, 1)
+code, err, _ = run_question({"kind": "skriftlig", "num": 1, "session": "202425"}, page="2")
+check("--page on a question: exit 2", code, 2)
+
+# An interpellation answered orally: the page's placeholder in "Svar" is
+# left out and the header says so.
+IP = ('"presentationTitleText":"Interpellasjon fra Person A (X) til ministeren",'
+      '"presentationDocumentTitleText":"Interpellasjon nr. 23 (2024-2025)",'
+      '"presentationQuestionText":"Spørsmål.",'
+      '"presentationAnswerText":"Svaret er ennå ikke tilgjengelig"')
+API_X = "<x>\n  <besvart_dato>2025-03-17T00:00:00</besvart_dato>\n  <dagsorden_saknummer>10</dagsorden_saknummer>\n</x>"
+st.fetch = lambda u, binary=False: API_X if "enkeltsporsmal" in u else IP
+code, _, out = run_question({"kind": "interpellasjon", "num": 23, "session": "202425", "nid": "101620"})
+check("oral: no Svar section", "## Svar" in out, False)
+check("oral: header notes the placeholder", "Svar field says only" in out, True)
+check("oral: question kept", "## Spørsmål" in out, True)
+# A written question not yet answered keeps the placeholder (it is true).
+WQ = IP.replace("Interpellasjon nr. 23", "Dokument nr. 15:23")
+st.fetch = lambda u, binary=False: WQ
+code, _, out = run_question({"kind": "skriftlig", "num": 23, "session": "202425", "nid": "1"})
+check("written, unanswered: Svar kept", "## Svar\n\nSvaret er ennå ikke tilgjengelig" in out, True)
 st.fetch = _fetch
+
+# ---------------------------------------------------------------- pages elsewhere
+
+r = st.parse_ref("Innst. S. nr. 200 (1995-96)")
+check("no_pages: historisk command",
+      "pubs --session 1995-96 --type Innstillinger --grep \"^Innst\\. S\\. nr\\. 200\\b\""
+      in st.no_pages(r), True)
+check("no_pages: lovdata-pro fallback", "lovdata-pro" in st.no_pages(r), True)
+check("no_pages: O. pattern",
+      "^Innst\\. O\\. nr\\. 3\\b" in st.no_pages(st.parse_ref("Innst. O. nr. 3 (1996-97)")), True)
+check("no_pages: after 2005 lovdata-pro only",
+      "stortinget-historisk" in st.no_pages(st.parse_ref("Innst. 106 L (2024-2025)")), False)
+
+# The search's own sort values.
+check("sort values", st.SORTS, {"relevance": "relevance", "newest": "datedesc", "oldest": "dateasc"})
 
 # ---------------------------------------------------------------- versions
 

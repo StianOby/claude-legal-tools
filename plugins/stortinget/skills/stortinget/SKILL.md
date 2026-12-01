@@ -87,6 +87,7 @@ python3 $S sak "Prop. 95 L (2023-2024)"                 # the case a government 
 python3 $S get "Dokument nr. 15:2815 (2025-2026)"       # a written question and the minister's answer
 python3 $S get "Interpellasjon nr. 23 (2024-2025)"      # question text + where the debate is
 python3 $S sporsmal "korttidsutleie"                    # search written questions as stortinget.no does
+python3 $S sporsmal "korttidsutleie" --sort newest      # the same, newest first
 python3 $S debate 2025-05-15 --out /mnt/user-data/outputs           # a Storting meeting
 python3 $S debate 2002-02-19 --chamber odelstinget --out /mnt/user-data/outputs
 python3 $S debate 2005-12-12 --agenda                   # older meeting: the items with titles only
@@ -141,14 +142,18 @@ page is the printed one, not the PDF's page count:
 
 - Dokument 12 continues the series' numbering: Dokument 12:2 (2003–2004)
   starts at page 7, and has no page 2.
-- **No printed pages here → lovdata-pro.** 1993–99 documents have no PDF
-  (the header says `pages: none on stortinget.no`), and some PDFs have no
-  readable numbers (`NOTE: … PDF page numbers`). For a page pinpoint, load
-  **lovdata-pro** and fetch the same document there: its text marks the
-  printed pages as "Side N" lines where Lovdata has them. Keep quoting
-  from this skill's text; take only the page from Lovdata. If Lovdata has
-  no page markers (or only metadata), say so and cite the section; never
-  cite PDF page numbers as printed ones.
+- **No printed pages here → stortinget-historisk, then lovdata-pro.**
+  1993–99 documents have no PDF (the header says `pages: none on
+  stortinget.no`). The scanned Stortingsforhandlinger hold them up to
+  2004–05: load **stortinget-historisk** and run the two commands the
+  header gives (`pubs … --grep …` finds the innstilling's link, ~30 s;
+  `image LINK --printed N` shows the page, its number checked against the
+  page header). Keep quoting from this skill's text; take only the page
+  from the scan. If the scan is not there, or a PDF here has no readable
+  numbers (`NOTE: … PDF page numbers`), use **lovdata-pro**: its text marks
+  the printed pages as "Side N" lines where Lovdata has them. If Lovdata
+  has no page markers (or only metadata), say so and cite the section;
+  never cite PDF page numbers as printed ones.
 
 For a Stortingstidende page (S.tid. 2024–2025 s. 3696), use `stid`. It finds
 the meeting whose PDF holds the page (a few PDF downloads: 5–60 s) and
@@ -204,7 +209,9 @@ item's number, run `debate` with that date: its outline lists each
   `--from-session`/`--to-session`; `--page N`, 20 hits a page), so the hits
   match what the user sees on the site. It is the site's relevance search,
   not an exact phrase search: say so if the user needs every question that
-  uses a word.
+  uses a word. For the newest (or oldest) questions on a subject use
+  `--sort newest` (`oldest`), the site's own "Nyeste"/"Eldste" order; do
+  not page through relevance hits and sort them yourself.
 
 ### Cases and decisions
 
@@ -227,6 +234,10 @@ item's number, run `debate` with that date: its outline lists each
 
 ## Errors
 
+- **Exit 2** means "not on stortinget.no, and the message says where it is
+  or how to cite it" (a question only in a printed volume, `--page` on a
+  question or on a document with no PDF, an NOU's case): that message is
+  the answer, so pass it on. Exit 1 is a real failure.
 - `not found on stortinget.no` → check the number and session. A document
   from before 1993–94 is in the historical archive: use stortinget-historisk.
 - HTTP 403 or a Cloudflare page from stortinget.no or data.stortinget.no →
@@ -239,6 +250,8 @@ item's number, run `debate` with that date: its outline lists each
 Cite the Storting's own form, with session and page where there is one:
 *Innst. 106 L (2024–2025) s. 4*, *Dokument 8:5 S (2024–2025)*, *Lovvedtak
 31 (2024–2025)*, *S.tid. (2024–2025) s. 3696*, *Innst. S. nr. 200
-(1995–96) punkt 2*. Give the stortinget.no URL. Quote verbatim, with the
+(1995–96) punkt 2*. Give the stortinget.no URL; to link a page pinpoint
+to the PDF, copy the URL from the `pdf:` header line whole (it starts
+`https://www.stortinget.no/globalassets/…`). Quote verbatim, with the
 emphasis markers as printed: copy the quotation from the tool output, do
 not retype it from memory.

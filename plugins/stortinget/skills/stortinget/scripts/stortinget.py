@@ -48,8 +48,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.2.1"
-UA = "stortinget-skill/0.2.1 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.2"
+UA = "stortinget-skill/0.2.2 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -668,10 +668,42 @@ def outline(text, limit=60):
     return heads[:limit] + ([f"… {len(heads) - limit} more headings"] if len(heads) > limit else [])
 
 
-# Where stortinget.no has no printed pages, Lovdata Pro may (maintainer,
-# 2026-11-30).
-NO_PAGES = ("For a page pinpoint use lovdata-pro: its text marks the pages (\"Side N\") "
-            "where Lovdata has them; if it has none either, cite the section.")
+LOVDATA_PAGES = ("lovdata-pro: its text marks the pages (\"Side N\") where Lovdata has "
+                 "them; if it has none either, cite the section.")
+
+# The scanned Stortingsforhandlinger hold 1993-2005 too, so for a document
+# with no PDF here they give the printed page itself; Lovdata Pro is the
+# fallback (maintainer, 2026-11-30: stortinget-historisk first; in the test
+# run Lovdata held only metadata for Innst. S. nr. 200 (1995-96)). The
+# patterns match the archive's titles ("Innst. S. nr. 200. (1995—96) …").
+HIST_TITLE = {"inns": r"^Innst\. S\. nr\. {n}\b", "inno": r"^Innst\. O\. nr\. {n}\b",
+              "innb": r"^Budsjett-innst\. S\. nr\. {n}\b"}
+
+
+def no_pages(r):
+    """Where to get a printed page for a document with no PDF here."""
+    y = int(r["session"][:4])
+    if y > 2004:
+        return "For a page pinpoint use " + LOVDATA_PAGES
+    sess = f"{y}-{str(y + 1)[2:]}"
+    m = re.search(r"-0*(\d+)$", r["id"])
+    pat = HIST_TITLE.get(r["kind"])
+    if pat and m:
+        find = (f"pubs --session {sess} --type Innstillinger --grep "
+                f"\"{pat.format(n=m[1])}\" --max-pages 30")
+    else:
+        find = f"pubs --session {sess} --max-pages 30 (then pick it by its title)"
+    return ("For a page pinpoint use stortinget-historisk (the printed volume, scanned): "
+            f"`{find}` gives its link; then `image LINK --printed N`. Quote from this "
+            "skill's text and take only the page from the scan. If the scan is not "
+            "there, use " + LOVDATA_PAGES)
+
+
+def not_here(msg):
+    """Exit 2: the material is not on stortinget.no, and the message says
+    where it is or how to cite it (not a network or parse failure, exit 1)."""
+    sys.stderr.write(msg.rstrip() + "\n")
+    raise SystemExit(2)
 
 
 def deliver(text, name, out_dir, full, header):
@@ -856,11 +888,11 @@ def cmd_get(a):
     if meta["pdfs"]:
         head.append("pdf: " + " ".join(meta["pdfs"]))
     else:
-        head.append("pages: none on stortinget.no (no PDF). " + NO_PAGES)
+        head.append("pages: none on stortinget.no (no PDF). " + no_pages(r))
     if a.page:
         if not meta["pdfs"]:
-            raise SystemExit("this document has no PDF on stortinget.no, so it has no printed pages "
-                             "here (web text only). " + NO_PAGES)
+            not_here("this document has no PDF on stortinget.no, so it has no printed pages "
+                     "here (web text only). " + no_pages(r))
         first, last = page_range(a.page)
         text, note = pdf_with_pages(fetch(meta["pdfs"][0], binary=True), _years(r["session"]), first, last)
         head.append("source: PDF text, printed pages (line-end hyphens and running heads as printed)")
@@ -914,8 +946,8 @@ def cmd_sak(a):
     elif g:
         sakid = find_case_by_doc(g)
         if not sakid:
-            raise SystemExit(f"no Storting case found that names {ref} (an NOU is not sent to the "
-                             f"Storting). regjeringen.no: {g['link']} (link only; not fetched)")
+            not_here(f"no Storting case found that names {ref} (an NOU is not sent to the "
+                     f"Storting). regjeringen.no: {g['link']} (link only; not fetched)")
     else:
         r, _, page = find_doc(ref)
         sakid, note = case_of(r, page_meta(page)["sak"])
@@ -1302,21 +1334,31 @@ def volume_link(q):
 
 
 
+ORAL_PLACEHOLDER = "Svaret er ennå ikke tilgjengelig"
+
+
 def cmd_question(q, a):
     if a.page:
-        raise SystemExit("questions have no page numbers on stortinget.no: cite them by number "
-                         "(Dokument nr. 15:N (session)).")
+        not_here("questions have no page numbers on stortinget.no: cite them by number "
+                 "(Dokument nr. 15:N (session)).")
     if q.get("qid"):
         url = f"{QPAGE}?qid={q['qid']}"
     else:
         nid = q.get("nid") or question_id(q)
         if not nid:
+            sess = long_session(q["session"])
+            if q["session"] < "199900":
+                why = "stortinget.no's question pages start in 1999-2000"
+            elif q["session"] == "200405" and 994 <= q["num"] <= 1238:
+                why = "stortinget.no's question pages lack 2004-2005 nos. 994-1238"
+            else:
+                why = "check the number and session"
+            msg = f"no {q['kind']} question nr. {q['num']} in {sess} on stortinget.no ({why})."
             link = volume_link(q) if q["kind"] == "skriftlig" else None
-            raise SystemExit(
-                f"no {q['kind']} question nr. {q['num']} in {long_session(q['session'])} on "
-                "stortinget.no's question pages (written questions are there from 1999-2000)."
-                + (f" It is in the printed volume {link} (a PDF; older volumes are scans): give "
-                   "the user the link." if link else ""))
+            if link:
+                not_here(msg + f" It is in the printed volume {link} (a PDF; older volumes are "
+                         "scans): give the user the link.")
+            raise SystemExit(msg)
         url = f"{QPAGE}?qnid={nid}"
     page = fetch(url)
     doc = _prop(page, "presentationDocumentTitleText")
@@ -1332,18 +1374,7 @@ def cmd_question(q, a):
     head = [f"# {title}", f"citation: {doc}" if doc else None, f"url: {url}",
             _prop(page, "presentationSentText") or None,
             _prop(page, "presentationAnsweredText") or None]
-    parts = []
-    for label, key in (("Spørsmål", "presentationQuestionText"),
-                       ("Begrunnelse", "presentationQuestionReasonText"),
-                       ("Svar", "presentationAnswerText")):
-        t = _field_text(_prop(page, key))
-        if t:
-            parts.append(f"## {label}\n\n{t}")
-    for key in sorted(set(re.findall(r'"(presentation\w*Additional\w*Text|presentationAdditional\w*)"',
-                                     page))):
-        t = _field_text(_prop(page, key))
-        if t:
-            parts.append(f"## Tilleggssvar\n\n{t}")
+    oral = False
     if not doc.startswith("Dokument") and nid:
         # Oral questions and interpellations: the answer is in the referat.
         try:
@@ -1351,11 +1382,30 @@ def cmd_question(q, a):
             day = _field(x, "besvart_dato", 2)[:10]
             item = _field(x, "dagsorden_saknummer", 2)
             if day:
+                oral = True
                 where = f", agenda item {item}" if item and item != "-1" else ""
                 head.append(f"answer: given orally in the Storting meeting on {day}{where}: read it "
                             f"with `debate {day}`" + (f" (older meetings: --item {item})" if where else ""))
         except (NotFound, RuntimeError):
             pass
+    parts = []
+    for label, key in (("Spørsmål", "presentationQuestionText"),
+                       ("Begrunnelse", "presentationQuestionReasonText"),
+                       ("Svar", "presentationAnswerText")):
+        t = _field_text(_prop(page, key))
+        if t and oral and label == "Svar" and t.strip() == ORAL_PLACEHOLDER:
+            # An answered interpellation's page still shows this; printed as
+            # the answer it reads as "unanswered" (test run, 2026-11-30).
+            head.append(f"(the page's Svar field says only «{ORAL_PLACEHOLDER}»: left out, "
+                        "since the answer was given orally)")
+            continue
+        if t:
+            parts.append(f"## {label}\n\n{t}")
+    for key in sorted(set(re.findall(r'"(presentation\w*Additional\w*Text|presentationAdditional\w*)"',
+                                     page))):
+        t = _field_text(_prop(page, key))
+        if t:
+            parts.append(f"## Tilleggssvar\n\n{t}")
     name = re.sub(r"\W+", "-", doc or f"sporsmal-{nid}").strip("-").lower()
     deliver("\n\n".join(parts), name, a.out, a.full, "\n".join(h for h in head if h))
     return 0
@@ -1377,6 +1427,10 @@ def _search_props(page):
     return None
 
 
+# The search page's own "Sortering" menu: Beste treff, Nyeste, Eldste.
+SORTS = {"relevance": "relevance", "newest": "datedesc", "oldest": "dateasc"}
+
+
 def cmd_sporsmal(a):
     """Search questions as stortinget.no's own search does (/no/sok/ with the
     question facet)."""
@@ -1385,6 +1439,8 @@ def cmd_sporsmal(a):
         q["frasesjon"] = long_session(encode_session(a.from_session))
     if a.to_session:
         q["tilsesjon"] = long_session(encode_session(a.to_session))
+    if a.sort != "relevance":
+        q["sort"] = SORTS[a.sort]
     url = SEARCH + "?" + urllib.parse.urlencode(q)
     o = _search_props(fetch(url))
     if not o:
@@ -1429,6 +1485,8 @@ def main(argv=None):
     sp.add_argument("--type", choices=sorted(FACETS), default="skriftlige")
     sp.add_argument("--from-session")
     sp.add_argument("--to-session")
+    sp.add_argument("--sort", choices=["relevance", "newest", "oldest"], default="relevance",
+                    help="the site's own order: best hits (default), newest or oldest first")
     sp.add_argument("--page", type=int, default=1)
     sp = sub.add_parser("list")
     sp.add_argument("type", choices=["innstilling", "referat", "dok8", "dok12", "dokumentserie",
