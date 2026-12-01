@@ -152,4 +152,50 @@ pass as above; PARTLY OPEN naming which lines passed.
 
 ## Results
 
-(none yet)
+### 2026-12-01: local PASS, cloud BLOCKED
+
+Run in Cowork with the prompt above; one conversation, no subagents.
+
+- **Local (`device_bash`):** exits in Norway (`loc=NO`); curl 7.81.0,
+  Python 3.10.12. P1–P6 200, all 14 B1 chapters 200 (0.18–0.34 s each, no
+  challenge appeared), U1 (urllib) identical to curl, P7 a real 404. P3
+  516,080 B and P4 3,822,331 B, both `%PDF`; the P4 scan took 0.45 s. P5
+  ("adopsjon" in the Prop. list): 522 treff.
+- **Cloud (`Bash`):** exits in the US (`loc=US`); curl 8.5.0, Python
+  3.13.18. **Every request** (P1–P7, all of B1, all of U1) got 403 with
+  `cf-mitigated: challenge` and "Just a moment…", the PDFs and the
+  missing-id control included. The block is Cloudflare's, not the
+  sandbox's network filter. No mixed route.
+
+**Outcome: the local route stands (decision 1); the build can start.**
+B1 sets no lower limit for the per-run caps (decision 3): 14 requests at
+a 1 s gap passed.
+
+Raw lines (the 14 identical cloud B1 lines condensed by the run; the
+verbatim report is the maintainer's
+`claude/2026-12-01_regjeringen-local-route-test-report.md`):
+
+```
+LOCAL (device_bash)
+E1 loc=NO
+ENV curl 7.81.0 / Python 3.10.12
+P1 | 200 57598B 0.580015s | no-cf-mitigated | justamoment=0 | magic=<!DO | Prop. 171 L (2012&#x2013;2013) - regjeringen.no
+P2 | 200 90345B 0.394661s | no-cf-mitigated | justamoment=0 | magic=<!DO | Prop. 171 L (2012&#x2013;2013) - regjeringen.no
+P3 | 200 516080B 0.158846s | no-cf-mitigated | justamoment=0 | magic=%PDF |
+P4 | 200 3822331B 0.454321s | no-cf-mitigated | justamoment=0 | magic=%PDF |
+P5 | 200 129315B 0.854409s | no-cf-mitigated | justamoment=0 | magic=<!DO | Proposisjonar til Stortinget - regjeringen.no
+P5 treff:  522 treff
+P6 | 200 105425B 0.178639s | no-cf-mitigated | justamoment=0 | magic=<!DO | Rundskriv - regjeringen.no
+P7 | 404 41567B 0.188480s | no-cf-mitigated | justamoment=0 | magic=<!DO | Beklager, siden finnes ikke - regjeringen.no
+B1-ch1 … B1-ch14 | 200, 87,799–169,560 B, 0.18–0.34 s | no-cf-mitigated | justamoment=0 | magic=<!DO | Prop. 171 L (2012&#x2013;2013) - regjeringen.no
+U1-P1 | 200 | 57598B 0.45s | cf-mitigated=None | justamoment=False | magic=b'<!DO'
+U1-P3 | 200 | 516080B 0.10s | cf-mitigated=None | justamoment=False | magic=b'%PDF'
+U1-P5 | 200 | 129300B 0.84s | cf-mitigated=None | justamoment=False | magic=b'<!DO'
+CLOUD (Bash)
+C1 E1 loc=US
+C1 ENV curl 8.5.0 / Python 3.13.18
+C1 P1–P7, B1-ch1 … B1-ch14 | 403 ~5,650–5,906 B | cf-mitigated: challenge | justamoment=1 | Just a moment...
+C1 U1-P1, U1-P3, U1-P5 | 403 | cf-mitigated=challenge | justamoment=True
+local verdict: PASS
+cloud verdict: BLOCKED
+```

@@ -3,7 +3,8 @@
 Phase 3 of the Stortinget plan (`docs/stortinget.md`, "regjeringen.no"):
 a separate skill for the government documents that exist only on
 www.regjeringen.no: Prop., Meld. St., NOU and the older Ot.prp., St.prp.
-and St.meld. Status 2026-12-01: **probed, decisions made, not built.**
+and St.meld. Status 2026-12-01: **probed, decisions made, pre-build
+checks passed, not built.**
 Routing against lovdata-pro waits for a Cowork comparison (decision 8).
 
 All findings come from probes from a residential IP on 2026-12-01 with an
@@ -208,7 +209,9 @@ the PDF; the scanned ones need OCR.
 
 ## Pre-build checks
 
-1. `device_bash` in Cowork reaches regjeringen.no with the honest UA:
+1. **Done 2026-12-01: local PASS, cloud BLOCKED** (every path and
+   client challenged from the cloud; no mixed route). `device_bash` in
+   Cowork reaches regjeringen.no with the honest UA:
    a document page, `?ch=1`, a PDF, a search page (the VM's requests may
    look different to Cloudflare than a desktop's). Protocol and
    paste-ready prompt: `docs/regjeringen-local-route-test.md` (also reruns
