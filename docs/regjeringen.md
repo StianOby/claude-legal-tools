@@ -210,7 +210,9 @@ the PDF; the scanned ones need OCR.
 
 1. `device_bash` in Cowork reaches regjeringen.no with the honest UA:
    a document page, `?ch=1`, a PDF, a search page (the VM's requests may
-   look different to Cloudflare than a desktop's).
+   look different to Cloudflare than a desktop's). Protocol and
+   paste-ready prompt: `docs/regjeringen-local-route-test.md` (also reruns
+   every probe from the cloud sandbox).
 2. ~~Probe rundskriv~~ — done 2026-12-01 ("Rundskriv" above).
 
 ## Smaller points for the build
