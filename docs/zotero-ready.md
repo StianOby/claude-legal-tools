@@ -85,8 +85,10 @@ always open Zotero on request.
 
 ## Status (2026-12-02)
 
-- **regjeringen, stortinget, stortinget-historisk**: built 2026-12-02, not
-  yet tested in Cowork. Every library `bill` from these sources is
+- **regjeringen, stortinget, stortinget-historisk**: built and tested in
+  Cowork 2026-12-02 (Zoteus into a group library's collection: new items,
+  duplicates found, an NOU, a budget Prop., a withdrawn Dok. 8, a historisk
+  Innst. O. read off the scans). Every library `bill` from these sources is
   reproduced (`tests/zotero-rdf/test_norwegian_bill.py`; live runs gave the
   same fields apart from URL, the NOU sponsor and one word of regjeringen's
   Ot.meld. title).
