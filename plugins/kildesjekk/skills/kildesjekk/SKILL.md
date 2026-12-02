@@ -187,7 +187,7 @@ In addition to the main worksheet, create a second worksheet named "Metadata" in
 - `Footnote references` | the count of references found in footnotes
 - `Main-text references` | the count of references found in the main text
 
-Fill in the Metadata sheet immediately after extracting all references from the text, before you start populating rows in the main worksheet. Confirm the totals in your reply to the user before proceeding with the source check (steps 3 onwards).
+Fill in the Metadata sheet immediately after extracting all references from the text, before you start populating rows in the main worksheet. Report the totals to the user, then go straight on to the source check (steps 3 onwards) without waiting for a reply.
 
 ## The "footnote no./location in text" column
 **This column is the row's unique key.** Every row must have a different value, and you will use that value to find the row again when you fill in a result. If two rows share a location string, an update meant for one of them will silently land on the other — or on neither — so a duplicate is never acceptable, however natural it looks to describe seven references with the same words.
@@ -287,7 +287,7 @@ If a single reference contains more than one independent discrepancy, pick the m
 ## How to run §§4–16
 Proceed in the order set out in §§4–16 of the workflow: the internal cross-references first (§4, no tool needed), then the sources, tool by tool.
 
-Stop and ask the user whether to proceed to the next step when each of the steps below has been completed – unless explicit authorisation to continue without interruption has been given.
+Run the steps one after another without asking the user between them; after each step, give a short progress note (rows checked, discrepancies found) and go straight on to the next. Stop only where these instructions say so.
 
 Use only the tools specified below, and only in the manner specified. If a step needs a tool you do not have access to, stop before that step and explain what you do not have access to – and why (see §1: a missing tool matters only for categories that occur in the manuscript).
 

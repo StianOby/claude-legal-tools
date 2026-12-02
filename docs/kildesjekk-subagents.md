@@ -163,7 +163,7 @@ passage from another work that cites the source.
 6. The orchestrator itself reads every row the judge flagged against the
    evidence, and reads quotation and page findings and a sample of the clean
    rows at the source, before the step is reported as done.
-7. It stops and asks the user before the next step, as today.
+7. It goes on to the next step without asking the user, as today.
 
 ## Cost of a worker
 
@@ -246,7 +246,7 @@ can fetch, writing the passage to the file without a model in between.
 - Only the tools SKILL.md names, and no web search.
 - A Cloudflare challenge, a 405 or a geo 403 is not a missing source.
 - The row invariants and the validator.
-- The step order and the user checkpoint after each step.
+- The step order (no user checkpoint between steps since 1.7.12).
 
 ## Failures
 

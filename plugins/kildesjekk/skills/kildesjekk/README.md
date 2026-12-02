@@ -111,9 +111,8 @@ kildesjekk on this manuscript"*), then upload or point to the manuscript file.
 The skill will:
 
 1. Confirm which tools are available.
-2. Extract all references and confirm the totals before proceeding.
-3. Work through the source check step by step, pausing after each category for
-   confirmation unless told to continue without interruption.
+2. Extract all references and report the totals.
+3. Work through the source check category by category.
 
 For large manuscripts the work may span multiple sessions. Re-upload the same
 document and existing worklist file; the skill resumes from the last saved
