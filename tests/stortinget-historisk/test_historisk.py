@@ -233,5 +233,71 @@ try:
 except SystemExit:
     check("title_matches: bad regex stops", "SystemExit", "SystemExit")
 
+# ---------------------------------------------------------------- Zotero
+
+import argparse  # noqa: E402
+import contextlib  # noqa: E402
+import io  # noqa: E402
+import tempfile  # noqa: E402
+
+LINK = h.BASE + "Lesevisning/?p=1961-62&paid=4&wid=a&psid=DIVL289&pgid=a_0115"
+
+
+def zot(**kw):
+    args = dict(link=LINK, cite="Ot.prp. nr. 23 (1961–62)", title="Om lov om x", date="1962-01-05",
+                sponsor="Justis- og politidepartementet", positions=None, no_pdf=False,
+                out=tempfile.mkdtemp())
+    args.update(kw)
+    return argparse.Namespace(**args)
+
+
+def stopped(name, ns, needle):
+    try:
+        h.cmd_zotero(ns)
+        check(name, "no exit", "exit")
+    except SystemExit as e:
+        check(name, needle in str(e.code), True)
+
+
+stopped("unknown series refused", zot(cite="Lovvedtak 5 (2001-2002)"), "not a series")
+stopped("session required", zot(cite="Ot.prp. nr. 23"), "no session")
+stopped("date must be ISO", zot(date="5. januar 1962"), "YYYY-MM-DD")
+
+saved = h.reading_view, h.fetch
+h.reading_view = lambda link: ({"p": "1961-62", "paid": "4", "wid": "a", "psid": "DIVL289", "pgid": "a_0115"},
+                               [f"a_{i:04d}" for i in range(115, 122)], "Justis- og politidepartementet. "
+                               "Ot. prp. nr. 23. (1961—62) Om lov om x.", "a")
+fetched = []
+h.fetch = lambda u, binary=False: (fetched.append(u), b"%PDF-1.4 fake")[1]
+try:
+    stopped("positions outside the publication", zot(positions="5-9"), "outside")
+    ns = zot()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        h.cmd_zotero(ns)
+    out = Path(ns.out)
+    js = json.loads((out / "Ot_prp_nr_23_1961-62.zotero.json").read_text(encoding="utf-8"))
+    check("item as in the library", js["items"][0],
+          {"itemType": "bill", "title": "Om lov om x",
+           "creators": [{"creatorType": "sponsor", "name": "Justis- og politidepartementet"}],
+           "code": "Ot.prp. nr.", "billNumber": "23", "legislativeBody": "Odelstinget",
+           "session": "1961–1962", "date": "1962-01-05",
+           "url": h.BASE + "Lesevisning/?p=1961-62&paid=4&wid=a&psid=DIVL289", "language": "no"})
+    check("PDF beside the .rdf", (out / "Ot_prp_nr_23_1961-62.pdf").exists(), True)
+    check("whole publication by default", "fromPage=1&toPage=7" in fetched[-1], True)
+    check("whole publication: CHECK line", "CHECK: the whole publication" in buf.getvalue(), True)
+    with contextlib.redirect_stdout(io.StringIO()):
+        h.cmd_zotero(zot(positions="2-3"))
+    check("--positions picks the pages", "fromPage=2&toPage=3" in fetched[-1], True)
+    n, buf = len(fetched), io.StringIO()
+    ns = zot(no_pdf=True)
+    with contextlib.redirect_stdout(buf):
+        h.cmd_zotero(ns)
+    check("--no-pdf: nothing fetched but the view", len(fetched), n)
+    check("--no-pdf: notice", "PDF NOT ATTACHED" in buf.getvalue(), True)
+    check("--no-pdf: no PDF file", sorted(p.suffix for p in Path(ns.out).iterdir()), [".json", ".rdf"])
+finally:
+    h.reading_view, h.fetch = saved
+
 print(f"{total - errors}/{total} passed")
 sys.exit(1 if errors else 0)

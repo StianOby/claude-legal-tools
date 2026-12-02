@@ -6,7 +6,7 @@ description: >
   nr. 3 (1998–99), St.prp.), white papers (Meld. St., St.meld.), NOU reports
   (NOU 2023: 1) and rundskriv (G-05/2025, H-25/92): text by chapter or
   section, printed-page pinpoints from the official PDF ("Prop. 171 L s. 33"),
-  the PDF, metadata (ministry, date, correction letters, preliminary
+  the PDF, a Zotero item, metadata (ministry, date, correction letters, preliminary
   edition), the Storting case link, and the site's own search. Triggers: "hva
   sier proposisjonen om …", "finn NOU-en om …", "Meld. St. 1 (2024–2025) kap.
   3", "departementets vurdering i Prop. …", "rundskriv om …", a regjeringen.no
@@ -113,6 +113,7 @@ this version.
 | Printed pages, for a pinpoint | `rg pages "<ref>" 33-35` (`--file N`: another PDF, numbered as in `doc`) |
 | The PDF for the user | `rg pdf "<ref>" --out <connected folder>/regjeringen` (`--pages 33-35` for a range) |
 | Search | `rg search "<words>" --type prop\|meld\|nou\|rundskriv\|all` (`--page N`, `--newest`, `--excerpts`) |
+| A Zotero item (and the PDF) | `rg zotero "<ref>" --out <connected folder>/regjeringen`: read [`zotero-ready.md`](zotero-ready.md) first |
 
 `<ref>` is a citation (above), a regjeringen.no URL (a `?ch=N` in it picks
 the chapter) or an `/id/` link.
@@ -163,6 +164,12 @@ the text. Many recent rundskriv are PDF only: `doc` says so; use `pages REF
 
 **Finding documents on a topic**: `search "<words>" --type nou` (or
 `prop`, `meld`, `rundskriv`); then `doc` on the hits that matter.
+
+**Zotero** ("Zotero-ready", "legg den inn i Zotero"): read
+[`zotero-ready.md`](zotero-ready.md) first. `zotero` writes the document as
+a Zotero bill item (`.rdf` + the PDF) into the connected folder; with the
+Zoteus tools (`zotero_*`) it can go straight into the library instead.
+**If the item ends up without its PDF, tell the user.**
 
 ## Quoting and the text
 

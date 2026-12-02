@@ -16,8 +16,16 @@ with Zotero's own export of the 33 example items in the shared group library
 *Norsk henvisningsstandard for rettsvitenskapelige tekster – eksempler*
 (group 4308632), which is also the reference for every mapping decision.
 
+**The group library is the canonical source for how items are saved:**
+<https://www.zotero.org/groups/4308632/norsk_henvisningsstandard_for_rettsvitenskapelige_tekster_-_eksempler>.
+Check a mapping against the live library, not only the fixture: the fixture
+is a snapshot (`tests/zotero-rdf/fixtures/`), and the library grows. It is
+public, so `https://api.zotero.org/groups/4308632/items?format=json&limit=100`
+reads it without a key.
+
 Each skill has a script that builds the item (`zotero_book.py`,
-`zotero_treaty.py`, `zotero_agreement.py`) and a `zotero-ready.md` that
+`zotero_treaty.py`, `zotero_agreement.py`; a `zotero` subcommand in
+regjeringen, stortinget and stortinget-historisk) and a `zotero-ready.md` that
 Claude loads only for Zotero requests, so the main SKILL.md stays short.
 
 ## Handing files over in Cowork
@@ -75,8 +83,13 @@ library, including the `0_TEST` collection that Cowork tests write to. Use
 it read-only: never write to the library from here. The maintainer can
 always open Zotero on request.
 
-## Status (2026-10-22)
+## Status (2026-12-02)
 
+- **regjeringen, stortinget, stortinget-historisk**: built 2026-12-02, not
+  yet tested in Cowork. Every library `bill` from these sources is
+  reproduced (`tests/zotero-rdf/test_norwegian_bill.py`; live runs gave the
+  same fields apart from URL, the NOU sponsor and one word of regjeringen's
+  Ot.meld. title).
 - **nbno**: done and live-tested 2026-10-21. Tested: the RDF import, the
   Zoteus route (the Web Link as a `linked_url` child, PDF attachment, and on
   a duplicate, an offer to add the PDF to the existing item) and the
@@ -175,6 +188,50 @@ Treaties (Zotero `statute`):
     filters take seconds to minutes; long queries need POST (GET gives HTTP
     414); it answers 503 now and then, so retry. EUR-Lex itself blocks
     scripts (an empty 202).
+
+Norwegian preparatory works and Storting documents (Zotero `bill`;
+regjeringen, stortinget, stortinget-historisk; maintainer's decisions
+2026-12-02):
+
+- One shared module, `shared/zotero-rdf/norwegian_bill.py`, turns the
+  citation into `code` + `billNumber` + `legislativeBody` + `session`, as in
+  the library: `Prop.` + `71 L`, `Ot.prp. nr.` + `3`, `NOU` + `8` (no body,
+  no session), `Innst.` + `450 S`, `Innst. O. nr.` + `60`, `Dokument` +
+  `8:269 S`. Session in full with an en dash (`1998–1999`). Odelstinget for
+  Ot.prp., Ot.meld. and Innst. O.; Stortinget otherwise.
+- Scope: the library's series plus the same-shape ones without an example
+  (St.prp., Meld. St., St.meld., Prop. S/LS, Innst. S. nr., Budsjett-innst.
+  S.). Not: rundskriv, Lovvedtak/Besl. O., Dokumentserien, debates,
+  questions; Statsrådsforedrag and NUT (Lovdata only).
+- `language` is always `no` (the library was changed to `no` throughout).
+- URL: the source's permanent link (regjeringen.no `/id/…`; the stortinget.no
+  document page, which is its `og:url`; the historisk publication's
+  Lesevisning link without `pgid`).
+- Date: the date the document carries, never a publication date:
+  - regjeringen: the "Tilråding fra … av <date>" line; an NOU's "Avgitt til
+    … <date>" (regjeringen.no's `DC.Date` can be earlier: NOU 1997: 19,
+    16 vs 27 May).
+  - stortinget: the signed line at the document's end ("Oslo, i
+    …komiteen, den …", the proposers' dated line); the API's `dato` is empty
+    and `tilgjengelig_dato` is the web date. None found → the script stops
+    and asks for `--date`.
+  - stortinget-historisk: read off the scan by Claude.
+- Sponsor: the ministry; the committee for an innstilling (from the case
+  API). **None for an NOU** (the committee is not in regjeringen.no's
+  metadata; a guess from the letter was declined: style output does not
+  use it, the user may add it). None for Dokument 8/12, as in the library.
+- Title: regjeringen's page header `<h2>` + " – " + `<h3>` subtitle (the
+  `<h2>` as short title when there is a subtitle); stortinget's case API
+  (`innstillingstekst` for an innstilling, `tittel` for Dok. 8/12, a trailing
+  "(Trukket)" dropped and reported).
+- stortinget-historisk is thin on purpose: the scans have no text, so Claude
+  passes the citation, title, date and sponsor it reads; parsing the
+  archive's publication titles across 1814–2005 was judged too flimsy. A
+  bound volume (Dok. 8 before 1993) needs `--positions` or `--no-pdf`.
+- Duplicates: `q` = the quoted bill number with `qmode: "everything"`
+  (tested against a real library 2026-12-02: the default
+  `titleCreatorYear` finds nothing, `everything` finds the number; the
+  session is not searched), then confirm code and session.
 
 ## Still open
 

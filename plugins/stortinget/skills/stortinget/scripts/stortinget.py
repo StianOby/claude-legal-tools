@@ -11,6 +11,7 @@ stortinget.no and its open data (data.stortinget.no, NLOD).
   stortinget.py debate  DATE|ID [--chamber C] [--out DIR] [--full]
   stortinget.py stid    --session S --page P
   stortinget.py sporsmal TEXT [--type T] [--from-session S] [--to-session S] [--page N]
+  stortinget.py zotero  REF --out DIR [--title T] [--date D]   (innstillinger, Dok. 8/12)
 
 REF is a citation (Innst. 106 L (2024-2025), Innst. S. nr. 200 (1995-96),
 Budsjett-innst. S. nr. 6 (2001-2002), Dok. 8:5 S (2024-2025), Dokument 12:2
@@ -48,8 +49,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.2.5"
-UA = "stortinget-skill/0.2.5 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.3.0"
+UA = "stortinget-skill/0.3.0 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -945,6 +946,17 @@ def cmd_get(a):
         print()
         print(text)
         return 0
+    text, from_pdf = doc_text(r, url, page, meta)
+    if from_pdf:
+        head.append("source: PDF text (no web text for this document)")
+    if not text.strip():
+        raise SystemExit(f"no text found at {url}")
+    deliver(text, r["id"], a.out, a.full, "\n".join(head))
+    return 0
+
+
+def doc_text(r, url, page, meta):
+    """The document's text: the web text, else the PDF's. -> (text, from_pdf)."""
     text = html_to_text(page)
     # Older documents are split into chapter pages; the whole publication
     # is behind the page's own "?lvl=0" link ("Vis hele publikasjonen på
@@ -962,11 +974,94 @@ def cmd_get(a):
             t, note, _ = pdf_with_pages(fetch(p, binary=True), _years(r["session"]))
             parts.append((f"## PDF {i + 1}: {p}\n" if len(meta["pdfs"]) > 1 else "") +
                          (note + "\n\n" if note else "") + t)
-        text = "\n\n".join(parts)
-        head.append("source: PDF text (no web text for this document)")
-    if not text.strip():
-        raise SystemExit(f"no text found at {url}")
-    deliver(text, r["id"], a.out, a.full, "\n".join(head))
+        return "\n\n".join(parts), True
+    return text, False
+
+
+# Zotero items: the kinds with an example in the group library (docs/zotero-ready.md).
+ZOTERO_KINDS = ("inns", "inno", "innb", "dok8", "dok12")
+
+
+def case_record(sakid):
+    """The case API's title, innstilling title, committee and references."""
+    x = fetch(f"{API}sak?sakid={sakid}")
+    top = re.sub(r"<(publikasjon_referanse_liste|sak_opphav|saksgang|emne_liste|"
+                 r"sak_relasjon_liste)>.*?</\1>", "", x, flags=re.S)
+    kom = re.search(r"<komite>.*?<navn>([^<]*)</navn>", x, re.S)
+    return {"tittel": html.unescape(_x(top, "tittel")),
+            "innstillingstekst": html.unescape(_x(top, "innstillingstekst")),
+            "henvisning": html.unescape(_x(top, "henvisning")),
+            "komite": html.unescape(kom[1]) if kom else ""}
+
+
+def cmd_zotero(a):
+    """One Zotero `bill` item, entered as in the group library: .rdf +
+    .zotero.json, and the PDF beside them."""
+    import norwegian_bill as nb
+    import zotero_rdf
+    r, url, page = find_doc(a.ref)
+    if r["kind"] not in ZOTERO_KINDS:
+        raise SystemExit("Zotero items are made for innstillinger and Dokument 8 and 12 "
+                         "(representantforslag, grunnlovsforslag) only.")
+    meta = page_meta(page, r["id"])
+    cite = meta["title"]
+    fields = nb.bill_fields(cite)
+    if not fields:
+        raise SystemExit(f"{cite!r}: the citation is not one the Zotero item knows")
+    notes = []
+    sakid, note = case_of(r, meta["sak"])
+    case = case_record(sakid) if sakid else {}
+    if note:
+        notes.append(note)
+    innst = r["kind"] in ("inns", "inno", "innb")
+    # An innstilling's title is the case's innstilling title ("Innstilling fra
+    # næringskomiteen om …"); a Dokument 8/12's is the case title.
+    title = a.title or case.get("innstillingstekst" if innst else "tittel", "")
+    # The case list marks a withdrawn proposal in its title: "… (Trukket)".
+    if not a.title and re.search(r"\s*\(Trukket\)\s*$", title):
+        title = re.sub(r"\s*\(Trukket\)\s*$", "", title)
+        notes.append("NOTE: the case is marked \"(Trukket)\": the proposal was withdrawn. Tell the user.")
+    if not title:
+        raise SystemExit(f"no title for {cite}: the case API gives none. Read it from the "
+                         "document's first page and pass --title \"…\".")
+    if not a.title and case and not any(
+            (parse_ref(p.strip()) or {}).get("id") == r["id"] for p in case["henvisning"].split(",")):
+        notes.append(f"CHECK: case {sakid} does not list {cite}; check the title against the "
+                     "document's first page (--title to correct).")
+    date = a.date
+    if not date:
+        text, _ = doc_text(r, url, page, meta)
+        date = nb.signed_date(text)
+    if not date:
+        raise SystemExit(f"no signed date found in {cite} (the committee's \"Oslo, i …komiteen, "
+                         "den …\" line or the proposers' dated line). Read it from the end of the "
+                         "document and pass --date YYYY-MM-DD.")
+    sponsor = case.get("komite") if innst else None
+    item = nb.bill_item(cite, title, date, url=url, sponsor=sponsor or None)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    base = nb.file_base(cite)
+    pdf_url = meta["pdfs"][0] if meta["pdfs"] else None
+    pdf_name = None
+    missing = "stortinget.no has no PDF of this document (common for 1993-1999)"
+    if pdf_url:
+        data = fetch(pdf_url, binary=True)
+        if data.startswith(b"%PDF"):
+            pdf_name = base + ".pdf"
+            (out / pdf_name).write_bytes(data)
+            print(f"[pdf] {out / pdf_name}  ({len(data) // 1024} KB, from {pdf_url})")
+        else:
+            missing = f"{pdf_url} did not return a PDF"
+    print(f"# {nb.citation(fields)} – {item['title']}")
+    for k in ("code", "billNumber", "legislativeBody", "session", "date", "url"):
+        if item.get(k):
+            print(f"{k}: {item[k]}")
+    print(f"sponsor: {sponsor}" if sponsor else "sponsor: (none)" + (
+        "" if innst else ": the proposers are named in the title, as in the group library"))
+    zotero_rdf.write_zotero_files(item, out, base, pdf_filename=pdf_name, missing_reason=missing,
+                                  item_id=base.lower(), pdf_url=pdf_url)
+    for n in notes:
+        print(n)
     return 0
 
 
@@ -1568,10 +1663,15 @@ def main(argv=None):
     sp = sub.add_parser("stid")
     sp.add_argument("--session", required=True)
     sp.add_argument("--page", required=True)
+    sp = sub.add_parser("zotero", help="a Zotero item (.rdf, .zotero.json) and the PDF")
+    sp.add_argument("ref")
+    sp.add_argument("--out", required=True, help="folder to save into")
+    sp.add_argument("--title", help="the title, when the case API gives none or the wrong one")
+    sp.add_argument("--date", help="YYYY-MM-DD, when no signed date is found in the text")
     a = p.parse_args(argv)
     return {"resolve": cmd_resolve, "get": cmd_get, "pdf": cmd_pdf, "sak": cmd_sak,
             "list": cmd_list, "vedtak": cmd_vedtak, "debate": cmd_debate,
-            "stid": cmd_stid, "sporsmal": cmd_sporsmal}[a.cmd](a)
+            "stid": cmd_stid, "sporsmal": cmd_sporsmal, "zotero": cmd_zotero}[a.cmd](a)
 
 
 if __name__ == "__main__":

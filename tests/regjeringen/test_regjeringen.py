@@ -7,10 +7,13 @@ in the shape of regjeringen.no's markup (probed 2026-12-01; names are
 Run: python tests/regjeringen/test_regjeringen.py
 """
 
+import argparse
+import contextlib
 import io
 import json
 import re
 import sys
+import tempfile
 import urllib.error
 from email.message import Message
 from pathlib import Path
@@ -331,6 +334,79 @@ try:
     print("FAIL 404 → NotFound: no exception")
 except rg.NotFound:
     pass
+
+# ---------------------------------------------------------------- Zotero
+
+check("Ot.meld. citation", rg.gov_ref("Ot.meld. nr. 1 (2006-2007)"),
+      {"cite": "Ot.meld. nr. 1 (2006–2007)", "link": ID + "OTM200620070001000DDDEPIS"})
+
+
+def gov_page(h1, kind, creator, date, header, info, files):
+    """A made-up front page in regjeringen.no's shape (probed 2026-12-02)."""
+    links = "".join(f'<a href="{u}">{t}</a>' for t, u in files)
+    return (f'<html><head><meta name="unik_id" content="X1" />'
+            f'<meta name="DC.Title" content="{h1} - Tittel" /><meta name="DC.Type" content="{kind}" />'
+            f'<meta name="DC.Creator" content="{creator}" /><meta name="DC.Date" content="{date}" />'
+            f'<meta name="authorshortname" content="jd" /></head><body><main>'
+            f'<header class="article-header"><h1>{h1}</h1>{header}</header>'
+            f'<div class="article-info">{"".join(f"<p>{x}</p>" for x in info)}</div>'
+            f'{links}</main></body></html>')
+
+
+nou = gov_page("NOU 1997: 19", "NOU", "Justis- og politidepartementet", "1997-05-16",
+               '<h2 class="subheader">Et bedre personvern&#xD;&#xA;</h2><h3>- forslag til lov</h3>',
+               ["Utredning fra et utvalg oppnevnt ved kongelig resolusjon 6 oktober 1995.",
+                "Avgitt til Justis- og politidepartementet 27 mai 1997"],
+               [("Dokumentet i pdf-format", "/contentassets/a/no/pdfa/nou199719970019000dddpdfa.pdf")])
+check("header titles", rg.header_titles(nou), ("Et bedre personvern", "forslag til lov"))
+prop = gov_page("Ot.prp. nr. 3 (1998-99)", "Proposisjon", "Justis- og politidepartementet", "1998-10-01",
+                '<h2 class="subheader">Om lov om  styrking</h2>',
+                ["Tilråding fra Justis- og politidepartementet av 9. oktober 1998, godkjent i statsråd samme dag."],
+                [])
+
+
+def run_zotero(page, tmp):
+    real = rg.fetch
+    rg.fetch = lambda url, binary=False, tries=3: ((b"%PDF-1.4 fake" if binary else page),
+                                                   rg.BASE + "/no/dokumenter/x/id1/")
+    out = Path(tempfile.mkdtemp()) / tmp
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            code = rg.cmd_zotero(argparse.Namespace(ref=rg.BASE + "/no/dokumenter/x/id1/", out=str(out)))
+    finally:
+        rg.fetch = real
+    files = sorted(p.name for p in out.iterdir())
+    js = json.loads(next(out.glob("*.zotero.json")).read_text(encoding="utf-8"))
+    return code, files, js, buf.getvalue()
+
+
+code, files, js, printed = run_zotero(nou, "nou")
+check("NOU: exit 0", code, 0)
+check("NOU: files", files, ["NOU_1997_19.pdf", "NOU_1997_19.rdf", "NOU_1997_19.zotero.json"])
+check("NOU: item as in the library", js["items"][0],
+      {"itemType": "bill", "title": "Et bedre personvern – forslag til lov", "code": "NOU",
+       "billNumber": "19", "date": "1997-05-27", "url": rg.BASE + "/id/X1",
+       "shortTitle": "Et bedre personvern", "language": "no"})
+check("NOU: PDF url for Zoteus", js["pdf"]["url"],
+      rg.BASE + "/contentassets/a/no/pdfa/nou199719970019000dddpdfa.pdf")
+check("NOU: no sponsor, said so", "sponsor: (none" in printed, True)
+
+code, files, js, printed = run_zotero(prop, "prop")
+check("Ot.prp.: item as in the library", js["items"][0],
+      {"itemType": "bill", "title": "Om lov om styrking",
+       "creators": [{"creatorType": "sponsor", "name": "Justis- og politidepartementet"}],
+       "code": "Ot.prp. nr.", "billNumber": "3", "legislativeBody": "Odelstinget",
+       "session": "1998–1999", "date": "1998-10-09", "url": rg.BASE + "/id/X1", "language": "no"})
+check("Ot.prp.: no PDF → notice", "PDF NOT ATTACHED" in printed, True)
+check("Ot.prp.: no PDF file", files, ["Ot_prp_nr_3_1998-99.rdf", "Ot_prp_nr_3_1998-99.zotero.json"])
+
+rund = gov_page("G-05/2025", "Rundskriv", "Kommunal- og distriktsdepartementet", "2025-01-01", "", [], [])
+real_fetch = rg.fetch
+rg.fetch = lambda url, binary=False, tries=3: (rund, rg.BASE + "/no/dokumenter/r/id2/")
+with contextlib.redirect_stderr(io.StringIO()):
+    check("rundskriv → exit 2", rg.cmd_zotero(argparse.Namespace(ref=rg.BASE + "/no/dokumenter/r/id2/", out=".")), 2)
+rg.fetch = real_fetch
 
 # ---------------------------------------------------------------- versions
 

@@ -11,6 +11,7 @@ images and PDFs of printed page ranges.
   historisk.py pubs     --session S [--type T] [--grep REGEX]
   historisk.py pages    LINK (--printed A[-B] | --positions A[-B]) [--at N] [--shift K] [--out DIR]
   historisk.py image    LINK (--printed N | --position N) [--at N] [--out DIR] [--head]
+  historisk.py zotero   LINK --cite C --title T --date D [--sponsor S] [--positions A-B | --no-pdf]
 
 The archive has page images only (no text). A page's "side N" on the site is
 its position in the publication's image list, not the printed page number;
@@ -38,8 +39,8 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
-VERSION = "0.1.4"
-UA = "stortinget-historisk-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.0"
+UA = "stortinget-historisk-skill/0.2.0 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 BASE = WEB + "/no/Saker-og-publikasjoner/Stortingsforhandlinger/"
 SCRIPTS = Path(__file__).resolve().parent
@@ -814,6 +815,63 @@ def cmd_image(a):
     return 0
 
 
+# ---------------------------------------------------------------- Zotero
+
+def cmd_zotero(a):
+    """A Zotero `bill` item for a scanned document, entered as in the group
+    library (docs/zotero-ready.md). Thin on purpose (maintainer, 2026-12-02):
+    the scans have no text, so Claude reads the title, date and sponsor off
+    the pages and passes them; the script takes the series fields from
+    --cite, the URL from the link, and the PDF from the site's own export."""
+    import norwegian_bill as nb
+    import zotero_rdf
+    fields = nb.bill_fields(a.cite)
+    if not fields:
+        raise SystemExit(f"--cite {a.cite!r}: not a series the Zotero item knows (Prop., Ot.prp., "
+                         "St.prp., St.meld., Ot.meld., NOU, Innst., Innst. O./S. nr., "
+                         "Budsjett-innst. S., Dokument 8/12)")
+    if "legislativeBody" in fields and "session" not in fields:
+        raise SystemExit(f"--cite {a.cite!r} has no session: write it as printed, "
+                         "e.g. 'Ot.prp. nr. 23 (1961–62)'")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", a.date):
+        raise SystemExit("--date must be YYYY-MM-DD (the date the document carries)")
+    q, ids, pub_title, vol = reading_view(a.link)
+    p1, p2 = page_range(a.positions) if a.positions else (1, len(ids))
+    if not (1 <= p1 <= p2 <= len(ids)):
+        raise SystemExit(f"positions {p1}-{p2} are outside this publication (1-{len(ids)})")
+    if p2 - p1 + 1 > MAX_PDF:
+        raise SystemExit(f"{p2 - p1 + 1} pages: the site's PDF export takes at most {MAX_PDF}; "
+                         "pass --positions for this document's pages")
+    link = f"{BASE}Lesevisning/?" + urllib.parse.urlencode(
+        {"p": q["p"], "paid": q["paid"], "wid": q.get("wid", vol), "psid": q["psid"]})
+    item = nb.bill_item(a.cite, a.title, a.date, url=link, sponsor=a.sponsor)
+    out = default_out(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    base = nb.file_base(a.cite)
+    src = None if a.no_pdf else pdf_url(q, vol, p1, p2, base)
+    data = fetch(src, binary=True) if src else b""
+    pdf_name = None
+    missing = ("--no-pdf: the document's pages in the bound volume were not picked" if a.no_pdf
+               else "the site did not return a PDF")
+    if data.startswith(b"%PDF"):
+        pdf_name = base + ".pdf"
+        (out / pdf_name).write_bytes(data)
+        print(f"[pdf] {out / pdf_name}  ({len(data) // 1024} KB, positions {p1}-{p2} of {len(ids)}, "
+              "page images, no text layer)")
+    print(f"publication: {pub_title}  ({len(ids)} pages)")
+    if not a.positions and not a.no_pdf and len(ids) > 1:
+        print("CHECK: the whole publication is attached. If it holds more than this document "
+              "(a bound volume: Dokument nr. 8, several innstillinger), rerun with --positions A-B.")
+    print(f"# {nb.citation(fields) if fields['code'] != 'NOU' else a.cite} – {item['title']}")
+    for k in ("code", "billNumber", "legislativeBody", "session", "date", "url"):
+        if item.get(k):
+            print(f"{k}: {item[k]}")
+    print(f"sponsor: {a.sponsor}" if a.sponsor else "sponsor: (none)")
+    zotero_rdf.write_zotero_files(item, out, base, pdf_filename=pdf_name, missing_reason=missing,
+                                  item_id=base.lower(), pdf_url=src)
+    return 0
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv=None):
@@ -859,9 +917,20 @@ def main(argv=None):
         sp.add_argument("--shift", type=int, default=0, help="add to the position")
         sp.add_argument("--no-check", action="store_true")
         sp.add_argument("--out", help="folder (default /mnt/user-data/outputs, else cwd)")
+    sp = sub.add_parser("zotero", help="a Zotero item (.rdf, .zotero.json) and the PDF")
+    sp.add_argument("link", help="the document's Lesevisning link (from case or pubs)")
+    sp.add_argument("--cite", required=True, help="as printed: 'Ot.prp. nr. 23 (1961–62)'")
+    sp.add_argument("--title", required=True, help="the title, as printed on the first page")
+    sp.add_argument("--date", required=True, help="YYYY-MM-DD, the date the document carries")
+    sp.add_argument("--sponsor", help="the ministry (propositions) or committee (innstillinger)")
+    sp.add_argument("--positions", help="this document's pages, when the publication holds more")
+    sp.add_argument("--no-pdf", action="store_true",
+                    help="no PDF (a bound volume whose pages for this document were not picked)")
+    sp.add_argument("--out", help="folder (default /mnt/user-data/outputs, else cwd)")
     a = p.parse_args(argv)
     return {"find": cmd_find, "speaker": cmd_speaker, "topic": cmd_topic, "case": cmd_case,
-            "list": cmd_list, "pubs": cmd_pubs, "pages": cmd_pages, "image": cmd_image}[a.cmd](a)
+            "list": cmd_list, "pubs": cmd_pubs, "pages": cmd_pages, "image": cmd_image,
+            "zotero": cmd_zotero}[a.cmd](a)
 
 
 if __name__ == "__main__":

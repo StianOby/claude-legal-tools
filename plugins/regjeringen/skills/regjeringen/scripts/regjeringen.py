@@ -21,6 +21,7 @@ Commands:
   pages REF 33-35         printed pages from the PDF, with [s. N] markers
   pdf REF --out DIR       save the PDF (or --pages A-B of it)
   search TEXT [--type prop|meld|nou|rundskriv|all] [--page N] [--newest]
+  zotero REF --out DIR    a Zotero bill item (.rdf, .zotero.json) and the PDF
 
 REF: a citation (Prop. 171 L (2012–2013), Meld. St. 1 (2024–2025),
 NOU 2023: 1, Ot.prp. nr. 3 (1998–99), St.meld. nr. 42 (1999–2000),
@@ -51,8 +52,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.1.4"
-UA = "regjeringen-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.0"
+UA = "regjeringen-skill/0.2.0 (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.regjeringen.no"
 SCRIPTS = Path(__file__).resolve().parent
 CONSTRAINTS = SCRIPTS / "requirements.txt"
@@ -170,6 +171,7 @@ def gov_ref(ref):
         (r"St\.?\s*prp\.?\s*(?:nr\.?\s*)?(\d+)()\s*\(([^)]+)\)", "STP", "St.prp. nr. {n} ({s})"),
         (r"Meld\.?\s*St\.?\s*(?:nr\.?\s*)?(\d+)()\s*\(([^)]+)\)", "STM", "Meld. St. {n} ({s})"),
         (r"St\.?\s*meld\.?\s*(?:nr\.?\s*)?(\d+)()\s*\(([^)]+)\)", "STM", "St.meld. nr. {n} ({s})"),
+        (r"Ot\.?\s*meld\.?\s*(?:nr\.?\s*)?(\d+)()\s*\(([^)]+)\)", "OTM", "Ot.meld. nr. {n} ({s})"),
     ]
     for pat, code, form in pats:
         m = re.fullmatch(pat, s, re.I)
@@ -1159,6 +1161,90 @@ def cmd_pdf(a):
     return 0
 
 
+# ---------------------------------------------------------------- Zotero
+
+def header_titles(page):
+    """The page header's title (<h2 class="subheader">) and subtitle (<h3>,
+    its leading dash dropped): 'Et bedre personvern', 'forslag til lov …'."""
+    hd = re.search(r'<header class="article-header">(.*?)</header>', page, re.S)
+    hd = hd[1] if hd else ""
+    t = re.search(r'<h2 class="subheader">(.*?)</h2>', hd, re.S)
+    s = re.search(r"<h3[^>]*>(.*?)</h3>", hd, re.S)
+    sub = re.sub(r"^[-‐–—]\s*", "", strip_tags(s[1])) if s else ""
+    return (strip_tags(t[1]) if t else ""), sub
+
+
+def cmd_zotero(a):
+    """One Zotero `bill` item, entered as in the group library (docs/zotero-ready.md):
+    .rdf + .zotero.json, and the main PDF beside them."""
+    import norwegian_bill as nb
+    import zotero_rdf
+    page, url, _, _ = load(a.ref)
+    f = front_facts(page, url)
+    if f["type"] == "Rundskriv":
+        sys.stderr.write("Zotero items are made for propositions, white papers and NOUs, not (yet) "
+                         "for rundskriv.\n")
+        return 2
+    cite = f["h1"]
+    fields = nb.bill_fields(cite)
+    if not fields:
+        sys.stderr.write(f"{cite!r} is not a series the Zotero item knows (Prop., Ot.prp., St.prp., "
+                         "Meld. St., St.meld., Ot.meld., NOU).\n")
+        return 2
+    title, sub = header_titles(page)
+    if not title:   # no header: the meta title without its citation
+        title = re.sub(rf"^{re.escape(cite)}\s*-\s*", "", f["title"])
+    nou = fields["code"] == "NOU"
+    # The date the document carries: an NOU's "Avgitt til … 27 mai 1997" (the
+    # library's date; regjeringen.no's own can be earlier), else the
+    # "Tilråding fra … av 9. oktober 1998" line.
+    line = next((x for x in f["info"] if x.startswith("Avgitt" if nou else "Tilråding")), "")
+    date = nb.first_date(line)
+    notes = []
+    if not date:
+        date = f["date"]
+        notes.append(f"NOTE: no {'Avgitt' if nou else 'Tilråding'} date on the page; the date "
+                     f"{date} is regjeringen.no's. Check it against the document's front page.")
+    item = nb.bill_item(cite, f"{title} – {sub}" if sub else title, date,
+                        url=f"{BASE}/id/{f['id']}" if f["id"] else url,
+                        sponsor=None if nou else f["ministry"], short_title=title if sub else None)
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    base = nb.file_base(cite)
+    budget = (fields["code"], fields["billNumber"]) in (("Prop.", "1 S"), ("St.prp. nr.", "1"))
+    if budget and meta_tag(page, "authorshortname"):
+        base += "_" + meta_tag(page, "authorshortname")   # the budget: one per ministry
+    pdf = main_pdf(f["files"], f["id"])
+    pdf_name = pdf_url = None
+    missing = "regjeringen.no has no PDF of this document (common for 1996-2000)"
+    if pdf:
+        pdf_url = pdf[1]
+        data, _ = fetch(pdf_url, binary=True)
+        if data.startswith(b"%PDF"):
+            pdf_name = base + ".pdf"
+            (out / pdf_name).write_bytes(data)
+            print(f"[pdf] {out / pdf_name}  ({len(data) // 1024} KB, from {pdf_url})")
+        else:
+            missing = f"{pdf_url} did not return a PDF"
+    print(f"# {nb.citation(fields) if not nou else cite} – {item['title']}")
+    for k in ("code", "billNumber", "legislativeBody", "session", "date", "url", "shortTitle"):
+        if item.get(k):
+            print(f"{k}: {item[k]}")
+    print(f"sponsor: {item['creators'][0]['name']}" if item.get("creators") else
+          "sponsor: (none: an NOU's committee is not in regjeringen.no's metadata; the user can add it)")
+    zotero_rdf.write_zotero_files(item, out, base, pdf_filename=pdf_name, missing_reason=missing,
+                                  item_id=base.lower(), pdf_url=pdf_url)
+    if f["preliminary"]:
+        notes.append("NOTE: Foreløpig utgave (preliminary edition): the PDF is the preliminary one; "
+                     "tell the user to replace it when the final edition is out.")
+    if any(is_rettebrev(u) for _, u in f["files"]):
+        notes.append("NOTE: a correction letter (rettebrev) is published with this document; it is "
+                     "not attached. Tell the user.")
+    for n in notes:
+        print(n)
+    return 0
+
+
 # ---------------------------------------------------------------- main
 
 def main(argv=None):
@@ -1193,6 +1279,11 @@ def main(argv=None):
     s.add_argument("--pages", help="printed page range only, e.g. 33-35")
     s.add_argument("--file", type=int, help="which PDF, if there are several")
     s.set_defaults(func=cmd_pdf)
+
+    s = sub.add_parser("zotero", help="a Zotero item (.rdf, .zotero.json) and the PDF")
+    s.add_argument("ref")
+    s.add_argument("--out", required=True, help="folder to save into")
+    s.set_defaults(func=cmd_zotero)
 
     s = sub.add_parser("search", help="the site's own search")
     s.add_argument("text")

@@ -370,6 +370,77 @@ check("page_link offset", st.page_link("https://x/a.pdf", 9, 7), "https://x/a.pd
 # The search's own sort values.
 check("sort values", st.SORTS, {"relevance": "relevance", "newest": "datedesc", "oldest": "dateasc"})
 
+# ---------------------------------------------------------------- Zotero
+
+import contextlib  # noqa: E402
+import tempfile  # noqa: E402
+
+SAK = """<sak><tittel>Endringer i de faste komiteers sammensetning</tittel>
+<innstillingstekst>Innstilling fra valgkomiteen om endringer i de faste komiteers sammensetning</innstillingstekst>
+<henvisning>Innst. 450 S (2023-2024)</henvisning>
+<komite><id>VALG</id><navn>Valgkomiteen</navn></komite></sak>"""
+SAK8 = """<sak><tittel>Representantforslag fra stortingsrepresentantene Person A og Person B om x (Trukket)</tittel>
+<innstillingstekst></innstillingstekst><henvisning>Dokument 8:269 S (2024-2025)</henvisning>
+<komite><id>NAER</id><navn>Næringskomiteen</navn></komite></sak>"""
+
+
+def run_zotero(ref, title, sak, text, pdf=True):
+    page = (f"<title>{title} - stortinget.no</title>"
+            + ('<a href="/globalassets/pdf/x/doc.pdf">PDF</a>' if pdf else ""))
+    saved = st.fetch, st.case_of, st.doc_text
+    st.fetch = lambda u, binary=False: b"%PDF-1.4 fake" if binary else (sak if "sakid=" in u else page)
+    st.case_of = lambda r, ids: ("1", None)
+    st.doc_text = lambda r, url, page, meta: (text, False)
+    out = Path(tempfile.mkdtemp())
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf):
+            st.cmd_zotero(argparse.Namespace(ref=ref, out=str(out), title=None, date=None))
+    finally:
+        st.fetch, st.case_of, st.doc_text = saved
+    js = json.loads(next(out.glob("*.zotero.json")).read_text(encoding="utf-8"))
+    return sorted(p.name for p in out.iterdir()), js, buf.getvalue()
+
+
+files, js, printed = run_zotero("Innst. 450 S (2023-2024)", "Innst. 450 S (2023-2024)", SAK,
+                                "Til Stortinget\n\nOslo, i valgkomiteen, den 14. juni 2024\n\n**Person A** | **Person B**")
+check("Innst.: files", files, ["Innst_450_S_2023-2024.pdf", "Innst_450_S_2023-2024.rdf",
+                               "Innst_450_S_2023-2024.zotero.json"])
+check("Innst.: item as in the library", js["items"][0],
+      {"itemType": "bill", "title": "Innstilling fra valgkomiteen om endringer i de faste komiteers sammensetning",
+       "creators": [{"creatorType": "sponsor", "name": "Valgkomiteen"}], "code": "Innst.",
+       "billNumber": "450 S", "legislativeBody": "Stortinget", "session": "2023–2024",
+       "date": "2024-06-14",
+       "url": PUB + "Publikasjoner/Innstillinger/Stortinget/2023-2024/inns-202324-450s/",
+       "language": "no"})
+check("Innst.: PDF url for Zoteus", js["pdf"]["url"], "https://www.stortinget.no/globalassets/pdf/x/doc.pdf")
+
+files, js, printed = run_zotero("Dok. 8:269 S (2024-2025)", "Dokument 8:269 S (2024-2025)", SAK8,
+                                "Forslag\n\n10. april 2025\n\n**Person A** | **Person B**", pdf=False)
+it = js["items"][0]
+check("Dok. 8: case title, no (Trukket), no creators",
+      (it["title"], "creators" in it, it["code"], it["billNumber"], it["date"]),
+      ("Representantforslag fra stortingsrepresentantene Person A og Person B om x", False,
+       "Dokument", "8:269 S", "2025-04-10"))
+check("Dok. 8: withdrawn noted", "(Trukket)" in printed, True)
+check("Dok. 8: no PDF → notice", "PDF NOT ATTACHED" in printed, True)
+
+saved = st.fetch, st.case_of, st.doc_text
+st.fetch = lambda u, binary=False: SAK if "sakid=" in u else "<title>Innst. 450 S (2023-2024) - stortinget.no</title>"
+st.case_of = lambda r, ids: ("1", None)
+st.doc_text = lambda r, url, page, meta: ("no date here", False)
+try:
+    st.cmd_zotero(argparse.Namespace(ref="Innst. 450 S (2023-2024)", out=tempfile.mkdtemp(), title=None, date=None))
+    check("no signed date → stop and ask for --date", "no exit", "exit")
+except SystemExit as e:
+    check("no signed date → stop and ask for --date", "--date" in str(e.code), True)
+try:
+    st.cmd_zotero(argparse.Namespace(ref="Lovvedtak 5 (2024-2025)", out=".", title=None, date=None))
+    check("Lovvedtak refused", "no exit", "exit")
+except SystemExit as e:
+    check("Lovvedtak refused", "only" in str(e.code), True)
+st.fetch, st.case_of, st.doc_text = saved
+
 # ---------------------------------------------------------------- versions
 
 manifest = json.loads((SKILL.parents[1] / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))

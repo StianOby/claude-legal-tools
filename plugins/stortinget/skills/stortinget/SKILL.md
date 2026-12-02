@@ -7,11 +7,10 @@ description: >
   meeting date, S.tid. s. 3696), Lovvedtak, Besl. O., Dok. 8, Dok. 12,
   Dokumentserien (Dokument 3 Riksrevisjonen, Dokument 4 Sivilombudet …),
   innberetninger, stortingsvedtak (anmodningsvedtak), a case's saksgang, written
-  questions (Dokument nr. 15:2815, skriftlig spørsmål), interpellasjoner.
+  questions (Dokument nr. 15:2815, skriftlig spørsmål), interpellasjoner, Zotero items.
   Triggers: "hva sa komiteen i Innst. …", "finn debatten om …", "hva svarte
   statsråden på …", "vedtak nr. 18 (2024-2025)", a printed-page pinpoint, a
-  stortinget.no link. Authentic text; printed pages from the PDFs; no login, no
-  browser. Do NOT use first for: "forarbeidene til lov X" (lovdata-pro lists them,
+  stortinget.no link. Authentic text; printed pages from the PDFs; no login. Do NOT use first for: "forarbeidene til lov X" (lovdata-pro lists them,
   then hands the Storting documents back here); propositions, Meld. St., NOU
   (regjeringen); pre-1996 bills (lovdata-pro); statutes
   (lovdata-api); pre-1993 scans (stortinget-historisk).
@@ -103,6 +102,7 @@ python3 $S stid --session 2024-2025 --page 3696         # Stortingstidende page 
 python3 $S vedtak --session 2024-2025 --number 18
 python3 $S vedtak --session 2024-2025 --grep "korttidsutleie" --type ANMOD
 python3 $S list innstilling --session 2024-2025 --grep "^inns-202425-10"
+python3 $S zotero "Innst. 521 L (2024-2025)" --out "$(mktemp -d)"   # a Zotero item + PDF: zotero-ready.md
 ```
 
 REF can be a citation in any of the forms above (en dash or hyphen, `nr.`
@@ -238,6 +238,14 @@ item's number, run `debate` with that date: its outline lists each
   it on stortinget.no or ask the user for the citation.
 - `--grep` (in `vedtak` and `list`) is a Python regular expression,
   case-insensitive: `--grep "korttidsutleie|utleie av bolig"`.
+
+### Zotero
+
+For "Zotero-ready", "add Innst. … to my Zotero", "legg den inn i Zotero":
+read [`zotero-ready.md`](zotero-ready.md) first. `zotero` writes an
+innstilling or a Dokument 8/12 as a Zotero bill item (`.rdf` + the PDF);
+with the Zoteus tools (`zotero_*`) it can go straight into the library
+instead. **If the item ends up without its PDF, tell the user.**
 
 ## Errors
 

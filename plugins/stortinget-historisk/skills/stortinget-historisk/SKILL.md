@@ -5,7 +5,7 @@ description: >
   1814-2005, from the scanned archive on stortinget.no: a case in the main registers
   (hovedregistrene), its documents (Kongelige Propositioner, Indstillinger,
   Stortingstidende, Odelstingstidende, Dokumenter), a speaker's contributions
-  (talerregisteret), topics, and PDFs or images of printed page ranges. Triggers:
+  (talerregisteret), topics, PDFs or images of printed page ranges, Zotero items. Triggers:
   "St.forh. 1911", "S.tid. 1911 s. 425", "Indst. O. II", "innst. S. nr. 73 (1911)",
   "Storthingsforhandlinger 1830 Marts 225", "hva sa Stortinget om … i 1905", "hvem talte
   om … i 1880", a Stortingsforhandlinger/Lesevisning or Saksside link. Page images only
@@ -61,6 +61,7 @@ python3 $H pubs --session 1830 --heads --out /mnt/user-data/outputs   # 1814-184
 python3 $H pages "<Lesevisning link>" --printed 425-429 --at 424 --out /mnt/user-data/outputs
 python3 $H image "<Lesevisning link>" --printed 425 --out /mnt/user-data/outputs
 python3 $H image "<Lesevisning link>" --here --head      # the page the link opens (not for a 1993– innstilling: see below)
+python3 $H zotero "<Lesevisning link>" --cite "…" --title "…" --date YYYY-MM-DD --sponsor "…"   # zotero-ready.md
 ```
 
 `find`, `speaker` and `case` print links. A **Lesevisning link** opens a
@@ -155,6 +156,15 @@ Cite the printed series and page as the register does: *S.tid. 1911 s.
 *Storthingsforhandlinger 1830, Marts s. 225*. Give the `page view` link the
 output prints (`pages` and `image` both print one): it opens that page, not
 the volume. Say "Stortinget" is the source.
+
+## Zotero
+
+For "Zotero-ready", "add Ot.prp. nr. 23 (1961–62) to my Zotero": read
+[`zotero-ready.md`](zotero-ready.md) first. You read the title, date and
+sponsor off the page images; `zotero` makes the Zotero bill item (`.rdf` +
+the page images as a PDF). With the Zoteus tools (`zotero_*`) it can go
+straight into the library instead. **If the item ends up without its PDF,
+tell the user.**
 
 ## Errors
 
