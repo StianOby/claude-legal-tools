@@ -37,12 +37,15 @@ A cheaper variant to weigh: let the user name the groups worth searching
 dash ("1998–1999"), as the reference library and the regjeringen,
 stortinget and stortinget-historisk Zotero items do. The old recipe searched
 the session as cited ("1998-99") and relied on Zoteus's broadened search
-reaching `codeVolume`. Probes on the local API (2026-12-02): a whole session
-never matches, in any mode; a single year does in `everything` mode; the
-quoted number (`"71 L"`) with `qmode: "everything"` finds the item. §7 and
-`references/zoteus-prepworks.md` now search the quoted number first, then
-one year of the session, and still accept `codeVolume` and short sessions in
-older items.
+reaching `codeVolume`. Probes on the local API (2026-12-02): a short
+session ("1998-99") never matches; a full one ("1998–1999", also typed
+"1998-1999") does in `everything` mode, as does a single year; the quoted
+number (`"71 L"`) finds the item. 1.7.9 first said no session ever matches;
+corrected in 1.7.10 after testing the group library. §7 and
+`references/zoteus-prepworks.md` now search series, number and session
+together, each quoted (`"Ot.prp. nr." "3" "1998–1999"`: 1 hit; the number
+alone: many), then the number alone, then one year of the session, and
+still accept `codeVolume` and short sessions in older items.
 
 **regjeringen in §7.** Listed among the skills; its rows need the local
 shell and a connected folder, asked for up front like lovdata-api's; one
