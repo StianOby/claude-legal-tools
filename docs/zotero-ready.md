@@ -198,7 +198,16 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
   the library: `Prop.` + `71 L`, `Ot.prp. nr.` + `3`, `NOU` + `8` (no body,
   no session), `Innst.` + `450 S`, `Innst. O. nr.` + `60`, `Dokument` +
   `8:269 S`. Session in full with an en dash (`1998–1999`). Odelstinget for
-  Ot.prp., Ot.meld. and Innst. O.; Stortinget otherwise.
+  Ot.prp., Ot.meld. and Innst. O.; Stortinget otherwise. An NOU in parts
+  keeps its letter (`NOU 2001: 32 A` → `32 A`).
+- **Kept in step with lovdata-zotero** (the maintainer's private mapping of
+  Lovdata's metadata to the same `bill` items; compared 2026-12-02): the
+  same code, number, body and session for every series both cover, the
+  same sponsor rules apart from the NOU (below), and a final period
+  stripped from titles. Deliberate differences: lovdata-zotero names an
+  NOU's committee and turns Lovdata's `nb`/`nn` into `nb-NO`/`nn-NO`
+  (Lovdata's richer metadata should be imported as it is); the URL is each
+  source's own. Check that mapping when changing this one.
 - Scope: the library's series plus the same-shape ones without an example
   (St.prp., Meld. St., St.meld., Prop. S/LS, Innst. S. nr., Budsjett-innst.
   S.). Not: rundskriv, Lovvedtak/Besl. O., Dokumentserien, debates,
@@ -219,11 +228,13 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
 - Sponsor: the ministry; the committee for an innstilling (from the case
   API). **None for an NOU** (the committee is not in regjeringen.no's
   metadata; a guess from the letter was declined: style output does not
-  use it, the user may add it). None for Dokument 8/12, as in the library.
+  use it, the user may add it; kept after the lovdata-zotero comparison).
+  None for Dokument 8/12, as in the library.
 - Title: regjeringen's page header `<h2>` + " – " + `<h3>` subtitle (the
   `<h2>` as short title when there is a subtitle); stortinget's case API
   (`innstillingstekst` for an innstilling, `tittel` for Dok. 8/12, a trailing
-  "(Trukket)" dropped and reported).
+  "(Trukket)" dropped and reported). A final period is dropped unless it
+  ends an abbreviation ("mv.", "m.m.", an initial), as in lovdata-zotero.
 - stortinget-historisk is thin on purpose: the scans have no text, so Claude
   passes the citation, title, date and sponsor it reads; parsing the
   archive's publication titles across 1814–2005 was judged too flimsy. A

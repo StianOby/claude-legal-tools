@@ -1,6 +1,6 @@
 {
   "name": "stortinget-historisk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "The Storting's historical proceedings (Stortingsforhandlinger 1814-2005, scanned): register search, cases, speakers, and PDFs or images of printed page ranges, with page-number checks",
   "author": {
     "name": "Stian Øby Johansen",

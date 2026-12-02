@@ -94,9 +94,12 @@ def bill_fields(cite: str) -> Optional[dict]:
     """The citation's code, billNumber, legislativeBody and session, or None
     when the series is not one this module knows."""
     s = _dashes(cite)
-    m = re.match(r"NOU\s*(\d{4})\s*:\s*(\d+)", s, re.I)
+    # An NOU issued in parts keeps its letter: "NOU 2001: 32 A" -> "32 A", as
+    # lovdata-zotero maps Lovdata's nou-2001-32a. A capital standing alone, so
+    # "NOU 2022: 8 Ny minerallov" is not read as part N.
+    m = re.match(r"NOU\s*(\d{4})\s*:\s*(\d+)(?:\s*([A-Z])(?![^\W\d_]))?", s)
     if m:
-        return {"code": "NOU", "billNumber": str(int(m[2]))}
+        return {"code": "NOU", "billNumber": str(int(m[2])) + (f" {m[3]}" if m[3] else "")}
     for pat, code, fmt, body in _SERIES:
         m = re.match(pat, s, re.I)
         if not m:
@@ -141,6 +144,26 @@ def signed_date(text: str) -> Optional[str]:
     return found
 
 
+# Abbreviations a title may end with; their period stays ("… mv.").
+_ABBREV = {"mv", "mm", "osv", "ol", "etc", "jf", "jfr", "nr", "pkt", "mfl", "kap",
+           "art", "ca", "dvs", "evt", "flg", "ff", "bl", "fl", "st", "prp", "meld",
+           "innst", "dok", "sml", "bd", "vol", "no"}
+
+
+def strip_period(title: str) -> str:
+    """A final full stop dropped, as lovdata-zotero does with Lovdata's titles
+    (maintainer, 2026-12-02), unless it ends an abbreviation: a word in
+    _ABBREV, a word with a dot inside ("m.m.", "bl.a.", "f.eks."), or a
+    single letter (an initial)."""
+    t = title.rstrip()
+    if not t.endswith(".") or t.endswith(".."):
+        return t
+    word = re.split(r"[\s(\[]", t[:-1])[-1]
+    if "." in word or len(word) == 1 or word.lower() in _ABBREV:
+        return t
+    return t[:-1].rstrip()
+
+
 def bill_item(cite: str, title: str, date: Optional[str], url: Optional[str] = None,
               sponsor: Optional[str] = None, short_title: Optional[str] = None) -> dict:
     """The Zotero item. Raises ValueError for a citation bill_fields does not
@@ -148,7 +171,7 @@ def bill_item(cite: str, title: str, date: Optional[str], url: Optional[str] = N
     f = bill_fields(cite)
     if not f:
         raise ValueError(f"not a series this item maker knows: {cite!r}")
-    item: dict = {"itemType": "bill", "title": re.sub(r"\s+", " ", title).strip()}
+    item: dict = {"itemType": "bill", "title": strip_period(re.sub(r"\s+", " ", title).strip())}
     if sponsor:
         item["creators"] = [{"creatorType": "sponsor", "name": sponsor.strip()}]
     item.update(f)
@@ -156,8 +179,9 @@ def bill_item(cite: str, title: str, date: Optional[str], url: Optional[str] = N
         item["date"] = date
     if url:
         item["url"] = url
-    if short_title and short_title.strip() != item["title"]:
-        item["shortTitle"] = short_title.strip()
+    short = strip_period(short_title.strip()) if short_title else ""
+    if short and short != item["title"]:
+        item["shortTitle"] = short
     item["language"] = LANGUAGE
     return item
 

@@ -81,6 +81,28 @@ for cite, (code, num, body, sess) in cases.items():
           (code, num, body, sess))
 check("NOU 2023: 1", nb.bill_fields("NOU 2023: 1"), {"code": "NOU", "billNumber": "1"})
 check("NOU 1997:19", nb.bill_fields("NOU 1997:19"), {"code": "NOU", "billNumber": "19"})
+# A part keeps its letter (lovdata-zotero: nou-2001-32a -> "32 A"); a title
+# after the number is not a part.
+check("NOU part", nb.bill_fields("NOU 2001: 32 A"), {"code": "NOU", "billNumber": "32 A"})
+check("NOU part, no space", nb.bill_fields("NOU 2001:32B"), {"code": "NOU", "billNumber": "32 B"})
+check("NOU + title", nb.bill_fields("NOU 2022: 8 Ny minerallov"), {"code": "NOU", "billNumber": "8"})
+
+# A final period goes, unless it ends an abbreviation (maintainer, 2026-12-02).
+for raw, want in [
+    ("Lov om endringer i straffeloven.", "Lov om endringer i straffeloven"),
+    ("Endringer i matloven mv.", "Endringer i matloven mv."),
+    ("Endringer i skatteloven m.m.", "Endringer i skatteloven m.m."),
+    ("Om bl.a. tilsyn, jf. kap.", "Om bl.a. tilsyn, jf. kap."),
+    ("Forslag fra Ola N.", "Forslag fra Ola N."),
+    ("Lov om odelsretten (odelsloven).", "Lov om odelsretten (odelsloven)"),
+    ("Uten punktum", "Uten punktum"),
+]:
+    check(f"strip_period {raw!r}", nb.strip_period(raw), want)
+check("bill_item strips title and shortTitle",
+      {k: nb.bill_item("NOU 2001: 1", "Hoved. – Under.", None, short_title="Hoved.").get(k)
+       for k in ("title", "shortTitle")},
+      {"title": "Hoved. – Under", "shortTitle": "Hoved"})
+check("NOU + title I",nb.bill_fields("NOU 2022: 8 Innsyn"), {"code": "NOU", "billNumber": "8"})
 for other in ("Lovvedtak 5 (2024-2025)", "Dokument 3 (2024-2025)", "G-05/2025", "Rt. 1999 s. 1"):
     check(f"not a bill series: {other}", nb.bill_fields(other), None)
 try:
