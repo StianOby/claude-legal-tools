@@ -275,7 +275,8 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
   notes, creators, no full text; `server_localAPI.js` passes `qmode` on as
   `quicksearch-<qmode>`): 0.3–0.4 s for the same queries, same hits. Zoteus
   1.25.3 allows only `titleCreatorYear | everything`, so this waits on an
-  upstream change (issue drafted 2026-12-02). When a Zoteus release
+  upstream change: oscardvs/zoteus#127
+  (https://github.com/oscardvs/zoteus/issues/127, posted 2026-12-02). When a Zoteus release
   accepts `fields`: switch every identifier search to it, keep the series
   in `q` again, and keep `everything` only as a last resort for items whose
   identifier is in the PDF alone. Until then, kildesjekk 1.7.13 leaves the
