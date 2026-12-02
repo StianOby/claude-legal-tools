@@ -30,3 +30,24 @@ The draft, should this be taken up again:
 
 A cheaper variant to weigh: let the user name the groups worth searching
 (or none) at the start, instead of trying them all.
+
+## Preparatory works: search by number; regjeringen wired in (2026-12-02, 1.7.9)
+
+**Zotero lookup.** Bill items now keep the session in `session` with an en
+dash ("1998–1999"), as the reference library and the regjeringen,
+stortinget and stortinget-historisk Zotero items do. The old recipe searched
+the session as cited ("1998-99") and relied on Zoteus's broadened search
+reaching `codeVolume`. Probes on the local API (2026-12-02): a whole session
+never matches, in any mode; a single year does in `everything` mode; the
+quoted number (`"71 L"`) with `qmode: "everything"` finds the item. §7 and
+`references/zoteus-prepworks.md` now search the quoted number first, then
+one year of the session, and still accept `codeVolume` and short sessions in
+older items.
+
+**regjeringen in §7.** Listed among the skills; its rows need the local
+shell and a connected folder, asked for up front like lovdata-api's; one
+call per reference. Added checks: ministry and title against `doc`, a wrong
+Prop. letter (regjeringen 0.2.2's NOTE) as a citation format error,
+Prop. 1 S without a ministry as an ambiguous reference, finding a
+quotation's page with `pages REF 1-999`, a rundskriv's own date over the
+web date, and preliminary editions and correction letters.
