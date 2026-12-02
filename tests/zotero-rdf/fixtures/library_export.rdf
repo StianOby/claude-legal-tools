@@ -1,67 +1,117 @@
 <rdf:RDF
  xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
  xmlns:z="http://www.zotero.org/namespaces/export#"
- xmlns:dc="http://purl.org/dc/elements/1.1/"
  xmlns:bib="http://purl.org/net/biblio#"
- xmlns:dcterms="http://purl.org/dc/terms/"
  xmlns:foaf="http://xmlns.com/foaf/0.1/"
+ xmlns:dc="http://purl.org/dc/elements/1.1/"
  xmlns:prism="http://prismstandard.org/namespaces/1.2/basic/"
+ xmlns:dcterms="http://purl.org/dc/terms/"
  xmlns:vcard="http://nwalsh.com/rdf/vCard#">
-    <bib:Legislation rdf:about="http://data.europa.eu/eli/agree_internation/2001/258/oj">
+    <bib:Legislation rdf:about="#item_1">
         <z:itemType>statute</z:itemType>
-        <dc:title>Agreement between the European Community and the Republic of Iceland and the Kingdom of Norway concerning the criteria and mechanisms for establishing the State responsible for examining a request for asylum lodged in a Member State or in Iceland or Norway</dc:title>
-        <z:code>EUT 2001 L</z:code>
-        <dc:date>2001-04-01</dc:date>
-        <bib:pages>93/40</bib:pages>
-        <dc:identifier>
-            <dcterms:URI>
-                <rdf:value>http://data.europa.eu/eli/agree_internation/2001/258/oj</rdf:value>
-            </dcterms:URI>
-        </dc:identifier>
-        <dcterms:dateSubmitted>2026-01-27 18:19:30</dcterms:dateSubmitted>
-        <z:shortTitle>Dublin-tilknytningsavtalen</z:shortTitle>
-        <z:language>English</z:language>
-        <dc:description>type:treaty
-available-date:2001-01-19</dc:description>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Stortinget</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:relation rdf:resource="#item_6"/>
+        <dc:relation rdf:resource="#item_8"/>
+        <dc:relation rdf:resource="#item_7"/>
+        <dc:title>om mineralvirksomhet og forvaltning av mineralressurser</dc:title>
+        <z:code>Lov</z:code>
+        <z:codeNumber>107</z:codeNumber>
+        <dc:date>2025-06-20</dc:date>
+        <z:shortTitle>mineralloven</z:shortTitle>
+        <z:language>no</z:language>
     </bib:Legislation>
     <bib:Legislation rdf:about="#item_2">
+        <z:itemType>statute</z:itemType>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                        <foaf:surname>Nærings- og fiskeridepartementet</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>til mineralloven</dc:title>
+        <z:code>Forskrift</z:code>
+        <z:codeNumber>1842</z:codeNumber>
+        <prism:number>FOR-2009-12-23-1842</prism:number>
+        <dc:date>2009-12-23</dc:date>
+        <z:language>no</z:language>
+        <dc:description>type:regulation</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="#item_3">
+        <z:itemType>statute</z:itemType>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Helse- og omsorgsdepartementet</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>om organisering av medisinsk og helsefaglig forskning</dc:title>
+        <z:code>Forskrift</z:code>
+        <z:codeNumber>955</z:codeNumber>
+        <prism:number>FOR-2009-07-01-955</prism:number>
+        <dc:date>2009-07-01</dc:date>
+        <z:language>no</z:language>
+        <dc:description>type:regulation</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="#item_4">
+        <z:itemType>statute</z:itemType>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Stortinget</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>om medisinsk og helsefaglig forskning</dc:title>
+        <dcterms:abstract>Helse- og omsorgsrett
+Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
+        <z:code>Lov</z:code>
+        <z:codeNumber>44</z:codeNumber>
+        <dc:date>2008-06-20</dc:date>
+        <z:shortTitle>helseforskningsloven</z:shortTitle>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://lovdata.no/pro/#document/INNST/forarbeid/inns-450-s-202324">
         <z:itemType>bill</z:itemType>
         <z:sponsors>
             <rdf:Seq>
                 <rdf:li>
                     <foaf:Person>
-                       <foaf:surname>Minerallovutvalget</foaf:surname>
+                       <foaf:surname>Valgkomiteen</foaf:surname>
                     </foaf:Person>
                 </rdf:li>
             </rdf:Seq>
         </z:sponsors>
-        <dc:relation rdf:resource="#item_26"/>
-        <dc:relation rdf:resource="#item_4"/>
-        <dc:relation rdf:resource="#item_13"/>
-        <dc:subject>NOU</dc:subject>
-        <dc:title>Ny minerallov</dc:title>
-        <prism:number>8</prism:number>
-        <z:code>NOU</z:code>
-        <dc:date>2022-07-01</dc:date>
-        <z:language>nb-NO</z:language>
-    </bib:Legislation>
-    <bib:Legislation rdf:about="https://lovdata.no/pro/#document/REPFOR/forarbeid/dok8-49-199192">
-        <z:itemType>bill</z:itemType>
-        <dc:subject>Representantforslag</dc:subject>
-        <dc:title>Forslag fra stortingsrepresentantene Erna Solberg, Annelise Høegh og Harald Ellefsen om å endre lov om markedsføring</dc:title>
-        <prism:number>8:49</prism:number>
-        <z:code>Dokument</z:code>
+        <dc:subject>Innstilling</dc:subject>
+        <dc:title>Innstilling fra valgkomiteen om endringer i de faste komiteers sammensetning</dc:title>
+        <prism:number>450 S</prism:number>
+        <z:code>Innst.</z:code>
         <z:authority>Stortinget</z:authority>
-        <z:session>1991–1992</z:session>
-        <dc:date>1992-09-18</dc:date>
+        <z:session>2023–2024</z:session>
+        <dc:date>2024-06-14</dc:date>
         <dc:identifier>
             <dcterms:URI>
-                <rdf:value>https://lovdata.no/pro/#document/REPFOR/forarbeid/dok8-49-199192</rdf:value>
+                <rdf:value>https://lovdata.no/pro/#document/INNST/forarbeid/inns-450-s-202324</rdf:value>
             </dcterms:URI>
         </dc:identifier>
         <z:language>no</z:language>
     </bib:Legislation>
-    <bib:Legislation rdf:about="#item_4">
+    <bib:Legislation rdf:about="#item_6">
         <z:itemType>bill</z:itemType>
         <z:sponsors>
             <rdf:Seq>
@@ -72,9 +122,9 @@ available-date:2001-01-19</dc:description>
                 </rdf:li>
             </rdf:Seq>
         </z:sponsors>
-        <dc:relation rdf:resource="#item_13"/>
-        <dc:relation rdf:resource="#item_2"/>
-        <dc:relation rdf:resource="#item_26"/>
+        <dc:relation rdf:resource="#item_8"/>
+        <dc:relation rdf:resource="#item_7"/>
+        <dc:relation rdf:resource="#item_1"/>
         <dc:subject>Proposisjon</dc:subject>
         <dc:title>Lov om mineralvirksomhet og forvaltning av mineralressurser (mineralloven)</dc:title>
         <prism:number>71 L</prism:number>
@@ -82,9 +132,53 @@ available-date:2001-01-19</dc:description>
         <z:authority>Stortinget</z:authority>
         <z:session>2024–2025</z:session>
         <dc:date>2025-03-28</dc:date>
-        <z:language>nb-NO</z:language>
+        <z:language>no</z:language>
     </bib:Legislation>
-    <bib:Legislation rdf:about="#item_5">
+    <bib:Legislation rdf:about="#item_7">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Minerallovutvalget</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </z:sponsors>
+        <dc:relation rdf:resource="#item_1"/>
+        <dc:relation rdf:resource="#item_6"/>
+        <dc:relation rdf:resource="#item_8"/>
+        <dc:subject>NOU</dc:subject>
+        <dc:title>Ny minerallov</dc:title>
+        <prism:number>8</prism:number>
+        <z:code>NOU</z:code>
+        <dc:date>2022-07-01</dc:date>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="#item_8">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Næringskomiteen</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </z:sponsors>
+        <dc:relation rdf:resource="#item_7"/>
+        <dc:relation rdf:resource="#item_1"/>
+        <dc:relation rdf:resource="#item_6"/>
+        <dc:subject>Innstilling</dc:subject>
+        <dc:title>Innstilling fra næringskomiteen om Lov om mineralvirksomhet og forvaltning av mineralressurser (mineralloven)</dc:title>
+        <prism:number>521 L</prism:number>
+        <z:code>Innst.</z:code>
+        <z:authority>Stortinget</z:authority>
+        <z:session>2024–2025</z:session>
+        <dc:date>2025-06-03</dc:date>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="#item_9">
         <z:itemType>bill</z:itemType>
         <z:sponsors>
             <rdf:Seq>
@@ -102,7 +196,95 @@ available-date:2001-01-19</dc:description>
         <z:authority>Odelstinget</z:authority>
         <z:session>1961–1962</z:session>
         <dc:date>1962-01-05</dc:date>
-        <z:language>nb-NO</z:language>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="#item_10">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Justis- og politidepartementet</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </z:sponsors>
+        <dc:subject>Proposisjon</dc:subject>
+        <dc:title>Om lov om styrking av menneskerettighetenes stilling i norsk rett (menneskerettsloven)</dc:title>
+        <prism:number>3</prism:number>
+        <z:code>Ot.prp. nr.</z:code>
+        <z:authority>Odelstinget</z:authority>
+        <z:session>1998–1999</z:session>
+        <dc:date>1998-10-09</dc:date>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/agree_internation/2001/258/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Agreement between the European Community and the Republic of Iceland and the Kingdom of Norway concerning the criteria and mechanisms for establishing the State responsible for examining a request for asylum lodged in a Member State or in Iceland or Norway</dc:title>
+        <z:code>OJ 2001 L</z:code>
+        <z:codeNumber>93</z:codeNumber>
+        <dc:date>2001-04-01</dc:date>
+        <bib:pages>40-47</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>http://data.europa.eu/eli/agree_internation/2001/258/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-01-27 18:19:30</dcterms:dateSubmitted>
+        <z:shortTitle>Dublin-tilknytningsavtalen</z:shortTitle>
+        <z:language>en</z:language>
+        <dc:description>type:treaty
+available-date:2001-01-19
+event-date: 2001-04-03</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/convention/2000/922/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Convention implementing the Schengen Agreement of 14 June 1985 between the Governments of the States of the Benelux Economic Union, the Federal Republic of Germany and the French Republic on the gradual abolition of checks at their common borders</dc:title>
+        <z:code>OJ 2000 L</z:code>
+        <z:codeNumber>239</z:codeNumber>
+        <dc:date>1995-03-26</dc:date>
+        <bib:pages>19-62</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>http://data.europa.eu/eli/convention/2000/922/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 22:08:00</dcterms:dateSubmitted>
+        <z:shortTitle>Convention implementing the Schengen Agreement</z:shortTitle>
+        <z:language>en</z:language>
+        <dc:description>type: treaty
+available-date: 1990-06-19
+event-date: 2000-09-22</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://lovdata.no/pro/TRAKTAT/traktat/2015-07-02-13">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Avtale mellom Norge og Sverige om Den nye Svinesundsforbindelsen</dc:title>
+        <prism:number>Overenskomster med fremmede stater 2015, s. 302</prism:number>
+        <dc:date>2015-10-30</dc:date>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://lovdata.no/pro/TRAKTAT/traktat/2015-07-02-13</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-02-10 00:00:00</dcterms:dateSubmitted>
+        <dc:description>type: treaty
+available-date: 2015-07-02</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://lovdata.no/pro/#document/REPFOR/forarbeid/dok8-49-199192">
+        <z:itemType>bill</z:itemType>
+        <dc:subject>Representantforslag</dc:subject>
+        <dc:title>Forslag fra stortingsrepresentantene Erna Solberg, Annelise Høegh og Harald Ellefsen om å endre lov om markedsføring</dc:title>
+        <prism:number>8:49</prism:number>
+        <z:code>Dokument</z:code>
+        <z:authority>Stortinget</z:authority>
+        <z:session>1991–1992</z:session>
+        <dc:date>1992-09-18</dc:date>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://lovdata.no/pro/#document/REPFOR/forarbeid/dok8-49-199192</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <z:language>no</z:language>
     </bib:Legislation>
     <bib:Legislation rdf:about="https://lovdata.no/pro/#document/INNST/forarbeid/inns-o-60-197374">
         <z:itemType>bill</z:itemType>
@@ -128,26 +310,6 @@ available-date:2001-01-19</dc:description>
             </dcterms:URI>
         </dc:identifier>
         <z:language>no</z:language>
-    </bib:Legislation>
-    <bib:Legislation rdf:about="#item_7">
-        <z:itemType>bill</z:itemType>
-        <z:sponsors>
-            <rdf:Seq>
-                <rdf:li>
-                    <foaf:Person>
-                       <foaf:surname>Justis- og politidepartementet</foaf:surname>
-                    </foaf:Person>
-                </rdf:li>
-            </rdf:Seq>
-        </z:sponsors>
-        <dc:subject>Proposisjon</dc:subject>
-        <dc:title>Om lov om styrking av menneskerettighetenes stilling i norsk rett (menneskerettsloven)</dc:title>
-        <prism:number>3</prism:number>
-        <z:code>Ot.prp. nr.</z:code>
-        <z:authority>Odelstinget</z:authority>
-        <z:session>1998–1999</z:session>
-        <dc:date>1998-10-09</dc:date>
-        <z:language>nb-NO</z:language>
     </bib:Legislation>
     <bib:Legislation rdf:about="https://lovdata.no/pro/#document/PROP/forarbeid/otprp-87-199798">
         <z:itemType>bill</z:itemType>
@@ -225,31 +387,6 @@ available-date:2001-01-19</dc:description>
         </dc:identifier>
         <z:language>no</z:language>
     </bib:Legislation>
-    <bib:Legislation rdf:about="https://lovdata.no/pro/#document/INNST/forarbeid/inns-450-s-202324">
-        <z:itemType>bill</z:itemType>
-        <z:sponsors>
-            <rdf:Seq>
-                <rdf:li>
-                    <foaf:Person>
-                       <foaf:surname>Valgkomiteen</foaf:surname>
-                    </foaf:Person>
-                </rdf:li>
-            </rdf:Seq>
-        </z:sponsors>
-        <dc:subject>Innstilling</dc:subject>
-        <dc:title>Innstilling fra valgkomiteen om endringer i de faste komiteers sammensetning</dc:title>
-        <prism:number>450 S</prism:number>
-        <z:code>Innst.</z:code>
-        <z:authority>Stortinget</z:authority>
-        <z:session>2023–2024</z:session>
-        <dc:date>2024-06-14</dc:date>
-        <dc:identifier>
-            <dcterms:URI>
-                <rdf:value>https://lovdata.no/pro/#document/INNST/forarbeid/inns-450-s-202324</rdf:value>
-            </dcterms:URI>
-        </dc:identifier>
-        <z:language>nb-NO</z:language>
-    </bib:Legislation>
     <bib:Legislation rdf:about="https://lovdata.no/pro/#document/GLFOR/forarbeid/dok12-39-202324">
         <z:itemType>bill</z:itemType>
         <dc:subject>Grunnlovsforslag</dc:subject>
@@ -265,29 +402,6 @@ available-date:2001-01-19</dc:description>
             </dcterms:URI>
         </dc:identifier>
         <z:language>no</z:language>
-    </bib:Legislation>
-    <bib:Legislation rdf:about="#item_13">
-        <z:itemType>bill</z:itemType>
-        <z:sponsors>
-            <rdf:Seq>
-                <rdf:li>
-                    <foaf:Person>
-                       <foaf:surname>Næringskomiteen</foaf:surname>
-                    </foaf:Person>
-                </rdf:li>
-            </rdf:Seq>
-        </z:sponsors>
-        <dc:relation rdf:resource="#item_2"/>
-        <dc:relation rdf:resource="#item_26"/>
-        <dc:relation rdf:resource="#item_4"/>
-        <dc:subject>Innstilling</dc:subject>
-        <dc:title>Innstilling fra næringskomiteen om Lov om mineralvirksomhet og forvaltning av mineralressurser (mineralloven)</dc:title>
-        <prism:number>521 L</prism:number>
-        <z:code>Innst.</z:code>
-        <z:authority>Stortinget</z:authority>
-        <z:session>2024–2025</z:session>
-        <dc:date>2025-06-03</dc:date>
-        <z:language>nb-NO</z:language>
     </bib:Legislation>
     <bib:Legislation rdf:about="https://lovdata.no/pro/#document/REPFOR/forarbeid/representantforslag-269-202425">
         <z:itemType>bill</z:itemType>
@@ -367,43 +481,6 @@ available-date:2001-01-19</dc:description>
         </dc:identifier>
         <z:language>no</z:language>
     </bib:Legislation>
-    <bib:Legislation rdf:about="http://data.europa.eu/eli/convention/2000/922/oj">
-        <z:itemType>statute</z:itemType>
-        <dc:title>Convention implementing the Schengen Agreement of 14 June 1985 between the Governments of the States of the Benelux Economic Union, the Federal Republic of Germany and the French Republic on the gradual abolition of checks at their common borders</dc:title>
-        <z:code>EUT 2000 L</z:code>
-        <dc:date>26/03/1995</dc:date>
-        <bib:pages>239/19</bib:pages>
-        <dc:identifier>
-            <dcterms:URI>
-                <rdf:value>http://data.europa.eu/eli/convention/2000/922/oj</rdf:value>
-            </dcterms:URI>
-        </dc:identifier>
-        <dcterms:dateSubmitted>2026-06-09 21:42:24</dcterms:dateSubmitted>
-        <z:shortTitle>Convention implementing the Schengen Agreement</z:shortTitle>
-        <z:language>en</z:language>
-        <dc:description>type: treaty
-available-date: 1990-06-19</dc:description>
-    </bib:Legislation>
-    <bib:Legislation rdf:about="#item_19">
-        <z:itemType>statute</z:itemType>
-        <bib:authors>
-            <rdf:Seq>
-                <rdf:li>
-                    <foaf:Person>
-                       <foaf:surname>Stortinget</foaf:surname>
-                    </foaf:Person>
-                </rdf:li>
-            </rdf:Seq>
-        </bib:authors>
-        <dc:title>om medisinsk og helsefaglig forskning</dc:title>
-        <dcterms:abstract>Helse- og omsorgsrett
-Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
-        <z:code>Lov</z:code>
-        <z:codeNumber>44</z:codeNumber>
-        <dc:date>2008-06-20</dc:date>
-        <z:shortTitle>helseforskningsloven</z:shortTitle>
-        <z:language>nb-NO</z:language>
-    </bib:Legislation>
     <bib:Book rdf:about="urn:isbn:978-3-8452-7579-6">
         <z:itemType>book</z:itemType>
         <dc:publisher>
@@ -462,21 +539,7 @@ The commentary focuses on the EEA rules on free movement of goods, movement of p
         <z:language>en</z:language>
         <z:libraryCatalog>Crossref</z:libraryCatalog>
     </bib:Book>
-    <bib:Legislation rdf:about="https://lovdata.no/pro/TRAKTAT/traktat/2015-07-02-13">
-        <z:itemType>statute</z:itemType>
-        <dc:title>Avtale mellom Norge og Sverige om Den nye Svinesundsforbindelsen</dc:title>
-        <prism:number>Overenskomster med fremmede stater 2015, s. 302</prism:number>
-        <dc:date>2015-10-30</dc:date>
-        <dc:identifier>
-            <dcterms:URI>
-                <rdf:value>https://lovdata.no/pro/TRAKTAT/traktat/2015-07-02-13</rdf:value>
-            </dcterms:URI>
-        </dc:identifier>
-        <dcterms:dateSubmitted>2026-02-10 00:00:00</dcterms:dateSubmitted>
-        <dc:description>Type: treaty
-available-date: 2015-07-02</dc:description>
-    </bib:Legislation>
-    <bib:Document rdf:about="#item_22">
+    <bib:Document rdf:about="#item_25">
         <z:itemType>case</z:itemType>
         <dcterms:isPartOf>
             <bib:CourtReporter>
@@ -505,44 +568,7 @@ available-date: 2015-07-02</dc:description>
         <dc:description>Rt. 2000 s. 1811 (Finanger I)</dc:description>
         <z:displayTitle>Rt. 2000 s. 1811 (Finanger I) (Rt.)</z:displayTitle>
     </bib:Document>
-    <bib:Legislation rdf:about="#item_23">
-        <z:itemType>statute</z:itemType>
-        <bib:authors>
-            <rdf:Seq>
-                <rdf:li>
-                    <foaf:Person>
-                       <foaf:surname>Helse- og omsorgsdepartementet</foaf:surname>
-                    </foaf:Person>
-                </rdf:li>
-            </rdf:Seq>
-        </bib:authors>
-        <dc:title>om organisering av medisinsk og helsefaglig forskning</dc:title>
-        <z:code>Forskrift</z:code>
-        <z:codeNumber>955</z:codeNumber>
-        <prism:number>FOR-2009-07-01-955</prism:number>
-        <dc:date>2009-07-01</dc:date>
-        <z:language>nb-NO</z:language>
-        <dc:description>type:regulation</dc:description>
-    </bib:Legislation>
-    <bib:Legislation rdf:about="#item_24">
-        <z:itemType>statute</z:itemType>
-        <bib:authors>
-            <rdf:Seq>
-                <rdf:li>
-                    <foaf:Person>
-                        <foaf:surname>Nærings- og fiskeridepartementet</foaf:surname>
-                    </foaf:Person>
-                </rdf:li>
-            </rdf:Seq>
-        </bib:authors>
-        <dc:title>til mineralloven</dc:title>
-        <z:code>Forskrift</z:code>
-        <z:codeNumber>1842</z:codeNumber>
-        <prism:number>FOR-2009-12-23-1842</prism:number>
-        <dc:date>2009-12-23</dc:date>
-        <dc:description>type:regulation</dc:description>
-    </bib:Legislation>
-    <bib:Document rdf:about="#item_25">
+    <bib:Document rdf:about="#item_26">
         <z:itemType>case</z:itemType>
         <dcterms:isPartOf>
             <bib:CourtReporter>
@@ -564,26 +590,6 @@ available-date: 2015-07-02</dc:description>
         <bib:pages>1</bib:pages>
         <z:displayTitle>RG 1966 s. 1 (RG)</z:displayTitle>
     </bib:Document>
-    <bib:Legislation rdf:about="#item_26">
-        <z:itemType>statute</z:itemType>
-        <bib:authors>
-            <rdf:Seq>
-                <rdf:li>
-                    <foaf:Person>
-                       <foaf:surname>Stortinget</foaf:surname>
-                    </foaf:Person>
-                </rdf:li>
-            </rdf:Seq>
-        </bib:authors>
-        <dc:relation rdf:resource="#item_4"/>
-        <dc:relation rdf:resource="#item_13"/>
-        <dc:relation rdf:resource="#item_2"/>
-        <dc:title>om mineralvirksomhet og forvaltning av mineralressurser</dc:title>
-        <z:code>Lov</z:code>
-        <z:codeNumber>107</z:codeNumber>
-        <dc:date>2025-06-20</dc:date>
-        <z:shortTitle>mineralloven</z:shortTitle>
-    </bib:Legislation>
     <bib:Document rdf:about="#item_27">
         <z:itemType>case</z:itemType>
         <dcterms:isPartOf>
