@@ -54,3 +54,11 @@ Prop. letter (regjeringen 0.2.2's NOTE) as a citation format error,
 Prop. 1 S without a ministry as an ambiguous reference, finding a
 quotation's page with `pages REF 1-999`, a rundskriv's own date over the
 web date, and preliminary editions and correction letters.
+
+## No connected folder: government documents go to lovdata-pro (2026-12-02, 1.7.11)
+
+Maintainer's decision: when the user declines a connected folder, the
+government-document rows (Prop., Ot.prp., St.prp., St.meld., NOU, rundskriv)
+are checked in lovdata-pro, as when regjeringen is not installed, and the
+reply says the text is Lovdata's. Meld. St. (not in the lovdata-pro skill)
+stays "source unavailable". Statutes and Bokhylla books keep the strict rule.
