@@ -364,6 +364,15 @@ nou = gov_page("NOU 1997: 19", "NOU", "Justis- og politidepartementet", "1997-05
                 "Avgitt til Justis- og politidepartementet 27 mai 1997"],
                [("Dokumentet i pdf-format", "/contentassets/a/no/pdfa/nou199719970019000dddpdfa.pdf")])
 check("header titles", rg.header_titles(nou), ("Et bedre personvern", "forslag til lov"))
+budget_ls = gov_page("Prop. 1 LS (2024&#x2013;2025)", "Proposisjon", "Finansdepartementet", "2024-10-07",
+                     '<h2 class="subheader">For budsjett&#xE5;ret 2025 &#x2014; Skatter og avgifter 2025</h2>',
+                     [], [])
+check("budget label dropped", rg.header_titles(budget_ls), ("Skatter og avgifter 2025", ""))
+budget_s = gov_page("Prop. 1 S (2024&#x2013;2025)", "Proposisjon", "Utenriksdepartementet", "2024-10-07",
+                    '<h2 class="subheader">For budsjett&#xE5;ret 2025 under Utenriksdepartementet</h2>'
+                    '<h3>Utgiftskapitler: 100&#x2013;179</h3>', [], [])
+check("ministry budget title kept", rg.header_titles(budget_s),
+      ("For budsjettåret 2025 under Utenriksdepartementet", "Utgiftskapitler: 100–179"))
 prop = gov_page("Ot.prp. nr. 3 (1998-99)", "Proposisjon", "Justis- og politidepartementet", "1998-10-01",
                 '<h2 class="subheader">Om lov om  styrking</h2>',
                 ["Tilråding fra Justis- og politidepartementet av 9. oktober 1998, godkjent i statsråd samme dag."],

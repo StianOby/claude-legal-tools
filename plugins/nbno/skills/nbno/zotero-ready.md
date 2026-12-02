@@ -294,6 +294,10 @@ and `pdf`. Then:
    collection. For a group, take its numeric `library_id` from
    `zotero_groups` and pass it with `library_type: "group"`. Take collection
    keys from `zotero_list_collections` for the same library.
+   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
+   web API key's right): through the desktop app, items and files are
+   still written. A group without file storage takes no PDF: then tell
+   the user the item has no PDF.
 3. **Duplicates.** `zotero_search_items` with the ISBN when the item has
    one (it also finds copies entered by hand), otherwise the surname and a
    title word, with `itemType: "book"`. If an existing item

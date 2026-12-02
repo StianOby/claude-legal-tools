@@ -42,6 +42,11 @@ Claude loads only for Zotero requests, so the main SKILL.md stays short.
   `get_device_info.connectedFolders` gives the real host path. The copy is
   left in the folder: nothing in the connected folder is ever deleted.
   Verified 2026-10-21 with a 22 MB UNTS slice.
+- **Group libraries:** `zotero_groups` may report `canWrite: false` (the
+  web API key's rights); through the desktop app's local API, Zoteus still
+  creates items and attaches files. A group without file storage takes no
+  attached file, so the PDF is missing there and the usual "no PDF" message
+  applies (Cowork test 2026-12-02).
 - **250 MiB:** the largest size `SendUserFile` and `device_commit_files`
   have been tested with (2026-11-27); `device_commit_files` takes an
   outputs path only up to 25 MiB, a `fileUuid` from `SendUserFile` above it.
@@ -233,7 +238,12 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
   use it, the user may add it; kept after the lovdata-zotero comparison).
   None for Dokument 8/12, as in the library.
 - Title: regjeringen's page header `<h2>` + " – " + `<h3>` subtitle (the
-  `<h2>` as short title when there is a subtitle); stortinget's case API
+  `<h2>` as short title when there is a subtitle). A budget label before
+  an em dash in the `<h2>` is dropped ("For budsjettåret 2025 — Skatter og
+  avgifter 2025" → "Skatter og avgifter 2025", the front page's and
+  Lovdata's title; Prop. 1 LS 2010–11 and from 2016–17, Gul bok,
+  Svalbardbudsjettet; found in a Cowork test 2026-12-02); "For
+  budsjettåret 2025 under …" + `<h3>` is kept. Stortinget's case API
   (`innstillingstekst` for an innstilling, `tittel` for Dok. 8/12, a trailing
   "(Trukket)" dropped and reported). A final period is dropped unless it
   ends an abbreviation ("mv.", "m.m.", an initial), as in lovdata-zotero.
@@ -241,10 +251,13 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
   passes the citation, title, date and sponsor it reads; parsing the
   archive's publication titles across 1814–2005 was judged too flimsy. A
   bound volume (Dok. 8 before 1993) needs `--positions` or `--no-pdf`.
-- Duplicates: `q` = the quoted bill number with `qmode: "everything"`
-  (tested against a real library 2026-12-02: the default
-  `titleCreatorYear` finds nothing, `everything` finds the number; the
-  session is not searched), then confirm code and session.
+- Duplicates: `q` = code, bill number and session, each quoted
+  (`"Prop." "1 LS" "2024–2025"`; NOU: the year of the date), with `qmode:
+  "everything"`, then confirm code, number and session. Tested against the
+  group library 2026-12-02: the default `titleCreatorYear` finds nothing;
+  quoted parts are ANDed but match substrings; the quoted number alone
+  (`"1"`) hit 22 bills (Cowork test), the three parts 1 each (8 cases); the
+  session is searched, and `"2024-2025"` also finds `2024–2025`.
 
 ## Still open
 

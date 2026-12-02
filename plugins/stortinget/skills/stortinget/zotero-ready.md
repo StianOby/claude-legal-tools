@@ -77,12 +77,19 @@ offer the direct import below.
    collection (group: numeric `library_id` from `zotero_groups` with
    `library_type: "group"`; collection keys from `zotero_list_collections`
    for that library).
-3. **Duplicates:** search by the bill number, never the title:
-   `zotero_search_items` with `q` = the Bill Number **in double quotes**
-   (`"521 L"`, `"8:269 S"`), `itemType: "bill"` and `qmode: "everything"`
-   (the number is not in the title; without `everything` nothing is
-   found). A hit is the same document only when its Code and Session match
-   too. If it is, show it and ask: add the PDF to it, or create a new item.
+   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
+   web API key's right): through the desktop app, items and files are
+   still written. A group without file storage takes no PDF: then tell
+   the user the item has no PDF.
+3. **Duplicates:** search by the citation, never the title:
+   `zotero_search_items` with `q` = Code, Bill Number and Session, **each
+   in double quotes** (`"Innst." "521 L" "2024–2025"`, `"Dokument" "8:269 S"
+   "2024–2025"`), `itemType: "bill"` and `qmode: "everything"` (the number
+   is not in the title; without `everything` nothing is found). Every
+   quoted part must match, but each may match inside a longer word
+   (`"Innst."` in `Budsjett-innst.`, `"1"` in `521`), so a hit is the same
+   document only when its Code, Bill Number and Session match exactly. If
+   it is, show it and ask: add the PDF to it, or create a new item.
 4. **Ask before writing:** "Save *<citation>* to <library / collection>?"
 5. `zotero_create_items` with the `items` array from the JSON unchanged
    (add `collections` if chosen). Note the new item's key.

@@ -119,6 +119,10 @@ to the item afterwards. Say that the cut is too large to hand over.
    collection (group: numeric `library_id` from `zotero_groups` with
    `library_type: "group"`; collection keys from `zotero_list_collections`
    for that library).
+   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
+   web API key's right): through the desktop app, items and files are
+   still written. A group without file storage takes no PDF: then tell
+   the user the item has no PDF.
 3. **Duplicates:** search by the registration number, not the title: titles
    of treaties are generic and a full-text search for one gives hundreds of
    hits. `zotero_search_items` with `q` = the number **without its series**

@@ -52,6 +52,9 @@ What the item holds:
 - **NOU:** the committee that wrote it is not in regjeringen.no's metadata,
   so Sponsor stays empty. Tell the user they can add it (it is named in the
   letter to the ministry, `[ch 1]`), e.g. "Minerallovutvalget".
+- **Budget label dropped:** regjeringen.no's "For budsjettåret 2025 —
+  Skatter og avgifter 2025" (Prop. 1 LS, Gul bok) becomes "Skatter og
+  avgifter 2025", the title on the document's front page.
 - **The title is regjeringen.no's**, which can differ by a word from
   Lovdata's (Ot.meld. nr. 1 (2006–2007): "tilbaketrekning", Lovdata
   "tilbaketrekking").
@@ -78,13 +81,19 @@ offer the direct import below.
    collection (group: numeric `library_id` from `zotero_groups` with
    `library_type: "group"`; collection keys from `zotero_list_collections`
    for that library).
-3. **Duplicates:** search by the bill number, never the title:
-   `zotero_search_items` with `q` = the Bill Number **in double quotes**
-   (`"71 L"`, `"19"`), `itemType: "bill"` and `qmode: "everything"` (the
-   number is not in the title; without `everything` nothing is found). A
-   bare number matches many items: a hit is the same document only when
-   its Code and Session (for an NOU: Code and the year of Date) match too.
-   If it is, show it and ask: add the PDF to it, or create a new item.
+   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
+   web API key's right): through the desktop app, items and files are
+   still written. A group without file storage takes no PDF: then tell
+   the user the item has no PDF.
+3. **Duplicates:** search by the citation, never the title:
+   `zotero_search_items` with `q` = Code, Bill Number and Session, **each
+   in double quotes** (`"Prop." "71 L" "2024–2025"`; an NOU: `"NOU" "19"
+   "1997"`, the year of Date), `itemType: "bill"` and `qmode: "everything"`
+   (the number is not in the title; without `everything` nothing is
+   found). Every quoted part must match, but each may match inside a
+   longer word (`"1"` in `71`), so a hit is the same document only when
+   its Code, Bill Number and Session match exactly. If it is, show it and
+   ask: add the PDF to it, or create a new item.
 4. **Ask before writing:** "Save *<citation>* to <library / collection>?"
 5. Read `<base>.zotero.json` (`cat` in `device_bash`) and call
    `zotero_create_items` with its `items` array unchanged (add

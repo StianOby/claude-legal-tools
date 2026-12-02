@@ -52,8 +52,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.2.2"
-UA = "regjeringen-skill/0.2.2 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.3"
+UA = "regjeringen-skill/0.2.3 (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.regjeringen.no"
 SCRIPTS = Path(__file__).resolve().parent
 CONSTRAINTS = SCRIPTS / "requirements.txt"
@@ -1182,13 +1182,18 @@ def cmd_pdf(a):
 
 def header_titles(page):
     """The page header's title (<h2 class="subheader">) and subtitle (<h3>,
-    its leading dash dropped): 'Et bedre personvern', 'forslag til lov …'."""
+    its leading dash dropped): 'Et bedre personvern', 'forslag til lov …'.
+    A budget label before an em dash is dropped: 'For budsjettåret 2025 —
+    Skatter og avgifter 2025' (Prop. 1 LS, Gul bok, Svalbardbudsjettet) is
+    'Skatter og avgifter 2025', the title on the front page and spine and
+    Lovdata's (lovdata-zotero); 'For budsjettåret 2025 under …' is kept."""
     hd = re.search(r'<header class="article-header">(.*?)</header>', page, re.S)
     hd = hd[1] if hd else ""
     t = re.search(r'<h2 class="subheader">(.*?)</h2>', hd, re.S)
     s = re.search(r"<h3[^>]*>(.*?)</h3>", hd, re.S)
     sub = re.sub(r"^[-‐–—]\s*", "", strip_tags(s[1])) if s else ""
-    return (strip_tags(t[1]) if t else ""), sub
+    title = re.sub(r"^For budsjettåret \d{4}\s*[—–]\s*", "", strip_tags(t[1])) if t else ""
+    return title, sub
 
 
 def cmd_zotero(a):
