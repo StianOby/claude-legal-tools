@@ -261,6 +261,14 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
   quoted parts are ANDed but match substrings; the quoted number alone
   (`"1"`) hit 22 bills (Cowork test), the three parts 1 each (8 cases); the
   session is searched, and `"2024-2025"` also finds `2024–2025`.
+  Cowork test of the interim check, 2026-12-02 (personal library, Zoteus
+  1.25.3, nothing imported): Ot.prp. nr. 3 (1998–99) `"3" "1998–1999"`
+  ~4 s, the one item; Prop. 171 L (2012–2013) ~5 s, none; NOU 2012: 2
+  `"2" "2012"` <1 s, the NOU plus a loose hit (Dokument 16 (2011–2012))
+  rightly rejected; Innst. 521 L (2024–2025) ~2 s, none. No timeouts,
+  no series in `q`, searches one at a time. Zoteus's `detailed` search
+  result lacks `code`, `billNumber` and `session`, so each hit needs
+  `zotero_get_item` (now said in the three skills' step 3).
 
 ## Still open
 

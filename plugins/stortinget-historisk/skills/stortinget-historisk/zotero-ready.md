@@ -118,7 +118,8 @@ offer the direct import below.
    not a miss: retry once with the number alone. Every quoted
    part must match, but each may match inside a longer word (`"1"` in
    `21`), so a hit is the same document only when its Code, Bill
-   Number and Session match exactly. If it is, show it and ask: add the
+   Number and Session match exactly. The search result does not show Code, Bill Number or Session: read
+   each hit with `zotero_get_item`. If it is, show it and ask: add the
    PDF to it, or create a new item.
 4. **Ask before writing:** "Save *<citation>* to <library / collection>?"
 5. `zotero_create_items` with the `items` array from the JSON unchanged
