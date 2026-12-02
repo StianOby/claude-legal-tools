@@ -1,6 +1,6 @@
 {
   "name": "regjeringen",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "The government's documents from regjeringen.no: propositions, Meld. St., NOU and rundskriv, by chapter or section, with printed-page pinpoints from the PDFs",
   "author": {
     "name": "Stian Øby Johansen",

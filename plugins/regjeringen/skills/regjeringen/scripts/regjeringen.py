@@ -51,8 +51,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.1.2"
-UA = "regjeringen-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.1.3"
+UA = "regjeringen-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.regjeringen.no"
 SCRIPTS = Path(__file__).resolve().parent
 CONSTRAINTS = SCRIPTS / "requirements.txt"
@@ -216,6 +216,25 @@ def rundskriv_keys_in(title):
             y = (2000 if int(y) <= 40 else 1900) + int(y)
         out.append((m[1], int(m[2]), int(y) if y else None))
     return out
+
+
+_DATE = r"(\d{1,2}\.\s?\d{1,2}\.\s?(?:19|20)\d\d)"
+
+
+def rundskriv_own_date(text, nr=""):
+    """A rundskriv's own date from its text: the date on the line that
+    holds its number ("G-05/2025 25/7296 18.12.2025"; "H-25/92 … | 93/480 |
+    01.06.1993"), else a "Dato: …" field. regjeringen.no's date is when it
+    was put on the web (G-05/2025: 19.12.2025, dated 18.12.2025; comparison
+    test C5, 2026-12-01). None when not found."""
+    key = rundskriv_keys_in(nr)
+    for ln in text.splitlines()[:80]:
+        if key and any(same_rundskriv(key[0], k) for k in rundskriv_keys_in(ln)):
+            m = re.search(_DATE, ln)
+            if m:
+                return re.sub(r"\s", "", m[1])
+    m = re.search(r"\bDato:?\s*" + _DATE, text[:6000])
+    return re.sub(r"\s", "", m[1]) if m else None
 
 
 def same_rundskriv(a, b):
@@ -789,12 +808,20 @@ def safe_name(s):
 
 # ---------------------------------------------------------------- commands
 
-def header_lines(f, cite=None):
+def header_lines(f, cite=None, own_text=None):
+    """The header every command prints. `own_text`: the rundskriv's own
+    text (HTML body or first PDF pages), to find its own date."""
     lines = [f"# {f['title'] or f['h1']}"]
     lines.append(f"type: {f['type']}" + (f"  |  id: {f['id']}" if f["id"] else ""))
     if f["ministry"]:
         lines.append(f"ministry (as named at the time): {f['ministry']}")
-    if f["date"]:
+    r = f.get("rundskriv")
+    own = rundskriv_own_date(own_text, (r or {}).get("Nr", "") or f["h1"]) if (r is not None and own_text) else None
+    if f["date"] and r is not None:
+        lines.append(f"date: {f['date']} (when it was put on regjeringen.no)")
+        if own:
+            lines.append(f"date in the rundskriv itself: {own}: cite this date")
+    elif f["date"]:
         lines.append(f"date: {f['date']}")
     lines.append(f"url: {f['url']}")
     if f["id"]:
@@ -802,23 +829,21 @@ def header_lines(f, cite=None):
     if f["preliminary"]:
         lines.append("NOTE: Foreløpig utgave (preliminary edition): the final edition may differ; "
                      "say so when quoting it.")
-    r = f.get("rundskriv")
-    if r:
+    if r is not None:
         for k in ("Nr", "Vår referanse", "Mottaker", "Opprinnelig utgitt av"):
             if r.get(k):
                 lines.append(f"{k}: {r[k]}")
-        y = re.search(r"(\d{4})", f["date"] or "")
-        keys = rundskriv_keys_in(r.get("Nr", "") + " " + f["h1"])
-        if "Opprinnelig utgitt av" in r or (y and keys and keys[0][2] and keys[0][2] < int(y[1])):
-            lines.append("NOTE: the date above is when it was put on regjeringen.no; take the "
-                         "rundskriv's own date from its text.")
+        if not own:
+            lines.append("NOTE: regjeringen.no's date is when it was put on the web; take the "
+                         "rundskriv's own date from its text (often the first page).")
     return lines
 
 
 def cmd_doc(a):
     page, url, cite, _ = load(a.ref)
     f = front_facts(page, url)
-    for ln in header_lines(f, cite):
+    own = to_text(content_region(page)) if f.get("rundskriv") is not None else None
+    for ln in header_lines(f, cite, own):
         print(ln)
     if not f.get("rundskriv"):
         for x in f["info"]:
@@ -870,7 +895,8 @@ def cmd_doc(a):
 def cmd_text(a):
     page, url, cite, ch_from_url = load(a.ref)
     f = front_facts(page, url)
-    head = header_lines(f, cite)
+    own = to_text(content_region(page)) if f.get("rundskriv") is not None else None
+    head = header_lines(f, cite, own)
     ch = a.ch or ch_from_url
     if f["old_chapters"]:
         chs = f["old_chapters"]
@@ -1039,9 +1065,13 @@ def pick_pdf(f, which):
     pdfs = [x for x in f["files"] if x[1].lower().endswith(".pdf")]
     if not pdfs:
         print("\n".join(header_lines(f)))
-        print("This document has no PDF on regjeringen.no (documents from about 1996–2000 "
-              "often have only the reading view): cite by chapter/section, or take the printed "
-              "page from stortinget-historisk (the scanned volumes to 2005) or lovdata-pro.")
+        if f["type"] == "Rundskriv":
+            print("This rundskriv has no PDF: its text is on the page itself (text REF); "
+                  "cite it by its points, not by page.")
+        else:
+            print("This document has no PDF on regjeringen.no (documents from about 1996–2000 "
+                  "often have only the reading view): cite by chapter/section, or take the printed "
+                  "page from stortinget-historisk (the scanned volumes to 2005) or lovdata-pro.")
         raise SystemExit(2)
     if which:
         # The same numbering as doc's file list, which includes EPUB/Word.
@@ -1066,7 +1096,7 @@ def cmd_pages(a):
     data, _ = fetch(pdf_url, binary=True)
     r = pdf_reader(data)
     texts = [(p.extract_text() or "").translate(SPACES) for p in r.pages]
-    head = header_lines(f, cite) + [f"pdf: {label}: {pdf_url} ({len(texts)} PDF pages)"]
+    head = header_lines(f, cite, "\n".join(texts[:2])) + [f"pdf: {label}: {pdf_url} ({len(texts)} PDF pages)"]
     if len(pdfs) > 1:
         head.append(f"(this document has {len(pdfs)} PDFs; --file N picks another: doc REF lists them)")
     if not any(t.strip() for t in texts):

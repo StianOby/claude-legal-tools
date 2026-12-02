@@ -155,9 +155,11 @@ names, and pass its URL.
 
 **A rundskriv by number**: `doc "G-05/2025"`. If the site's search misses
 the number (exit 2 with the closest hits), search by subject with `--type
-rundskriv`, or ask for the ministry. Old rundskriv: the date shown is when
-it was put on the web; the script says so; take the real date from the
-text. Many recent rundskriv are PDF only: `doc` says so; use `pages REF 1-3`.
+rundskriv`, or ask for the ministry. regjeringen.no's date is when a
+rundskriv was put on the web; the header prints **"date in the rundskriv
+itself"** when the text has it (cite that one), or a NOTE to take it from
+the text. Many recent rundskriv are PDF only: `doc` says so; use `pages REF
+1-3` (its header then has the rundskriv's own date).
 
 **Finding documents on a topic**: `search "<words>" --type nou` (or
 `prop`, `meld`, `rundskriv`); then `doc` on the hits that matter.
@@ -171,6 +173,14 @@ text. Many recent rundskriv are PDF only: `doc` says so; use `pages REF 1-3`.
   of the text: keep it in quotations. The markers are not: drop `[fn N]` and
   the `#` from a quotation. `--section` adds the chapter's footnotes that
   the section cites.
+- **PDF text is all the text in the file, also text the page does not
+  show.** A PDF can keep an older version under the visible one
+  (G-05/2025's first page holds the 2020 rates under the 2026 text). When
+  one page's text has the same passage twice with different figures,
+  dates or wording, say so; quote the version that fits the document
+  (its date, its title, the reading view); if you cannot tell, ask the
+  user to look at the page (give the `#page=` link) before you quote a
+  figure from it.
 - A plain `grep` for a phrase can miss: emphasis markers, footnote markers
   and line ends sit inside sentences. Search for single words, or a short
   phrase without punctuation.

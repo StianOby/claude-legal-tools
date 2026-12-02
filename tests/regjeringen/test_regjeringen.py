@@ -206,6 +206,22 @@ check("rundskriv ref", r.get("Vår referanse"), "93/480")
 check("rundskriv Mottaker", r.get("Mottaker"), "Fylkesmennene; Kommunene")
 check("rundskriv original ministry", r.get("Opprinnelig utgitt av"), "Kommunal- og regionaldepartementet")
 
+# The rundskriv's own date, not the web date (comparison test C5).
+PDF1 = "Rundskriv\nTil berørte\nNr. Vår ref Dato\nG-05/2025 25/7296 18.12.2025\nI. 1. Timesatsen"
+check("own date: on the number's line (PDF)", rg.rundskriv_own_date(PDF1, "G-05/2025"), "18.12.2025")
+HTML1 = "Nr. | Vår ref | Dato\nH-25/92 Revidert versjon av rundskriv H-25/92, datert 23.12.92 | 93/480 | 01.06.1993"
+check("own date: table row (HTML)", rg.rundskriv_own_date(HTML1, "H-25/92"), "01.06.1993")
+check("own date: Dato field", rg.rundskriv_own_date("Brev\nDato: 3. 2. 2021\nTekst", "X-1/21"), "3.2.2021")
+check("own date: none", rg.rundskriv_own_date("1. Innledning\nTekst uten dato.", "AI-4/2026"), None)
+fr = {"title": "G-05/2025 - Ny salærsats", "h1": "G-05/2025 - Ny salærsats", "type": "Rundskriv", "id": "",
+      "ministry": "JD", "date": "2025-12-19", "url": "u", "preliminary": False,
+      "rundskriv": {"Nr": "G-05/2025"}}
+hl = rg.header_lines(fr, None, PDF1)
+check("header: web date labelled", "date: 2025-12-19 (when it was put on regjeringen.no)" in hl, True)
+check("header: own date to cite", "date in the rundskriv itself: 18.12.2025: cite this date" in hl, True)
+check("header: no own date → NOTE", any(x.startswith("NOTE: regjeringen.no's date") for x in rg.header_lines(fr, None, "x")), True)
+check("header: not a rundskriv → plain date", "date: 2013-05-31" in rg.header_lines(f), True)
+
 TOC = """<a title="Åpne 11 Øk" href="/no/dokumenter/x/id1/?ch=11" data-longdoc-hash="#kap11">11 Økonomiske
  konsekvenser</a><a title="Åpne 11.3.2 S" href="/no/dokumenter/x/id1/?ch=11#kap11-3-2" data-longdoc-hash="#kap11-3-2">11.3.2 Samboere og adopsjon</a>"""
 check("toc", rg.toc_of(TOC), [(11, "", "11 Økonomiske konsekvenser"), (11, "kap11-3-2", "11.3.2 Samboere og adopsjon")])
