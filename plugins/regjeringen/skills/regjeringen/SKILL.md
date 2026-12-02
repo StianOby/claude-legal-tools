@@ -173,14 +173,9 @@ the text. Many recent rundskriv are PDF only: `doc` says so; use `pages REF
   of the text: keep it in quotations. The markers are not: drop `[fn N]` and
   the `#` from a quotation. `--section` adds the chapter's footnotes that
   the section cites.
-- **PDF text is all the text in the file, also text the page does not
-  show.** A PDF can keep an older version under the visible one
-  (G-05/2025's first page holds the 2020 rates under the 2026 text). When
-  one page's text has the same passage twice with different figures,
-  dates or wording, say so; quote the version that fits the document
-  (its date, its title, the reading view); if you cannot tell, ask the
-  user to look at the page (give the `#page=` link) before you quote a
-  figure from it.
+- PDF text can include text the page hides (an old version under the
+  new one): if a page's text holds a passage twice with different
+  figures, say so and give the `#page=` link instead of guessing.
 - A plain `grep` for a phrase can miss: emphasis markers, footnote markers
   and line ends sit inside sentences. Search for single words, or a short
   phrase without punctuation.

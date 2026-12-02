@@ -211,6 +211,7 @@ Findings in the skills, and what was done (2026-12-02):
   overlapping text positions (pypdf's visitor; 37 of 64 pages of Prop. 171
   L flagged), long lines repeated on a page (7 of 203 pages of NOU 2023: 1:
   tables, split URLs), white fills painted after text (missed G-05/2025;
-  76 of 185 pages of Meld. St. 1: charts). SKILL.md now says that PDF text
-  is all the text in the file and what to do when a page holds a passage
-  twice with different figures.
+  76 of 185 pages of Meld. St. 1: charts). Taken as a fault in that one
+  document; regjeringen 0.1.4's SKILL.md keeps one sentence: a page whose
+  text holds a passage twice with different figures is flagged with its
+  `#page=` link, not guessed at.
