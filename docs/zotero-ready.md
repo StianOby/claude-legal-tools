@@ -251,9 +251,12 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
   passes the citation, title, date and sponsor it reads; parsing the
   archive's publication titles across 1814–2005 was judged too flimsy. A
   bound volume (Dok. 8 before 1993) needs `--positions` or `--no-pdf`.
-- Duplicates: `q` = code, bill number and session, each quoted
-  (`"Prop." "1 LS" "2024–2025"`; NOU: the year of the date), with `qmode:
-  "everything"`, then confirm code, number and session. Tested against the
+- Duplicates: `q` = bill number and session, each quoted
+  (`"1 LS" "2024–2025"`; NOU: the year of the date), with `qmode:
+  "everything"`, then confirm code, number and session. The code was in
+  `q` until 2026-12-02 and is left out until Zoteus accepts `qmode:
+  "fields"` (the TODO under "Still open"): `"Prop."` matches inside PDF
+  words and made the search time out. Tested against the
   group library 2026-12-02: the default `titleCreatorYear` finds nothing;
   quoted parts are ANDed but match substrings; the quoted number alone
   (`"1"`) hit 22 bills (Cowork test), the three parts 1 each (8 cases); the
@@ -270,7 +273,8 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
   and a common word matches inside PDF words. `"Prop." "171 L"
   "2012–2013"` took 30 s on the maintainer's library and timed out in
   Zoteus; the bill duplicate checks in regjeringen, stortinget and
-  stortinget-historisk put the series in `q` the same way. Zotero's local
+  stortinget-historisk did the same (series left out since 2026-12-02,
+  like kildesjekk). Zotero's local
   API accepts `qmode=fields` ("All Fields & Tags": every field, tags,
   notes, creators, no full text; `server_localAPI.js` passes `qmode` on as
   `quicksearch-<qmode>`): 0.3–0.4 s for the same queries, same hits. Zoteus

@@ -86,12 +86,16 @@ offer the direct import below.
    still written. A group without file storage takes no PDF: then tell
    the user the item has no PDF.
 3. **Duplicates:** search by the citation, never the title:
-   `zotero_search_items` with `q` = Code, Bill Number and Session, **each
-   in double quotes** (`"Prop." "71 L" "2024–2025"`; an NOU: `"NOU" "19"
-   "1997"`, the year of Date), `itemType: "bill"` and `qmode: "everything"`
-   (the number is not in the title; without `everything` nothing is
-   found). Every quoted part must match, but each may match inside a
-   longer word (`"1"` in `71`), so a hit is the same document only when
+   `zotero_search_items` with `q` = Bill Number and Session, **each in
+   double quotes** (`"71 L" "2024–2025"`; an NOU: `"19" "1997"`, the year
+   of Date), `itemType: "bill"` and `qmode: "everything"` (the number is
+   not in the title; without `everything` nothing is found). **Leave the Code out of `q`**: `everything` also searches the PDF text
+   and matches inside words, so `"Prop."` (in every "proposisjon") can make
+   the search take ~30 s and time out, where number and session take a few
+   seconds (docs/zotero-ready.md, TODO on `qmode: "fields"`). A timeout is
+   not a miss: retry once with the number alone.
+   Every quoted part must match, but each may match inside a longer word
+   (`"1"` in `71`), so a hit is the same document only when
    its Code, Bill Number and Session match exactly. If it is, show it and
    ask: add the PDF to it, or create a new item.
 4. **Ask before writing:** "Save *<citation>* to <library / collection>?"
