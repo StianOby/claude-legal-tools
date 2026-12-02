@@ -154,6 +154,10 @@ that the passage is on that page (`[s. N]` markers).
 `doc` lists them (exit 3); ask which ministry, or take the one the question
 names, and pass its URL.
 
+**Prop. letters**: L, S and LS share one number series, so a wrong letter
+still opens the document with that number; a NOTE then names the right
+one. Cite the letter the page has, and tell the user.
+
 **A rundskriv by number**: `doc "G-05/2025"`. If the site's search misses
 the number (exit 2 with the closest hits), search by subject with `--type
 rundskriv`, or ask for the ministry. regjeringen.no's date is when a

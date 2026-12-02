@@ -72,6 +72,11 @@ check("St.prp. nr. 1 is per ministry", rg.gov_ref("St.prp. nr. 1 (2003-2004)").g
       "St.prp. nr. 1 (2003-2004)")
 check("bad session", rg.gov_ref("Prop. 5 L (2012-2015)"), None)
 check("not a gov doc", rg.gov_ref("Innst. 106 L (2024-2025)"), None)
+check("Prop. letter differs", rg.prop_letter_note("Prop. 70 S (2023–2024)", "Prop. 70 LS (2023–2024)"),
+      "NOTE: Prop. 70 (2023–2024) is Prop. 70 LS, not S: the page shown is LS.")
+check("Prop. letter same", rg.prop_letter_note("Prop. 70 LS (2023–2024)", "Prop. 70 LS (2023–2024)"), None)
+check("Prop. no letter asked", rg.prop_letter_note("Prop. 70 (2023–2024)", "Prop. 70 LS (2023–2024)"), None)
+check("not a Prop.", rg.prop_letter_note("NOU 2023: 1", "NOU 2023: 1"), None)
 check("encode_session", rg.encode_session("(1999/2000)"), "19992000")
 
 # ---------------------------------------------------------------- rundskriv

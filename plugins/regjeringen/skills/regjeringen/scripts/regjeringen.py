@@ -52,8 +52,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.2.1"
-UA = "regjeringen-skill/0.2.1 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.2"
+UA = "regjeringen-skill/0.2.2 (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.regjeringen.no"
 SCRIPTS = Path(__file__).resolve().parent
 CONSTRAINTS = SCRIPTS / "requirements.txt"
@@ -386,6 +386,18 @@ def resolve(ref):
     raise SystemExit(2)
 
 
+def prop_letter_note(cite, h1):
+    """A NOTE when the Prop. letter asked for is not the page's. L, S and LS
+    share one number series per session and the /id/ link has no letter, so
+    "Prop. 70 S" opens Prop. 70 LS."""
+    want = re.match(r"Prop\. (\d+) (LS|L|S) \((.+)\)", cite or "")
+    got = re.match(r"\s*Prop\.?\s*\d+\s*(LS|L|S)\b", h1 or "", re.I)
+    if want and got and got[1].upper() != want[2]:
+        return (f"NOTE: Prop. {want[1]} ({want[3]}) is Prop. {want[1]} {got[1].upper()}, "
+                f"not {want[2]}: the page shown is {got[1].upper()}.")
+    return None
+
+
 def load(ref):
     """Resolve and fetch the front page: (page html, final URL, cite, ch)."""
     url, cite, ch = resolve(ref)
@@ -399,7 +411,12 @@ def load(ref):
                     "Older bills: lovdata-pro; the printed volumes to 2005: stortinget-historisk.")
         sys.stderr.write(f"{what} is not on regjeringen.no ({url} → 404).{hint}\n")
         raise SystemExit(2)
-    return body, final.split("?")[0].split("#")[0], cite, ch
+    final = final.split("?")[0].split("#")[0]
+    note = prop_letter_note(cite, front_facts(body, final)["h1"]) if cite else None
+    if note:
+        print(note)
+        cite = None     # the page's own citation from here on
+    return body, final, cite, ch
 
 
 # ---------------------------------------------------------------- page facts

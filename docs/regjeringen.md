@@ -312,3 +312,11 @@ regjeringen.no's date labelled as the web date; `pages` on an HTML-only
 rundskriv no longer points to stortinget-historisk; SKILL.md on PDF text
 that the page does not show. Details:
 `docs/regjeringen-lovdata-pro-comparison.md`.
+
+## 0.2.2 (2026-12-02)
+
+L, S and LS share one number series per session and the `/id/` link has
+no letter, so `doc "Prop. 70 S (2023–2024)"` opened Prop. 70 LS without a
+word. `load` now prints `NOTE: Prop. 70 (2023–2024) is Prop. 70 LS, not S`
+and uses the page's own citation from there on (the Zotero item already
+took it from the page's `<h1>`).
