@@ -145,4 +145,72 @@ wall time: <end - start> s
 
 ## Results
 
-(none yet)
+### 2026-12-01/02: regjeringen stays the first stop
+
+regjeringen 0.1.2, lovdata-pro 1.5.8 (helper 1.5.7), logged in to Lovdata
+Pro, a connected folder; 12 runs, one subagent each, strictly sequential,
+order alternated. The report holds no Lovdata text (verdicts only); the
+full report with the RESULTAT blocks is the maintainer's.
+
+- **Gate:** lovdata-pro wins **C4** (Ot.prp. nr. 3 (1998–99) with a page):
+  regjeringen found the paragraph but no printed page (no PDF on
+  regjeringen.no). Both solved every other task.
+- **The five tasks both solved (C1, C2, C3, C5, C6):**
+
+| | regjeringen | lovdata-pro | lovdata-pro vs regjeringen |
+|---|---|---|---|
+| Tokens | 534,795 | 665,861 | +24.5 % |
+| Wall time | 331 s | 637 s | +92 % |
+| Tool calls | 66 | 70 | |
+
+  Both beyond the 10 % band, both in regjeringen's favour: **step 3's
+  "otherwise" branch, regjeringen first** for the text of Prop., Ot.prp.,
+  NOU and rundskriv. C4 confirms the split: printed pages of a document
+  regjeringen.no has no PDF for stay with lovdata-pro (or the scans in
+  stortinget-historisk).
+
+| Task | r tokens | l tokens | r wall s | l wall s | solved r / l | same text |
+|---|---|---|---|---|---|---|
+| C1 Prop. L section | 96,246 | 138,537 | 46 | 143 | yes / yes | identical |
+| C2 Prop. L page | 102,152 | 99,989 (warm) | 58 | 23 (warm) | yes / yes | identical |
+| C3 NOU section | 95,686 | 140,230 | 56 | 161 | yes / yes | layout only |
+| C4 Ot.prp. with page | 111,202 | 141,445 | 60 | 156 | partly / yes | layout only |
+| C5 Rundskriv | 131,247 | 139,425 | 86 | 149 | yes / yes | layout only |
+| C6 Find by subject | 109,464 | 147,680 | 85 | 161 | yes / yes | identical where they overlap |
+
+Caveats, neither able to change the outcome: C2's lovdata-pro run was
+warm (the helper still loaded from C1; later lovdata-pro runs started from
+a reset tab); C5's regjeringen run spent four calls outside the skill's
+script checking hidden text in the PDF. Without C2, lovdata-pro is +30.8 %
+tokens and +125 % wall time.
+
+Pinpoints: lovdata-pro gives printed pages unasked ("Side N" markers);
+regjeringen only when it calls `pages` (C2, C5, C6; not C1, C3). Search:
+for C6 regjeringen's first query had the proposition as hit 3; lovdata-pro
+needed three queries (hit 15 of "adopsjonsloven" sorted by date).
+
+Hand-offs set after the test (stortinget 0.2.5, lovdata-pro 1.5.9,
+kildesjekk 1.7.8): regjeringen first for the text of government documents;
+lovdata-pro for a law's list of preparatory works, bills before 1995–96,
+and printed pages where regjeringen.no has no PDF; lovdata-pro for all of
+them when regjeringen is not installed.
+
+Findings in the skills, and what was done (2026-12-02):
+
+- lovdata-pro 1.5.9 (helper 1.5.9): `checkQuotes`, and a literal `grep`,
+  now allow a "Side N" line between any two words, so a quotation across a
+  page break matches without the marker (C3); `grep` with `regex=true` has
+  the `m` flag, so `^Side \d+$` finds every marker (C4, C6). The helper
+  1.5.7 under plugin 1.5.8 was as designed (the helper had not changed).
+- regjeringen 0.1.3: a rundskriv's header labels regjeringen.no's date as
+  the web date and prints **"date in the rundskriv itself"** from its text
+  (G-05/2025: 18.12.2025; H-25/92: 01.06.1993), else a NOTE (C5).
+- regjeringen, hidden text in a PDF (G-05/2025 page 1: the 2020 template
+  under the 2026 text, C5): **not detected in code.** Three signals were
+  tried on whole PDFs and none separates hidden text from ordinary layout:
+  overlapping text positions (pypdf's visitor; 37 of 64 pages of Prop. 171
+  L flagged), long lines repeated on a page (7 of 203 pages of NOU 2023: 1:
+  tables, split URLs), white fills painted after text (missed G-05/2025;
+  76 of 185 pages of Meld. St. 1: charts). SKILL.md now says that PDF text
+  is all the text in the file and what to do when a page holds a passage
+  twice with different figures.

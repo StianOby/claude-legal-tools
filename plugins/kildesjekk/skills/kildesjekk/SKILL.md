@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -381,7 +381,11 @@ Worked examples for both models, covering Ot.prp./Prop./St.prp., NOU and Innst.,
 	- **Verbatim and emphasis:** compare the quotation with the web text (`get REF`, which keeps italics and bold), not the `--page` text: PDF text has no emphasis and keeps line-end hyphens and running heads. Words broken at a line end count as joined.
 	- **No printed pages on stortinget.no** (the header says `pages: none on stortinget.no`, or `NOTE: … PDF page numbers`): take the page from /lovdata-pro, whose text marks Lovdata's pages as "Side N"; keep checking the wording against stortinget's text. If Lovdata has no page markers either, say in the description that the page could not be verified.
 	- Without /stortinget (not installed), or for Storting documents before 1993–94, use /lovdata-pro.
-- **Government documents** (NOU, Prop., Ot.prp., St.prp., St.meld., Meld. St.) and a law's list of preparatory works: use the /lovdata-pro skill. stortinget only links these.
+- **Government documents** (NOU, Prop., Ot.prp., St.prp., St.meld., Meld. St., rundskriv): use the /regjeringen skill, the first stop since a comparison with /lovdata-pro (2026-12-01).
+	- **Verbatim and emphasis:** compare the quotation with the reading view (`text REF --section N` or `--ch N`, which keeps italics and footnote markers), not the PDF text.
+	- **Pinpoint:** `pages REF N` gives printed page N (`[s. N]`) from the official PDF; check that the quotation and the claim are on that page.
+	- **No PDF on regjeringen.no** (about 1996–2000; `doc` says so) or a document regjeringen.no does not have (bills before about 1995–96): take the text or the page from /lovdata-pro ("Side N" markers), or the printed page from /stortinget-historisk (scans to 2005).
+	- A law's list of preparatory works: /lovdata-pro. Without /regjeringen (not installed): /lovdata-pro for all of these. stortinget only links them.
 
 If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
 

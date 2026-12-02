@@ -13,7 +13,7 @@ description: >
   stortinget.no link. Authentic text; printed pages from the PDFs; no login, no
   browser. Do NOT use first for: "forarbeidene til lov X" (lovdata-pro lists them,
   then hands the Storting documents back here); propositions, Meld. St., NOU
-  (regjeringen.no: link only); pre-1996 bills (lovdata-pro); statutes
+  (regjeringen); pre-1996 bills (lovdata-pro); statutes
   (lovdata-api); pre-1993 scans (stortinget-historisk).
 ---
 
@@ -59,12 +59,17 @@ for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skil
   regjeringen.no link; `sak "Prop. 95 L (2023-2024)"` finds the Storting case
   it went to (Innstilling, debates, decision). The budget (Prop. 1 S, St.prp.
   nr. 1) is one document per ministry and goes to many cases: `sak` lists
-  them, and the link is regjeringen.no's search for the ministries' documents. Never fetch regjeringen.no (it
-  blocks Anthropic's cloud): give the user the link. For the text, a law's
-  list of preparatory works, or Ot.prp. before 1996–97, use **lovdata-pro**.
+  them, and the link is regjeringen.no's search for the ministries' documents. Never fetch regjeringen.no
+  from this skill (it blocks Anthropic's cloud). **For the text, use the
+  regjeringen skill** (if installed: sections, chapters, printed pages from
+  the PDF; first stop since the 2026-12-01 comparison). **lovdata-pro** for a
+  law's list of preparatory works, bills before 1995–96, and printed pages
+  of a document regjeringen.no has no PDF for (about 1996–2000). Without
+  the regjeringen skill: lovdata-pro, or give the user the link.
 - **"Forarbeidene til lov X"** (a law's preparatory works): start with
   **lovdata-pro**, which has Lovdata's list of them and the law's LOV id
-  and in-force date, and fetches NOU and Prop.; it hands the Storting
+  and in-force date (the NOU and Prop. text: regjeringen skill if
+  installed, else lovdata-pro); it hands the Storting
   documents (Innst., Lovvedtak, debates) back to this skill for their
   text and printed pages. Without lovdata-pro (not installed, no login):
   `sak "Prop. … L (…)"` gives the Storting's part, and say that the law's

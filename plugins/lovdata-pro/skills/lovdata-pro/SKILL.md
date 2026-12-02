@@ -10,11 +10,11 @@ description: >
   forskrifter). Needs the Cowork built-in browser. Triggers: references like
   HR-YYYY-N, Rt. YYYY s. N, RG, LB-/LG-YYYY-N, TOSL-YYYY-N, TRR-, AR-, ND YYYY s.
   N, KOFA-, FinKN-, SOM-, JDLOV-, rundskriv G-2019-3, Ot.prp./Prop. N L, NOU
-  YYYY:N, LOV-/FOR-; asks like "find the Holship judgment", "hent forarbeidene til
-  mineralloven", "aml. § 14-9 slik den lød i 2019". Use even if Lovdata isn't
-  named. Do NOT use for: current lov/forskrift text (lovdata-api); Meld. St.;
-  Storting documents' text (stortinget skill, if installed); finding a lawyer;
-  legal theory needing no text.
+  YYYY:N, LOV-/FOR-; asks like "hent forarbeidene til mineralloven", "aml. §
+  14-9 slik den lød i 2019". Use even if Lovdata isn't named. Do NOT use first
+  for: current lov/forskrift text (lovdata-api); text of Prop., NOU, rundskriv
+  from 1995-96, Meld. St. (regjeringen);
+  Storting documents' text (stortinget, if installed); finding a lawyer.
 ---
 
 # Lovdata Pro — rettspraksis, forarbeider, rundskriv, uttalelser og nemnder
@@ -174,6 +174,13 @@ Lover og forskrifter (`LOV-2005-06-17-62`, «lov 17. juni 2005 nr. 62») gir
 kortformen `lov/2005-06-17-62`, som går til gjeldende, opphevet eller
 Lovtidend-tekst.
 
+**Regjeringens dokumenter** (Prop., Ot.prp., NOU, departementenes rundskriv
+fra ca. 1995–96): er regjeringen-skill-en tilgjengelig, er den første stopp
+for teksten (raskere og billigere). Her:
+lovens liste over forarbeider, eldre proposisjoner,
+trykte sider der regjeringen.no ikke har PDF, og det regjeringen.no ikke
+har. Uten regjeringen-skill-en: hent dem her som før.
+
 **En lov oppgitt bare med navn:** finn den med
 `search("<navn>", 5, { bases: ["NL"] })` (`["NLO"]` for en opphevet lov,
 `["SF"]`/`["SFO"]` for forskrifter) eller `lovdata-api`, og bruk `path` fra
@@ -258,7 +265,9 @@ await __lp.checkQuotes(path, ["<sitat 1>", "<kort frase>", "<tittel>"])
 ```
 
 Sjekken leter i teksten, tittelen og metadata, skiller store og små
-bokstaver og tåler uthevingsmerker og linjeskift. `matches: 0` betyr et
+bokstaver og tåler uthevingsmerker, linjeskift og en «Side N»-linje mellom
+to ord (et sitat over et sideskift skrives uten den). `grep` med
+`regex=true` lar `^` og `$` treffe hver linje. `matches: 0` betyr et
 avvik (et ord, en bokstav, et tegn, to biter satt sammen); `ignoringCase`
 over 0 betyr at bare store og små bokstaver avviker. Finn stedet igjen og
 rett sitatet.
@@ -334,7 +343,13 @@ For forarbeidene til en *endring*: finn endringsloven med
 4. **Stortingsdokumentene på listen** (Innst., Lovvedtak, Besl. O., Dok. 8,
    debattene): er stortinget-skill-en tilgjengelig, hent tekst, trykte
    sidetall og debatt der, ikke i Lovdata (sidetall likevel her når
-   stortinget.no ikke har dem). NOU og Prop./Ot.prp. hentes her.
+   stortinget.no ikke har dem).
+5. **NOU-ene og proposisjonene på listen:** er regjeringen-skill-en
+   tilgjengelig, hent teksten der (raskere og billigere enn her i
+   sammenligningen 2026-12-01, og trykte sider fra den offisielle PDF-en).
+   Her bare for proposisjoner før 1995–96, dokumenter regjeringen.no ikke
+   har, og trykte sider når regjeringen.no ikke har PDF (ca. 1996–2000;
+   «Side N» her). Uten regjeringen-skill-en: hent dem her.
    Oppgi lovens LOV-id og ikrafttredelse fra Lovdata i svaret.
 
 ---

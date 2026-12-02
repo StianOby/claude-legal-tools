@@ -108,6 +108,19 @@ async function main() {
   check('grep: a phrase across emphasis markers', ge.matches, 1);
   check('grep: typed markers are ignored', (await lp.grep('HR/avgjorelse/hr-2016-2554-p', '*Rt. 2015 s. 93*')).matches, 1);
 
+  // A page marker is its own line, also inside a paragraph (comparison test
+  // C3/C4/C6, 2026-12-01): a quotation typed without it still matches, and
+  // a regex with ^…$ sees every line.
+  const NL = String.fromCharCode(10);
+  lp.cache['NOU/forarbeid/nou-2023-1'] = { title: 'NOU 2023: 1', metadata: {}, toc: [],
+    fullText: ['Side 152', 'Utvalget mener at spenningene', 'Side 153', 'bør løses lokalt.', 'Side 154', 'Neste side.'].join(NL) };
+  const pq = await lp.checkQuotes('NOU/forarbeid/nou-2023-1', ['Utvalget mener at spenningene bør løses lokalt.', 'spenningene Side 153 bør']);
+  check('checkQuotes: a quotation across a page break, without the marker', pq.quotes[0].matches, 1);
+  check('checkQuotes: with the marker typed, still found', pq.quotes[1].matches, 1);
+  check('grep: a literal phrase across a page break', (await lp.grep('NOU/forarbeid/nou-2023-1', 'spenningene bør løses')).matches, 1);
+  const pm = await lp.grep('NOU/forarbeid/nou-2023-1', '^Side \\d+$', 0, 10, true);
+  check('grep regex: ^…$ match at every line (m flag)', pm.matches, 3);
+
   console.log('search()');
   // Old results on screen; the new query changes the hash at once but
   // renders its list 600 ms later. search() must not return the old list.

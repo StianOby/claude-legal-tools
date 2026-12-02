@@ -27,7 +27,7 @@
 // The markers must be on lines of their own and never nest; no code outside
 // a block may name anything defined inside one.
 (() => {
-  const HELPER_VERSION = '1.5.7';
+  const HELPER_VERSION = '1.5.9';
   const HELPER_SITE = 'all';
   // When Lovdata has no text of a Storting document, resolve's `stortinget`
   // link points to it on stortinget.no (SKILL.md, Feilhåndtering).
@@ -1261,10 +1261,15 @@
     // phrase: both are skipped between any two characters, and dropped from
     // the phrase itself; any whitespace matches any whitespace.
     const SOFT_HYPHEN = String.fromCharCode(0xad);
+    // A page marker is a line of its own ("…word\nSide 153\nword…"), also
+    // inside a paragraph: a quotation that crosses a page break, typed
+    // without it, must still match (comparison test C3, 2026-12-01). So a
+    // "Side N" line may sit in any gap between two words.
+    const PAGE_GAP = '(?:\\s+Side\\s+\\d+)?';
     function literalPattern(term) {
       const glue = '[*' + SOFT_HYPHEN + ']{0,3}';
       return String(term).replace(/\*/g, '').split(SOFT_HYPHEN).join('').trim().split(/\s+/)
-        .map((w) => Array.from(w, (c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(glue)).join(glue + '\\s+' + glue);
+        .map((w) => Array.from(w, (c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(glue)).join(glue + PAGE_GAP + '\\s+' + glue);
     }
 
     async function grep(path, term, ctx = 600, max = 20, regex = false) {
@@ -1273,7 +1278,9 @@
       ctx = Math.min(Math.max(0, ctx | 0), 5000);
       let re;
       try {
-        re = new RegExp(regex ? term : literalPattern(term), 'gi');
+        // m: ^ and $ match at every line ("^Side \d+$" finds every page
+        // marker, not only one at offset 0; comparison test C4/C6).
+        re = new RegExp(regex ? term : literalPattern(term), 'gim');
       } catch (e) {
         return { error: 'not_found', detail: `invalid regex: ${term}` };
       }

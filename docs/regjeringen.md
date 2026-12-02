@@ -3,9 +3,9 @@
 Phase 3 of the Stortinget plan (`docs/stortinget.md`, "regjeringen.no"):
 a separate skill for the government documents that exist only on
 www.regjeringen.no: Prop., Meld. St., NOU and the older Ot.prp., St.prp.
-and St.meld. Status 2026-12-01: **0.1.2** ("Built in 0.1.0", "0.1.1", "0.1.2" at the
-end); tested in Cowork (0.1.0 8/8, 0.1.1 retest passed: `docs/regjeringen-v1-test.md`). Routing against lovdata-pro waits for a
-Cowork comparison (decision 8).
+and St.meld. Status 2026-12-02: **0.1.3** ("Built in 0.1.0", "0.1.1" … "0.1.3" at the
+end); tested in Cowork (0.1.0 8/8, 0.1.1 retest passed: `docs/regjeringen-v1-test.md`). Routing against lovdata-pro: regjeringen
+first (decision 8, 2026-12-02).
 
 All findings come from probes from a residential IP on 2026-12-01 with an
 honest UA (`regjeringen-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)`),
@@ -193,7 +193,7 @@ the PDF; the scanned ones need OCR.
 7. **Name `regjeringen`.** Its description triggers on Prop./Meld. St./
    NOU/Ot.prp./St.prp./St.meld./rundskriv citations and regjeringen.no
    links.
-8. **Routing against lovdata-pro: open until a Cowork comparison.** Both
+8. **Routing against lovdata-pro: decided 2026-12-02, regjeringen first** (`docs/regjeringen-lovdata-pro-comparison.md`; lovdata-pro +24.5 % tokens, +92 % wall time; it keeps a law's list of preparatory works, bills before 1995–96 and printed pages where regjeringen.no has no PDF). Before the test: Both
    can give the text of a Prop. or NOU. The working assumption is
    regjeringen for the text of a government document (free, the original
    PDF with page numbers) and lovdata-pro for a law's list of preparatory
@@ -304,3 +304,11 @@ The retest of 0.1.1 passed every observable check
 (`docs/regjeringen-v1-test.md`). One change: the first PDF command in a
 run directory prints `[pylib] installing pypdf and cryptography …`, so a
 later call without that line shows the packages were reused.
+
+## 0.1.3 (2026-12-02, after the comparison with lovdata-pro)
+
+A rundskriv's own date from its text ("date in the rundskriv itself"),
+regjeringen.no's date labelled as the web date; `pages` on an HTML-only
+rundskriv no longer points to stortinget-historisk; SKILL.md on PDF text
+that the page does not show. Details:
+`docs/regjeringen-lovdata-pro-comparison.md`.

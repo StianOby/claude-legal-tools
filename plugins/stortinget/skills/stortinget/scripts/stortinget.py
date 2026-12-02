@@ -48,8 +48,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.2.4"
-UA = "stortinget-skill/0.2.4 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.5"
+UA = "stortinget-skill/0.2.5 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -876,7 +876,8 @@ def find_doc(ref):
             # An answer, not a failure: exit 0.
             print(f"{ref} is the government's document, published on regjeringen.no, not on "
                   f"stortinget.no: {gov_link_text(g)}. For its handling in the "
-                  f"Storting run: sak \"{ref}\". For its text, use lovdata-pro.")
+                  f"Storting run: sak \"{ref}\". For its text, use the regjeringen skill "
+                  f"(or lovdata-pro if it is not installed).")
             sys.exit(0)
         raise SystemExit(f"not understood: {ref!r}. Give a citation such as "
                          "'Innst. 106 L (2024-2025)', an id such as inns-202425-106l, or a URL.")
