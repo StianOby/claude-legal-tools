@@ -46,6 +46,13 @@ corrected in 1.7.10 after testing the group library. §7 and
 together, each quoted (`"Ot.prp. nr." "3" "1998–1999"`: 1 hit; the number
 alone: many), then the number alone, then one year of the session, and
 still accept `codeVolume` and short sessions in older items.
+1.7.13 (2026-12-02, after a Cowork timeout): the series is left out of the
+query. Matching is inside words and covers PDF text, so `"Prop."` hits
+every "proposisjon": `"Prop." "171 L" "2012–2013"` took 30 s on the
+maintainer's library (Zoteus times out at 25 s), `"171 L" "2012–2013"`
+6 s. Number and session first; the series is checked with
+`zotero_get_item`. Also from the test (Run A): Zotero searches one
+call at a time in §5; four parallel searches timed out together.
 
 **regjeringen in §7.** Listed among the skills; its rows need the local
 shell and a connected folder, asked for up front like lovdata-api's; one

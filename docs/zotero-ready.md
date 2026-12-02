@@ -261,6 +261,26 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
 
 ## Still open
 
+- **TODO: identifier searches in `qmode: "fields"` across all skills**
+  (2026-12-02). Every Zoteus lookup by identifier (duplicate checks in each
+  skill's `zotero-ready.md`, kildesjekk §5 and §7, `zoteus-prepworks.md`,
+  `zoteus-caselaw.md`) runs in `everything` mode, set explicitly or through
+  Zoteus's automatic retry of an empty default search. That also scans the
+  PDF text: slow, slowest on a miss (the usual outcome of a duplicate check),
+  and a common word matches inside PDF words. `"Prop." "171 L"
+  "2012–2013"` took 30 s on the maintainer's library and timed out in
+  Zoteus; the bill duplicate checks in regjeringen, stortinget and
+  stortinget-historisk put the series in `q` the same way. Zotero's local
+  API accepts `qmode=fields` ("All Fields & Tags": every field, tags,
+  notes, creators, no full text; `server_localAPI.js` passes `qmode` on as
+  `quicksearch-<qmode>`): 0.3–0.4 s for the same queries, same hits. Zoteus
+  1.25.3 allows only `titleCreatorYear | everything`, so this waits on an
+  upstream change (issue drafted 2026-12-02). When a Zoteus release
+  accepts `fields`: switch every identifier search to it, keep the series
+  in `q` again, and keep `everything` only as a last resort for items whose
+  identifier is in the PDF alone. Until then, kildesjekk 1.7.13 leaves the
+  series out of `q` (number and session, 4–6 s).
+
 - How international cases (ECtHR, CJEU, EFTA Court, ICJ) are entered. The
   group library has no examples, and the maintainer has not yet developed
   style support for them or decided whether it is feasible, so no field
