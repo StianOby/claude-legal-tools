@@ -20,12 +20,15 @@ Commands:
   text REF --ch N | --section 3.1 | --all   the reading view as text
   pages REF 33-35         printed pages from the PDF, with [s. N] markers
   pdf REF --out DIR       save the PDF (or --pages A-B of it)
-  search TEXT [--type prop|meld|nou|rundskriv|all] [--page N] [--newest]
+  search TEXT [--type prop|meld|nou|rundskriv|horing|all] [--page N] [--newest]
+  responses HEARING [--name NAME] [--page N]   a hearing's published
+                          responses; --name reads one response
   zotero REF --out DIR    a Zotero bill item (.rdf, .zotero.json) and the PDF
 
 REF: a citation (Prop. 171 L (2012–2013), Meld. St. 1 (2024–2025),
 NOU 2023: 1, Ot.prp. nr. 3 (1998–99), St.meld. nr. 42 (1999–2000),
-rundskriv G-05/2025), a regjeringen.no URL, or an /id/ link.
+rundskriv G-05/2025), a hearing's case number (høring 17/4200, the
+ministry's "Vår ref."), a regjeringen.no URL, or an /id/ link.
 
 Exit codes: 0 ok; 1 network or parse failure; 2 not found / not on
 regjeringen.no; 3 ambiguous (candidates listed); 4 request cap reached;
@@ -52,8 +55,8 @@ from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.2.5"
-UA = "regjeringen-skill/0.2.5 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.3.0"
+UA = "regjeringen-skill/0.3.0 (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.regjeringen.no"
 SCRIPTS = Path(__file__).resolve().parent
 CONSTRAINTS = SCRIPTS / "requirements.txt"
@@ -68,8 +71,11 @@ LISTS = {
     "meld": "/no/dokument/meldst/id1754/",      # Meld. St., St.meld.
     "nou": "/no/dokument/nou-ar/id1767/",
     "rundskriv": "/no/dokument/lover_regler/rundskriv/id1762/",
+    "horing": "/no/dokument/hoyringar/id1763/",  # høringer (DC.Type "Horing")
     "all": "/no/sok/id86008/",
 }
+RESPONSES_PER_PAGE = 100    # the site's own page size for a hearing's responses
+MAX_ATTACHMENTS = 3         # files read for one response
 
 for _s in (sys.stdout, sys.stderr):
     try:
@@ -260,6 +266,12 @@ def search_page(text, kind="all", page=1, newest=False):
     if newest:
         q["sortby"] = "1"   # the page's own links: 1 = "Dato", 0 = "Beste treff"
     body, _ = fetch(LISTS[kind] + "?" + urllib.parse.urlencode(q))
+    return parse_list(body)
+
+
+def parse_list(body):
+    """A result list page: (count, [hit]). Hearings also carry deadline
+    and status (<p class="event-details">)."""
     m = re.search(r"([\d  ]+)\s*treff", html.unescape(body))
     count = int(re.sub(r"\D", "", m[1])) if m else 0
     hits = []
@@ -268,9 +280,13 @@ def search_page(text, kind="all", page=1, newest=False):
         if not a:
             continue
         g = lambda cls: strip_tags((re.search(rf'class="{cls}"[^>]*>(.*?)</(?:span|h3|p)>', li, re.S) or [None, ""])[1])
+        ev = strip_tags(" ".join(re.findall(r'<span class="event-details[^"]*">(.*?)</span>', li, re.S)))
+        dl = re.search(r"Høringsfrist:?\s*(\d{1,2}\.\d{1,2}\.\d{4})", ev)
+        st = re.search(r"Status:\s*(.+?)\s*$", ev)
         hits.append({"title": strip_tags(a[2]), "url": abs_url(a[1]), "date": g("date"),
                      "type": g("type"), "ministry": g("department"), "sub": g("sub-title"),
-                     "excerpt": g("excerpts")})
+                     "excerpt": g("excerpts"), "deadline": dl[1] if dl else "",
+                     "status": st[1] if st else ""})
     return count, hits
 
 
@@ -282,7 +298,9 @@ def cmd_search(a):
           + (f"; page {a.page}, {len(hits)} hits" if hits else ""))
     for h in hits:
         sub = f" [{h['sub']}]" if h["sub"] else ""
-        print(f"- {h['date']} | {h['type']} | {h['ministry']} | {h['title']}{sub}\n  {h['url']}")
+        hear = "".join(f" | {x}" for x in (f"frist {h['deadline']}" if h["deadline"] else "",
+                                           h["status"]) if x)
+        print(f"- {h['date']} | {h['type']} | {h['ministry']} | {h['title']}{sub}{hear}\n  {h['url']}")
         if a.excerpts and h["excerpt"]:
             print(f"  {h['excerpt'][:240]}")
     if hits and count > a.page * len(hits):
@@ -368,6 +386,18 @@ def resolve(ref):
         raise SystemExit(3)
     if g:
         return g["link"], g["cite"], None
+    hr = hearing_refnum(ref)
+    if hr:
+        url, cands = find_hearing(hr)
+        if url:
+            return url, None, None
+        msg = (f"No hearing with case number {hr} (\"Vår ref.\") was found: the number is "
+               "searched as the site searches. Search by subject (search \"…\" --type horing).")
+        if cands:
+            msg += " Hits whose page carries another number:\n" + "\n".join(
+                f"- {h['title']} | {h['ministry']} | {h['url']}" for h in cands)
+        sys.stderr.write(msg + "\n")
+        raise SystemExit(2)
     num = re.sub(r"(?i)^\s*rundskriv\s+(nr\.?\s*)?", "", ref).strip()
     k = rundskriv_key(num)
     if k:
@@ -382,7 +412,7 @@ def resolve(ref):
         raise SystemExit(2)
     sys.stderr.write(f"not understood: {ref!r}. Give a citation (Prop. 171 L (2012–2013), "
                      "Meld. St. 1 (2024–2025), NOU 2023: 1, Ot.prp. nr. 3 (1998–99), "
-                     "rundskriv G-05/2025), a regjeringen.no URL, or use search.\n")
+                     "rundskriv G-05/2025, høring 17/4200), a regjeringen.no URL, or use search.\n")
     raise SystemExit(2)
 
 
@@ -513,6 +543,8 @@ def front_facts(page, url):
     facts["info"] = [x for x in facts["info"] if x and not x.endswith(":")]
     if facts["type"] == "Rundskriv":
         facts["rundskriv"] = rundskriv_fields(page)
+    if facts["type"] == HEARING:
+        facts["hearing"] = hearing_fields(page)
     facts["old_chapters"] = old_chapters(page, url) if not facts["longdoc"] else []
     return facts
 
@@ -544,6 +576,145 @@ def toc_of(chapter_page):
 def depth_of(title):
     m = re.match(r"(\d+(?:\.\d+)*)\s", title)
     return m[1].count(".") + 1 if m else 1
+
+
+# ---------------------------------------------------------------- hearings
+#
+# Probed 2026-12-02 (docs/regjeringen.md, "Høringer"). A hearing's page has
+# DC.Type "Horing", a status/deadline block, the ministry's case number
+# ("Vår ref."), the result once closed, the letter, the consultation
+# paper's PDFs and a link to the published responses (?showSvar=true).
+# Responses are read one at a time, never a hearing's responses in bulk
+# (maintainer, 2026-12-02): private people answer hearings too.
+
+HEARING = "Horing"
+_ATTACHMENT = re.compile(r"\s*\d{1,2}\.\d{1,2}\.\d{4}\s+Vedlegg\b", re.I)
+
+
+def hearing_refnum(ref):
+    """'høring 17/4200', 'Vår ref. 17/4200 ES ØMO/bj', '25/4381' -> the
+    case number ('17/4200'), else None. Rundskriv numbers start with
+    letters, so they never match."""
+    m = re.fullmatch(r"(?i)\s*(?:h[øo]e?ring(?:en|sbrev)?\s*)?(?:(?:v[åa]r\s+)?ref(?:eranse)?\.?:?\s*)?"
+                     r"((?:\d{2}|\d{4})\s*/\s*\d{1,7}(?:-\d+)?)(?:\s+[^\d].*)?\s*", ref)
+    return re.sub(r"\s+", "", m[1]) if m else None
+
+
+def hearing_fields(page):
+    """Status, deadline, case number, the result (e.g. the Prop.), whether
+    responses are linked, and an old hearing's attachment pages."""
+    m = main_html(page)
+    out = {}
+    meta = re.search(r'<div class="horing-meta[^"]*">(.*?)</div>', m, re.S)
+    for lab, val in re.findall(r"<strong>\s*([^<:]+):?\s*</strong>\s*([^<]*)", meta[1] if meta else ""):
+        out[html.unescape(lab).strip().rstrip(":")] = html.unescape(val).strip()
+    if "Høringsfrist" not in out:
+        # Older pages: the deadline in prose above the date ("Høringsfrist:
+        # 22. mars 2002").
+        d = re.search(r"Høringsfrist:?\s*(\d{1,2}\.\s*(?:\w+|\d{1,2}\.)\s*\d{4})",
+                      strip_tags(m.split('class="article-body"')[0]))
+        if d:
+            out["Høringsfrist"] = d[1]
+    ref = re.search(r'<div class="horing-ref">(.*?)</div>', m, re.S)
+    if ref:
+        out["Vår ref."] = re.sub(r"(?i)^Vår ref\.?:?\s*", "", strip_tags(ref[1]))
+    res = re.search(r'id="horingsresultat"[^>]*>(.*?)</div>', m, re.S)
+    out["result"] = [(strip_tags(t), abs_url(h)) for h, t in
+                     re.findall(r'<a[^>]*?\shref="([^"]+)"[^>]*>(.*?)</a>', res[1], re.S)] if res else []
+    out["responses"] = "showSvar=true" in m
+    body = content_region(page)
+    seen, att = set(), []
+    for h, t in re.findall(r'<a[^>]*?\shref="(/no/dokumenter/[^"?#]*vedlegg[^"?#]*/id\d+/)"[^>]*>(.*?)</a>',
+                           body, re.S | re.I):
+        if h not in seen:
+            seen.add(h)
+            att.append((strip_tags(t), abs_url(h)))
+    out["attachment_pages"] = att
+    return out
+
+
+def is_attachment_page(f):
+    """Old hearings (about 2000–2008) put each attachment on a page of its
+    own, typed as a hearing and titled '21.12.2001 Vedlegg 1 …'."""
+    return f["type"] == HEARING and bool(_ATTACHMENT.match(f["h1"] or f["title"]))
+
+
+def hearing_of_attachment(f):
+    """The hearing an old attachment page belongs to: the hearings list on
+    its date (the filter needs to = date + 1), same ministry, not itself an
+    attachment. [hit]."""
+    m = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)", f["date"] or "")
+    if not m:
+        return []
+    import datetime
+    d = datetime.date(int(m[1]), int(m[2]), int(m[3]))
+    q = {"from": d.strftime("%d.%m.%Y"), "to": (d + datetime.timedelta(days=1)).strftime("%d.%m.%Y"),
+         "term": ""}
+    body, _ = fetch(LISTS["horing"] + "?" + urllib.parse.urlencode(q))
+    _, hits = parse_list(body)
+    return [h for h in hits if not _ATTACHMENT.match(h["title"])
+            and (not f["ministry"] or h["ministry"] == f["ministry"])]
+
+
+def find_hearing(refnum):
+    """A hearing by its case number: the hearings list's search, each hit
+    checked against its page's "Vår ref." (url, None) or (None, [hit])."""
+    _, hits = search_page(refnum, "horing")
+    for h in hits[:3]:
+        body, final = fetch(h["url"])
+        own = hearing_fields(body).get("Vår ref.", "")
+        if re.sub(r"\s+", "", own).startswith(refnum):
+            return final.split("?")[0], None
+    return None, hits[:3]
+
+
+def response_list(hearing_url, name="", page=1):
+    """One page of a hearing's published responses: (total, [response]).
+    A response is a PDF uploaded by the ministry or a form submission
+    (?uid=…, a page of its own). `name` filters by respondent name, as the
+    page's own filter does (it does not search the responses' text)."""
+    q = {"showSvar": "true", "consterm": name, "page": str(page), "isFilterOpen": "true"}
+    body, _ = fetch(hearing_url + "?" + urllib.parse.urlencode(q))
+    return parse_responses(body, hearing_url)
+
+
+def parse_responses(body, hearing_url):
+    out = []
+    for cat, href, label in re.findall(
+            r"<li id\s*=\s*'[^']*'\s+data-instans='([^']*)'>\s*<a href='([^']*)'[^>]*>(.*?)</a>", body, re.S):
+        label = strip_tags(label)
+        size = re.search(r"\((PDF|DOCX?|ODT|XLSX?|RTF|TXT)\b[^)]*\)\s*$", label, re.I)
+        name = label[:size.start()].strip() if size else label
+        href = html.unescape(href)
+        if href.startswith("?"):
+            url, kind = hearing_url + href, "form"
+        else:
+            url = abs_url(re.sub(r"\?uid=.*$", "", href))
+            kind = size[1].lower() if size else "file"
+        group = html.unescape(cat).strip()
+        out.append({"name": name, "group": "" if group == "Ugrupperte svar" else group,
+                    "url": url, "kind": kind, "size": size[0].strip("()") if size else "",
+                    "no_comment": "uten merknad" in name.lower()})
+    m = re.search(r"Viser\s+\d+\s*-\s*\d+\s+av\s+(\d+)\s+treff", html.unescape(body))
+    return (int(m[1]) if m else len(out)), out
+
+
+def form_response(page):
+    """A form submission's page: date, answer type, the text typed into
+    the form, and its attachments [(label, url)]."""
+    m = main_html(page)
+    i = m.find('class="hearing-answer"')
+    box = div_at(m, i) if i >= 0 else m
+    d = re.search(r"Dato:\s*</b>\s*([^<]+)", box)
+    t = re.search(r"Svartype:\s*</strong>\s*([^<]+)", box)
+    j = box.find('class="article-body"')
+    text = to_text(div_at(box, j)) if j >= 0 else ""
+    files = [(strip_tags(lab), abs_url(h)) for h, lab in
+             re.findall(r'<a[^>]*?\shref="([^"]*/Download/\?vedleggId=[^"]+)"[^>]*>(.*?)</a>', box, re.S)]
+    return {"title": strip_tags((re.search(r"<h1[^>]*>(.*?)</h1>", m, re.S) or [None, ""])[1]),
+            "ingress": strip_tags((re.search(r'class="article-ingress"[^>]*>(.*?)</div>', box, re.S) or [None, ""])[1]),
+            "date": d[1].strip() if d else "", "type": t[1].strip() if t else "",
+            "text": text, "files": files}
 
 
 # ---------------------------------------------------------------- HTML → text
@@ -831,11 +1002,24 @@ def header_lines(f, cite=None, own_text=None):
     """The header every command prints. `own_text`: the rundskriv's own
     text (HTML body or first PDF pages), to find its own date."""
     lines = [f"# {f['title'] or f['h1']}"]
-    lines.append(f"type: {f['type']}" + (f"  |  id: {f['id']}" if f["id"] else ""))
+    lines.append(f"type: {'Høring' if f['type'] == HEARING else f['type']}"
+                 + (f"  |  id: {f['id']}" if f["id"] else ""))
     if f["ministry"]:
         lines.append(f"ministry (as named at the time): {f['ministry']}")
     r = f.get("rundskriv")
     own = rundskriv_own_date(own_text, (r or {}).get("Nr", "") or f["h1"]) if (r is not None and own_text) else None
+    hr = f.get("hearing")
+    if hr is not None:
+        if f["date"]:
+            lines.append(f"date: {f['date']} (sent on hearing)")
+        for k, label in (("Høringsfrist", "deadline (Høringsfrist)"), ("Status", "status"),
+                         ("Vår ref.", "case number (Vår ref.)")):
+            if hr.get(k):
+                lines.append(f"{label}: {hr[k]}")
+        for t, u in hr.get("result", []):
+            lines.append(f"result of the hearing: {t}: {u}")
+        lines.append(f"url: {f['url']}")
+        return lines
     if f["date"] and r is not None:
         lines.append(f"date: {f['date']} (when it was put on regjeringen.no)")
         if own:
@@ -864,6 +1048,8 @@ def cmd_doc(a):
     own = to_text(content_region(page)) if f.get("rundskriv") is not None else None
     for ln in header_lines(f, cite, own):
         print(ln)
+    if f.get("hearing") is not None:
+        return doc_hearing(page, f)
     if not f.get("rundskriv"):
         for x in f["info"]:
             print(f"  {x}")
@@ -909,6 +1095,154 @@ def cmd_doc(a):
               "text: no text on the page itself; the document is in the file(s) above "
               "(pages REF N for its text).")
     return 0
+
+
+def doc_hearing(page, f):
+    hr = f["hearing"]
+    if is_attachment_page(f):
+        print("NOTE: this page is an attachment (Vedlegg) of an older hearing, published as a page "
+              "of its own; cite the hearing.")
+        cands = hearing_of_attachment(f)
+        for h in cands:
+            print(f"  the hearing: {h['title']} | {h['date']} | {h['ministry']}\n    {h['url']}")
+        if not cands:
+            print("  The hearing was not found on the same date: search the hearings by subject "
+                  "(search \"…\" --type horing).")
+    if f["files"]:
+        main = main_pdf(f["files"])
+        print("files: the consultation paper (Høringsnotat) and its attachments; pages REF N reads "
+              "printed pages, --file N picks a PDF:")
+        for n, (label, u) in enumerate(f["files"], 1):
+            print(f"  [{n}] {label}: {u}" + ("  (the default)" if main and u == main[1] else ""))
+    for t, u in hr["attachment_pages"]:
+        print(f"attachment page: {t}: {u}")
+    body = to_text(content_region(page))
+    what = ("the attachment's text" if is_attachment_page(f)
+            else "the letter, and the list of bodies it was sent to")
+    print(f"text: the page itself ({len(body)} chars: {what}): text REF")
+    if hr["responses"]:
+        print("responses: responses REF lists the published responses; responses REF --name NAME "
+              "reads one.")
+    if hr.get("Status") == "På høring":
+        print("NOTE: the hearing is still open (På høring): responses are usually published "
+              "after the deadline.")
+    if f["related"]:
+        print("related:")
+        for t, u in f["related"]:
+            print(f"  - {t}: {u}")
+    return 0
+
+
+def cmd_responses(a):
+    """A hearing's published responses: the list, or one response read by
+    the respondent's name (never all of them)."""
+    ref = a.ref.strip()
+    if "uid=" in ref:   # a form response's own link
+        hearing_url = ref.split("?")[0]
+        if "://" not in hearing_url:
+            hearing_url = ("https://" + hearing_url) if "regjeringen.no" in hearing_url else BASE + hearing_url
+        uid = urllib.parse.parse_qs(urllib.parse.urlsplit(ref).query).get("uid", [""])[0]
+        return read_response({"name": "", "group": "", "kind": "form", "size": "",
+                              "url": f"{hearing_url}?uid={uid}", "no_comment": False}, hearing_url, a)
+    page, url, _, _ = load(ref)
+    f = front_facts(page, url)
+    if f.get("hearing") is None:
+        sys.stderr.write("responses is for a hearing (høring); this page is "
+                         f"{f['type'] or 'not a hearing'}.\n")
+        return 2
+    print("\n".join(header_lines(f)))
+    if not f["hearing"]["responses"]:
+        print("No published responses are linked from this hearing's page.")
+        return 2
+    if a.page > MAX_SEARCH_PAGE:
+        sys.stderr.write(f"STOPPED: page {a.page} is beyond the {MAX_SEARCH_PAGE} pages one listing "
+                         "may read. Use --name to find a respondent.\n")
+        raise SystemExit(4)
+    total, items = response_list(url, a.name or "", a.page)
+    if a.name:
+        want = re.sub(r"\s*\(uten merknad(?:er)?\)\s*", "", a.name).strip().lower()
+        exact = [r for r in items
+                 if re.sub(r"\s*\(uten merknad(?:er)?\)\s*", "", r["name"]).strip().lower() == want]
+        pick = exact if exact else items
+        if len(pick) == 1:
+            return read_response(pick[0], url, a)
+        if not pick:
+            print(f"No response from a respondent named \"{a.name}\" (the filter matches names, "
+                  "not the responses' text). responses REF lists them all.")
+            return 2
+        print(f"{len(pick)} respondents match \"{a.name}\": give the full name.")
+        for r in pick:
+            print(f"- {r['name']}" + (f" | {r['group']}" if r["group"] else ""))
+        return 3
+    if not items:
+        print("No responses published (yet).")
+        return 0
+    first = (a.page - 1) * RESPONSES_PER_PAGE + 1
+    print(f"responses: {total} published" + (f"; {first}-{first + len(items) - 1} shown" if total > len(items) else ""))
+    for r in items:
+        kind = r["size"] or ("form response" if r["kind"] == "form" else r["kind"])
+        print(f"- {r['name']}" + (f" | {r['group']}" if r["group"] else "") + f" | {kind}")
+    if total > a.page * RESPONSES_PER_PAGE:
+        print(f"More: --page {a.page + 1}.")
+    print("Read one: responses REF --name \"<name as listed>\".")
+    return 0
+
+
+def pdf_text_pages(data):
+    """[(PDF page number, text)]; empty texts for a scan."""
+    r = pdf_reader(data)
+    return [(i + 1, (p.extract_text() or "").translate(SPACES).strip()) for i, p in enumerate(r.pages)]
+
+
+def file_text(label, url):
+    """A response file as text: [s. N] markers where the letter's own page
+    numbers are found (as for a Prop.), else [PDF p. N]; a note when it is
+    not a PDF or has no text layer."""
+    data, _ = fetch(url, binary=True)
+    if not data.startswith(b"%PDF"):
+        return f"[{label}: not a PDF; open it from the link: {url}]"
+    pages = pdf_text_pages(data)
+    if not any(t for _, t in pages):
+        return f"[{label}: a scan without a text layer ({len(pages)} pages); OCR is not in this version: {url}]"
+    offset, _ = printed_numbers([t for _, t in pages]) if len(pages) > 2 else (None, set())
+    if offset is not None:
+        return "\n\n".join(f"[s. {n - 1 + offset}]\n{t}" for n, t in pages)
+    return "\n\n".join(f"[PDF p. {n}]\n{t}" for n, t in pages)
+
+
+def read_response(r, hearing_url, a):
+    head = []
+    parts = []
+    if r["kind"] == "form":
+        body, _ = fetch(r["url"])
+        fr = form_response(body)
+        name = r["name"] or re.sub(r"^Høringssvar fra\s+", "", fr["title"])
+        head += [f"# Høringssvar fra {name}", f"hearing: {hearing_url}", f"response: {r['url']}"]
+        if fr["ingress"]:
+            head.append(f"title: {fr['ingress']}")
+        if fr["date"]:
+            head.append(f"date: {fr['date']}")
+        if fr["type"]:
+            head.append(f"answer type (Svartype): {fr['type']}")
+        if fr["text"].strip():
+            parts.append(fr["text"])
+        for label, u in fr["files"][:MAX_ATTACHMENTS]:
+            head.append(f"attachment: {label}: {u}")
+            parts.append(f"## {label}\n\n" + file_text(label, u))
+        if len(fr["files"]) > MAX_ATTACHMENTS:
+            head.append(f"NOTE: {len(fr['files']) - MAX_ATTACHMENTS} more attachments, not read: "
+                        "open them from the response page.")
+        if not parts:
+            parts.append("(no text and no attachment: " + (fr["type"] or "an empty response") + ")")
+    else:
+        name = r["name"]
+        head += [f"# Høringssvar fra {name}", f"hearing: {hearing_url}", f"response: {r['url']}"]
+        parts.append(file_text(name, r["url"]))
+    if r["group"]:
+        head.insert(1, f"respondent group: {r['group']}")
+    head.append("(the response's own text: PDF line breaks as printed; [s. N] is the page number "
+                "printed in the letter, [PDF p. N] a PDF page where none was found)")
+    return deliver("\n\n".join(parts), safe_name("Horingssvar_" + name), a.out, "\n".join(head))
 
 
 def cmd_text(a):
@@ -1087,6 +1421,9 @@ def pick_pdf(f, which):
         if f["type"] == "Rundskriv":
             print("This rundskriv has no PDF: its text is on the page itself (text REF); "
                   "cite it by its points, not by page.")
+        elif f["type"] == HEARING:
+            print("This hearing has no PDF on its page: the letter is on the page itself (text REF); "
+                  "an older hearing's attachments are pages of their own (doc REF lists them).")
         else:
             print("This document has no PDF on regjeringen.no (documents from about 1996–2000 "
                   "often have only the reading view): cite by chapter/section, or take the printed "
@@ -1203,9 +1540,9 @@ def cmd_zotero(a):
     import zotero_rdf
     page, url, _, _ = load(a.ref)
     f = front_facts(page, url)
-    if f["type"] == "Rundskriv":
+    if f["type"] in ("Rundskriv", HEARING):
         sys.stderr.write("Zotero items are made for propositions, white papers and NOUs, not (yet) "
-                         "for rundskriv.\n")
+                         f"for {'rundskriv' if f['type'] == 'Rundskriv' else 'hearings'}.\n")
         return 2
     cite = f["h1"]
     fields = nb.bill_fields(cite)
@@ -1306,6 +1643,13 @@ def main(argv=None):
     s.add_argument("ref")
     s.add_argument("--out", required=True, help="folder to save into")
     s.set_defaults(func=cmd_zotero)
+
+    s = sub.add_parser("responses", help="a hearing's published responses; --name reads one")
+    s.add_argument("ref", help="the hearing (URL or case number), or a response's ?uid= link")
+    s.add_argument("--name", help="the respondent's name, as listed: reads that one response")
+    s.add_argument("--page", type=int, default=1, help="page of the list (100 a page)")
+    s.add_argument("--out", help="also write the response's text to DIR/<name>.md")
+    s.set_defaults(func=cmd_responses)
 
     s = sub.add_parser("search", help="the site's own search")
     s.add_argument("text")

@@ -2,19 +2,20 @@
 name: regjeringen
 description: >
   Use when the user needs the Norwegian government's own documents from
-  regjeringen.no: propositions (Prop. 171 L (2012–2013), Prop. 1 S, Ot.prp.
-  nr. 3 (1998–99), St.prp.), white papers (Meld. St., St.meld.), NOU reports
-  (NOU 2023: 1) and rundskriv (G-05/2025, H-25/92): text by chapter or
-  section, printed-page pinpoints from the official PDF ("Prop. 171 L s. 33"),
-  the PDF, a Zotero item, metadata (ministry, date, correction letters, preliminary
-  edition), the Storting case link, and the site's own search. Triggers: "hva
-  sier proposisjonen om …", "finn NOU-en om …", "Meld. St. 1 (2024–2025) kap.
-  3", "departementets vurdering i Prop. …", "rundskriv om …", a regjeringen.no
-  link. Covers about 1995–96 on (some NOUs earlier). Runs on the user's
-  computer (asks for a connected folder). Research lookups only, never bulk
-  download. Do NOT use for: the Storting's handling (Innst., debates, vedtak:
-  stortinget); a law's list of preparatory works, or bills before 1995–96
-  (lovdata-pro); statutes (lovdata-api); høringer.
+  regjeringen.no: propositions (Prop. 171 L (2012–2013), Ot.prp.
+  nr. 3 (1998–99), St.prp.), white papers (Meld. St., St.meld.), NOUs (NOU
+  2023: 1), rundskriv (G-05/2025, H-25/92) and høringer (consultation
+  paper, a respondent's høringssvar): text by chapter or section,
+  page pinpoints ("Prop. 171 L s. 33"), the PDF, a Zotero item, metadata
+  (ministry, date, rettebrev), the Storting link, the site's search.
+  Triggers: "hva sier proposisjonen om …", "finn NOU-en om …", "Meld. St.
+  1 (2024–2025) kap. 3", "departementets vurdering i Prop. …", "rundskriv
+  om …", "hva mente Advokatforeningen i høringen om …", a regjeringen.no
+  link. Covers 1995–96 on (some NOUs earlier). Runs on the user's computer (asks for a
+  connected folder). Research lookups only, never bulk download. Do NOT use
+  for: the Storting's handling (Innst., debates, vedtak: stortinget); a
+  law's list of preparatory works, or bills before 1995–96 (lovdata-pro);
+  statutes (lovdata-api).
 ---
 
 # regjeringen — the government's documents
@@ -94,13 +95,13 @@ Replace `{SKILL_DIR}` with that path.
 | White papers | Meld. St. 1 (2024–2025), St.meld. nr. 42 (1999–2000) | about 1995–96 |
 | NOU | NOU 2023: 1, NOU 1999: 2 | some from 1991 |
 | Rundskriv | G-05/2025, GI-08/2026, H-25/92, F-01-26 (numbering differs by ministry) | some from 1992 |
+| Høringer (consultations) | the ministry's case number, "høring 17/4200" (*Vår ref.*), or the hearing's URL | 7,000 hearings, a few from the 1990s, most from 2000 |
 
 **Not covered:** the Storting's handling of a document (Innstilling,
 debates, decision; the `doc` output gives the Storting link) → the
 **stortinget** skill, `sak "<citation>"`. A law's list of preparatory works,
 and bills before about 1995–96 → **lovdata-pro**; the printed volumes to
-2005 (scans) → **stortinget-historisk**. Høringer (consultations) are not in
-this version.
+2005 (scans) → **stortinget-historisk**. No Zotero item for hearings (yet).
 
 ## Commands
 
@@ -112,11 +113,13 @@ this version.
 | The whole document | `rg text "<ref>" --all` (goes to `<dir>/out/`; read the parts you need) |
 | Printed pages, for a pinpoint | `rg pages "<ref>" 33-35` (`--file N`: another PDF, numbered as in `doc`) |
 | The PDF for the user | `rg pdf "<ref>" --out <connected folder>/regjeringen` (`--pages 33-35` for a range) |
-| Search | `rg search "<words>" --type prop\|meld\|nou\|rundskriv\|all` (`--page N`, `--newest`, `--excerpts`) |
+| Search | `rg search "<words>" --type prop\|meld\|nou\|rundskriv\|horing\|all` (`--page N`, `--newest`, `--excerpts`) |
+| A hearing's responses: the list | `rg responses "<hearing>"` (100 a page; `--page 2`) |
+| One response, read | `rg responses "<hearing>" --name "<respondent as listed>"` |
 | A Zotero item (and the PDF) | `rg zotero "<ref>" --out <connected folder>/regjeringen`: read [`zotero-ready.md`](zotero-ready.md) first |
 
-`<ref>` is a citation (above), a regjeringen.no URL (a `?ch=N` in it picks
-the chapter) or an `/id/` link.
+`<ref>` is a citation (above), a hearing's case number (`"høring 17/4200"`),
+a regjeringen.no URL (a `?ch=N` in it picks the chapter) or an `/id/` link.
 
 - **`[ch N]` is the site's page number, not the document's chapter
   number.** In an NOU, `[ch 1]` is usually the preface, so chapter 11 can be
@@ -168,6 +171,35 @@ the text. Many recent rundskriv are PDF only: `doc` says so; use `pages REF
 
 **Finding documents on a topic**: `search "<words>" --type nou` (or
 `prop`, `meld`, `rundskriv`); then `doc` on the hits that matter.
+
+**A hearing (høring)**: find it with `search "<words>" --type horing`
+(each hit shows its deadline and status), or `doc "høring 17/4200"` by
+the ministry's case number. `doc` prints the status, the deadline
+(*Høringsfrist*), the case number, the **result** (e.g. the Prop. that
+followed: hand it to `doc`), the consultation paper's PDFs, and whether
+responses are published. `text` gives the letter and the list of bodies
+it was sent to; `pages "<hearing>" 33` the consultation paper's printed
+pages (`--file N` for another PDF). Cite the paper by its title, the
+ministry and the date it was sent out, with the page.
+- **Responses**: `responses "<hearing>"` lists them (name, group, PDF or
+  form response). `--name "<name>"` reads **one** response: a PDF the
+  ministry uploaded, or a form response (its date, *Svartype*, any text
+  typed into the form, and up to 3 attachments). `[s. N]` marks the
+  letter's own page numbers, `[PDF p. N]` a PDF page where none was found.
+  Several names match → exit 3 with the list: pick one. The name filter
+  is the site's own: it matches **respondents' names, not the responses'
+  text**; no search finds what the respondents wrote. **Read responses one
+  at a time, the ones the question needs; never go through a hearing's
+  responses in bulk** ("what did everyone say" → list them, then read the
+  few the user picks or that the question names).
+- Private individuals answer hearings too: name one only when the user's
+  question needs it.
+- **Old hearings (about 2000–2008)** put each attachment on a page of its
+  own, titled "21.12.2001 Vedlegg 1 …" and listed by search as a hearing.
+  `doc` on such a page says so and names the hearing it belongs to: cite
+  the hearing.
+- An open hearing (*På høring*) usually has no responses until after the
+  deadline.
 
 **Zotero** ("Zotero-ready", "legg den inn i Zotero"): read
 [`zotero-ready.md`](zotero-ready.md) first. `zotero` writes the document as

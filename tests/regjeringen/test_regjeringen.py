@@ -422,6 +422,158 @@ with contextlib.redirect_stderr(io.StringIO()):
     check("rundskriv → exit 2", rg.cmd_zotero(argparse.Namespace(ref=rg.BASE + "/no/dokumenter/r/id2/", out=".")), 2)
 rg.fetch = real_fetch
 
+# ---------------------------------------------------------------- hearings
+# Markup as probed 2026-12-02 (docs/regjeringen.md, "Høringer"); respondents
+# are made up ("Person A" for a private respondent).
+
+for raw, want in [("høring 17/4200", "17/4200"), ("Vår ref.: 17/4200 ES ØMO/bj", "17/4200"),
+                  ("25/4381", "25/4381"), ("Høringen 2017/1234", "2017/1234"),
+                  ("ref. 19/1234-5", "19/1234-5"), ("H-25/92", None), ("G-05/2025", None),
+                  ("NOU 2023: 1", None), ("Prop. 171 L (2012–2013)", None)]:
+    check(f"hearing_refnum({raw!r})", rg.hearing_refnum(raw), want)
+
+LIST_HTML = """<li class="listItem"> <h2 class="title"> <a href="/no/dokumenter/horing-x/id3195315/"
+ data-nav=searchResultItem > H&#xF8;ring - endringer i jernbaneloven </a> </h2> <div class="info">
+ <span class="date">02.12.2026</span> <span class="type">H&#xF8;ring</span>
+ <span class="department">Samferdselsdepartementet</span> </div> <p class="excerpts">Forslag.</p>
+ <p class="event-details"> <span class="event-details">H&#xF8;ringsfrist: 13.01.2027</span>
+ <span class="event-details-open">Status: P&#xE5; h&#xF8;ring</span> </p> </li>
+ <p>42 treff</p>"""
+cnt, hits = rg.parse_list(LIST_HTML)
+check("hearing list: count", cnt, 42)
+check("hearing list: deadline", hits[0]["deadline"], "13.01.2027")
+check("hearing list: status", hits[0]["status"], "På høring")
+check("hearing list: title", hits[0]["title"], "Høring - endringer i jernbaneloven")
+
+
+def hearing_page(h1, date, meta, body, extra="", ministry="Justis- og beredskapsdepartementet"):
+    return f"""<html><head><meta name="DC.Title" content="{h1}" /><meta name="DC.Type" content="Horing" />
+<meta name="DC.Creator" content="{ministry}" /><meta name="DC.Date" content="{date}" /></head><body>
+<main id="mainContent"><header class="article-header"><h1>{h1}</h1></header>
+<div class="article-info"><p><span class="type">Høring</span> | <span class="date">Dato: x</span></p></div>
+<div class="article-body"><div class="horing-meta content-row">{meta}</div>{body}</div>{extra}
+</main></body></html>"""
+
+
+NEW = hearing_page(
+    "Høring om utkast til ny lov", "2017-07-06",
+    "<p><strong>Status:</strong> Ferdigbehandlet</p> <p><strong>H&#xF8;ringsfrist:</strong> 16.10.2017</p>",
+    """<div class="factbox"><h2 class="factbox-title"><button><span class="factbox-title-text">Resultat av
+ høringen</span></button></h2><div id="horingsresultat" class="factbox-content"><ul class="link-list"><li>
+ <a href="/no/dokumenter/prop.-56-ls-20172018/id2594627/">Prop. 56 LS (2017&#x2013;2018)</a></li></ul></div></div>
+ <div id="horingsbrev" class="factbox-content"><div class="horing-ref"> Vår ref.: 17/4200 ES &#xD8;MO/bj </div>
+ <p>Departementet sender på høring.</p></div>
+ <div id="horingsnotat"><ul class="link-list"><li><a title="Høringsnotat.pdf"
+ href="/contentassets/c9/horingsnotat.pdf">Høringsnotat.pdf</a></li></ul></div>
+ <div class="factbox factbox-horinger"><ul class="link-list"><li><a href="/no/dokumenter/h/id2564300/?showSvar=true&consterm=&page=1&isFilterOpen=true"
+ class="see-all-link">Se publiserte høringssvar</a></li></ul></div>""")
+hf = rg.front_facts(NEW, rg.BASE + "/no/dokumenter/h/id2564300/")
+check("hearing: facts recognised", "hearing" in hf, True)
+check("hearing: status", hf["hearing"]["Status"], "Ferdigbehandlet")
+check("hearing: deadline", hf["hearing"]["Høringsfrist"], "16.10.2017")
+check("hearing: case number", hf["hearing"]["Vår ref."], "17/4200 ES ØMO/bj")
+check("hearing: result", hf["hearing"]["result"],
+      [("Prop. 56 LS (2017–2018)", rg.BASE + "/no/dokumenter/prop.-56-ls-20172018/id2594627/")])
+check("hearing: responses linked", hf["hearing"]["responses"], True)
+check("hearing: paper PDF", rg.main_pdf(hf["files"])[1], rg.BASE + "/contentassets/c9/horingsnotat.pdf")
+check("hearing: not an attachment", rg.is_attachment_page(hf), False)
+head = rg.header_lines(hf)
+check("hearing header: type", "type: Høring" in head, True)
+check("hearing header: case number", "case number (Vår ref.): 17/4200 ES ØMO/bj" in head, True)
+check("hearing header: result", any(x.startswith("result of the hearing: Prop. 56 LS") for x in head), True)
+
+OLD = hearing_page(
+    "Høring - forslag til endring av revisorloven", "2001-12-21",
+    "<p><strong>Status:</strong> Ferdigbehandlet</p>",
+    """<p>Vedlagt følger kopi av <a href="/no/dokumenter/21122001-vedlegg-1-brev-fra-kredittilsyn/id94341/">Brev
+ fra Kredittilsynet 5. desember 2001</a>.</p>""", ministry="Finansdepartementet")
+OLD = OLD.replace('<div class="article-info">', '<p class="ingress">Høringsfrist: 22. mars 2002</p><div class="article-info">')
+of = rg.front_facts(OLD, rg.BASE + "/no/dokumenter/horing-forslag/id94350/")
+check("old hearing: deadline in prose", of["hearing"].get("Høringsfrist"), "22. mars 2002")
+check("old hearing: no case number block", "Vår ref." in of["hearing"], False)
+check("old hearing: attachment pages", of["hearing"]["attachment_pages"],
+      [("Brev fra Kredittilsynet 5. desember 2001",
+        rg.BASE + "/no/dokumenter/21122001-vedlegg-1-brev-fra-kredittilsyn/id94341/")])
+
+ATT = hearing_page("21.12.2001 Vedlegg 1 Brev fra Kredittilsynet", "2001-12-21",
+                   "<p><strong>Status:</strong> Ferdigbehandlet</p>", "<p>Brevet.</p>",
+                   ministry="Finansdepartementet")
+af = rg.front_facts(ATT, rg.BASE + "/no/dokumenter/21122001-vedlegg-1/id94341/")
+check("attachment page recognised", rg.is_attachment_page(af), True)
+seen_urls = []
+
+
+def list_on_date(url, binary=False, tries=3):
+    seen_urls.append(url)
+    return ("""<li class="listItem"><h2 class="title"><a href="/no/dokumenter/horing-forslag/id94350/">Høring -
+ forslag til endring av revisorloven</a></h2><div class="info"><span class="date">21.12.2001</span>
+ <span class="type">Høring</span><span class="department">Finansdepartementet</span></div></li>
+ <li class="listItem"><h2 class="title"><a href="/no/dokumenter/21122001-vedlegg-1/id94341/">21.12.2001 Vedlegg 1
+ Brev fra Kredittilsynet</a></h2><div class="info"><span class="date">21.12.2001</span>
+ <span class="type">Høring</span><span class="department">Finansdepartementet</span></div></li>
+ <li class="listItem"><h2 class="title"><a href="/no/dokumenter/annen/id9/">Høring om noe annet</a></h2>
+ <div class="info"><span class="date">21.12.2001</span><span class="type">Høring</span>
+ <span class="department">Kulturdepartementet</span></div></li>""", url)
+
+
+real_fetch = rg.fetch
+rg.fetch = list_on_date
+cands = rg.hearing_of_attachment(af)
+rg.fetch = real_fetch
+check("attachment → its hearing", [h["url"] for h in cands], [rg.BASE + "/no/dokumenter/horing-forslag/id94350/"])
+check("attachment → date filter to = date + 1", "from=21.12.2001&to=22.12.2001" in seen_urls[0], True)
+
+HURL = rg.BASE + "/no/dokumenter/h/id2564300/"
+RESP = """<p class="count"> Viser 1-100 av 134 treff. </p>
+<ul class="link-list" data-horingssvar-list><li id ='b912' data-instans=''><a href='?uid=b912' rel='nofollow'>Organisasjon A </a></li><li id ='c72d' data-instans='Privatperson'><a href='?uid=c72d' rel='nofollow'>Person A </a></li><li id ='Etat_B' data-instans='Ugrupperte svar'><a href='/contentassets/680f/etatb.pdf?uid=Etat_B' rel='nofollow'>Etat B (PDF, 333KB) </a></li><li id ='0d41' data-instans='Annen'><a href='?uid=0d41' rel='nofollow'>Forening C (uten merknader)</a></li></ul>"""
+tot, rs = rg.parse_responses(RESP, HURL)
+check("responses: total from 'Viser … av N'", tot, 134)
+check("responses: names", [r["name"] for r in rs], ["Organisasjon A", "Person A", "Etat B", "Forening C (uten merknader)"])
+check("responses: form link", rs[0]["url"], HURL + "?uid=b912")
+check("responses: PDF link without ?uid", rs[2]["url"], rg.BASE + "/contentassets/680f/etatb.pdf")
+check("responses: PDF kind and size", (rs[2]["kind"], rs[2]["size"]), ("pdf", "PDF, 333KB"))
+check("responses: 'Ugrupperte svar' is no group", rs[2]["group"], "")
+check("responses: group kept", rs[1]["group"], "Privatperson")
+check("responses: uten merknader", rs[3]["no_comment"], True)
+check("responses: no 'Viser' → count of items", rg.parse_responses(RESP.split("</p>", 1)[1], HURL)[0], 4)
+
+FORM = """<main><header class="article-header"><h1>Høringssvar fra Organisasjon A</h1></header>
+<div class="hearing-answer"><div class="article-ingress"><p> H&#xF8;ringsuttalelse fra Organisasjon A </p></div>
+<p class="hearing-answer-timestamp"><b>Dato:</b> 16.10.2017</p><div> <strong>Svartype:</strong> Med merknad </div>
+<div class="article-body"><p>Vi støtter <em>forslaget</em>.</p></div><h3>Vedlegg</h3><ul class="link-list">
+<li><a href="/no/dokumenter/h/id2564300/Download/?vedleggId=eedc">uttalelse.pdf</a></li></ul></div></main>"""
+fr = rg.form_response(FORM)
+check("form response: date", fr["date"], "16.10.2017")
+check("form response: type", fr["type"], "Med merknad")
+check("form response: typed text keeps emphasis", fr["text"], "Vi støtter *forslaget*.")
+check("form response: attachment", fr["files"], [("uttalelse.pdf", rg.BASE + "/no/dokumenter/h/id2564300/Download/?vedleggId=eedc")])
+check("form response: ingress", fr["ingress"], "Høringsuttalelse fra Organisasjon A")
+
+# --name picks one response, lists several, reports none; never reads more than one.
+picked = []
+real_list, real_read, real_load = rg.response_list, rg.read_response, rg.load
+rg.load = lambda ref: (NEW, HURL, None, None)
+rg.read_response = lambda r, url, a: picked.append(r["name"]) or 0
+for name, listed, code, want in [
+        ("Person A", ["Person A", "Person AB"], 0, ["Person A"]),       # exact wins
+        ("Forening C", ["Forening C (uten merknader)"], 0, ["Forening C (uten merknader)"]),
+        ("Organisasjon", ["Organisasjon A", "Organisasjon B"], 3, []),    # ambiguous
+        ("Ingen", [], 2, [])]:
+    picked.clear()
+    rg.response_list = lambda url, n="", page=1, _l=listed: (len(_l), [
+        {"name": x, "group": "", "url": HURL + "?uid=1", "kind": "form", "size": "", "no_comment": False} for x in _l])
+    with contextlib.redirect_stdout(io.StringIO()):
+        got = rg.cmd_responses(argparse.Namespace(ref=HURL, name=name, page=1, out=None))
+    check(f"responses --name {name!r}: exit", got, code)
+    check(f"responses --name {name!r}: read", picked, want)
+rg.response_list, rg.read_response, rg.load = real_list, real_read, real_load
+
+rg.fetch = lambda url, binary=False, tries=3: (NEW, HURL)
+with contextlib.redirect_stderr(io.StringIO()):
+    check("hearing → no Zotero item (exit 2)", rg.cmd_zotero(argparse.Namespace(ref=HURL, out=".")), 2)
+rg.fetch = real_fetch
+check("LISTS has the hearings list", rg.LISTS["horing"], "/no/dokument/hoyringar/id1763/")
+
 # ---------------------------------------------------------------- versions
 
 manifest = json.loads((SKILL.parents[1] / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))

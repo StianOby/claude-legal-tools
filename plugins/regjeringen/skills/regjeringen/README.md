@@ -8,6 +8,8 @@ Lets Claude read the Norwegian government's own documents on
 - **White papers**: Meld. St. and the older St.meld.
 - **NOU** reports (some from 1991)
 - **Rundskriv** (circulars), by number or subject
+- **Høringer** (consultations): the hearing, its consultation paper, the
+  list of responses, and any one response, read by the respondent's name
 
 For each document: the metadata (ministry as named at the time, date,
 correction letters, preliminary editions), the table of contents, the text
@@ -27,5 +29,5 @@ the site.
 
 **Not covered:** the Storting's handling of a document (use the
 `stortinget` skill), a law's list of preparatory works and bills before
-about 1995–96 (`lovdata-pro`), consultations (høringer), and OCR of
+about 1995–96 (`lovdata-pro`), Zotero items for hearings, and OCR of
 scanned PDFs (a few older NOUs).

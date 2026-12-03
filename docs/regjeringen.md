@@ -372,3 +372,38 @@ no letter, so `doc "Prop. 70 S (2023–2024)"` opened Prop. 70 LS without a
 word. `load` now prints `NOTE: Prop. 70 (2023–2024) is Prop. 70 LS, not S`
 and uses the page's own citation from there on (the Zotero item already
 took it from the page's `<h1>`).
+
+## 0.3.0 (2026-12-03): høringer
+
+Built on the probe and the decisions above.
+
+- `search --type horing` uses the hearings list; each hit shows its
+  deadline and status.
+- A hearing is found by URL or by its case number (`doc "høring
+  17/4200"`, also "Vår ref. 17/4200 …"): the hearings list is searched
+  with the number (it finds 17/4200 and 25/4381 as the only hit) and the
+  hit is accepted only if its page's "Vår ref." starts with it.
+- `doc` on a hearing prints status, deadline, case number, the result
+  (the Prop. that followed), the consultation paper's PDFs (`pages` and
+  `pdf` read them as for a Prop.), an old hearing's attachment pages, and
+  whether responses are published. The date is DC.Date, the day it was
+  sent out.
+- An old attachment page ("21.12.2001 Vedlegg 1 …", typed as a hearing)
+  has no link to its hearing; `doc` finds it in the hearings list on the
+  same date (the filter needs `to` = date + 1: from = to gives nothing),
+  same ministry, not itself an attachment.
+- `responses HEARING` lists the responses (100 a page, `--page`, capped
+  like search); `--name` filters by respondent name as the page's own
+  filter does, takes an exact match (ignoring "(uten merknader)") or a
+  single hit, lists several (exit 3), and reads **one**: a PDF, or a
+  form response's page (date, Svartype, typed text, up to 3 attachments).
+  Response PDFs get `[s. N]` when printed page numbers are found (the
+  same detection as for a Prop.; Datatilsynet's 102-page response to the
+  GDPR hearing: s. 1–102), else `[PDF p. N]`.
+- `zotero` refuses a hearing (exit 2): no mapping yet (decision 2).
+- kildesjekk is unchanged (decision 3).
+- **No Cowork test yet** (maintainer, 2026-12-03): hearings are niche and
+  may see little use, so testing is deferred until they are used. Tested
+  so far: offline tests, and the commands run live from a residential
+  connection (GDPR hearing 17/4200, its 134 responses, Datatilsynet and
+  Barneombudet read, the 2001 revisorloven hearing and its attachment page).
