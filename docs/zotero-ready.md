@@ -136,8 +136,14 @@ ph.d., "Doktoravhandling (dr.juris)" etc. for the older doctorates, else the
 note's words; the university from the note; ISBN in Extra. Language
 `nb-NO`/`nn-NO` for bokmål/nynorsk, as in the library (`no` stays `no`).
 The nb.no link as a Web Link attachment "eBok (nb.no)", URL field empty.
-A title with a subtitle gets the main title as short title ("Delegering"),
-and a cataloguer-supplied place loses its brackets ("[Bergen]" → "Bergen",
+A title with a subtitle gets the main title as short title ("Delegering"):
+nb.no's subtitle field first, the main title then taken as it stands;
+without one, a split at the first colon + space, else at a spaced dash with
+two words or more before it and no number on either side ("Krigens
+folkerett - eksempler fra historien"; maintainer's decisions 2026-12-03).
+`volume` from nb.no's part number, from its first digit ("B. 1" → "1", as
+the library's Frihagen; theses have no volume field); the user tidies odd
+forms ("4 B"). A cataloguer-supplied place loses its brackets ("[Bergen]" → "Bergen",
 "[Oslo?]" kept), both as in the library (Cowork test 2026-12-03). Known
 differences from the library, left as nb.no catalogues them: a subtitle
 keeps its lower-case first letter ("Delegering: et kritisk …"; maintainer's

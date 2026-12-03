@@ -69,6 +69,36 @@ check("nynorsk is nn-NO, as in the group library",
 
 check("no subtitle, no short title", "shortTitle" in zb.book_to_item(zb.normalize_metadata(
     {"metadata": {"title": "EØS-rett", "titleInfos": [{"title": "EØS-rett"}]}})), False)
+# Part numbers from the nb.no survey of 2026-12-03 -> the volume field.
+for part, want in [("B. 1", "1"), ("1", "1"), ("4 B", "4 B"), ("9a", "9a"), ("II", "II"), (None, None)]:
+    got = zb.book_to_item(zb.normalize_metadata({"metadata": {
+        "title": "Frihagens forvaltningsrett",
+        "titleInfos": [{"title": "Frihagens forvaltningsrett", "partNumber": part}]}}))
+    check(f"volume from part number {part!r}", got.get("volume"), want)
+check("a thesis has no volume", "volume" in zb.book_to_item(zb.normalize_metadata({"metadata": {
+    "title": "x", "titleInfos": [{"title": "x", "partNumber": "2"}],
+    "notes": ["Avhandling (ph.d.) - Universitetet i Oslo, 2020"]}})), False)
+
+# Titles from the nb.no survey of 2026-12-03 (main title, subtitle field).
+for (main, sub), want in [
+    (("Strafferett", "alminnelig del"), "Strafferett"),
+    (("Øvingsoppgaver i strafferett : Veiledninger og løsningsforslag", ""), "Øvingsoppgaver i strafferett"),
+    # nb.no's subtitle field wins over a split of the main title
+    (("Festskrift : Misjonssambandets ungdomsforening, Oslo 75 år", "1909-1984"),
+     "Festskrift : Misjonssambandets ungdomsforening, Oslo 75 år"),
+    (("Krigens folkerett - eksempler", "en innføring"), "Krigens folkerett - eksempler"),
+    (("Colombia: olje og menneskerettigheter", ""), "Colombia"),
+    (("Krigens folkerett - eksempler fra historien", ""), "Krigens folkerett"),
+    (("EØS/EU og kommunene som politisk og administrativt styringsnivå – hva kan vi lære av Danmark?", ""),
+     "EØS/EU og kommunene som politisk og administrativt styringsnivå"),
+    (("EF - EØS forsikring", ""), ""),
+    (("H - Historie", ""), ""),
+    (("Undervisningsopplegg om menneskerettigheter for 5. - 7. klasse", ""), ""),
+    (("Skolenes landsforbund 1982-2007", "festskrift"), "Skolenes landsforbund 1982-2007"),
+    (("EØS-avtalen i bevegelse", ""), ""),
+    (("Skogn historie. 2:2", ""), ""),
+]:
+    check(f"short title {main[:40]!r}", zb.short_title(main, sub), want)
 for raw, want in [("[Bergen]", "Bergen"), ("Oslo", "Oslo"), ("[Oslo?]", "[Oslo?]")]:
     check(f"place {raw!r}", zb._pick_place({"placeString": raw}), want)
 

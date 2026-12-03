@@ -131,6 +131,7 @@ class NormalizedBook:
     num_pages: str = ""             # string to allow "[358]" etc.
     abstract: str = ""
     series: str = ""
+    volume: str = ""                # the part number: "1" for "B. 1"
     edition: str = ""
     extra: str = ""                 # Zotero's Extra field
     thesis_type: str = ""           # set for a thesis: "PhD-avhandling" …
@@ -138,7 +139,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.1.1"
+VERSION = "2.1.2"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -146,6 +147,31 @@ def _request(url: str, headers: Optional[Dict[str, str]] = None) -> urllib.reque
     """A GET request with the skill's own User-Agent (never Python's
     default "Python-urllib/…", which some hosts refuse; see CLAUDE.md)."""
     return urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
+
+
+# A subtitle inside nb.no's main title: after the first colon and a space
+# ("Øvingsoppgaver i strafferett : Veiledninger …", "Colombia: olje …"), or
+# after a spaced dash ("Krigens folkerett - eksempler fra historien"), but
+# not one between numbers ("for 5. - 7. klasse") and only after two words or
+# more ("EF - EØS forsikring", "H - Historie" are not main titles). Survey of
+# ~2000 nb.no records, 2026-12-03.
+_COLON_SUB = re.compile(r"\s*:\s")
+_DASH_SUB = re.compile(r"(?<![\d.])\s[-–—]\s(?!\d)")
+
+
+def short_title(main: str, subtitle: str = "") -> str:
+    """The main title, for a title with a subtitle; else "". nb.no's own
+    subtitle field wins: then the main title is the short title as it
+    stands, and the split is only for titles without one (maintainer's
+    decision 2026-12-03)."""
+    main = main.strip()
+    if subtitle:
+        return main
+    if m := _COLON_SUB.search(main):
+        return main[:m.start()].strip()
+    if (m := _DASH_SUB.search(main)) and len(main[:m.start()].split()) >= 2:
+        return main[:m.start()].strip()
+    return ""
 
 
 # Fields and creator types Zotero's Thesis type takes (Zotero schema).
@@ -174,9 +200,10 @@ def book_to_item(book: NormalizedBook) -> dict:
         "title": title,
         # the main title when there is a subtitle, as in the group library
         # ("Delegering: Et kritisk bidrag …" -> "Delegering")
-        "shortTitle": book.short_title or (book.title.strip() if book.subtitle else ""),
+        "shortTitle": book.short_title or short_title(book.title, book.subtitle),
         "creators": creators,
         "series": book.series,
+        "volume": book.volume,
         "edition": book.edition,
         "place": book.place,
         "publisher": book.publisher,
@@ -498,6 +525,11 @@ def normalize_metadata(api_blob: dict) -> NormalizedBook:
         year = m8.group(1)
     publisher = (origin.get("publisher") or "").strip()
     edition = _edition(origin.get("edition"))
+    # The volume of a multi-volume work: nb.no's part number, from its first
+    # digit on ("B. 1" -> "1", "4 B" and "9a" as they are). Users tidy the rest.
+    part = _squash(str(title_infos[0].get("partNumber") or "")) if title_infos else ""
+    digit = re.search(r"\d", part)
+    volume = part[digit.start():] if digit else part
     place = _pick_place(md.get("geographic") or {})
 
     lang_code = ""
@@ -547,6 +579,7 @@ def normalize_metadata(api_blob: dict) -> NormalizedBook:
         year=year,
         date=date,
         edition=edition,
+        volume=volume,
         language=lang_code,
         isbn=isbn,
         num_pages=num_pages,
