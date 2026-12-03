@@ -239,7 +239,8 @@ challenged.
    v2, assess moving the pipeline to `shared/` (as `shared/local-route/`):
    what each skill needs (whole documents vs. page headers, `nor` data,
    the ~170 s call limit and chunking, cloud vs. local VM), and what a
-   shared copy would cost.
+   shared copy would cost. **Assessed 2026-12-03: `docs/ocr.md`** (no
+   shared tool; regjeringen's scans are some NOUs before 1994).
 6. **Zotero after v1**, per `docs/zotero-ready.md`: the maintainer then
    chooses the item type and mapping.
 7. **Name `regjeringen`.** Its description triggers on Prop./Meld. St./
