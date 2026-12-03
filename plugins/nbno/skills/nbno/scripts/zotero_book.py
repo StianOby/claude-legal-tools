@@ -133,10 +133,12 @@ class NormalizedBook:
     series: str = ""
     edition: str = ""
     extra: str = ""                 # Zotero's Extra field
+    thesis_type: str = ""           # set for a thesis: "PhD-avhandling" …
+    university: str = ""
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.0.11"
+VERSION = "2.1.0"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -146,10 +148,17 @@ def _request(url: str, headers: Optional[Dict[str, str]] = None) -> urllib.reque
     return urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
 
 
+# Fields and creator types Zotero's Thesis type takes (Zotero schema).
+_THESIS_FIELDS = ("title", "shortTitle", "creators", "thesisType", "university",
+                  "place", "date", "numPages", "language", "abstractNote", "extra")
+_THESIS_CREATORS = ("author", "contributor")
+
+
 def book_to_item(book: NormalizedBook) -> dict:
-    """The Zotero item (Zotero's own JSON) for a book. Every nb.no item type
-    is a Zotero Book: Zotero has no "newspaper issue" type. The URL field
-    stays empty by design — the nb.no link is a Web Link attachment."""
+    """The Zotero item (Zotero's own JSON) for a book. A thesis is a Zotero
+    Thesis, as in the group library; every other nb.no item type is a Book
+    (Zotero has no "newspaper issue" type). The URL field stays empty by
+    design — the nb.no link is a Web Link attachment."""
     creators = []
     for c in book.creators:
         if c.surname and c.given:
@@ -176,6 +185,20 @@ def book_to_item(book: NormalizedBook) -> dict:
         "abstractNote": book.abstract,
         "extra": book.extra,
     }
+    if book.thesis_type:
+        # Thesis has no publisher, edition, series or ISBN field: the
+        # university takes the publisher's place, the ISBN goes in Extra
+        # (Zotero reads "ISBN: …" from there), and creators other than
+        # authors become contributors.
+        fields["thesisType"] = book.thesis_type
+        fields["university"] = book.university or book.publisher
+        fields["creators"] = [dict(c, creatorType=c["creatorType"] if c["creatorType"] in _THESIS_CREATORS
+                                   else "contributor") for c in creators]
+        if book.isbn:
+            fields["extra"] = "\n".join(x for x in (f"ISBN: {book.isbn}", book.extra) if x)
+        item = {"itemType": "thesis"}
+        item.update({k: fields[k] for k in _THESIS_FIELDS if fields.get(k)})
+        return item
     item = {"itemType": "book"}
     item.update({k: v for k, v in fields.items() if v})
     return item
@@ -324,8 +347,9 @@ def check_nb_access(api_blob: dict) -> AccessHint:
 # ISO 639-2/B → Zotero language tag. Zotero accepts plain ISO 639-2 codes,
 # but a few popular ones translate to two-letter forms for prettier display.
 _LANG_TO_ZOTERO = {
-    "nob": "nb",
-    "nno": "nn",
+    # The group library's forms for bokmål and nynorsk.
+    "nob": "nb-NO",
+    "nno": "nn-NO",
     "nor": "no",
     "eng": "en",
     "dan": "da",
@@ -379,6 +403,46 @@ def _edition(value: Optional[str]) -> str:
     replace it with a number, delete it or keep it."""
     m = re.match(r"\s*\[?\s*(\d{1,3})(?!\d)", value or "")
     return str(int(m.group(1))) if m else _squash(value)
+
+
+# A thesis is catalogued with a note that begins with its kind: "Avhandling
+# (ph.d.) - Universitetet i Bergen, 2024", "Avhandling (dr.juris) -
+# Universitetet i Oslo, 2007", "Masteroppgave i helsefag - Universitetet i
+# Tromsø, 2009", "Hovedoppgave - Kongsberg ingeniørhøgskole, 1990"; records
+# from about 2018 on also have the genre "theses". A trade edition says
+# "Revidert utg. av forfatterens avhandling …" and stays a book (survey of
+# ~120 nb.no records, 2026-12-03).
+_THESIS_NOTE = re.compile(
+    r"^(Avhandling|Doktoravhandling|Masteroppgave|Hovedoppgave|Magistergradsavhandling)\b"
+    r"\s*(?:\(([^)]*)\))?([^–-]*?)\s*(?:[–-]\s*|(?=[A-ZÆØÅ]))(.*)$")
+
+
+def thesis_from_notes(notes: List[str]) -> Tuple[str, str]:
+    """(thesis type, university) from nb.no's notes; ("", "") for a book.
+    The type follows the group library: "PhD-avhandling" for ph.d.,
+    "Doktoravhandling (dr.juris)" for the older doctorates, otherwise the
+    note's own words ("Masteroppgave i helsefag")."""
+    for note in notes:
+        m = _THESIS_NOTE.match(_squash(note))
+        if not m:
+            continue
+        kind, degree, words, rest = m.groups()
+        degree = _squash(degree)
+        if re.fullmatch(r"(?i)ph\.?\s?d\.?", degree):
+            ttype = "PhD-avhandling"
+        elif degree:
+            ttype = f"Doktoravhandling ({degree})"
+        else:
+            # "Hovedoppgave ved NTH, …": the institution follows "ved"
+            ttype = _squash(re.sub(r"\s+(?:ved|fra|frå)\s*$", "", f"{kind} {words}"))
+        # "Universitetet i Bergen, 2024", "Norges teknisk-naturvitenskapelige
+        # universitet, Institutt for fysikk, Trondheim, 2019",
+        # "Universitetet for miljø- og biovitenskap, Ås. 2012": the first part.
+        university = re.split(r"\s*[,.]\s+|,", rest.strip(" ."), maxsplit=1)[0].strip()
+        if re.fullmatch(r"\d{4}", university):
+            university = ""
+        return ttype, university
+    return "", ""
 
 
 def normalize_metadata(api_blob: dict) -> NormalizedBook:
@@ -464,6 +528,10 @@ def normalize_metadata(api_blob: dict) -> NormalizedBook:
     if isinstance(pc, int) and pc > 0:
         num_pages = str(pc)
 
+    thesis_type, university = thesis_from_notes(
+        [n for n in md.get("notes") or [] if isinstance(n, str)])
+    if not thesis_type and "theses" in (md.get("genres") or []):
+        thesis_type = "Avhandling"
     extras = []
     urn = (md.get("identifiers") or {}).get("urn")
     if urn:
@@ -481,6 +549,8 @@ def normalize_metadata(api_blob: dict) -> NormalizedBook:
         isbn=isbn,
         num_pages=num_pages,
         extra="\n".join(extras),
+        thesis_type=thesis_type,
+        university=university,
     )
 
 

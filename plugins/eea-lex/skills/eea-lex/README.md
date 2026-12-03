@@ -19,6 +19,8 @@ EFTA's own sources on www.efta.int:
   translation EFTA links, an article or a phrase in it. The output says
   whether it is the EEA Supplement as printed (with its page numbers) or
   EFTA's consolidated text, and as of which date.
+- **Zotero**: the Norwegian text of an act as published in EØS-tillegget,
+  as a Zotero item with the PDF (`zotero-ready.md`).
 
 Used by `kildesjekk` (its EEA step) only for what EUR-Lex does not hold.
 
@@ -38,14 +40,18 @@ python3 scripts/eea_lex.py translation 32016R0679 --article 6
 eea-lex/
 ├── SKILL.md
 ├── README.md
+├── zotero-ready.md         # the Zotero workflow, loaded only for Zotero requests
 ├── scripts/
-│   └── eea_lex.py          # single self-contained CLI; stdlib only
+│   ├── eea_lex.py          # single self-contained CLI; stdlib only
+│   ├── zotero_act.py       # Zotero item for the Norwegian text (EØS-tillegget)
+│   └── zotero_rdf.py       # shared Zotero RDF builder (canonical copy: shared/zotero-rdf/)
 └── evals/
     └── evals.json          # task-eval prompts
 ```
 
 Offline tests live in the repository at `tests/eea-lex/`, not in the plugin
-(they do not ship to users): `python tests/eea-lex/test_eea_lex.py`. The
+(they do not ship to users): `python tests/eea-lex/test_eea_lex.py` and
+`python tests/eea-lex/test_zotero_act.py`. The
 plan and the site facts behind the skill are in `docs/eea-lex.md`.
 
 ## Requirements

@@ -1,89 +1,200 @@
 <rdf:RDF
  xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
  xmlns:z="http://www.zotero.org/namespaces/export#"
- xmlns:bib="http://purl.org/net/biblio#"
  xmlns:foaf="http://xmlns.com/foaf/0.1/"
  xmlns:dc="http://purl.org/dc/elements/1.1/"
  xmlns:prism="http://prismstandard.org/namespaces/1.2/basic/"
  xmlns:dcterms="http://purl.org/dc/terms/"
+ xmlns:bib="http://purl.org/net/biblio#"
  xmlns:vcard="http://nwalsh.com/rdf/vCard#">
-    <bib:Legislation rdf:about="#item_1">
-        <z:itemType>statute</z:itemType>
-        <bib:authors>
+    <bib:Legislation rdf:about="https://www.regjeringen.no/id/PRP202420250001LS0DDDEPIS">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
             <rdf:Seq>
                 <rdf:li>
                     <foaf:Person>
-                       <foaf:surname>Stortinget</foaf:surname>
+                       <foaf:surname>Finansdepartementet</foaf:surname>
                     </foaf:Person>
                 </rdf:li>
             </rdf:Seq>
-        </bib:authors>
-        <dc:relation rdf:resource="#item_6"/>
-        <dc:relation rdf:resource="#item_8"/>
-        <dc:relation rdf:resource="#item_7"/>
-        <dc:title>om mineralvirksomhet og forvaltning av mineralressurser</dc:title>
-        <z:code>Lov</z:code>
-        <z:codeNumber>107</z:codeNumber>
-        <dc:date>2025-06-20</dc:date>
-        <z:shortTitle>mineralloven</z:shortTitle>
+        </z:sponsors>
+        <dc:title>Skatter og avgifter 2025</dc:title>
+        <prism:number>1 LS</prism:number>
+        <z:code>Prop.</z:code>
+        <z:authority>Stortinget</z:authority>
+        <z:session>2024–2025</z:session>
+        <dc:date>2024-09-27</dc:date>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.regjeringen.no/id/PRP202420250001LS0DDDEPIS</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
         <z:language>no</z:language>
     </bib:Legislation>
-    <bib:Legislation rdf:about="#item_2">
-        <z:itemType>statute</z:itemType>
-        <bib:authors>
+    <bib:Legislation rdf:about="https://www.regjeringen.no/id/PRP202620270005000DDDEPIS">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
             <rdf:Seq>
                 <rdf:li>
                     <foaf:Person>
-                        <foaf:surname>Nærings- og fiskeridepartementet</foaf:surname>
+                       <foaf:surname>Utenriksdepartementet</foaf:surname>
                     </foaf:Person>
                 </rdf:li>
             </rdf:Seq>
-        </bib:authors>
-        <dc:title>til mineralloven</dc:title>
-        <z:code>Forskrift</z:code>
-        <z:codeNumber>1842</z:codeNumber>
-        <prism:number>FOR-2009-12-23-1842</prism:number>
-        <dc:date>2009-12-23</dc:date>
+        </z:sponsors>
+        <dc:title>Samtykke til inngåelse av avtale med Kommisjonen om tilknytning til EUs avtale om felles anskaffelse av den felles sentrale plattformen for CBAM</dc:title>
+        <prism:number>5 S</prism:number>
+        <z:code>Prop.</z:code>
+        <z:authority>Stortinget</z:authority>
+        <z:session>2026–2027</z:session>
+        <dc:date>2026-10-30</dc:date>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.regjeringen.no/id/PRP202620270005000DDDEPIS</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
         <z:language>no</z:language>
-        <dc:description>type:regulation</dc:description>
     </bib:Legislation>
-    <bib:Legislation rdf:about="#item_3">
-        <z:itemType>statute</z:itemType>
-        <bib:authors>
+    <bib:Legislation rdf:about="https://www.regjeringen.no/id/STP200620070075000DDDEPIS">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
             <rdf:Seq>
                 <rdf:li>
                     <foaf:Person>
-                       <foaf:surname>Helse- og omsorgsdepartementet</foaf:surname>
+                       <foaf:surname>Utenriksdepartementet</foaf:surname>
                     </foaf:Person>
                 </rdf:li>
             </rdf:Seq>
-        </bib:authors>
-        <dc:title>om organisering av medisinsk og helsefaglig forskning</dc:title>
-        <z:code>Forskrift</z:code>
-        <z:codeNumber>955</z:codeNumber>
-        <prism:number>FOR-2009-07-01-955</prism:number>
-        <dc:date>2009-07-01</dc:date>
+        </z:sponsors>
+        <dc:title>Om samtykke til deltaking i ei avgjerd i EØS-komiteen om innlemming i EØS-avtala av EUs Marco Polo II-program til fremjing av eit meir miljøvennleg godstransportsystem (2007–2013)</dc:title>
+        <prism:number>75</prism:number>
+        <z:code>St.prp. nr.</z:code>
+        <z:authority>Stortinget</z:authority>
+        <z:session>2006–2007</z:session>
+        <dc:date>2007-05-25</dc:date>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.regjeringen.no/id/STP200620070075000DDDEPIS</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
         <z:language>no</z:language>
-        <dc:description>type:regulation</dc:description>
     </bib:Legislation>
-    <bib:Legislation rdf:about="#item_4">
-        <z:itemType>statute</z:itemType>
-        <bib:authors>
+    <bib:Legislation rdf:about="https://www.regjeringen.no/id/STM199819990021000DDDEPIS">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
             <rdf:Seq>
                 <rdf:li>
                     <foaf:Person>
-                       <foaf:surname>Stortinget</foaf:surname>
+                       <foaf:surname>Sosial- og helsedepartementet</foaf:surname>
                     </foaf:Person>
                 </rdf:li>
             </rdf:Seq>
-        </bib:authors>
-        <dc:title>om medisinsk og helsefaglig forskning</dc:title>
-        <dcterms:abstract>Helse- og omsorgsrett
-Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
-        <z:code>Lov</z:code>
-        <z:codeNumber>44</z:codeNumber>
-        <dc:date>2008-06-20</dc:date>
-        <z:shortTitle>helseforskningsloven</z:shortTitle>
+        </z:sponsors>
+        <dc:title>Ansvar og meistring</dc:title>
+        <prism:number>21</prism:number>
+        <z:code>St.meld. nr.</z:code>
+        <z:authority>Stortinget</z:authority>
+        <z:session>1998–1999</z:session>
+        <dc:date>1998-12-11</dc:date>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.regjeringen.no/id/STM199819990021000DDDEPIS</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://www.regjeringen.no/id/STM202420250001000DDDEPIS">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Finansdepartementet</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </z:sponsors>
+        <dc:title>Nasjonalbudsjettet 2025</dc:title>
+        <prism:number>1</prism:number>
+        <z:code>Meld. St.</z:code>
+        <z:authority>Stortinget</z:authority>
+        <z:session>2024–2025</z:session>
+        <dc:date>2024-09-27</dc:date>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.regjeringen.no/id/STM202420250001000DDDEPIS</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://www.stortinget.no/no/Saker-og-publikasjoner/Publikasjoner/Innstillinger/Budsjett/2008-2009/innb-200809-001/">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Finanskomiteen</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </z:sponsors>
+        <dc:title>Innstilling fra finanskomiteen om skatte-, avgifts- og tollvedtak for 2009</dc:title>
+        <prism:number>1</prism:number>
+        <z:code>Budsjett-innst. S. nr.</z:code>
+        <z:authority>Stortinget</z:authority>
+        <z:session>2008–2009</z:session>
+        <dc:date>2008-11-20</dc:date>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.stortinget.no/no/Saker-og-publikasjoner/Publikasjoner/Innstillinger/Budsjett/2008-2009/innb-200809-001/</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://www.stortinget.no/no/Saker-og-publikasjoner/Publikasjoner/Innstillinger/Stortinget/2008-2009/inns-200809-240/">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Helse- og omsorgskomiteen</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </z:sponsors>
+        <dc:title>Innstilling fra helse- og omsorgskomiteen om en sammenhengende svangerskaps-, fødsels- og barselomsorg. En gledelig begivenhet</dc:title>
+        <prism:number>240</prism:number>
+        <z:code>Innst. S. nr.</z:code>
+        <z:authority>Stortinget</z:authority>
+        <z:session>2008–2009</z:session>
+        <dc:date>2009-05-14</dc:date>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.stortinget.no/no/Saker-og-publikasjoner/Publikasjoner/Innstillinger/Stortinget/2008-2009/inns-200809-240/</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="#item_0_8">
+        <z:itemType>bill</z:itemType>
+        <z:sponsors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Næringskomiteen</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </z:sponsors>
+        <dc:relation rdf:resource="#item_0_11"/>
+        <dc:relation rdf:resource="#item_0_10"/>
+        <dc:subject>Innstilling</dc:subject>
+        <dc:title>Innstilling fra næringskomiteen om Lov om mineralvirksomhet og forvaltning av mineralressurser (mineralloven)</dc:title>
+        <prism:number>521 L</prism:number>
+        <z:code>Innst.</z:code>
+        <z:authority>Stortinget</z:authority>
+        <z:session>2024–2025</z:session>
+        <dc:date>2025-06-03</dc:date>
         <z:language>no</z:language>
     </bib:Legislation>
     <bib:Legislation rdf:about="https://lovdata.no/pro/#document/INNST/forarbeid/inns-450-s-202324">
@@ -111,7 +222,7 @@ Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
         </dc:identifier>
         <z:language>no</z:language>
     </bib:Legislation>
-    <bib:Legislation rdf:about="#item_6">
+    <bib:Legislation rdf:about="#item_0_10">
         <z:itemType>bill</z:itemType>
         <z:sponsors>
             <rdf:Seq>
@@ -122,9 +233,8 @@ Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
                 </rdf:li>
             </rdf:Seq>
         </z:sponsors>
-        <dc:relation rdf:resource="#item_8"/>
-        <dc:relation rdf:resource="#item_7"/>
-        <dc:relation rdf:resource="#item_1"/>
+        <dc:relation rdf:resource="#item_0_8"/>
+        <dc:relation rdf:resource="#item_0_11"/>
         <dc:subject>Proposisjon</dc:subject>
         <dc:title>Lov om mineralvirksomhet og forvaltning av mineralressurser (mineralloven)</dc:title>
         <prism:number>71 L</prism:number>
@@ -134,7 +244,7 @@ Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
         <dc:date>2025-03-28</dc:date>
         <z:language>no</z:language>
     </bib:Legislation>
-    <bib:Legislation rdf:about="#item_7">
+    <bib:Legislation rdf:about="#item_0_11">
         <z:itemType>bill</z:itemType>
         <z:sponsors>
             <rdf:Seq>
@@ -145,9 +255,8 @@ Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
                 </rdf:li>
             </rdf:Seq>
         </z:sponsors>
-        <dc:relation rdf:resource="#item_1"/>
-        <dc:relation rdf:resource="#item_6"/>
-        <dc:relation rdf:resource="#item_8"/>
+        <dc:relation rdf:resource="#item_0_10"/>
+        <dc:relation rdf:resource="#item_0_8"/>
         <dc:subject>NOU</dc:subject>
         <dc:title>Ny minerallov</dc:title>
         <prism:number>8</prism:number>
@@ -155,30 +264,7 @@ Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
         <dc:date>2022-07-01</dc:date>
         <z:language>no</z:language>
     </bib:Legislation>
-    <bib:Legislation rdf:about="#item_8">
-        <z:itemType>bill</z:itemType>
-        <z:sponsors>
-            <rdf:Seq>
-                <rdf:li>
-                    <foaf:Person>
-                       <foaf:surname>Næringskomiteen</foaf:surname>
-                    </foaf:Person>
-                </rdf:li>
-            </rdf:Seq>
-        </z:sponsors>
-        <dc:relation rdf:resource="#item_7"/>
-        <dc:relation rdf:resource="#item_1"/>
-        <dc:relation rdf:resource="#item_6"/>
-        <dc:subject>Innstilling</dc:subject>
-        <dc:title>Innstilling fra næringskomiteen om Lov om mineralvirksomhet og forvaltning av mineralressurser (mineralloven)</dc:title>
-        <prism:number>521 L</prism:number>
-        <z:code>Innst.</z:code>
-        <z:authority>Stortinget</z:authority>
-        <z:session>2024–2025</z:session>
-        <dc:date>2025-06-03</dc:date>
-        <z:language>no</z:language>
-    </bib:Legislation>
-    <bib:Legislation rdf:about="#item_9">
+    <bib:Legislation rdf:about="#item_0_12">
         <z:itemType>bill</z:itemType>
         <z:sponsors>
             <rdf:Seq>
@@ -198,7 +284,7 @@ Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
         <dc:date>1962-01-05</dc:date>
         <z:language>no</z:language>
     </bib:Legislation>
-    <bib:Legislation rdf:about="#item_10">
+    <bib:Legislation rdf:about="#item_0_13">
         <z:itemType>bill</z:itemType>
         <z:sponsors>
             <rdf:Seq>
@@ -217,6 +303,176 @@ Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
         <z:session>1998–1999</z:session>
         <dc:date>1998-10-09</dc:date>
         <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/reg/1968/1612/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Regulation (EEC) No 1612/68 of the Council of 15 October 1968 on freedom of movement for workers within the Community</dc:title>
+        <z:code>OJ English Special Edition: Series I Volume 1968(II)</z:code>
+        <dc:date>1968-10-15</dc:date>
+        <bib:pages>475-484</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+               <rdf:value>http://data.europa.eu/eli/reg/1968/1612/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 22:08:03</dcterms:dateSubmitted>
+        <z:language>en</z:language>
+        <dc:description>Legislative Body: CONSIL
+available-date: 1968-10-19</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/agree_internation/2026/757/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Agreement on the interpretation and application of the Energy Charter Treaty</dc:title>
+        <z:code>OJ L</z:code>
+        <dc:date>2026-06-25</dc:date>
+        <bib:pages>2026/757</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>http://data.europa.eu/eli/agree_internation/2026/757/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 22:08:04</dcterms:dateSubmitted>
+        <z:language>en</z:language>
+        <dc:description>type: treaty
+available-date: 2026-02-18
+event-date: 2026-03-27</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://www.efta.int/sites/default/files/media/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32023L2668.pdf">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Europaparlaments- og rådsdirektiv (EU) 2023/2668 av 22. november 2023 om endring av direktiv 2009/148/EF om vern av arbeidstakere mot farer ved å være eksponert for asbest i arbeidet</dc:title>
+        <z:code>EØS-tillegget til EU-tidende 2026</z:code>
+        <z:codeNumber>21</z:codeNumber>
+        <dc:date>2023-11-22</dc:date>
+        <bib:pages>904-916</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.efta.int/sites/default/files/media/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32023L2668.pdf</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <z:shortTitle>direktiv 2023/2668</z:shortTitle>
+        <z:language>nb-NO</z:language>
+        <dc:description>Legislative Body: EP, CONSIL
+available-date: 2026-04-01</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32003R0001.pdf">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Rådsforordning (EF) nr. 1/2003 av 16. desember 2002 om gjennomføring av konkurransereglene fastsatt i traktatens artikkel 81 og 82</dc:title>
+        <z:code>EØS-tillegget til EU-tidende 2007</z:code>
+        <z:codeNumber>26</z:codeNumber>
+        <dc:date>2002-12-16</dc:date>
+        <bib:pages>354-378</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32003R0001.pdf</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 23:02:02</dcterms:dateSubmitted>
+        <z:shortTitle>forordning 1/2003</z:shortTitle>
+        <z:language>nb-NO</z:language>
+        <dc:description>Legislative Body: CONSIL
+available-date: 2007-06-07</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32004L0038.pdf">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Europaparlaments- og rådsdirektiv 2004/38/EF av 29. april 2004 om unionsborgeres og deres familiemedlemmers rett til å ferdes og oppholde seg fritt på medlemsstatenes territorium</dc:title>
+        <z:code>EØS-tillegget til EU-tidende 2012</z:code>
+        <z:codeNumber>5</z:codeNumber>
+        <dc:date>2004-04-29</dc:date>
+        <bib:pages>243-256</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32004L0038.pdf</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 23:02:02</dcterms:dateSubmitted>
+        <z:shortTitle>direktiv 2004/38</z:shortTitle>
+        <z:language>nb-NO</z:language>
+        <dc:description>Legislative Body: EP, CONSIL
+available-date: 2012-01-26</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32011R0492.pdf">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Europaparlaments- og rådsforordning (EU) nr. 492/2011 av 5. april 2011 om fri rørsle for arbeidstakarar innanfor Unionen</dc:title>
+        <z:code>EØS-tillegget til EU-tidende 2016</z:code>
+        <z:codeNumber>47</z:codeNumber>
+        <dc:date>2011-04-05</dc:date>
+        <bib:pages>693-704</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32011R0492.pdf</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 23:02:02</dcterms:dateSubmitted>
+        <z:language>nn-NO</z:language>
+        <dc:description>Legislative Body: EP, CONSIL
+available-date: 2016-08-25</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32016R0679.pdf">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Europaparlaments- og rådsforordning (EU) 2016/679 av 27. april 2016 om vern av fysiske personer i forbindelse med behandling av personopplysninger og om fri utveksling av slike opplysninger</dc:title>
+        <z:code>EØS-tillegget til EU-tidende 2018</z:code>
+        <z:codeNumber>46</z:codeNumber>
+        <dc:date>2016-04-27</dc:date>
+        <bib:pages>6-93</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32016R0679.pdf</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 23:02:02</dcterms:dateSubmitted>
+        <z:shortTitle>personvernforordningen</z:shortTitle>
+        <z:language>nb-NO</z:language>
+        <dc:description>Legislative Body: EP, CONSIL
+available-date: 2018-07-19</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/dir/2004/38/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Directive 2004/38/EC of the European Parliament and of the Council of 29 April 2004 on the right of citizens of the Union and their family members to move and reside freely within the territory of the Member States</dc:title>
+        <z:code>OJ 2004 L</z:code>
+        <z:codeNumber>158</z:codeNumber>
+        <dc:date>2004-04-29</dc:date>
+        <bib:pages>77-123</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+               <rdf:value>http://data.europa.eu/eli/dir/2004/38/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 09:39:38</dcterms:dateSubmitted>
+        <z:shortTitle>CRD</z:shortTitle>
+        <z:language>en</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/reg/2016/679/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Regulation (EU) 2016/679 of the European Parliament and of the Council of 27 April 2016 on the protection of natural persons with regard to the processing of personal data and on the free movement of such data</dc:title>
+        <z:code>OJ 2016 L</z:code>
+        <z:codeNumber>119</z:codeNumber>
+        <dc:date>2016-04-27</dc:date>
+        <bib:pages>1-88</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+               <rdf:value>http://data.europa.eu/eli/reg/2016/679/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 22:08:01</dcterms:dateSubmitted>
+        <z:shortTitle>GDPR</z:shortTitle>
+        <z:language>en</z:language>
+        <dc:description>Legislative Body: EP, CONSIL
+available-date: 2016-05-04</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/reg/2024/1689/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Regulation (EU) 2024/1689 of the European Parliament and of the Council of 13 June 2024 laying down harmonised rules on artificial intelligence</dc:title>
+        <z:code>OJ L</z:code>
+        <dc:date>2024-06-13</dc:date>
+        <bib:pages>2024/1689</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+               <rdf:value>http://data.europa.eu/eli/reg/2024/1689/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 09:56:25</dcterms:dateSubmitted>
+        <z:shortTitle>Artificial Intelligence Act</z:shortTitle>
+        <z:language>en</z:language>
     </bib:Legislation>
     <bib:Legislation rdf:about="http://data.europa.eu/eli/agree_internation/2001/258/oj">
         <z:itemType>statute</z:itemType>
@@ -256,6 +512,73 @@ event-date: 2001-04-03</dc:description>
 available-date: 1990-06-19
 event-date: 2000-09-22</dc:description>
     </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/agree_internation/2000/922(2)/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>The Schengen acquis - Agreement on the Accession of the Italian Republic to the Convention implementing the Schengen Agreement of 14 June 1985 between the Governments of the States of the Benelux Economic Union, the Federal Republic of Germany and the French Republic on the gradual abolition of checks at their common borders signed at Schengen on 19 June 1990</dc:title>
+        <z:code>OJ 2000 L</z:code>
+        <z:codeNumber>239</z:codeNumber>
+        <bib:pages>63-68</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>http://data.europa.eu/eli/agree_internation/2000/922(2)/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 22:08:05</dcterms:dateSubmitted>
+        <z:language>en</z:language>
+        <dc:description>type: treaty
+available-date: 1990-11-27
+event-date: 2000-09-22
+status: not in force</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/reg/2011/492/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Regulation (EU) No 492/2011 of the European Parliament and of the Council of 5 April 2011 on freedom of movement for workers within the Union</dc:title>
+        <z:code>OJ 2011 L</z:code>
+        <z:codeNumber>141</z:codeNumber>
+        <dc:date>2011-04-05</dc:date>
+        <bib:pages>1-12</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+               <rdf:value>http://data.europa.eu/eli/reg/2011/492/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <z:language>en</z:language>
+        <dc:description>Legislative Body: EP, CONSIL
+available-date: 2011-05-27</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/reg/2003/1/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Council Regulation (EC) No 1/2003 of 16 December 2002 on the implementation of the rules on competition laid down in Articles 81 and 82 of the Treaty</dc:title>
+        <z:code>OJ 2003 L</z:code>
+        <z:codeNumber>1</z:codeNumber>
+        <dc:date>2002-12-16</dc:date>
+        <bib:pages>1-25</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+               <rdf:value>http://data.europa.eu/eli/reg/2003/1/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-11-06 10:52:14</dcterms:dateSubmitted>
+        <z:shortTitle>Regulation 1/2003</z:shortTitle>
+        <z:language>en</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://data.europa.eu/eli/reg/2019/1111/oj">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Council Regulation (EU) 2019/1111 of 25 June 2019 on jurisdiction, the recognition and enforcement of decisions in matrimonial matters and the matters of parental responsibility, and on international child abduction (recast)</dc:title>
+        <z:code>OJ 2019 L</z:code>
+        <z:codeNumber>178</z:codeNumber>
+        <dc:date>2019-06-25</dc:date>
+        <bib:pages>1</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+               <rdf:value>http://data.europa.eu/eli/reg/2019/1111/oj</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-06-05 20:57:34</dcterms:dateSubmitted>
+        <z:shortTitle>Brussels II ter</z:shortTitle>
+        <z:language>en</z:language>
+        <dc:description>Council Regulation (EU) 2019/1111 of 25 June 2019 on jurisdiction, the recognition and enforcement of decisions in matrimonial matters and the matters of parental responsibility, and on international child abduction (recast) [2019] OJ L178/1</dc:description>
+    </bib:Legislation>
     <bib:Legislation rdf:about="https://lovdata.no/pro/TRAKTAT/traktat/2015-07-02-13">
         <z:itemType>statute</z:itemType>
         <dc:title>Avtale mellom Norge og Sverige om Den nye Svinesundsforbindelsen</dc:title>
@@ -269,6 +592,23 @@ event-date: 2000-09-22</dc:description>
         <dcterms:dateSubmitted>2026-02-10 00:00:00</dcterms:dateSubmitted>
         <dc:description>type: treaty
 available-date: 2015-07-02</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="https://treaties.un.org/Pages/ViewDetails.aspx?src=TREATY&amp;mtdsg_no=IV-15&amp;chapter=4&amp;clang=_en">
+        <z:itemType>statute</z:itemType>
+        <dc:title>Convention on the Rights of Persons with Disabilities</dc:title>
+        <z:code>UNTS</z:code>
+        <z:codeNumber>2515</z:codeNumber>
+        <dc:date>2008-05-03</dc:date>
+        <bib:pages>3</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://treaties.un.org/Pages/ViewDetails.aspx?src=TREATY&amp;mtdsg_no=IV-15&amp;chapter=4&amp;clang=_en</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <z:shortTitle>CRPD</z:shortTitle>
+        <z:language>English</z:language>
+        <dc:description>type: treaty
+available-date: 2006-12-13</dc:description>
     </bib:Legislation>
     <bib:Legislation rdf:about="https://lovdata.no/pro/#document/REPFOR/forarbeid/dok8-49-199192">
         <z:itemType>bill</z:itemType>
@@ -419,30 +759,6 @@ available-date: 2015-07-02</dc:description>
         </dc:identifier>
         <z:language>no</z:language>
     </bib:Legislation>
-    <bib:Legislation rdf:about="https://lovdata.no/pro/#document/NOU/forarbeid/nou-1997-19">
-        <z:itemType>bill</z:itemType>
-        <z:sponsors>
-            <rdf:Seq>
-                <rdf:li>
-                    <foaf:Person>
-                       <foaf:surname>Personregisterlovutvalget</foaf:surname>
-                    </foaf:Person>
-                </rdf:li>
-            </rdf:Seq>
-        </z:sponsors>
-        <dc:subject>NOU</dc:subject>
-        <dc:title>Et bedre personvern – forslag til lov om behandling av personopplysninger</dc:title>
-        <prism:number>19</prism:number>
-        <z:code>NOU</z:code>
-        <dc:date>1997-05-27</dc:date>
-        <dc:identifier>
-            <dcterms:URI>
-                <rdf:value>https://lovdata.no/pro/#document/NOU/forarbeid/nou-1997-19</rdf:value>
-            </dcterms:URI>
-        </dc:identifier>
-        <z:shortTitle>Et bedre personvern</z:shortTitle>
-        <z:language>no</z:language>
-    </bib:Legislation>
     <bib:Legislation rdf:about="https://lovdata.no/pro/#document/PRE/forarbeid/pre-2012-12-14-1289">
         <z:itemType>bill</z:itemType>
         <z:sponsors>
@@ -539,7 +855,7 @@ The commentary focuses on the EEA rules on free movement of goods, movement of p
         <z:language>en</z:language>
         <z:libraryCatalog>Crossref</z:libraryCatalog>
     </bib:Book>
-    <bib:Document rdf:about="#item_25">
+    <bib:Document rdf:about="#item_0_42">
         <z:itemType>case</z:itemType>
         <dcterms:isPartOf>
             <bib:CourtReporter>
@@ -568,7 +884,7 @@ The commentary focuses on the EEA rules on free movement of goods, movement of p
         <dc:description>Rt. 2000 s. 1811 (Finanger I)</dc:description>
         <z:displayTitle>Rt. 2000 s. 1811 (Finanger I) (Rt.)</z:displayTitle>
     </bib:Document>
-    <bib:Document rdf:about="#item_26">
+    <bib:Document rdf:about="#item_0_43">
         <z:itemType>case</z:itemType>
         <dcterms:isPartOf>
             <bib:CourtReporter>
@@ -590,7 +906,7 @@ The commentary focuses on the EEA rules on free movement of goods, movement of p
         <bib:pages>1</bib:pages>
         <z:displayTitle>RG 1966 s. 1 (RG)</z:displayTitle>
     </bib:Document>
-    <bib:Document rdf:about="#item_27">
+    <bib:Document rdf:about="#item_0_44">
         <z:itemType>case</z:itemType>
         <dcterms:isPartOf>
             <bib:CourtReporter>
@@ -614,7 +930,7 @@ The commentary focuses on the EEA rules on free movement of goods, movement of p
         <z:shortTitle>Tomt i LNF-område</z:shortTitle>
         <z:language>nb-NO</z:language>
     </bib:Document>
-    <bib:Document rdf:about="#item_28">
+    <bib:Document rdf:about="#item_0_45">
         <z:itemType>case</z:itemType>
         <dcterms:isPartOf>
             <bib:CourtReporter>
@@ -662,25 +978,7 @@ The commentary focuses on the EEA rules on free movement of goods, movement of p
         <dc:description>type: treaty
 available-date: 2006-07-05</dc:description>
     </bib:Legislation>
-    <bib:Legislation rdf:about="http://treaties.un.org/doc/Publication/UNTS/Volume%201833/volume-1833-A-31363-English.pdf">
-        <z:itemType>statute</z:itemType>
-        <dc:title>United Nations Convention on the Law of the Sea</dc:title>
-        <z:code>UNTS</z:code>
-        <z:codeNumber>1833</z:codeNumber>
-        <dc:date>1994-11-16</dc:date>
-        <bib:pages>3</bib:pages>
-        <dc:identifier>
-            <dcterms:URI>
-                <rdf:value>http://treaties.un.org/doc/Publication/UNTS/Volume%201833/volume-1833-A-31363-English.pdf</rdf:value>
-            </dcterms:URI>
-        </dc:identifier>
-        <dcterms:dateSubmitted>2011-10-04 14:25:29</dcterms:dateSubmitted>
-        <z:shortTitle>UNCLOS</z:shortTitle>
-        <z:language>English</z:language>
-        <dc:description>type:treaty
-available-date:1982-12-10</dc:description>
-    </bib:Legislation>
-    <bib:Legislation rdf:about="#item_31">
+    <bib:Legislation rdf:about="#item_0_47">
         <z:itemType>statute</z:itemType>
         <dc:title>Convention for the Protection of Human Rights and Fundamental Freedoms</dc:title>
         <prism:number>ETS No. 5</prism:number>
@@ -690,7 +988,7 @@ available-date:1982-12-10</dc:description>
         <dc:description>type:treaty
 available-date:1950-11-04</dc:description>
     </bib:Legislation>
-    <bib:Book rdf:about="#item_32">
+    <bib:Book rdf:about="#item_0_48">
         <z:itemType>book</z:itemType>
         <dc:publisher>
             <foaf:Organization>
@@ -719,7 +1017,26 @@ available-date:1950-11-04</dc:description>
         <dc:date>2010</dc:date>
         <z:language>nb-NO</z:language>
     </bib:Book>
-    <bib:Book rdf:about="#item_33">
+    <bib:Document rdf:about="#item_0_49">
+        <z:itemType>case</z:itemType>
+        <dcterms:isPartOf>
+           <bib:CourtReporter></bib:CourtReporter>
+        </dcterms:isPartOf>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Oslo tingrett</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>Person A mot Stiftelsen Flyktningehjelpen</dc:title>
+        <dc:date>25 November 2015</dc:date>
+        <z:shortTitle>Flyktningehjelpen</z:shortTitle>
+        <z:language>nb-NO</z:language>
+    </bib:Document>
+    <bib:Book rdf:about="#item_0_50">
         <z:itemType>book</z:itemType>
         <dc:publisher>
             <foaf:Organization>
@@ -752,4 +1069,183 @@ available-date:1950-11-04</dc:description>
         <dc:date>2018</dc:date>
         <z:language>nb-NO</z:language>
     </bib:Book>
+
+    <bib:Legislation rdf:about="#item_50_1">
+        <z:itemType>statute</z:itemType>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Stortinget</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>om mineralvirksomhet og forvaltning av mineralressurser</dc:title>
+        <z:code>Lov</z:code>
+        <z:codeNumber>107</z:codeNumber>
+        <dc:date>2025-06-20</dc:date>
+        <z:shortTitle>mineralloven</z:shortTitle>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="#item_50_2">
+        <z:itemType>statute</z:itemType>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                        <foaf:surname>Nærings- og fiskeridepartementet</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>til mineralloven</dc:title>
+        <z:code>Forskrift</z:code>
+        <z:codeNumber>1842</z:codeNumber>
+        <prism:number>FOR-2009-12-23-1842</prism:number>
+        <dc:date>2009-12-23</dc:date>
+        <z:language>no</z:language>
+        <dc:description>type:regulation</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="#item_50_3">
+        <z:itemType>statute</z:itemType>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Helse- og omsorgsdepartementet</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>om organisering av medisinsk og helsefaglig forskning</dc:title>
+        <z:code>Forskrift</z:code>
+        <z:codeNumber>955</z:codeNumber>
+        <prism:number>FOR-2009-07-01-955</prism:number>
+        <dc:date>2009-07-01</dc:date>
+        <z:language>no</z:language>
+        <dc:description>type:regulation</dc:description>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="#item_50_4">
+        <z:itemType>statute</z:itemType>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                       <foaf:surname>Stortinget</foaf:surname>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>om medisinsk og helsefaglig forskning</dc:title>
+        <dcterms:abstract>Helse- og omsorgsrett
+Skoler, universiteter og forskning ► Helseforskning</dcterms:abstract>
+        <z:code>Lov</z:code>
+        <z:codeNumber>44</z:codeNumber>
+        <dc:date>2008-06-20</dc:date>
+        <z:shortTitle>helseforskningsloven</z:shortTitle>
+        <z:language>no</z:language>
+    </bib:Legislation>
+    <bib:Legislation rdf:about="http://treaties.un.org/doc/Publication/UNTS/Volume%201833/volume-1833-A-31363-English.pdf">
+        <z:itemType>statute</z:itemType>
+        <dc:title>United Nations Convention on the Law of the Sea</dc:title>
+        <z:code>UNTS</z:code>
+        <z:codeNumber>1833</z:codeNumber>
+        <dc:date>1994-11-16</dc:date>
+        <bib:pages>3</bib:pages>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>http://treaties.un.org/doc/Publication/UNTS/Volume%201833/volume-1833-A-31363-English.pdf</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2011-10-04 14:25:29</dcterms:dateSubmitted>
+        <z:shortTitle>UNCLOS</z:shortTitle>
+        <z:language>English</z:language>
+        <dc:description>type:treaty
+available-date:1982-12-10</dc:description>
+    </bib:Legislation>
+    <bib:Thesis rdf:about="https://www.repository.cam.ac.uk/handle/1810/302004">
+        <z:itemType>thesis</z:itemType>
+        <dc:publisher>
+            <foaf:Organization>
+               <foaf:name>University of Cambridge</foaf:name>
+            </foaf:Organization>
+        </dc:publisher>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                        <foaf:surname>Eatwell</foaf:surname>
+                        <foaf:givenName>Tatyana Jane</foaf:givenName>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>State Responsibility for the Unlawful Conduct of Armed Groups</dc:title>
+        <dcterms:abstract>The law of state responsibility codified by the International Law Commission (ILC) in its Articles on the Responsibility of States (ARS) is analysed with respect to unlawful acts of an armed group where: (i) the state provides substantial support to the group; (ii) the group exercises governmental authority over part of the state’s territory; and (iii) a successful insurrection results in the establishment of a new government or a new state. Part One addresses (i) and the control and agency paradigm central to the ARS. The ‘effective control’ test applied to identify a state’s agents (article 8 ARS) means that state-sponsors of terrorism or international crimes will avoid direct responsibility by holding proxies at arms-length. This thesis challenges the arguments that attribution should be based on ‘overall control’ in such cases. Instead, this thesis proposes a rule of derivative responsibility for complicity that draws on primary obligations under international humanitarian and human rights law that prohibit encouragement or facilitation of certain acts. Part Two addresses (ii) and (iii) and the application of articles 9 and 10(1) and (2) ARS respectively – exceptions to the control and agency paradigm that have been generally overlooked in discourse. With regard to (ii) this thesis counters recent scholarship that argues that article 9 will apply to the ‘governmental’ acts of armed opposition groups. Doctrinal analysis shows that article 9 will only cover the conduct of an armed group that acts in the interests of, or with the acquiescence of, the state’s authorities. A critical approach is taken to the ILC’s codification of articles 10(1) and (2) that cover circumstances (iii): Contrary to the ILC’s position, this thesis argues that the ‘peace v. justice’ debate should not influence article 10(1)’s application to governments of national reconciliation. Further, it is shown that article 10(2) is seriously flawed: the rule requires the new state to be bound by international obligations before that state existed in fact, a notion not supported by state practice or doctrine.</dcterms:abstract>
+        <z:type>PhD thesis</z:type>
+        <dc:date>2020-02-22</dc:date>
+        <dc:identifier>DOI 10.17863/CAM.49080</dc:identifier>
+        <dc:identifier>
+            <dcterms:URI>
+                <rdf:value>https://www.repository.cam.ac.uk/handle/1810/302004</rdf:value>
+            </dcterms:URI>
+        </dc:identifier>
+        <dcterms:dateSubmitted>2026-01-16 10:16:39</dcterms:dateSubmitted>
+        <z:language>en</z:language>
+        <z:libraryCatalog>www.repository.cam.ac.uk</z:libraryCatalog>
+    </bib:Thesis>
+    <bib:Thesis rdf:about="#item_50_7">
+        <z:itemType>thesis</z:itemType>
+        <dc:publisher>
+            <foaf:Organization>
+                <foaf:name>Universitetet i Bergen</foaf:name>
+                <vcard:adr>
+                    <vcard:Address>
+                       <vcard:locality>Bergen</vcard:locality>
+                    </vcard:Address>
+                </vcard:adr>
+            </foaf:Organization>
+        </dc:publisher>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                        <foaf:surname>Røsvoll</foaf:surname>
+                        <foaf:givenName>Tarjei Ellingsen</foaf:givenName>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>Delegering: Et kritisk bidrag til rettsvitenskapens tenkning om forvaltningens organisering</dc:title>
+        <z:type>PhD-avhandling</z:type>
+        <dc:date>2024-06-14</dc:date>
+        <dcterms:dateSubmitted>2025-01-09 21:05:15</dcterms:dateSubmitted>
+        <z:shortTitle>Delegering</z:shortTitle>
+        <z:language>nb-NO</z:language>
+        <z:libraryCatalog>www.nb.no</z:libraryCatalog>
+    </bib:Thesis>
+    <bib:Thesis rdf:about="#item_50_8">
+        <z:itemType>thesis</z:itemType>
+        <dc:publisher>
+            <foaf:Organization>
+               <foaf:name>Universitetet i Oslo</foaf:name>
+            </foaf:Organization>
+        </dc:publisher>
+        <bib:authors>
+            <rdf:Seq>
+                <rdf:li>
+                    <foaf:Person>
+                        <foaf:surname>Bjørneboe</foaf:surname>
+                        <foaf:givenName>Simen</foaf:givenName>
+                    </foaf:Person>
+                </rdf:li>
+            </rdf:Seq>
+        </bib:authors>
+        <dc:title>Pengespill uten grenser: En analyse av norske reguleringstiltak mot utenlandske pengespill</dc:title>
+        <z:type>Masteroppgave</z:type>
+        <dc:date>2024-06-03</dc:date>
+        <z:shortTitle>Pengespill uten grenser</z:shortTitle>
+        <z:language>nb-NO</z:language>
+    </bib:Thesis>
 </rdf:RDF>

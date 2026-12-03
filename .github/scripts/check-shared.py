@@ -19,7 +19,8 @@ SHARED = {
     "shared/local-route/pack_for_local.sh": (["nbno", "lovdata-api", "nem-vedtak", "regjeringen"], "scripts/pack_for_local.sh"),
     "shared/local-route/local_python.sh": (["nbno", "lovdata-api", "nem-vedtak", "regjeringen"], "scripts/local_python.sh"),
     "shared/zotero-rdf/zotero_rdf.py": (
-        ["nbno", "ets", "untc", "eu-agreements-treaties", "regjeringen", "stortinget", "stortinget-historisk"],
+        ["nbno", "ets", "untc", "eu-agreements-treaties", "regjeringen", "stortinget", "stortinget-historisk",
+         "eea-lex"],
         "scripts/zotero_rdf.py",
     ),
     "shared/zotero-rdf/norwegian_bill.py": (

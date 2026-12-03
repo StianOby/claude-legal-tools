@@ -54,7 +54,7 @@ check("item", item, {
     "publisher": "Tano Aschehoug",
     "date": "1997",
     "numPages": "418",
-    "language": "nb",
+    "language": "nb-NO",
     "ISBN": "8251836193",
     "extra": "URN: URN:NBN:no-nb_digibok_2009010704007",
 })
@@ -62,6 +62,63 @@ check("no url field", "url" in item, False)
 check("newspaper issue keeps its full date",
       zb.book_to_item(zb.normalize_metadata({"metadata": {
           "title": "VG", "originInfo": {"issued": "18700817"}}}))["date"], "1870-08-17")
+
+check("nynorsk is nn-NO, as in the group library",
+      zb.normalize_metadata({"metadata": {"title": "x", "languages": [{"code": "nno"}]}}).language, "nn-NO")
+
+print("theses")
+
+
+def from_notes(notes, genres=None, **md):
+    return zb.book_to_item(zb.normalize_metadata({"metadata": {
+        "title": "Delegering", "titleInfos": [{"title": "Delegering", "subTitle": "et kritisk bidrag"}],
+        "originInfo": {"issued": "2024", "publisher": "Universitetet i Bergen", "edition": "2. utg."},
+        "geographic": {"placeString": "Bergen"}, "languages": [{"code": "nob"}],
+        "identifiers": {"isbn13": ["9788230847459"], "urn": "URN:NBN:no-nb_pliktmonografi_000034549"},
+        "people": [{"name": "Røsvoll, Tarjei Ellingsen", "roles": [{"name": "aut"}]},
+                   {"name": "Veileder, Ola", "roles": [{"name": "red"}]}],
+        "notes": notes, "genres": genres, **md}}))
+
+
+# pliktmonografi_000034549, trimmed (the group library's "Delegering")
+check("ph.d. thesis", from_notes(["Sammendrag på engelsk", "Avhandling (ph.d.) - Universitetet i Bergen, 2024"],
+                                 ["theses", "tekst"]), {
+    "itemType": "thesis",
+    "title": "Delegering: et kritisk bidrag",
+    "creators": [{"creatorType": "author", "firstName": "Tarjei Ellingsen", "lastName": "Røsvoll"},
+                 {"creatorType": "contributor", "firstName": "Ola", "lastName": "Veileder"}],
+    "thesisType": "PhD-avhandling",
+    "university": "Universitetet i Bergen",
+    "place": "Bergen",
+    "date": "2024",
+    "language": "nb-NO",
+    "extra": "ISBN: 9788230847459\nURN: URN:NBN:no-nb_pliktmonografi_000034549",
+})
+for note, want in [
+    ("Avhandling (dr.juris) - Universitetet i Tromsø, 2008.", ("Doktoravhandling (dr.juris)", "Universitetet i Tromsø")),
+    ("Avhandling (dr. philos.) - Universitetet i Oslo, 1999", ("Doktoravhandling (dr. philos.)", "Universitetet i Oslo")),
+    ("Masteroppgave i helsefag - Universitetet i Tromsø, 2009", ("Masteroppgave i helsefag", "Universitetet i Tromsø")),
+    ("Avhandling (ph.d.) - Norges teknisk-naturvitenskapelige universitet, Institutt for fysikk, Trondheim, 2019",
+     ("PhD-avhandling", "Norges teknisk-naturvitenskapelige universitet")),
+    ("Avhandling (ph.d.) - Universitetet for miljø- og biovitenskap, Ås. 2012",
+     ("PhD-avhandling", "Universitetet for miljø- og biovitenskap")),
+    ("Avhandling (dr.polit.) Norges teknisk-naturvitenskapelige universitet, Trondheim, 2008",
+     ("Doktoravhandling (dr.polit.)", "Norges teknisk-naturvitenskapelige universitet")),
+    ("Hovedoppgave ved NTH, Institutt for husbyggingsteknikk høsten 1988", ("Hovedoppgave", "NTH")),
+    # trade editions of a thesis are books
+    ("Revidert utg. av forfatterens avhandling (dr.juris) - Universitetet i Bergen, 2008", ("", "")),
+    ("Opprinnelig levert som forfatterens avhandling (dr. philos.) - Universitetet i Oslo, 1993", ("", "")),
+]:
+    check(f"note {note[:45]!r}", zb.thesis_from_notes([note]), want)
+check("trade edition stays a book",
+      from_notes(["Bygger på forfatterens avhandling (dr.juris) - Universitetet i Oslo, 2007"])["itemType"], "book")
+check("genre without a thesis note: thesis, publisher as university",
+      {k: v for k, v in from_notes([], ["theses"]).items() if k in ("itemType", "thesisType", "university")},
+      {"itemType": "thesis", "thesisType": "Avhandling", "university": "Universitetet i Bergen"})
+check("thesis renders as bib:Thesis with the university as publisher",
+      all(x in zotero_rdf.build_rdf(from_notes(["Avhandling (ph.d.) - Universitetet i Bergen, 2024"]))
+          for x in ("<bib:Thesis", "<foaf:name>Universitetet i Bergen</foaf:name>", "<z:type>PhD-avhandling</z:type>")),
+      True)
 
 print("RDF and Zoteus payload from the plugin's zotero_rdf.py")
 with tempfile.TemporaryDirectory() as tmp:

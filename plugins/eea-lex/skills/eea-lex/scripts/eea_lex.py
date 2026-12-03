@@ -43,7 +43,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 USER_AGENT = f"eea-lex-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.efta.int"
 LEX = f"{BASE}/eea-lex"
@@ -1124,6 +1124,9 @@ def agreement_summary(results: list[dict]) -> str:
 TRANSLATIONS = {"NO": ("no", "Norwegian"), "IS": ("is", "Icelandic")}
 _SUPPL_HEADER = re.compile(r"(?:EØS-tillegget|EES-viðbætir)")
 _SUPPL_PAGE = re.compile(r"Nr\.\s*(\d+)/(\d+)")
+# Either half of a header split over two lines (older issues).
+_SPLIT_HEADER = re.compile(r"(?:\d{1,2}\.\d{1,2}\.\d{4}\s+)?Nr\.\s*\d+/\d+(?:\s+\d{1,2}\.\d{1,2}\.\d{4})?"
+                           r"|(?:EØS-tillegget|EES-viðbætir)\b.*")
 _ARTICLE_HEAD = {"NO": lambda n: rf"^Artikkel {n}$", "IS": lambda n: rf"^{n}\. gr\.$"}
 _ANY_ARTICLE = {"NO": re.compile(r"^Artikkel \d+[a-z]?$"), "IS": re.compile(r"^\d+[a-z]?\. gr\.$")}
 _PART_HEAD = re.compile(r"^(?:KAPITTEL|AVSNITT|KAFLI|ÞÁTTUR|VEDLEGG|VIÐAUKI)\b")
@@ -1142,9 +1145,13 @@ def translation_link(fs: dict, lang: str) -> dict | None:
 def supplement_page(page: str) -> str:
     """'No 21, p. 917' from a page of the EEA Supplement as printed."""
     lines = [ln.strip() for ln in page.strip().splitlines() if ln.strip()]
-    for ln in lines[:2] + lines[-2:]:
-        if _SUPPL_HEADER.search(ln) and (m := _SUPPL_PAGE.search(ln)):
-            return f"No {m.group(1)}, p. {m.group(2)}"
+    # The header is one line ("Nr. 21/904 EØS-tillegget … 1.4.2026") or,
+    # in older issues, two ("Nr. 26/354 7.6.2007" / "EØS-tillegget …").
+    for edge in (lines[:2], lines[-2:]):
+        if any(_SUPPL_HEADER.search(ln) for ln in edge):
+            for ln in edge:
+                if m := _SUPPL_PAGE.search(ln):
+                    return f"No {m.group(1)}, p. {m.group(2)}"
     return ""
 
 
@@ -1161,7 +1168,7 @@ def describe_translation(text: str, celex: str) -> dict:
 def _is_furniture(line: str, celex: str) -> bool:
     """Page headers and footers inside an article."""
     return bool(_SUPPL_HEADER.search(line) and _SUPPL_PAGE.search(line)) or line.startswith(celex) \
-        or bool(re.fullmatch(r"\d{4}/E[ØE]S/\d+/\d+", line))
+        or bool(re.fullmatch(r"\d{4}/E[ØE]S/\d+/\d+", line)) or bool(_SPLIT_HEADER.fullmatch(line))
 
 
 def find_article(text: str, lang: str, n: str, celex: str) -> dict | None:

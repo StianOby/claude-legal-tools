@@ -46,13 +46,13 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape as _xml_escape
 
-SUPPORTED_TYPES = ("book", "case", "statute", "bill")
+SUPPORTED_TYPES = ("book", "case", "statute", "bill", "thesis")
 
 # The most Cowork's SendUserFile and device_commit_files take (run 9).
 LARGE_PDF_MIB = 250
 
 # Type-specific field -> the base field Zotero's export writes it under.
-# From the Zotero schema; only the four supported types.
+# From the Zotero schema; only the supported types.
 BASE_FIELDS: Dict[str, Dict[str, str]] = {
     "case": {
         "caseName": "title",
@@ -74,13 +74,19 @@ BASE_FIELDS: Dict[str, Dict[str, str]] = {
         "legislativeBody": "authority",
     },
     "book": {},
+    # The university is exported as the publisher, with place in its address.
+    "thesis": {
+        "university": "publisher",
+        "thesisType": "type",
+    },
 }
 
 # Fields that go on the container (bib:CourtReporter for a case) when the
 # type has one, as in the export translator.
 _CONTAINER_TYPES = {"case": "bib:CourtReporter"}
 _RESOURCE_TYPES = {"book": "bib:Book", "case": "bib:Document",
-                   "statute": "bib:Legislation", "bill": "bib:Legislation"}
+                   "statute": "bib:Legislation", "bill": "bib:Legislation",
+                   "thesis": "bib:Thesis"}
 # Fields the API JSON carries that are not bibliographic data.
 _SKIP = {"key", "version", "itemType", "creators", "tags", "collections",
          "relations", "dateAdded", "dateModified", "parentItem", "deleted"}

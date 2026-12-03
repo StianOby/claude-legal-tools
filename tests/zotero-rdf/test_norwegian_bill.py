@@ -48,7 +48,8 @@ for it in library:
     check(cite, got, want)
     seen.add(it["code"])
 check("every in-scope series in the library is covered", sorted(seen),
-      sorted({"Dokument", "Innst.", "Innst. O. nr.", "NOU", "Ot.meld. nr.", "Ot.prp. nr.", "Prop."}))
+      sorted({"Budsjett-innst. S. nr.", "Dokument", "Innst.", "Innst. O. nr.", "Innst. S. nr.", "Meld. St.",
+              "NOU", "Ot.meld. nr.", "Ot.prp. nr.", "Prop.", "St.meld. nr.", "St.prp. nr."}))
 
 print("citations as the sources write them")
 cases = {

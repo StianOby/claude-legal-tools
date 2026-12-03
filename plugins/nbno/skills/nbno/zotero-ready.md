@@ -126,7 +126,13 @@ credential (Bokhylla needs a Norwegian IP); FEIDE-licensed items need
    writes `<basename>.zotero.json`: the same item as Zotero JSON, for the
    Zoteus route. The RDF references the PDF by its bare filename, so the
    .rdf and .pdf must sit side by side at import time.
-   - Every item type is exported as a Zotero **Book**, newspapers and
+   - A **thesis** (nb.no's note "Avhandling (ph.d.) - Universitetet i
+     Bergen, 2024", "Masteroppgave …", "Hovedoppgave …") becomes a Zotero
+     **Thesis**: type "PhD-avhandling", "Doktoravhandling (dr.juris)" or the
+     note's words, the university from the note, the ISBN in Extra (the
+     type has no ISBN field). A book based on a thesis ("Revidert utg. av
+     forfatterens avhandling …") stays a Book.
+   - Every other item type is exported as a Zotero **Book**, newspapers and
      journals included: Zotero has no "newspaper issue" type, and
      `newspaperArticle` / `magazineArticle` describe a single article, not a
      whole issue. A newspaper issue gets its full date (`1870-08-17`) in the
@@ -300,7 +306,8 @@ and `pdf`. Then:
    the user the item has no PDF.
 3. **Duplicates.** `zotero_search_items` with the ISBN when the item has
    one (it also finds copies entered by hand), otherwise the surname and a
-   title word, with `itemType: "book"`. If an existing item
+   title word, with the JSON's `itemType` (`book` or `thesis`; a thesis
+   keeps its ISBN in Extra, so search it with `qmode: "everything"`). If an existing item
    looks like the same book, show it and ask before creating another.
 4. **Ask before writing:** "Save *<title>* (<year>) to <library / collection>?"
 5. `zotero_create_items` with the `items` array from the JSON unchanged (add

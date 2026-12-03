@@ -150,6 +150,17 @@ check("Supplement pages", [el.supplement_page(p) for p in sup.split("\f")],
 art = el.find_article(sup, "NO", "2", "32019L1152")
 check("Artikkel 2 found", (art["pdf_pages"], art["text"].splitlines()[:2]), ([2], ["Artikkel 2", "Definisjoner"]))
 check("page headers left out", any("EØS-tillegget til Den europeiske" in x for x in art["text"].splitlines()), False)
+# Older issues split the header over two lines ("Nr. 26/354 7.6.2007" /
+# "EØS-tillegget …"); until 0.3.0 these read as consolidated texts.
+old = fixture("translation_32003R0001-NO_pages.txt")
+check("split header: Supplement copy", el.describe_translation(old, "32003R0001")["kind"], "supplement")
+check("split header: Supplement pages", [el.supplement_page(p) for p in old.split("\f")[:2]],
+      ["No 26, p. 354", "No 26, p. 355"])
+check("split header halves are page furniture",
+      [el._is_furniture(x, "32003R0001") for x in ("Nr. 26/354 7.6.2007", "7.6.2007 Nr. 26/355",
+                                                     "EØS-tillegget til Den europeiske unions tidende",
+                                                     "RÅDSFORORDNING (EF) nr. 1/2003")],
+      [True, True, True, False])
 con = fixture("translation_32016R0679-NO_pages.txt")
 check("consolidated copy", el.describe_translation(con, "32016R0679"),
       {"kind": "consolidated", "consolidated_as_of": "2022-03-03",

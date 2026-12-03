@@ -153,3 +153,14 @@ Rules for the script:
   its overview for the numbers). The EEA step is only for what EUR-Lex lacks: EEA status and dates, JCDs (in the OJ →
   back to eurlex; not yet → EFTA PDF), annex/protocol pointers, Art. 103
   claims, the Norwegian/Icelandic wording of EU acts, EEA Supplement refs.
+
+## 0.3.0: Zotero items, split Supplement headers (2026-12-03)
+
+- `scripts/zotero_act.py` makes a Zotero statute for the Norwegian text of
+  an act in EØS-tillegget (mapping and open points: `docs/zotero-ready.md`).
+- Older Supplement issues print the page header on two lines ("Nr. 26/354
+  7.6.2007" / "EØS-tillegget …"): `supplement_page` read them as no header,
+  so `translation` called the Supplement copies of e.g. Regulation 1/2003,
+  Directive 2004/38 and Regulation 492/2011 consolidated texts and gave no
+  Supplement pinpoints. Both halves now count, and are left out of article
+  text.

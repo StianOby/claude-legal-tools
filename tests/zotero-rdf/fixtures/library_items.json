@@ -1,139 +1,19 @@
 [
  {
-  "itemType": "statute",
-  "nameOfAct": "Agreement between the European Community and the Republic of Iceland and the Kingdom of Norway concerning the criteria and mechanisms for establishing the State responsible for examining a request for asylum lodged in a Member State or in Iceland or Norway",
-  "code": "OJ 2001 L",
-  "codeNumber": "93",
-  "dateEnacted": "2001-04-01",
-  "pages": "40-47",
-  "url": "http://data.europa.eu/eli/agree_internation/2001/258/oj",
-  "accessDate": "2026-01-27T18:19:30Z",
-  "shortTitle": "Dublin-tilknytningsavtalen",
-  "language": "en",
-  "extra": "type:treaty\navailable-date:2001-01-19\nevent-date: 2001-04-03"
- },
- {
   "itemType": "bill",
-  "title": "Ny minerallov",
+  "title": "Ansvar og meistring",
   "creators": [
    {
     "creatorType": "sponsor",
-    "name": "Minerallovutvalget"
+    "name": "Sosial- og helsedepartementet"
    }
   ],
-  "billNumber": "8",
-  "code": "NOU",
-  "date": "2022-07-01",
-  "language": "no"
- },
- {
-  "itemType": "bill",
-  "title": "Forslag fra stortingsrepresentantene Erna Solberg, Annelise Høegh og Harald Ellefsen om å endre lov om markedsføring",
-  "billNumber": "8:49",
-  "code": "Dokument",
+  "billNumber": "21",
+  "code": "St.meld. nr.",
   "legislativeBody": "Stortinget",
-  "session": "1991–1992",
-  "date": "1992-09-18",
-  "url": "https://lovdata.no/pro/#document/REPFOR/forarbeid/dok8-49-199192",
-  "language": "no"
- },
- {
-  "itemType": "bill",
-  "title": "Lov om mineralvirksomhet og forvaltning av mineralressurser (mineralloven)",
-  "creators": [
-   {
-    "creatorType": "sponsor",
-    "name": "Nærings- og fiskeridepartementet"
-   }
-  ],
-  "billNumber": "71 L",
-  "code": "Prop.",
-  "legislativeBody": "Stortinget",
-  "session": "2024–2025",
-  "date": "2025-03-28",
-  "language": "no"
- },
- {
-  "itemType": "bill",
-  "title": "Om lov om tillegg til rettergangslovgivningen når det gjelder folkerettslig immunitet",
-  "creators": [
-   {
-    "creatorType": "sponsor",
-    "name": "Justis- og politidepartementet"
-   }
-  ],
-  "billNumber": "23",
-  "code": "Ot.prp. nr.",
-  "legislativeBody": "Odelstinget",
-  "session": "1961–1962",
-  "date": "1962-01-05",
-  "language": "no"
- },
- {
-  "itemType": "bill",
-  "title": "Innstilling frå den utvida justisnemnda om lov om odelsretten og åsetesretten",
-  "creators": [
-   {
-    "creatorType": "sponsor",
-    "name": "Justisnemnda"
-   }
-  ],
-  "billNumber": "60",
-  "code": "Innst. O. nr.",
-  "legislativeBody": "Odelstinget",
-  "session": "1973–1974",
-  "date": "1974-05-22",
-  "url": "https://lovdata.no/pro/#document/INNST/forarbeid/inns-o-60-197374",
-  "language": "no"
- },
- {
-  "itemType": "bill",
-  "title": "Om lov om styrking av menneskerettighetenes stilling i norsk rett (menneskerettsloven)",
-  "creators": [
-   {
-    "creatorType": "sponsor",
-    "name": "Justis- og politidepartementet"
-   }
-  ],
-  "billNumber": "3",
-  "code": "Ot.prp. nr.",
-  "legislativeBody": "Odelstinget",
   "session": "1998–1999",
-  "date": "1998-10-09",
-  "language": "no"
- },
- {
-  "itemType": "bill",
-  "title": "Om lov om endringer i lov av 21 mai 1971 nr 47 om brannfarlige varer samt væsker og gasser under trykk",
-  "creators": [
-   {
-    "creatorType": "sponsor",
-    "name": "Kommunal- og regionaldepartementet"
-   }
-  ],
-  "billNumber": "87",
-  "code": "Ot.prp. nr.",
-  "legislativeBody": "Odelstinget",
-  "session": "1997–1998",
-  "date": "1998-09-25",
-  "url": "https://lovdata.no/pro/#document/PROP/forarbeid/otprp-87-199798",
-  "language": "no"
- },
- {
-  "itemType": "bill",
-  "title": "Om tilbaketrekking av deler av Ot.prp. nr. 2 (2006–2007) Om lov om endringer i folketrygdloven og i enkelte andre lover",
-  "creators": [
-   {
-    "creatorType": "sponsor",
-    "name": "Arbeids- og inkluderingsdepartementet"
-   }
-  ],
-  "billNumber": "1",
-  "code": "Ot.meld. nr.",
-  "legislativeBody": "Odelstinget",
-  "session": "2006–2007",
-  "date": "2006-11-10",
-  "url": "https://lovdata.no/pro/#document/OTMELD/forarbeid/otmeld-1-200607",
+  "date": "1998-12-11",
+  "url": "https://www.regjeringen.no/id/STM199819990021000DDDEPIS",
   "language": "no"
  },
  {
@@ -155,19 +35,29 @@
  },
  {
   "itemType": "bill",
-  "title": "Innstilling fra valgkomiteen om endringer i de faste komiteers sammensetning",
+  "title": "Forskrift om medlemspremie i pensjonstrygden for fiskere for 2013",
   "creators": [
    {
     "creatorType": "sponsor",
-    "name": "Valgkomiteen"
+    "name": "Arbeidsdepartementet"
    }
   ],
-  "billNumber": "450 S",
-  "code": "Innst.",
+  "billNumber": "PRE-2012-12-14-1289",
+  "code": "Statsrådsforedrag",
+  "legislativeBody": "Kongen i statsråd",
+  "date": "2012-12-14",
+  "url": "https://lovdata.no/pro/#document/PRE/forarbeid/pre-2012-12-14-1289",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Forslag fra stortingsrepresentantene Erna Solberg, Annelise Høegh og Harald Ellefsen om å endre lov om markedsføring",
+  "billNumber": "8:49",
+  "code": "Dokument",
   "legislativeBody": "Stortinget",
-  "session": "2023–2024",
-  "date": "2024-06-14",
-  "url": "https://lovdata.no/pro/#document/INNST/forarbeid/inns-450-s-202324",
+  "session": "1991–1992",
+  "date": "1992-09-18",
+  "url": "https://lovdata.no/pro/#document/REPFOR/forarbeid/dok8-49-199192",
   "language": "no"
  },
  {
@@ -179,6 +69,40 @@
   "session": "2023–2024",
   "date": "2024-09-30",
   "url": "https://lovdata.no/pro/#document/GLFOR/forarbeid/dok12-39-202324",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Innstilling fra finanskomiteen om skatte-, avgifts- og tollvedtak for 2009",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Finanskomiteen"
+   }
+  ],
+  "billNumber": "1",
+  "code": "Budsjett-innst. S. nr.",
+  "legislativeBody": "Stortinget",
+  "session": "2008–2009",
+  "date": "2008-11-20",
+  "url": "https://www.stortinget.no/no/Saker-og-publikasjoner/Publikasjoner/Innstillinger/Budsjett/2008-2009/innb-200809-001/",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Innstilling fra helse- og omsorgskomiteen om en sammenhengende svangerskaps-, fødsels- og barselomsorg. En gledelig begivenhet",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Helse- og omsorgskomiteen"
+   }
+  ],
+  "billNumber": "240",
+  "code": "Innst. S. nr.",
+  "legislativeBody": "Stortinget",
+  "session": "2008–2009",
+  "date": "2009-05-14",
+  "url": "https://www.stortinget.no/no/Saker-og-publikasjoner/Publikasjoner/Innstillinger/Stortinget/2008-2009/inns-200809-240/",
   "language": "no"
  },
  {
@@ -199,45 +123,36 @@
  },
  {
   "itemType": "bill",
-  "title": "Representantforslag fra stortingsrepresentantene Lars Haltbrekken og Grete Wold om berging av Oslofjorden",
-  "billNumber": "8:269 S",
-  "code": "Dokument",
+  "title": "Innstilling fra valgkomiteen om endringer i de faste komiteers sammensetning",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Valgkomiteen"
+   }
+  ],
+  "billNumber": "450 S",
+  "code": "Innst.",
   "legislativeBody": "Stortinget",
-  "session": "2024–2025",
-  "date": "2025-04-10",
-  "url": "https://lovdata.no/pro/#document/REPFOR/forarbeid/representantforslag-269-202425",
+  "session": "2023–2024",
+  "date": "2024-06-14",
+  "url": "https://lovdata.no/pro/#document/INNST/forarbeid/inns-450-s-202324",
   "language": "no"
  },
  {
   "itemType": "bill",
-  "title": "Et bedre personvern – forslag til lov om behandling av personopplysninger",
+  "title": "Innstilling frå den utvida justisnemnda om lov om odelsretten og åsetesretten",
   "creators": [
    {
     "creatorType": "sponsor",
-    "name": "Personregisterlovutvalget"
+    "name": "Justisnemnda"
    }
   ],
-  "billNumber": "19",
-  "code": "NOU",
-  "date": "1997-05-27",
-  "url": "https://lovdata.no/pro/#document/NOU/forarbeid/nou-1997-19",
-  "shortTitle": "Et bedre personvern",
-  "language": "no"
- },
- {
-  "itemType": "bill",
-  "title": "Forskrift om medlemspremie i pensjonstrygden for fiskere for 2013",
-  "creators": [
-   {
-    "creatorType": "sponsor",
-    "name": "Arbeidsdepartementet"
-   }
-  ],
-  "billNumber": "PRE-2012-12-14-1289",
-  "code": "Statsrådsforedrag",
-  "legislativeBody": "Kongen i statsråd",
-  "date": "2012-12-14",
-  "url": "https://lovdata.no/pro/#document/PRE/forarbeid/pre-2012-12-14-1289",
+  "billNumber": "60",
+  "code": "Innst. O. nr.",
+  "legislativeBody": "Odelstinget",
+  "session": "1973–1974",
+  "date": "1974-05-22",
+  "url": "https://lovdata.no/pro/#document/INNST/forarbeid/inns-o-60-197374",
   "language": "no"
  },
  {
@@ -250,32 +165,178 @@
   "language": "no"
  },
  {
-  "itemType": "statute",
-  "nameOfAct": "Convention implementing the Schengen Agreement of 14 June 1985 between the Governments of the States of the Benelux Economic Union, the Federal Republic of Germany and the French Republic on the gradual abolition of checks at their common borders",
-  "code": "OJ 2000 L",
-  "codeNumber": "239",
-  "dateEnacted": "1995-03-26",
-  "pages": "19-62",
-  "url": "http://data.europa.eu/eli/convention/2000/922/oj",
-  "accessDate": "2026-11-06T22:08:00Z",
-  "shortTitle": "Convention implementing the Schengen Agreement",
-  "language": "en",
-  "extra": "type: treaty\navailable-date: 1990-06-19\nevent-date: 2000-09-22"
- },
- {
-  "itemType": "statute",
-  "nameOfAct": "om medisinsk og helsefaglig forskning",
+  "itemType": "bill",
+  "title": "Lov om mineralvirksomhet og forvaltning av mineralressurser (mineralloven)",
   "creators": [
    {
-    "creatorType": "author",
-    "name": "Stortinget"
+    "creatorType": "sponsor",
+    "name": "Nærings- og fiskeridepartementet"
    }
   ],
-  "abstractNote": "Helse- og omsorgsrett\nSkoler, universiteter og forskning ► Helseforskning",
-  "code": "Lov",
-  "codeNumber": "44",
-  "dateEnacted": "2008-06-20",
-  "shortTitle": "helseforskningsloven",
+  "billNumber": "71 L",
+  "code": "Prop.",
+  "legislativeBody": "Stortinget",
+  "session": "2024–2025",
+  "date": "2025-03-28",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Nasjonalbudsjettet 2025",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Finansdepartementet"
+   }
+  ],
+  "billNumber": "1",
+  "code": "Meld. St.",
+  "legislativeBody": "Stortinget",
+  "session": "2024–2025",
+  "date": "2024-09-27",
+  "url": "https://www.regjeringen.no/id/STM202420250001000DDDEPIS",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Ny minerallov",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Minerallovutvalget"
+   }
+  ],
+  "billNumber": "8",
+  "code": "NOU",
+  "date": "2022-07-01",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Om lov om endringer i lov av 21 mai 1971 nr 47 om brannfarlige varer samt væsker og gasser under trykk",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Kommunal- og regionaldepartementet"
+   }
+  ],
+  "billNumber": "87",
+  "code": "Ot.prp. nr.",
+  "legislativeBody": "Odelstinget",
+  "session": "1997–1998",
+  "date": "1998-09-25",
+  "url": "https://lovdata.no/pro/#document/PROP/forarbeid/otprp-87-199798",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Om lov om styrking av menneskerettighetenes stilling i norsk rett (menneskerettsloven)",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Justis- og politidepartementet"
+   }
+  ],
+  "billNumber": "3",
+  "code": "Ot.prp. nr.",
+  "legislativeBody": "Odelstinget",
+  "session": "1998–1999",
+  "date": "1998-10-09",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Om lov om tillegg til rettergangslovgivningen når det gjelder folkerettslig immunitet",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Justis- og politidepartementet"
+   }
+  ],
+  "billNumber": "23",
+  "code": "Ot.prp. nr.",
+  "legislativeBody": "Odelstinget",
+  "session": "1961–1962",
+  "date": "1962-01-05",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Om samtykke til deltaking i ei avgjerd i EØS-komiteen om innlemming i EØS-avtala av EUs Marco Polo II-program til fremjing av eit meir miljøvennleg godstransportsystem (2007–2013)",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Utenriksdepartementet"
+   }
+  ],
+  "billNumber": "75",
+  "code": "St.prp. nr.",
+  "legislativeBody": "Stortinget",
+  "session": "2006–2007",
+  "date": "2007-05-25",
+  "url": "https://www.regjeringen.no/id/STP200620070075000DDDEPIS",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Om tilbaketrekking av deler av Ot.prp. nr. 2 (2006–2007) Om lov om endringer i folketrygdloven og i enkelte andre lover",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Arbeids- og inkluderingsdepartementet"
+   }
+  ],
+  "billNumber": "1",
+  "code": "Ot.meld. nr.",
+  "legislativeBody": "Odelstinget",
+  "session": "2006–2007",
+  "date": "2006-11-10",
+  "url": "https://lovdata.no/pro/#document/OTMELD/forarbeid/otmeld-1-200607",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Representantforslag fra stortingsrepresentantene Lars Haltbrekken og Grete Wold om berging av Oslofjorden",
+  "billNumber": "8:269 S",
+  "code": "Dokument",
+  "legislativeBody": "Stortinget",
+  "session": "2024–2025",
+  "date": "2025-04-10",
+  "url": "https://lovdata.no/pro/#document/REPFOR/forarbeid/representantforslag-269-202425",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Samtykke til inngåelse av avtale med Kommisjonen om tilknytning til EUs avtale om felles anskaffelse av den felles sentrale plattformen for CBAM",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Utenriksdepartementet"
+   }
+  ],
+  "billNumber": "5 S",
+  "code": "Prop.",
+  "legislativeBody": "Stortinget",
+  "session": "2026–2027",
+  "date": "2026-10-30",
+  "url": "https://www.regjeringen.no/id/PRP202620270005000DDDEPIS",
+  "language": "no"
+ },
+ {
+  "itemType": "bill",
+  "title": "Skatter og avgifter 2025",
+  "creators": [
+   {
+    "creatorType": "sponsor",
+    "name": "Finansdepartementet"
+   }
+  ],
+  "billNumber": "1 LS",
+  "code": "Prop.",
+  "legislativeBody": "Stortinget",
+  "session": "2024–2025",
+  "date": "2024-09-27",
+  "url": "https://www.regjeringen.no/id/PRP202420250001LS0DDDEPIS",
   "language": "no"
  },
  {
@@ -320,13 +381,106 @@
   "libraryCatalog": "Crossref"
  },
  {
-  "itemType": "statute",
-  "nameOfAct": "Avtale mellom Norge og Sverige om Den nye Svinesundsforbindelsen",
-  "publicLawNumber": "Overenskomster med fremmede stater 2015, s. 302",
-  "dateEnacted": "2015-10-30",
-  "url": "https://lovdata.no/pro/TRAKTAT/traktat/2015-07-02-13",
-  "accessDate": "2026-02-10",
-  "extra": "type: treaty\navailable-date: 2015-07-02"
+  "itemType": "book",
+  "title": "EØS-rett",
+  "creators": [
+   {
+    "creatorType": "author",
+    "firstName": "Halvard Haukeland",
+    "lastName": "Fredriksen"
+   },
+   {
+    "creatorType": "author",
+    "firstName": "Gjermund",
+    "lastName": "Mathisen"
+   }
+  ],
+  "edition": "3",
+  "date": "2018",
+  "publisher": "Fagbokforlaget",
+  "place": "Bergen",
+  "language": "nb-NO"
+ },
+ {
+  "itemType": "book",
+  "title": "Frihagens forvaltningsrett",
+  "creators": [
+   {
+    "creatorType": "author",
+    "firstName": "Jan Fridthjof",
+    "lastName": "Bernt"
+   },
+   {
+    "creatorType": "author",
+    "firstName": "Ørnulf",
+    "lastName": "Rasmussen"
+   }
+  ],
+  "volume": "1",
+  "edition": "2",
+  "date": "2010",
+  "publisher": "Fagbokforlaget",
+  "language": "nb-NO"
+ },
+ {
+  "itemType": "case",
+  "caseName": "Person A mot Stiftelsen Flyktningehjelpen",
+  "creators": [
+   {
+    "creatorType": "author",
+    "name": "Oslo tingrett"
+   }
+  ],
+  "dateDecided": "25 November 2015",
+  "shortTitle": "Flyktningehjelpen",
+  "language": "nb-NO"
+ },
+ {
+  "itemType": "case",
+  "caseName": "HR-2016-2554-P (Holship Norge mot Norges Transportarbeiderforbund)",
+  "creators": [
+   {
+    "creatorType": "author",
+    "name": "Høyesterett"
+   }
+  ],
+  "court": "Norges Høyesterett",
+  "dateDecided": "2016-12-16",
+  "docketNumber": "HR-2016-2554-P",
+  "shortTitle": "Holship",
+  "language": "nb-NO"
+ },
+ {
+  "itemType": "case",
+  "caseName": "LG-2008-135938 (Tomt i LNF-område)",
+  "creators": [
+   {
+    "creatorType": "author",
+    "name": "Gulating Lagmannsrett"
+   }
+  ],
+  "abstractNote": "Kjøper (profesjonell eiendomsutvikler) trakk seg fra avtale om kjøp av tomt før skriftlig kontrakt var inngått. Han fant ut at selger (forbruker) ikke hadde opplyst om at eiendommen faktisk lå i et LNF-område, over byfjellsgrensen og at det ikke ville bli gitt byggetillatelse på tomten. Lagmannsretten fant, som tingretten, at det forelå mangler ved eiendommen. Kjøper kunne forvente, utfra tomtens størrelse, den pris som ble forespeilet og det bud som ikke ble akseptert, at tomten kunne bebygges. De manglende opplysningene om tomten utgjorde en mangel ved eiendomen som virket inn på avtalen. Mangelen innebærte et vesentlig avtalebrudd og ga kjøper rett til å heve, jf. avhendingslova § 4-14 første ledd. Det var følgelig ikke grunnlag for selger til å rette krav mot kjøper for ikke å ha oppfylt avtalen. (Sammendrag ved Lovdata.)",
+  "court": "Gulating lagmannsrett",
+  "dateDecided": "2009-06-22",
+  "docketNumber": "LG-2008-135938",
+  "history": "Bergen tingrett TBERG-2007-170926 - Gulating lagmannsrett LG-2008-135938 (08-135938ASD-GULA/AVD2).",
+  "shortTitle": "Tomt i LNF-område",
+  "language": "nb-NO"
+ },
+ {
+  "itemType": "case",
+  "caseName": "RG 1966 s. 1",
+  "creators": [
+   {
+    "creatorType": "author",
+    "name": "Mandal byrett"
+   }
+  ],
+  "court": "Mandal byrett",
+  "dateDecided": "1965-05-13",
+  "reporter": "RG",
+  "reporterVolume": "1966",
+  "firstPage": "1"
  },
  {
   "itemType": "case",
@@ -348,6 +502,296 @@
   "shortTitle": "Finanger I",
   "language": "nb-NO",
   "extra": "Rt. 2000 s. 1811 (Finanger I)"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Agreement between the European Community and the Republic of Iceland and the Kingdom of Norway concerning the criteria and mechanisms for establishing the State responsible for examining a request for asylum lodged in a Member State or in Iceland or Norway",
+  "code": "OJ 2001 L",
+  "codeNumber": "93",
+  "dateEnacted": "2001-04-01",
+  "pages": "40-47",
+  "url": "http://data.europa.eu/eli/agree_internation/2001/258/oj",
+  "accessDate": "2026-01-27T18:19:30Z",
+  "shortTitle": "Dublin-tilknytningsavtalen",
+  "language": "en",
+  "extra": "type:treaty\navailable-date:2001-01-19\nevent-date: 2001-04-03"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Agreement on the interpretation and application of the Energy Charter Treaty",
+  "code": "OJ L",
+  "dateEnacted": "2026-06-25",
+  "pages": "2026/757",
+  "url": "http://data.europa.eu/eli/agree_internation/2026/757/oj",
+  "accessDate": "2026-11-06T22:08:04Z",
+  "language": "en",
+  "extra": "type: treaty\navailable-date: 2026-02-18\nevent-date: 2026-03-27"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Avtale mellom Norge og Sverige om Den nye Svinesundsforbindelsen",
+  "publicLawNumber": "Overenskomster med fremmede stater 2015, s. 302",
+  "dateEnacted": "2015-10-30",
+  "url": "https://lovdata.no/pro/TRAKTAT/traktat/2015-07-02-13",
+  "accessDate": "2026-02-10",
+  "extra": "type: treaty\navailable-date: 2015-07-02"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Avtale om opprettelse av Nordisk Patentinstitutt",
+  "creators": [
+   {
+    "creatorType": "author",
+    "name": "Norge"
+   },
+   {
+    "creatorType": "author",
+    "name": "Danmark"
+   },
+   {
+    "creatorType": "author",
+    "name": "Island"
+   }
+  ],
+  "publicLawNumber": "Overenskomster med fremmede stater 2011, s. 507",
+  "dateEnacted": "2007-12-28",
+  "url": "https://lovdata.no/pro/TRAKTAT/traktat/2006-07-05-9",
+  "extra": "type: treaty\navailable-date: 2006-07-05"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Convention for the Protection of Human Rights and Fundamental Freedoms",
+  "publicLawNumber": "ETS No. 5",
+  "dateEnacted": "1953-09-03",
+  "shortTitle": "ECHR",
+  "language": "English",
+  "extra": "type:treaty\navailable-date:1950-11-04"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Convention implementing the Schengen Agreement of 14 June 1985 between the Governments of the States of the Benelux Economic Union, the Federal Republic of Germany and the French Republic on the gradual abolition of checks at their common borders",
+  "code": "OJ 2000 L",
+  "codeNumber": "239",
+  "dateEnacted": "1995-03-26",
+  "pages": "19-62",
+  "url": "http://data.europa.eu/eli/convention/2000/922/oj",
+  "accessDate": "2026-11-06T22:08:00Z",
+  "shortTitle": "Convention implementing the Schengen Agreement",
+  "language": "en",
+  "extra": "type: treaty\navailable-date: 1990-06-19\nevent-date: 2000-09-22"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Convention on the Rights of Persons with Disabilities",
+  "code": "UNTS",
+  "codeNumber": "2515",
+  "dateEnacted": "2008-05-03",
+  "pages": "3",
+  "url": "https://treaties.un.org/Pages/ViewDetails.aspx?src=TREATY&mtdsg_no=IV-15&chapter=4&clang=_en",
+  "shortTitle": "CRPD",
+  "language": "English",
+  "extra": "type: treaty\navailable-date: 2006-12-13"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Council Regulation (EC) No 1/2003 of 16 December 2002 on the implementation of the rules on competition laid down in Articles 81 and 82 of the Treaty",
+  "code": "OJ 2003 L",
+  "codeNumber": "1",
+  "dateEnacted": "2002-12-16",
+  "pages": "1-25",
+  "url": "http://data.europa.eu/eli/reg/2003/1/oj",
+  "accessDate": "2026-11-06T10:52:14Z",
+  "shortTitle": "Regulation 1/2003",
+  "language": "en"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Council Regulation (EU) 2019/1111 of 25 June 2019 on jurisdiction, the recognition and enforcement of decisions in matrimonial matters and the matters of parental responsibility, and on international child abduction (recast)",
+  "code": "OJ 2019 L",
+  "codeNumber": "178",
+  "dateEnacted": "2019-06-25",
+  "pages": "1",
+  "url": "http://data.europa.eu/eli/reg/2019/1111/oj",
+  "accessDate": "2026-06-05T20:57:34Z",
+  "shortTitle": "Brussels II ter",
+  "language": "en",
+  "extra": "Council Regulation (EU) 2019/1111 of 25 June 2019 on jurisdiction, the recognition and enforcement of decisions in matrimonial matters and the matters of parental responsibility, and on international child abduction (recast) [2019] OJ L178/1"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Directive 2004/38/EC of the European Parliament and of the Council of 29 April 2004 on the right of citizens of the Union and their family members to move and reside freely within the territory of the Member States",
+  "code": "OJ 2004 L",
+  "codeNumber": "158",
+  "dateEnacted": "2004-04-29",
+  "pages": "77-123",
+  "url": "http://data.europa.eu/eli/dir/2004/38/oj",
+  "accessDate": "2026-11-06T09:39:38Z",
+  "shortTitle": "CRD",
+  "language": "en"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Europaparlaments- og rådsdirektiv (EU) 2023/2668 av 22. november 2023 om endring av direktiv 2009/148/EF om vern av arbeidstakere mot farer ved å være eksponert for asbest i arbeidet",
+  "code": "EØS-tillegget til EU-tidende 2026",
+  "codeNumber": "21",
+  "dateEnacted": "2023-11-22",
+  "pages": "904-916",
+  "url": "https://www.efta.int/sites/default/files/media/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32023L2668.pdf",
+  "shortTitle": "direktiv 2023/2668",
+  "language": "nb-NO",
+  "extra": "Legislative Body: EP, CONSIL\navailable-date: 2026-04-01"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Europaparlaments- og rådsdirektiv 2004/38/EF av 29. april 2004 om unionsborgeres og deres familiemedlemmers rett til å ferdes og oppholde seg fritt på medlemsstatenes territorium",
+  "code": "EØS-tillegget til EU-tidende 2012",
+  "codeNumber": "5",
+  "dateEnacted": "2004-04-29",
+  "pages": "243-256",
+  "url": "https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32004L0038.pdf",
+  "accessDate": "2026-11-06T23:02:02Z",
+  "shortTitle": "direktiv 2004/38",
+  "language": "nb-NO",
+  "extra": "Legislative Body: EP, CONSIL\navailable-date: 2012-01-26"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Europaparlaments- og rådsforordning (EU) 2016/679 av 27. april 2016 om vern av fysiske personer i forbindelse med behandling av personopplysninger og om fri utveksling av slike opplysninger",
+  "code": "EØS-tillegget til EU-tidende 2018",
+  "codeNumber": "46",
+  "dateEnacted": "2016-04-27",
+  "pages": "6-93",
+  "url": "https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32016R0679.pdf",
+  "accessDate": "2026-11-06T23:02:02Z",
+  "shortTitle": "personvernforordningen",
+  "language": "nb-NO",
+  "extra": "Legislative Body: EP, CONSIL\navailable-date: 2018-07-19"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Europaparlaments- og rådsforordning (EU) nr. 492/2011 av 5. april 2011 om fri rørsle for arbeidstakarar innanfor Unionen",
+  "code": "EØS-tillegget til EU-tidende 2016",
+  "codeNumber": "47",
+  "dateEnacted": "2011-04-05",
+  "pages": "693-704",
+  "url": "https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32011R0492.pdf",
+  "accessDate": "2026-11-06T23:02:02Z",
+  "language": "nn-NO",
+  "extra": "Legislative Body: EP, CONSIL\navailable-date: 2016-08-25"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Regulation (EEC) No 1612/68 of the Council of 15 October 1968 on freedom of movement for workers within the Community",
+  "code": "OJ English Special Edition: Series I Volume 1968(II)",
+  "dateEnacted": "1968-10-15",
+  "pages": "475-484",
+  "url": "http://data.europa.eu/eli/reg/1968/1612/oj",
+  "accessDate": "2026-11-06T22:08:03Z",
+  "language": "en",
+  "extra": "Legislative Body: CONSIL\navailable-date: 1968-10-19"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Regulation (EU) 2016/679 of the European Parliament and of the Council of 27 April 2016 on the protection of natural persons with regard to the processing of personal data and on the free movement of such data",
+  "code": "OJ 2016 L",
+  "codeNumber": "119",
+  "dateEnacted": "2016-04-27",
+  "pages": "1-88",
+  "url": "http://data.europa.eu/eli/reg/2016/679/oj",
+  "accessDate": "2026-11-06T22:08:01Z",
+  "shortTitle": "GDPR",
+  "language": "en",
+  "extra": "Legislative Body: EP, CONSIL\navailable-date: 2016-05-04"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Regulation (EU) 2024/1689 of the European Parliament and of the Council of 13 June 2024 laying down harmonised rules on artificial intelligence",
+  "code": "OJ L",
+  "dateEnacted": "2024-06-13",
+  "pages": "2024/1689",
+  "url": "http://data.europa.eu/eli/reg/2024/1689/oj",
+  "accessDate": "2026-11-06T09:56:25Z",
+  "shortTitle": "Artificial Intelligence Act",
+  "language": "en"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Regulation (EU) No 492/2011 of the European Parliament and of the Council of 5 April 2011 on freedom of movement for workers within the Union",
+  "code": "OJ 2011 L",
+  "codeNumber": "141",
+  "dateEnacted": "2011-04-05",
+  "pages": "1-12",
+  "url": "http://data.europa.eu/eli/reg/2011/492/oj",
+  "language": "en",
+  "extra": "Legislative Body: EP, CONSIL\navailable-date: 2011-05-27"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "Rådsforordning (EF) nr. 1/2003 av 16. desember 2002 om gjennomføring av konkurransereglene fastsatt i traktatens artikkel 81 og 82",
+  "code": "EØS-tillegget til EU-tidende 2007",
+  "codeNumber": "26",
+  "dateEnacted": "2002-12-16",
+  "pages": "354-378",
+  "url": "https://www.efta.int/sites/default/files/documents/legal-texts/eea/other-legal-documents/translated-acts/norwegian/n32003R0001.pdf",
+  "accessDate": "2026-11-06T23:02:02Z",
+  "shortTitle": "forordning 1/2003",
+  "language": "nb-NO",
+  "extra": "Legislative Body: CONSIL\navailable-date: 2007-06-07"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "The Schengen acquis - Agreement on the Accession of the Italian Republic to the Convention implementing the Schengen Agreement of 14 June 1985 between the Governments of the States of the Benelux Economic Union, the Federal Republic of Germany and the French Republic on the gradual abolition of checks at their common borders signed at Schengen on 19 June 1990",
+  "code": "OJ 2000 L",
+  "codeNumber": "239",
+  "pages": "63-68",
+  "url": "http://data.europa.eu/eli/agree_internation/2000/922(2)/oj",
+  "accessDate": "2026-11-06T22:08:05Z",
+  "language": "en",
+  "extra": "type: treaty\navailable-date: 1990-11-27\nevent-date: 2000-09-22\nstatus: not in force"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "United Nations Convention on the Law of the Sea",
+  "code": "UNTS",
+  "codeNumber": "1833",
+  "dateEnacted": "1994-11-16",
+  "pages": "3",
+  "url": "http://treaties.un.org/doc/Publication/UNTS/Volume%201833/volume-1833-A-31363-English.pdf",
+  "accessDate": "2011-10-04T14:25:29Z",
+  "shortTitle": "UNCLOS",
+  "language": "English",
+  "extra": "type:treaty\navailable-date:1982-12-10"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "om medisinsk og helsefaglig forskning",
+  "creators": [
+   {
+    "creatorType": "author",
+    "name": "Stortinget"
+   }
+  ],
+  "abstractNote": "Helse- og omsorgsrett\nSkoler, universiteter og forskning ► Helseforskning",
+  "code": "Lov",
+  "codeNumber": "44",
+  "dateEnacted": "2008-06-20",
+  "shortTitle": "helseforskningsloven",
+  "language": "no"
+ },
+ {
+  "itemType": "statute",
+  "nameOfAct": "om mineralvirksomhet og forvaltning av mineralressurser",
+  "creators": [
+   {
+    "creatorType": "author",
+    "name": "Stortinget"
+   }
+  ],
+  "code": "Lov",
+  "codeNumber": "107",
+  "dateEnacted": "2025-06-20",
+  "shortTitle": "mineralloven",
+  "language": "no"
  },
  {
   "itemType": "statute",
@@ -382,151 +826,58 @@
   "extra": "type:regulation"
  },
  {
-  "itemType": "case",
-  "caseName": "RG 1966 s. 1",
+  "itemType": "thesis",
+  "title": "Delegering: Et kritisk bidrag til rettsvitenskapens tenkning om forvaltningens organisering",
   "creators": [
    {
     "creatorType": "author",
-    "name": "Mandal byrett"
+    "firstName": "Tarjei Ellingsen",
+    "lastName": "Røsvoll"
    }
   ],
-  "court": "Mandal byrett",
-  "dateDecided": "1965-05-13",
-  "reporter": "RG",
-  "reporterVolume": "1966",
-  "firstPage": "1"
- },
- {
-  "itemType": "statute",
-  "nameOfAct": "om mineralvirksomhet og forvaltning av mineralressurser",
-  "creators": [
-   {
-    "creatorType": "author",
-    "name": "Stortinget"
-   }
-  ],
-  "code": "Lov",
-  "codeNumber": "107",
-  "dateEnacted": "2025-06-20",
-  "shortTitle": "mineralloven",
-  "language": "no"
- },
- {
-  "itemType": "case",
-  "caseName": "LG-2008-135938 (Tomt i LNF-område)",
-  "creators": [
-   {
-    "creatorType": "author",
-    "name": "Gulating Lagmannsrett"
-   }
-  ],
-  "abstractNote": "Kjøper (profesjonell eiendomsutvikler) trakk seg fra avtale om kjøp av tomt før skriftlig kontrakt var inngått. Han fant ut at selger (forbruker) ikke hadde opplyst om at eiendommen faktisk lå i et LNF-område, over byfjellsgrensen og at det ikke ville bli gitt byggetillatelse på tomten. Lagmannsretten fant, som tingretten, at det forelå mangler ved eiendommen. Kjøper kunne forvente, utfra tomtens størrelse, den pris som ble forespeilet og det bud som ikke ble akseptert, at tomten kunne bebygges. De manglende opplysningene om tomten utgjorde en mangel ved eiendomen som virket inn på avtalen. Mangelen innebærte et vesentlig avtalebrudd og ga kjøper rett til å heve, jf. avhendingslova § 4-14 første ledd. Det var følgelig ikke grunnlag for selger til å rette krav mot kjøper for ikke å ha oppfylt avtalen. (Sammendrag ved Lovdata.)",
-  "court": "Gulating lagmannsrett",
-  "dateDecided": "2009-06-22",
-  "docketNumber": "LG-2008-135938",
-  "history": "Bergen tingrett TBERG-2007-170926 - Gulating lagmannsrett LG-2008-135938 (08-135938ASD-GULA/AVD2).",
-  "shortTitle": "Tomt i LNF-område",
-  "language": "nb-NO"
- },
- {
-  "itemType": "case",
-  "caseName": "HR-2016-2554-P (Holship Norge mot Norges Transportarbeiderforbund)",
-  "creators": [
-   {
-    "creatorType": "author",
-    "name": "Høyesterett"
-   }
-  ],
-  "court": "Norges Høyesterett",
-  "dateDecided": "2016-12-16",
-  "docketNumber": "HR-2016-2554-P",
-  "shortTitle": "Holship",
-  "language": "nb-NO"
- },
- {
-  "itemType": "statute",
-  "nameOfAct": "Avtale om opprettelse av Nordisk Patentinstitutt",
-  "creators": [
-   {
-    "creatorType": "author",
-    "name": "Norge"
-   },
-   {
-    "creatorType": "author",
-    "name": "Danmark"
-   },
-   {
-    "creatorType": "author",
-    "name": "Island"
-   }
-  ],
-  "publicLawNumber": "Overenskomster med fremmede stater 2011, s. 507",
-  "dateEnacted": "2007-12-28",
-  "url": "https://lovdata.no/pro/TRAKTAT/traktat/2006-07-05-9",
-  "extra": "type: treaty\navailable-date: 2006-07-05"
- },
- {
-  "itemType": "statute",
-  "nameOfAct": "United Nations Convention on the Law of the Sea",
-  "code": "UNTS",
-  "codeNumber": "1833",
-  "dateEnacted": "1994-11-16",
-  "pages": "3",
-  "url": "http://treaties.un.org/doc/Publication/UNTS/Volume%201833/volume-1833-A-31363-English.pdf",
-  "accessDate": "2011-10-04T14:25:29Z",
-  "shortTitle": "UNCLOS",
-  "language": "English",
-  "extra": "type:treaty\navailable-date:1982-12-10"
- },
- {
-  "itemType": "statute",
-  "nameOfAct": "Convention for the Protection of Human Rights and Fundamental Freedoms",
-  "publicLawNumber": "ETS No. 5",
-  "dateEnacted": "1953-09-03",
-  "shortTitle": "ECHR",
-  "language": "English",
-  "extra": "type:treaty\navailable-date:1950-11-04"
- },
- {
-  "itemType": "book",
-  "title": "Frihagens forvaltningsrett",
-  "creators": [
-   {
-    "creatorType": "author",
-    "firstName": "Jan Fridthjof",
-    "lastName": "Bernt"
-   },
-   {
-    "creatorType": "author",
-    "firstName": "Ørnulf",
-    "lastName": "Rasmussen"
-   }
-  ],
-  "volume": "1",
-  "edition": "2",
-  "date": "2010",
-  "publisher": "Fagbokforlaget",
-  "language": "nb-NO"
- },
- {
-  "itemType": "book",
-  "title": "EØS-rett",
-  "creators": [
-   {
-    "creatorType": "author",
-    "firstName": "Halvard Haukeland",
-    "lastName": "Fredriksen"
-   },
-   {
-    "creatorType": "author",
-    "firstName": "Gjermund",
-    "lastName": "Mathisen"
-   }
-  ],
-  "edition": "3",
-  "date": "2018",
-  "publisher": "Fagbokforlaget",
+  "thesisType": "PhD-avhandling",
+  "university": "Universitetet i Bergen",
   "place": "Bergen",
+  "date": "2024-06-14",
+  "accessDate": "2025-01-09T21:05:15Z",
+  "shortTitle": "Delegering",
+  "language": "nb-NO",
+  "libraryCatalog": "www.nb.no"
+ },
+ {
+  "itemType": "thesis",
+  "title": "Pengespill uten grenser: En analyse av norske reguleringstiltak mot utenlandske pengespill",
+  "creators": [
+   {
+    "creatorType": "author",
+    "firstName": "Simen",
+    "lastName": "Bjørneboe"
+   }
+  ],
+  "thesisType": "Masteroppgave",
+  "university": "Universitetet i Oslo",
+  "date": "2024-06-03",
+  "shortTitle": "Pengespill uten grenser",
   "language": "nb-NO"
+ },
+ {
+  "itemType": "thesis",
+  "title": "State Responsibility for the Unlawful Conduct of Armed Groups",
+  "creators": [
+   {
+    "creatorType": "author",
+    "firstName": "Tatyana Jane",
+    "lastName": "Eatwell"
+   }
+  ],
+  "abstractNote": "The law of state responsibility codified by the International Law Commission (ILC) in its Articles on the Responsibility of States (ARS) is analysed with respect to unlawful acts of an armed group where: (i) the state provides substantial support to the group; (ii) the group exercises governmental authority over part of the state’s territory; and (iii) a successful insurrection results in the establishment of a new government or a new state. Part One addresses (i) and the control and agency paradigm central to the ARS. The ‘effective control’ test applied to identify a state’s agents (article 8 ARS) means that state-sponsors of terrorism or international crimes will avoid direct responsibility by holding proxies at arms-length. This thesis challenges the arguments that attribution should be based on ‘overall control’ in such cases. Instead, this thesis proposes a rule of derivative responsibility for complicity that draws on primary obligations under international humanitarian and human rights law that prohibit encouragement or facilitation of certain acts. Part Two addresses (ii) and (iii) and the application of articles 9 and 10(1) and (2) ARS respectively – exceptions to the control and agency paradigm that have been generally overlooked in discourse. With regard to (ii) this thesis counters recent scholarship that argues that article 9 will apply to the ‘governmental’ acts of armed opposition groups. Doctrinal analysis shows that article 9 will only cover the conduct of an armed group that acts in the interests of, or with the acquiescence of, the state’s authorities. A critical approach is taken to the ILC’s codification of articles 10(1) and (2) that cover circumstances (iii): Contrary to the ILC’s position, this thesis argues that the ‘peace v. justice’ debate should not influence article 10(1)’s application to governments of national reconciliation. Further, it is shown that article 10(2) is seriously flawed: the rule requires the new state to be bound by international obligations before that state existed in fact, a notion not supported by state practice or doctrine.",
+  "thesisType": "PhD thesis",
+  "university": "University of Cambridge",
+  "date": "2020-02-22",
+  "DOI": "10.17863/CAM.49080",
+  "url": "https://www.repository.cam.ac.uk/handle/1810/302004",
+  "accessDate": "2026-01-16T10:16:39Z",
+  "language": "en",
+  "libraryCatalog": "www.repository.cam.ac.uk"
  }
 ]

@@ -12,19 +12,23 @@ builder `shared/zotero-rdf/zotero_rdf.py` turns one item in Zotero's own JSON
 into RDF that matches Zotero's own export translator, and also writes
 `<base>.zotero.json` for `zotero_create_items`. Plugins carry copies
 (`.github/scripts/check-shared.py`). `tests/zotero-rdf/` compares its output
-with Zotero's own export of the 33 example items in the shared group library
+with Zotero's own export of the example items in the shared group library
 *Norsk henvisningsstandard for rettsvitenskapelige tekster – eksempler*
 (group 4308632), which is also the reference for every mapping decision.
 
 **The group library is the canonical source for how items are saved:**
 <https://www.zotero.org/groups/4308632/norsk_henvisningsstandard_for_rettsvitenskapelige_tekster_-_eksempler>.
 Check a mapping against the live library, not only the fixture: the fixture
-is a snapshot (`tests/zotero-rdf/fixtures/`), and the library grows. It is
+is a snapshot (`tests/zotero-rdf/fixtures/`), and the library grows.
+`python tests/zotero-rdf/refresh_fixtures.py` refreshes it (every book, case,
+statute, bill and thesis outside the international case-law collection, no
+tags; 58 items on 2026-12-03); check new items for personal data (the Oslo
+tingrett case's private party is anonymised by the script). It is
 public, so `https://api.zotero.org/groups/4308632/items?format=json&limit=100`
 reads it without a key.
 
 Each skill has a script that builds the item (`zotero_book.py`,
-`zotero_treaty.py`, `zotero_agreement.py`; a `zotero` subcommand in
+`zotero_treaty.py`, `zotero_agreement.py`, `zotero_act.py`; a `zotero` subcommand in
 regjeringen, stortinget and stortinget-historisk) and a `zotero-ready.md` that
 Claude loads only for Zotero requests, so the main SKILL.md stays short.
 
@@ -97,7 +101,12 @@ always open Zotero on request.
   reproduced (`tests/zotero-rdf/test_norwegian_bill.py`; live runs gave the
   same fields apart from URL, the NOU sponsor and one word of regjeringen's
   Ot.meld. title).
-- **nbno**: done and live-tested 2026-10-21. Tested: the RDF import, the
+- **eea-lex** (Norwegian text in EØS-tillegget): built 2026-12-03, live
+  check against the library's five EØS-tillegget items (identical apart
+  from the CELEX line, the full title and the short title, all as decided,
+  see Mappings); not yet tested in Cowork.
+- **nbno**: done and live-tested 2026-10-21; theses and `nb-NO`/`nn-NO`
+  added 2026-12-03 (not yet tested in Cowork). Tested: the RDF import, the
   Zoteus route (the Web Link as a `linked_url` child, PDF attachment, and on
   a duplicate, an offer to add the PDF to the existing item) and the
   local-route folder choice.
@@ -119,8 +128,18 @@ always open Zotero on request.
 
 ## Mappings
 
-Books (nbno): Zotero `book`, all nb.no item types included; the nb.no link
-as a Web Link attachment "eBok (nb.no)", URL field empty.
+Books (nbno): Zotero `book`, all nb.no item types included, except theses
+(Zotero `thesis`, as the library's "Delegering"; 2026-12-03): found by a
+catalogue note that begins "Avhandling (…)", "Masteroppgave" or
+"Hovedoppgave", or the genre `theses`; `thesisType` "PhD-avhandling" for
+ph.d., "Doktoravhandling (dr.juris)" etc. for the older doctorates, else the
+note's words; the university from the note; ISBN in Extra. Language
+`nb-NO`/`nn-NO` for bokmål/nynorsk, as in the library (`no` stays `no`).
+The nb.no link as a Web Link attachment "eBok (nb.no)", URL field empty.
+Known differences from the library, left as nb.no catalogues them: a
+subtitle keeps its lower-case first letter ("Delegering: et kritisk …"), a
+cataloguer-supplied place keeps its brackets ("[Bergen]"), an older record's
+publisher may be abbreviated ("Fagbokforl."), and a thesis has only its year.
 
 Treaties (Zotero `statute`):
 
@@ -195,6 +214,33 @@ Treaties (Zotero `statute`):
     filters take seconds to minutes; long queries need POST (GET gives HTTP
     414); it answers 503 now and then, so retry. EUR-Lex itself blocks
     scripts (an empty 202).
+
+EU acts in Norwegian (eea-lex, Zotero `statute`; built 2026-12-03 after
+the library's five EØS-tillegget items; maintainer's decisions the same day):
+
+- All from the EEA-Lex factsheet's Norwegian entry, whose link label "EEA
+  Suppl. No 46, 19.7.2018, p. 6-93" had one form in a 60-act probe
+  (1994–2026): `code` "EØS-tillegget til EU-tidende <year of the issue>",
+  `codeNumber` the issue, `pages`, `available-date: <issue date>` in Extra.
+- `nameOfAct` the Norwegian title in full; `dateEnacted` its "av 27. april
+  2016"; `Legislative Body: EP, CONSIL` in Extra from the kind of act
+  (europaparlament → EP, råd → CONSIL, kommisjon → COM), as the library and
+  the EUR-Lex translator.
+- `shortTitle` "<kind> <number>" ("direktiv 2004/38", "forordning 1/2003"),
+  the library's pattern; the number from the CELEX when the title has none.
+- `language` `nb-NO`/`nn-NO` from the text (words only one standard uses).
+- URL: the translation PDF, redirects resolved (the GDPR's `solr/` link
+  lands on the library's `translated-acts/` URL).
+- Decided: (1) Extra adds `CELEX: …` for duplicate checks, though the
+  library items lack it; (2) the full Norwegian title is kept, as the
+  EUR-Lex translator (zotero/translators#3721) keeps it; the library's
+  shorter titles are trimmed by hand; (3) the derived short title stands;
+  some short titles are set by hand ("personvernforordningen"), and that is
+  expected; (4) where EFTA links its consolidated text (GDPR, 3.3.2022) the
+  PDF is attached with a `CONSOLIDATED TEXT:` warning, though the item cites
+  the Supplement pages. Icelandic and JCDs are not covered.
+- About 40 % of a 60-act probe had no Norwegian entry yet (mostly acts from
+  2020 on): exit 4, nothing to make.
 
 Norwegian preparatory works and Storting documents (Zotero `bill`;
 regjeringen, stortinget, stortinget-historisk; maintainer's decisions

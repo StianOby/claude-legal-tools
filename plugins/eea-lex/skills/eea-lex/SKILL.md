@@ -1,7 +1,7 @@
 ---
 name: eea-lex
 description: |
-  Use when the user needs the EEA side of an EU act or the EEA Agreement itself, from EFTA (efta.int): whether and when an EU regulation, directive or decision was incorporated into the EEA Agreement, its EEA-Lex status, its annex or protocol, EEA Joint Committee Decisions (JCDs) incl. those not yet in the OJ, the current annexes, protocols and main text with the EFTA adaptations, the Norwegian/Icelandic text of EU acts, and JCDs awaiting constitutional requirements (Art. 103). Triggers: EEA-Lex, EØS-komiteens beslutning, JCD 154/2018, "er forordningen tatt inn i EØS-avtalen?", "is the AI Act EEA-relevant?", "when did the GDPR enter into force in the EEA?", vedlegg XI til EØS-avtalen, Protocol 31, "which JCDs await Norway's constitutional requirements?". Do NOT use for: the text of EU acts or CJEU case law (eurlex); EFTA Court cases (efta-court); Norwegian implementing law (lovdata-api); Norway's treaty register (norges-traktater); EU-side treaty status (eu-agreements-treaties).
+  Use when the user needs the EEA side of an EU act or the EEA Agreement itself, from EFTA (efta.int): whether and when an EU regulation, directive or decision was incorporated into the EEA Agreement, its EEA-Lex status, its annex or protocol, EEA Joint Committee Decisions (JCDs) incl. those not yet in the OJ, the current annexes, protocols and main text with the EFTA adaptations, the Norwegian/Icelandic text of EU acts (Norwegian as a Zotero item), and JCDs awaiting constitutional requirements (Art. 103). Triggers: EEA-Lex, EØS-komiteens beslutning, JCD 154/2018, "er forordningen tatt inn i EØS-avtalen?", "is the AI Act EEA-relevant?", "when did the GDPR enter into force in the EEA?", vedlegg XI til EØS-avtalen, Protocol 31, "which JCDs await Norway's constitutional requirements?". Do NOT use for: the text of EU acts or CJEU case law (eurlex); EFTA Court cases (efta-court); Norwegian implementing law (lovdata-api); Norway's treaty register (norges-traktater); EU-side treaty status (eu-agreements-treaties).
 ---
 
 # EEA-Lex — EEA status of EU acts, Joint Committee Decisions, EEA Agreement texts
@@ -240,6 +240,16 @@ the browser tools are missing, say that the source is unreachable from here.
 Other errors: exit code 1 is "not found" (with a reason), exit code 2 a
 network error. A Cellar failure is a note, not an error: then say that the
 OJ status was not checked.
+
+## Zotero-ready acts (Norwegian text)
+
+For "add personvernforordningen to Zotero", "Zotero RDF for direktiv
+2004/38 på norsk": read [`zotero-ready.md`](zotero-ready.md) first.
+`scripts/zotero_act.py <act> --out DIR` writes the act as published in
+EØS-tillegget as a Zotero statute item (`.rdf` + the Norwegian text as
+`.pdf`). With the Zoteus tools (`zotero_*`), the item can go straight into
+the library instead. **If the item ends up without its PDF, tell the user**
+(`zotero-ready.md`, "When the PDF is not attached").
 
 ## Cache
 
