@@ -138,6 +138,58 @@ the PDF; the scanned ones need OCR.
 - lovdata-pro also has rundskriv (its description cites "rundskriv
   G-2019-3"): add a rundskriv task to the comparison in decision 8.
 
+### Høringer (probed 2026-12-02)
+
+13 requests with the honest UA from a residential connection; none
+challenged.
+
+- **List** `/no/dokument/hoyringar/id1763/`: 7,053 hearings, newest first,
+  the same `listItem` markup as the other lists plus
+  `<p class="event-details">` with "Høringsfrist: dd.mm.yyyy" and "Status:
+  På høring / Under behandling / Ferdigbehandlet". Filters: topic
+  (`topic=`), ministry (`ownerid=`), year (`from=01.01.2001&to=31.12.2001`;
+  the oldest bucket is "1990–1999", 67 hits). No status filter. `term=`
+  searches as the other lists do.
+- **Hearing page:** `<h1>`, "Dato:", ministry, "Status:", "Høringsfrist:";
+  "Resultat av høringen" with a link to the result once closed (the GDPR
+  hearing, id2564300 → Prop. 56 LS (2017–2018)); "Høringsbrev" as HTML
+  with **"Vår ref.: 17/4200 …"** (the ministry's case number: the best
+  identifier); "Høringsnotat": PDFs under `/contentassets/<guid>/…pdf`
+  with a text layer; "Høringsinstanser": the list of addressees as text;
+  "Høringssvar" → "Se publiserte høringssvar" (`?showSvar=true&page=1`).
+- **Responses:** `<ul class="link-list" data-horingssvar-list>`, 100 a
+  page ("Viser 1-100 av 134 treff"), each `<li id='…'
+  data-instans='<category>'>`. Two kinds:
+  - a PDF uploaded by the ministry (`/contentassets/<guid>/baom.pdf`,
+    "Barneombudet (PDF, 526KB)"), text layer present;
+  - a form submission, `?uid=<guid>`: a page with "Dato:", "Svartype: Med
+    merknad / uten merknader", `<div class="article-body">` (text typed
+    into the form, often empty) and "Vedlegg" links
+    `…/Download/?vedleggId=<guid>`.
+  Newer hearings group respondents (`data-instans`: Kommune,
+  Arbeidsgiverorganisasjon …; filter `horingssvar_filter=`); older ones
+  have "Ugrupperte svar". `consterm=` filters by **respondent name** only
+  ("Datatilsynet" → 1, "foreldre" → 0): there is no search in the
+  responses' text.
+- **Old hearings (2001):** the letter is the page body, "Høringsfrist:"
+  in prose ("22. mars 2002"), "Vår ref" in a table; each attachment is a
+  page of its own (`/no/dokumenter/21122001-vedlegg-1-…/id94341/`) that the
+  list shows as a separate "Høring". A lookup must recognise those and
+  go to their hearing.
+- **Personal data:** private individuals answer hearings and are named in
+  the response list. Live lookups only; anonymise any fixture.
+
+## Maintainer's decisions on høringer (2026-12-02)
+
+1. **Scope: consultation paper and responses.** Find a hearing, read its
+   letter and consultation paper (text and printed pages, as for a
+   Prop.), list its responses, and read a single response by respondent
+   name. One response at a time, never all of a hearing's responses in
+   bulk.
+2. **No Zotero route for now.** Build the lookup first; decide a mapping
+   later (the duplicate check would use "Vår ref.").
+3. **kildesjekk is not wired to hearings.** It keeps its current handling.
+
 ## Maintainer's decisions (2026-12-01)
 
 1. **Route: the local route** (`device_bash`, the user's own connection),
