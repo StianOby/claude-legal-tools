@@ -138,7 +138,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.1.0"
+VERSION = "2.1.1"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -172,7 +172,9 @@ def book_to_item(book: NormalizedBook) -> dict:
         title = f"{title}: {book.subtitle.strip()}"
     fields = {
         "title": title,
-        "shortTitle": book.short_title,
+        # the main title when there is a subtitle, as in the group library
+        # ("Delegering: Et kritisk bidrag …" -> "Delegering")
+        "shortTitle": book.short_title or (book.title.strip() if book.subtitle else ""),
         "creators": creators,
         "series": book.series,
         "edition": book.edition,
@@ -570,10 +572,18 @@ def _pick_place(geo: dict) -> str:
     """
     city = (geo.get("city") or "").strip()
     if city and city not in _NO_PLACE:
-        return city
+        return _unbracket(city)
     segments = [seg.strip() for seg in (geo.get("placeString") or "").split(";")]
     segments = [seg for seg in segments if seg and seg not in _NO_PLACE]
-    return segments[-1] if segments else ""
+    return _unbracket(segments[-1]) if segments else ""
+
+
+def _unbracket(place: str) -> str:
+    """"[Bergen]" -> "Bergen": the cataloguer's brackets mark a place taken
+    from outside the book; the group library writes the place plain. A
+    doubtful place ("[Oslo?]") keeps its brackets."""
+    m = re.fullmatch(r"\[([^\[\]?]+)\]", place)
+    return m.group(1).strip() if m else place
 
 
 _FS_SAFE = re.compile(r"[^A-Za-z0-9._\-()]+")

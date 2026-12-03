@@ -46,6 +46,7 @@ item = zb.book_to_item(book)
 check("item", item, {
     "itemType": "book",
     "title": "Rettskildelære: en innføring",
+    "shortTitle": "Rettskildelære",
     "creators": [{"creatorType": "author", "firstName": "Torstein", "lastName": "Eckhoff"},
                  {"creatorType": "editor", "firstName": "Jan E.", "lastName": "Helgesen"},
                  {"creatorType": "translator", "name": "Oversetter"}],
@@ -66,6 +67,11 @@ check("newspaper issue keeps its full date",
 check("nynorsk is nn-NO, as in the group library",
       zb.normalize_metadata({"metadata": {"title": "x", "languages": [{"code": "nno"}]}}).language, "nn-NO")
 
+check("no subtitle, no short title", "shortTitle" in zb.book_to_item(zb.normalize_metadata(
+    {"metadata": {"title": "EØS-rett", "titleInfos": [{"title": "EØS-rett"}]}})), False)
+for raw, want in [("[Bergen]", "Bergen"), ("Oslo", "Oslo"), ("[Oslo?]", "[Oslo?]")]:
+    check(f"place {raw!r}", zb._pick_place({"placeString": raw}), want)
+
 print("theses")
 
 
@@ -73,7 +79,7 @@ def from_notes(notes, genres=None, **md):
     return zb.book_to_item(zb.normalize_metadata({"metadata": {
         "title": "Delegering", "titleInfos": [{"title": "Delegering", "subTitle": "et kritisk bidrag"}],
         "originInfo": {"issued": "2024", "publisher": "Universitetet i Bergen", "edition": "2. utg."},
-        "geographic": {"placeString": "Bergen"}, "languages": [{"code": "nob"}],
+        "geographic": {"placeString": "[Bergen]"}, "languages": [{"code": "nob"}],
         "identifiers": {"isbn13": ["9788230847459"], "urn": "URN:NBN:no-nb_pliktmonografi_000034549"},
         "people": [{"name": "Røsvoll, Tarjei Ellingsen", "roles": [{"name": "aut"}]},
                    {"name": "Veileder, Ola", "roles": [{"name": "red"}]}],
@@ -85,6 +91,7 @@ check("ph.d. thesis", from_notes(["Sammendrag på engelsk", "Avhandling (ph.d.) 
                                  ["theses", "tekst"]), {
     "itemType": "thesis",
     "title": "Delegering: et kritisk bidrag",
+    "shortTitle": "Delegering",
     "creators": [{"creatorType": "author", "firstName": "Tarjei Ellingsen", "lastName": "Røsvoll"},
                  {"creatorType": "contributor", "firstName": "Ola", "lastName": "Veileder"}],
     "thesisType": "PhD-avhandling",

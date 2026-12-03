@@ -136,10 +136,14 @@ ph.d., "Doktoravhandling (dr.juris)" etc. for the older doctorates, else the
 note's words; the university from the note; ISBN in Extra. Language
 `nb-NO`/`nn-NO` for bokmål/nynorsk, as in the library (`no` stays `no`).
 The nb.no link as a Web Link attachment "eBok (nb.no)", URL field empty.
-Known differences from the library, left as nb.no catalogues them: a
-subtitle keeps its lower-case first letter ("Delegering: et kritisk …"), a
-cataloguer-supplied place keeps its brackets ("[Bergen]"), an older record's
-publisher may be abbreviated ("Fagbokforl."), and a thesis has only its year.
+A title with a subtitle gets the main title as short title ("Delegering"),
+and a cataloguer-supplied place loses its brackets ("[Bergen]" → "Bergen",
+"[Oslo?]" kept), both as in the library (Cowork test 2026-12-03). Known
+differences from the library, left as nb.no catalogues them: a subtitle
+keeps its lower-case first letter ("Delegering: et kritisk …"; maintainer's
+decision 2026-12-03: keep the source's form, the user corrects it), an older
+record's publisher may be abbreviated ("Fagbokforl."), and a thesis has
+only its year.
 
 Treaties (Zotero `statute`):
 
