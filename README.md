@@ -50,7 +50,7 @@ Every skill is published in two forms: as a **plugin** in this repository's mark
 1. Open the **Claude Desktop** app and click **Plugins** (top left).
 2. Click **Add** --> **Add marketplace** and enter `StianOby/claude-legal-tools`.
 3. The skills above now appear as plugins. Click **Install** on each one you want.
-4. Later, click **Update** on the marketplace to get the newest versions of all installed plugins.
+4. Later, click **Update** on the marketplace now and then to get the newest versions of all installed plugins. Updates are not installed automatically.
 
 Anthropic's guide — [Install plugins in Cowork](https://claude.com/docs/cowork/guide/plugins) — has screenshots and more detail.
 
@@ -96,4 +96,4 @@ plugins/<name>/
   skills/<name>/                    # the skill itself: SKILL.md, README.md, scripts/ …
 ```
 
-Each plugin carries its own version number, bumped automatically on every commit that changes it (see [CLAUDE.md](CLAUDE.md)). Cowork's **Update** button on the marketplace always pulls the current repository state.
+Each plugin carries its own version number, bumped by hand on every commit that changes it and checked by CI (see [CLAUDE.md](CLAUDE.md)). Cowork's **Update** button on the marketplace always pulls the current repository state.
