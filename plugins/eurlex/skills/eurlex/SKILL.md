@@ -76,9 +76,9 @@ OJ references for legislation. Convert what the user gives you:
   résumés come too (`62012CA0131`, `62018CJ0311_RES`); a CELEX ending `_RES`
   cannot be fetched, so drop the suffix. If that fails, use `related_celex` with
   the act the case interprets, or `eurlex_sparql`.
-- **Case number as a `query`:** titles write it either with an ordinary hyphen
-  (`C-311/18`) or a non-breaking one (`C‑131/12`), and only the matching form
-  is found. Build the CELEX instead, or search both forms.
+- **Case number as a `query`** works, but scans every title (about 20 s).
+  When you have the number, build the CELEX instead; keep `query` for party
+  names.
 - **Treaty article:** sector 1, e.g. `12016E267` (Article 267 TFEU),
   `12016M006` (Article 6 TEU), in `eurlex_fetch`.
 - **Act name / number:** `eurlex_consolidated` with `doc_type: "reg"`,
@@ -253,20 +253,21 @@ offsets the same way.
 
 ## Consolidated versions
 
-- **The version returned may lie in the future.** `eurlex_consolidated` calls
-  its result "currently in-force" but returns the newest consolidation, even
-  one dated later than today. Compare `consolidation_date` with today every
-  time. If it is later, do not quote it as the law in force: tell the user,
-  and find the right version as in the next point.
+- **Amendments that do not apply yet.** `eurlex_consolidated` returns the
+  version that applies today. If `upcoming_consolidation_date` is set, a
+  later version is already published; tell the user when the wording matters
+  (its text is out of reach, as in the next point).
 - **The law on a given date.** The tool takes no date, and `eurlex_fetch`
   rejects a consolidated CELEX (`02013L0034-20260318`) and a dated ELI. List
-  the versions with `eurlex_sparql` (slow, about 20–30 s; replace the CELEX):
+  the versions with `eurlex_sparql` (about 10 s; replace both CELEX numbers,
+  the act's own and the same with a leading `0`):
 
   ```sparql
   PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
-  SELECT DISTINCT ?c WHERE {
-    ?w cdm:resource_legal_id_celex ?c .
-    FILTER(REGEX(STR(?c), "^02013L0034-"))
+  SELECT ?c WHERE {
+    ?b cdm:resource_legal_id_celex ?bc . FILTER(STR(?bc) = "32013L0034")
+    ?w cdm:act_consolidated_consolidates_resource_legal ?b .
+    ?w cdm:resource_legal_id_celex ?c . FILTER(STRSTARTS(STR(?c), "02013L0034-"))
   } ORDER BY DESC(?c) LIMIT 100
   ```
 

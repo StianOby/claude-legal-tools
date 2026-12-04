@@ -1,6 +1,6 @@
 # eurlex: what the skill adds to the MCP server
 
-Last reviewed against: eurlex-mcp-server **2.4.5** (2026-11-24).
+Last reviewed against: eurlex-mcp-server **2.4.8** (2026-12-04).
 
 The skill covers only what the eurlex MCP server's own tool descriptions do
 not. Parameters are left
@@ -13,19 +13,25 @@ adds triggering, installation help, case number to CELEX, quoting by
 paragraph, citation, authentic language, routing to the other skills, and the
 traps below.
 
-## Traps, as tested on 2.4.5
+## Traps, as tested on 2.4.5 (consolidated and case-law rows rechecked on 2.4.8)
 
 | Trap | Evidence | Upstream |
 |---|---|---|
-| `eurlex_consolidated` returns future versions | 32013L0034 and 32009L0138 → 2027-01-30 | [#85](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/85) |
 | No way to read a dated consolidation, or to outline one | `celex_id` pattern rejects the hyphen; dated ELI not resolved; GDPR Art. 2 offset 155643 is Art. 65 territory in the consolidated text | [#86](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/86) |
-| Case number in `query` depends on the hyphen used in the title | C-131/12 only with U+2011; C-311/18 and C-252/21 only with U+002D | [#87](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/87) |
+| Case number in `query` is a slow title scan | 17–29 s on 2.4.8 (C-131/12, C-311/18, C-252/21); SKILL.md says to build the CELEX | [#97](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/97) |
 | Guide is only a prompt | `src/server.ts` | [#88](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/88) |
 | `eurlex_metadata` times out (about 92 s) | 3 of 9 calls | – |
 | No paragraph outline | 62012CJ0131, 61962CJ0026; opinions 62012CC0131, 62021CC0252, 62024CC0312; 62000CJ0112 lacks paragraph 1 | – |
 | Undecoded HTML entities in plain text | 62000CJ0112, 62024CC0312 | – |
 | `eurlex_summary` on a judgment gives another case's summary | 62012CJ0131 → headed C-507/17 | – |
 | Consolidated version exists but is not retrievable | 32003L0088 | – |
+
+Listing dated versions (SKILL.md, "The law on a given date"): the old query, a
+`REGEX` over every CELEX in Cellar, timed out on 2026-12-04 (three 30 s
+attempts), as the server's own copy of it did on 2026-12-03 (2.4.7). SKILL.md
+now uses the server's 2.4.8 query, anchored on the base act through
+`cdm:act_consolidated_consolidates_resource_legal`: 9 versions of 32013L0034
+in 11.7 s.
 
 ## Full-text search of case law (1.3.0, 2026-11-24)
 
@@ -105,7 +111,7 @@ If it breaks, look at the request the site itself sends and compare.
 
 ## Reviewing a new release
 
-1. Compare the source with the last reviewed version (`git diff v2.4.5..` in
+1. Compare the source with the last reviewed version (`git diff v2.4.8..` in
    a clone of the server's repository). If nothing under `src/` changed, go
    to step 5.
 2. List the tools of the new version and compare their names and descriptions
