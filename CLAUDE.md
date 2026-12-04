@@ -58,7 +58,11 @@ Rules:
   changes, minor/major for notable ones). Claude Code caches plugins by
   version and users only receive updates when it changes. (Cowork's Update
   re-fetches the repo regardless of version — verified 2026-09-12 — so the
-  bump is for Claude Code users.) CI (`validate.yml` →
+  bump is for Claude Code users.) Desktop's "Sync automatically" fires on a
+  merged PR, version bump or not, for the repo owner's account (no repo
+  webhook; the signal comes via the Claude GitHub App; tested 2026-12-04,
+  see anthropics/claude-code#95456). Users without admin rights on the repo
+  still press Update. CI (`validate.yml` →
   `.github/scripts/check-plugin-versions.sh`) fails a PR or push where a
   plugin changed without a version change.
 - Browser helpers pasted into a tab (`scripts/browser/*.js`: hudoc, lovdata-pro,
