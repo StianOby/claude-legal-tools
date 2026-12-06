@@ -22,9 +22,11 @@ If the Zoteus tools (`zotero_*`) are available, look for the document in the
 user's library **before making the item**, whichever route the user chose:
 making it downloads the PDF (for a treaty in a volume, a whole volume to
 cut), which is wasted when the library already has it. Get the identifier
-from what you already have, never by making the item: the registration
-number comes from the MTDSG status or `untc.py lookup`. Without Zoteus, skip
-this section.
+from what you already have, never by making the item: for a treaty deposited
+with the Secretary-General the registration number is in its status document
+(`untc.py status <ref>`, a small download; `lookup` prints only the ref);
+for another treaty, take it from the UNTS record you found it by. Without
+Zoteus, skip this section.
 
 1. `zotero_whoami`. If the desktop app is not reachable, Zoteus writes
    through the cloud, which needs a Zotero API key; say so if it fails.
@@ -47,22 +49,28 @@ this section.
    title word instead. Confirm a hit by its UNTS volume and page before
    calling it a duplicate.
 4. **No match:** make the item (below) and go on with the chosen route.
-5. **A match:** show it to the user (title, library) and check what it
-   lacks: an attached PDF (`zotero_get_item` with `include_children: true`
-   lists its attachments), and the fields in **What the item holds** that
-   are empty in it. Say what is missing, then ask:
+5. **A match:** show it to the user (its title; Zoteus lists a statute as
+   "(untitled)", so give its Name of Act or Short Title) and library, and
+   check what it lacks: an attached PDF (`zotero_get_item` with
+   `include_children: true` lists its attachments), and the fields in **What
+   the item holds** that apply to this document and are empty in it. Say
+   what is missing. Add one line naming filled fields whose value differs
+   from what this skill would enter (an older URL, a shorter Extra), as far
+   as you can tell without making the item; those are replaced only if the
+   user asks. Then ask:
    - **Update the existing item** (offer this only when something is
      missing): make the item as below, fill only its empty fields from
      `<base>.zotero.json` with `zotero_update_item`, and attach the PDF as
      in the **PDF** step of the direct import, with `parent` = the existing
      item's key. Never overwrite a value the item has: where one differs
-     from the new item, show both and let the user decide. If the update
-     fails, list the fields for the user to add by hand.
+     from the new item, show both and let the user decide. Choosing this is
+     the consent to write: no second "Save?" question. If the update fails,
+     list the fields for the user to add by hand.
    - **Leave it as it is.**
    - **Create a new item anyway:** make it and go on with the chosen route.
 
-   If it lacks nothing, say so and stop, unless the user asks for a new
-   item.
+   If it lacks nothing, say so (with the line on differing values, if any)
+   and stop, unless the user asks for a new item or to replace a value.
 
 ## Make the item
 

@@ -165,22 +165,28 @@ section.
    word, with `itemType: "book"` (`"thesis"` for a thesis) and `qmode:
    "fields"` (a thesis keeps its ISBN in Extra).
 4. **No match:** make the item (below) and go on with the chosen route.
-5. **A match:** show it to the user (title, library) and check what it
+5. **A match:** show it to the user (title, library), and check what it
    lacks: an attached PDF (`zotero_get_item` with `include_children: true`
    lists its attachments), the Web Link "eBok (nb.no)", and empty main
-   fields (author, title, year, publisher, place, ISBN). Say what is missing, then ask:
+   fields (author, title, year, publisher, place, ISBN). Say what is
+   missing. Add one line naming filled fields whose value differs from what
+   this skill would enter (an older URL, a shorter Extra), as far as you can
+   tell without making the item; those are replaced only if the user asks.
+   Then ask:
    - **Update the existing item** (offer this only when something is
      missing): run `zotero_book.py` as below, fill only its empty fields
      from `<basename>.zotero.json` with `zotero_update_item`, and add what
      is missing as in the **Web link** and **PDF** steps of the direct
-     import, with `parent` = the existing item's key. Never overwrite a value the item has: where one differs
-     from the new item, show both and let the user decide. If the update
-     fails, list the fields for the user to add by hand.
+     import, with `parent` = the existing item's key. Never overwrite a
+     value the item has: where one differs from the new item, show both and
+     let the user decide. Choosing this is the consent to write: no second
+     "Save?" question. If the update fails, list the fields for the user to
+     add by hand.
    - **Leave it as it is.**
    - **Create a new item anyway:** make it and go on with the chosen route.
 
-   If it lacks nothing, say so and stop, unless the user asks for a new
-   item.
+   If it lacks nothing, say so (with the line on differing values, if any)
+   and stop, unless the user asks for a new item or to replace a value.
 
 ## How to invoke it
 

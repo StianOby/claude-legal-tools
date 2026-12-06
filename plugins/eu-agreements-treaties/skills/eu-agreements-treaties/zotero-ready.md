@@ -62,22 +62,28 @@ section.
    its Code, Code Number and Pages, before calling it a duplicate; an older
    item may have the earlier form "EUT 2016 L" + "141/3".
 4. **No match:** make the item (below) and go on with the chosen route.
-5. **A match:** show it to the user (title, library) and check what it
-   lacks: an attached PDF (`zotero_get_item` with `include_children: true`
-   lists its attachments), and the fields in **What the item holds** that
-   are empty in it. Say what is missing, then ask:
+5. **A match:** show it to the user (its title; Zoteus lists a statute as
+   "(untitled)", so give its Name of Act or Short Title) and library, and
+   check what it lacks: an attached PDF (`zotero_get_item` with
+   `include_children: true` lists its attachments), and the fields in **What
+   the item holds** that apply to this document and are empty in it. Say
+   what is missing. Add one line naming filled fields whose value differs
+   from what this skill would enter (an older URL, a shorter Extra), as far
+   as you can tell without making the item; those are replaced only if the
+   user asks. Then ask:
    - **Update the existing item** (offer this only when something is
      missing): make the item as below, fill only its empty fields from
      `<base>.zotero.json` with `zotero_update_item`, and attach the PDF as
      in the **PDF** step of the direct import, with `parent` = the existing
      item's key. Never overwrite a value the item has: where one differs
-     from the new item, show both and let the user decide. If the update
-     fails, list the fields for the user to add by hand.
+     from the new item, show both and let the user decide. Choosing this is
+     the consent to write: no second "Save?" question. If the update fails,
+     list the fields for the user to add by hand.
    - **Leave it as it is.**
    - **Create a new item anyway:** make it and go on with the chosen route.
 
-   If it lacks nothing, say so and stop, unless the user asks for a new
-   item.
+   If it lacks nothing, say so (with the line on differing values, if any)
+   and stop, unless the user asks for a new item or to replace a value.
 
 ## Make the item
 

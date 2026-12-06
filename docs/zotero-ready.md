@@ -74,9 +74,16 @@ Claude loads only for Zotero requests, so the main SKILL.md stays short.
   skill's field table) and offers to update it (only empty fields filled,
   `zotero_update_item`; differing values shown, the user decides), to leave
   it, or to create a new item. eu-agreements-treaties searches the
-  Consilium ID first and the CELEX once the item is made. Not yet tested in
-  Cowork; Zoteus returned `version: 0` for some older items (Cowork test
-  2026-12-06), which may matter to `zotero_update_item`.
+  Consilium ID first and the CELEX once the item is made. Filled fields
+  whose value differs (an older URL, a shorter Extra) are named in one line
+  and replaced only on request (maintainer's choice, 2026-12-06). Choosing
+  "update" is the consent to write. Cowork test 2026-12-06 (regjeringen,
+  untc, stortinget): every check ran before any download or file write; the
+  update filled only empty fields and attached the PDF; the connected
+  folder was untouched. `zotero_update_item` takes no `version` (Zoteus
+  fetches it, and retries once after a stale one); an update on an item
+  that reads `version: 0` (older items) is untested. Zoteus lists statutes
+  as "(untitled)", so a match is shown by Name of Act or Short Title.
 
 ## Adding a skill
 
