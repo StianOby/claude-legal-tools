@@ -108,19 +108,20 @@ offer the direct import below.
    still written. A group without file storage takes no PDF: then tell
    the user the item has no PDF.
 3. **Duplicates:** search by the citation, never the title:
-   `zotero_search_items` with `q` = Bill Number and Session, **each in
-   double quotes** (`"23" "1961–1962"`, `"8:49" "1985–1986"`), `itemType:
-   "bill"` and `qmode: "everything"` (the number is not in the title;
-   without `everything` nothing is found). **Leave the Code out of `q`**: `everything` also searches the PDF text
-   and matches inside words, so `"Prop."` (in every "proposisjon") can make
-   the search take ~30 s and time out, where number and session take a few
-   seconds (docs/zotero-ready.md, TODO on `qmode: "fields"`). A timeout is
-   not a miss: retry once with the number alone. Every quoted
-   part must match, but each may match inside a longer word (`"1"` in
-   `21`), so a hit is the same document only when its Code, Bill
-   Number and Session match exactly. The search result does not show Code, Bill Number or Session: read
-   each hit with `zotero_get_item`. If it is, show it and ask: add the
-   PDF to it, or create a new item.
+   `zotero_search_items` with `q` = Code, Bill Number and Session, **each in
+   double quotes** (`"Ot.prp. nr." "23" "1961–1962"`, `"Dokument" "8:49"
+   "1985–1986"`), `itemType: "bill"` and `qmode: "fields"` (every field but
+   not the PDF text: under a second, also on a miss; the number is not in
+   the title, so the default mode finds nothing). If that finds nothing,
+   search once more without the Code: an item entered by hand may spell it
+   differently. If Zoteus refuses `fields` (older than 1.26.0), use `qmode:
+   "everything"` and leave the Code out (`everything` also searches the PDF
+   text, where `"Prop."` makes the search time out), and tell the user to
+   update Zoteus. Every quoted part must match, but each may match inside a
+   longer word (`"1"` in `21`), so a hit is the same document only when its
+   Code, Bill Number and Session match exactly. The search result does not
+   show Code, Bill Number or Session: read each hit with `zotero_get_item`.
+   If it is, show it and ask: add the PDF to it, or create a new item.
 4. **Ask before writing:** "Save *<citation>* to <library / collection>?"
 5. `zotero_create_items` with the `items` array from the JSON unchanged
    (add `collections` if chosen). Note the new item's key.

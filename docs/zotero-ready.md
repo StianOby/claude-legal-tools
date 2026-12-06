@@ -84,7 +84,7 @@ Claude loads only for Zotero requests, so the main SKILL.md stays short.
 
 When Zotero is open on the computer Claude Code runs on, its local API
 answers from the shell, e.g.
-`http://127.0.0.1:23119/api/users/0/items?q=…&qmode=everything&format=json`
+`http://127.0.0.1:23119/api/users/0/items?q=…&qmode=fields&format=json`
 (header `Zotero-API-Version: 3`; `/items/top` for parent items only,
 `/connector/ping` returns 200 when Zotero is up). Zoteus searches through
 the same API, so its search behaviour can be checked here against the real
@@ -307,48 +307,57 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
   passes the citation, title, date and sponsor it reads; parsing the
   archive's publication titles across 1814–2005 was judged too flimsy. A
   bound volume (Dok. 8 before 1993) needs `--positions` or `--no-pdf`.
-- Duplicates: `q` = bill number and session, each quoted
-  (`"1 LS" "2024–2025"`; NOU: the year of the date), with `qmode:
-  "everything"`, then confirm code, number and session. The code was in
-  `q` until 2026-12-02 and is left out until Zoteus accepts `qmode:
-  "fields"` (the TODO under "Still open"): `"Prop."` matches inside PDF
-  words and made the search time out. Tested against the
-  group library 2026-12-02: the default `titleCreatorYear` finds nothing;
-  quoted parts are ANDed but match substrings; the quoted number alone
-  (`"1"`) hit 22 bills (Cowork test), the three parts 1 each (8 cases); the
-  session is searched, and `"2024-2025"` also finds `2024–2025`.
-  Cowork test of the interim check, 2026-12-02 (personal library, Zoteus
-  1.25.3, nothing imported): Ot.prp. nr. 3 (1998–99) `"3" "1998–1999"`
-  ~4 s, the one item; Prop. 171 L (2012–2013) ~5 s, none; NOU 2012: 2
-  `"2" "2012"` <1 s, the NOU plus a loose hit (Dokument 16 (2011–2012))
-  rightly rejected; Innst. 521 L (2024–2025) ~2 s, none. No timeouts,
-  no series in `q`, searches one at a time. Zoteus's `detailed` search
-  result lacks `code`, `billNumber` and `session`, so each hit needs
-  `zotero_get_item` (now said in the three skills' step 3).
+- Duplicates: `q` = code, bill number and session, each quoted
+  (`"Prop." "1 LS" "2024–2025"`; NOU: the year of the date), with `qmode:
+  "fields"`, then once more without the code (spelling variants), then
+  confirm code, number and session with `zotero_get_item` (Zoteus's
+  `detailed` search result lacks `code`, `billNumber` and `session`).
+  History: the default `titleCreatorYear` finds nothing; `everything`
+  searches the PDF text too, where `"Prop."` matches inside every
+  "proposisjon" and the search timed out, so from 2026-12-02 to 2026-12-06
+  the code was left out of `q`. Quoted parts are ANDed but match
+  substrings: the quoted number alone (`"1"`) hit 22 bills, the three parts
+  1 each (group library, 2026-12-02); `"2024-2025"` also found `2024–2025`
+  in `everything` (not retested in `fields`).
+
+## Identifier searches use `qmode: "fields"` (since 2026-12-06)
+
+Every Zoteus lookup by identifier pins `qmode: "fields"` (Zotero's "All
+Fields & Tags": every field, tags, notes, annotations, creators, no
+attachment full text): the duplicate checks in each skill's
+`zotero-ready.md`, kildesjekk's "Finding the item" (also treaty numbers), §7 and §8,
+`zoteus-prepworks.md` and `zoteus-caselaw.md`. `everything` is kept only
+where the PDF text is searched on purpose (kildesjekk: a case cited only in
+another judgment's text, the citation string from a first page). Zoteus
+added `fields` in 1.26.0 at our request (oscardvs/zoteus#127, PR #132);
+before that only `titleCreatorYear | everything` were allowed, and
+`everything` scanned the PDF text on every miss. Each skill says: if Zoteus
+refuses `fields`, use `everything` without the series and tell the user to
+update Zoteus.
+
+Zoteus 1.26.0 behaviour (PR #132, confirmed in Cowork 2026-12-06):
+- `fields` works only through the desktop local API. Through the cloud Web
+  API Zoteus runs it as `everything` and says so in the response's `qmode`;
+  the cloud's `everything` does not reach every field (a DOI was missed).
+  In the Cowork probe every `fields` request came back as `fields`, in the
+  personal library and in group 4308632.
+- An unpinned search that finds nothing now broadens to `fields`, then to
+  `everything`.
+- A `fields` miss says: "No match in any field, tag, note or annotation.
+  Attachment full text was not searched; qmode "everything" searches it
+  too, more slowly."
+
+Cowork probe 2026-12-06 (Zoteus 1.26.0, one search at a time): `fields`
+0.4–0.9 s per search, hit or miss; `everything` 0.9–7.6 s, and `"Prop."
+"171 L" "2012–2013"` timed out at Zoteus's 25 s budget. `"Ot.prp." "3"
+"1998–1999"`, `"NOU" "2" "2012"` and `"Innst." "521 L" "2024–2025"` found
+the right item (or rightly nothing) in both libraries; the series words
+gave no false hits, and `fields` missed nothing that `everything` found.
+An NOU item has no session, so its year matched the date. HR-2016-2554,
+Rt. 2000 s. 1811 and HR-2000-49-B (in `history` only) were found in
+`fields`.
 
 ## Still open
-
-- **TODO: identifier searches in `qmode: "fields"` across all skills**
-  (2026-12-02). Every Zoteus lookup by identifier (duplicate checks in each
-  skill's `zotero-ready.md`, kildesjekk §5 and §7, `zoteus-prepworks.md`,
-  `zoteus-caselaw.md`) runs in `everything` mode, set explicitly or through
-  Zoteus's automatic retry of an empty default search. That also scans the
-  PDF text: slow, slowest on a miss (the usual outcome of a duplicate check),
-  and a common word matches inside PDF words. `"Prop." "171 L"
-  "2012–2013"` took 30 s on the maintainer's library and timed out in
-  Zoteus; the bill duplicate checks in regjeringen, stortinget and
-  stortinget-historisk did the same (series left out since 2026-12-02,
-  like kildesjekk). Zotero's local
-  API accepts `qmode=fields` ("All Fields & Tags": every field, tags,
-  notes, creators, no full text; `server_localAPI.js` passes `qmode` on as
-  `quicksearch-<qmode>`): 0.3–0.4 s for the same queries, same hits. Zoteus
-  1.25.3 allows only `titleCreatorYear | everything`, so this waits on an
-  upstream change: oscardvs/zoteus#127
-  (https://github.com/oscardvs/zoteus/issues/127, posted 2026-12-02). When a Zoteus release
-  accepts `fields`: switch every identifier search to it, keep the series
-  in `q` again, and keep `everything` only as a last resort for items whose
-  identifier is in the PDF alone. Until then, kildesjekk 1.7.13 leaves the
-  series out of `q` (number and session, 4–6 s).
 
 - How international cases (ECtHR, CJEU, EFTA Court, ICJ) are entered. The
   group library has no examples, and the maintainer has not yet developed

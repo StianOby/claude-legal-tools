@@ -168,7 +168,7 @@ size `SendUserFile` and `device_commit_files` have been tested with. The PDF the
 3. **Duplicates:** search by an identifier, not the title: titles of
    agreements are generic and a full-text search for one gives hundreds of
    hits. `zotero_search_items` with `q` = the CELEX without its sequence
-   (`22016A0528`) and `itemType: "statute"`; then the Consilium ID
+   (`22016A0528`), `qmode: "fields"` and `itemType: "statute"`; then the Consilium ID
    (`2016032`). Both found exactly the item in a real library (2026-10-22).
    An item entered by hand or saved with the EUR-Lex translator has
    neither, so if both find nothing, search the ELI (`agree_internation/2016/837`)

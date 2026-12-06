@@ -127,7 +127,7 @@ to the item afterwards. Say that the cut is too large to hand over.
    of treaties are generic and a full-text search for one gives hundreds of
    hits. `zotero_search_items` with `q` = the number **without its series**
    (`18232`, not `I-18232`: the one-letter prefix makes Zotero miss it) and
-   `itemType: "statute"`. That also finds items entered by hand, whose UNTS
+   `itemType: "statute"` and `qmode: "fields"`. That also finds items entered by hand, whose UNTS
    PDF link carries the number (UNCLOS: `31363`; tested against a real
    library 2026-10-22). A League of Nations treaty's number is too short to
    search on: use the short title or a distinctive title word instead.

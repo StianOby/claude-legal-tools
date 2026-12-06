@@ -307,7 +307,7 @@ and `pdf`. Then:
 3. **Duplicates.** `zotero_search_items` with the ISBN when the item has
    one (it also finds copies entered by hand), otherwise the surname and a
    title word, with the JSON's `itemType` (`book` or `thesis`; a thesis
-   keeps its ISBN in Extra, so search it with `qmode: "everything"`). If an existing item
+   keeps its ISBN in Extra, so search it with `qmode: "fields"`). If an existing item
    looks like the same book, show it and ask before creating another.
 4. **Ask before writing:** "Save *<title>* (<year>) to <library / collection>?"
 5. `zotero_create_items` with the `items` array from the JSON unchanged (add
