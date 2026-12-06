@@ -22,6 +22,50 @@ offer the second when the Zoteus tools, `zotero_*`, are available).
 **Whichever route, tell the user when the item ends up without its PDF** —
 see **When the PDF is not attached**.
 
+## Check Zotero first
+
+If the Zoteus tools (`zotero_*`) are available, look for the document in the
+user's library **before making the item**, whichever route the user chose:
+making it downloads the PDF, which is wasted when the library already has
+it. Get the identifier from what you already have, never by making the item:
+the act's number comes from the user's reference or `factsheet`. Without
+Zoteus, skip this section.
+
+1. `zotero_whoami`. If the desktop app is not reachable, Zoteus writes
+   through the cloud, which needs a Zotero API key; say so if it fails.
+2. **Library:** the user's own library unless they name a group or a
+   collection (group: numeric `library_id` from `zotero_groups` with
+   `library_type: "group"`; collection keys from `zotero_list_collections`
+   for that library).
+   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
+   web API key's right): through the desktop app, items and files are
+   still written. A group without file storage takes no PDF: then tell
+   the user the item has no PDF.
+3. **Duplicates:** by identifier, never by title. `zotero_search_items` with
+   `q` = the act's number in double quotes (`"2016/679"`), `qmode: "fields"`
+   (every field, not the PDF text) and `itemType: "statute"`; this finds
+   items made here (CELEX in Extra), the English OJ item and items entered
+   by hand. Read each hit with `zotero_get_item`: it is the same item only
+   if its Code starts "EØS-tillegget" and Code Number and Pages agree (the
+   issue and pages are in `factsheet`).
+4. **No match:** make the item (below) and go on with the chosen route.
+5. **A match:** show it to the user (title, library) and check what it
+   lacks: an attached PDF (`zotero_get_item` with `include_children: true`
+   lists its attachments), and the fields in **What the item holds** that
+   are empty in it. Say what is missing, then ask:
+   - **Update the existing item** (offer this only when something is
+     missing): make the item as below, fill only its empty fields from
+     `<base>.zotero.json` with `zotero_update_item`, and attach the PDF as
+     in the **PDF** step of the direct import, with `parent` = the existing
+     item's key. Never overwrite a value the item has: where one differs
+     from the new item, show both and let the user decide. If the update
+     fails, list the fields for the user to add by hand.
+   - **Leave it as it is.**
+   - **Create a new item anyway:** make it and go on with the chosen route.
+
+   If it lacks nothing, say so and stop, unless the user asks for a new
+   item.
+
 ## Make the item
 
 ```bash
@@ -82,32 +126,17 @@ offer the direct import below.
 
 ## Direct import with Zoteus
 
-1. `zotero_whoami`. If the desktop app is not reachable, Zoteus writes
-   through the cloud, which needs a Zotero API key; say so if it fails.
-2. **Library:** the user's own library unless they name a group or a
-   collection (group: numeric `library_id` from `zotero_groups` with
-   `library_type: "group"`; collection keys from `zotero_list_collections`
-   for that library).
-   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
-   web API key's right): through the desktop app, items and files are
-   still written. A group without file storage takes no PDF: then tell
-   the user the item has no PDF.
-3. **Duplicates:** by identifier, never by title. `zotero_search_items` with
-   `q` = the act's number in double quotes (`"2016/679"`), `qmode:
-   "fields"` (every field, not the PDF text) and `itemType: "statute"`; this finds items made here
-   (CELEX in Extra), the English OJ item and items entered by hand. Read
-   each hit with `zotero_get_item`: it is the same item only if its Code
-   starts "EØS-tillegget" and Code Number and Pages agree. If it is, show it
-   and ask: add the PDF to it, or create a new item.
-4. **Ask before writing:** "Save *<short title>* (EØS-tillegget <year> nr.
+1. **Check Zotero first** (above) is done: the library is chosen, and
+   there is no duplicate or the user wants a new item.
+2. **Ask before writing:** "Save *<short title>* (EØS-tillegget <year> nr.
    <N>) to <library / collection>?"
-5. `zotero_create_items` with the `items` array from the JSON unchanged (add
+3. `zotero_create_items` with the `items` array from the JSON unchanged (add
    `collections` if chosen). Note the new item's key.
-6. **PDF:** `zotero_attach_file` with `parent` = the key and `url` = `pdf.url`
+4. **PDF:** `zotero_attach_file` with `parent` = the key and `url` = `pdf.url`
    from the JSON (a public efta.int link; Zoteus downloads it), `title`
    "Full Text PDF". If efta.int refuses Zoteus, attach the `.pdf` the
    script made instead: **Attaching a PDF that is only in the cloud** below.
-7. Report what was made: library, collection, PDF yes/no.
+5. Report what was made: library, collection, PDF yes/no.
 
 ## Attaching a PDF that is only in the cloud
 

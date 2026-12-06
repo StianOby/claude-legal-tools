@@ -17,6 +17,53 @@ offer the second when the Zoteus tools, `zotero_*`, are available).
 **Whichever route, tell the user when the item ends up without its PDF** —
 see **When the PDF is not attached**.
 
+## Check Zotero first
+
+If the Zoteus tools (`zotero_*`) are available, look for the document in the
+user's library **before making the item**, whichever route the user chose:
+making it downloads the PDF, which is wasted when the library already has
+it. Get the identifier from what you already have, never by making the item:
+the number comes from the user's reference or `coe.py`. Without Zoteus, skip
+this section.
+
+1. `zotero_whoami`. If the desktop app is not reachable, Zoteus writes
+   through the cloud, which needs a Zotero API key; say so if it fails.
+2. **Library:** the user's own library unless they name a group or a
+   collection (group: numeric `library_id` from `zotero_groups` with
+   `library_type: "group"`; collection keys from `zotero_list_collections`
+   for that library).
+   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
+   web API key's right): through the desktop app, items and files are
+   still written. A group without file storage takes no PDF: then tell
+   the user the item has no PDF.
+3. **Duplicates:** search by the treaty number, not the title: titles of
+   treaties are generic and a full-text search for one gives hundreds of
+   hits. `zotero_search_items` with `q` = the number **with double quotes
+   around it as part of the query** (`"ETS No. 5"`), `qmode: "fields"` and
+   `itemType: "statute"`. Unquoted, Zotero matches each word on its own, and
+   every CoE treaty has "ETS" and "No" (20 hits for `ETS No. 5`, 2 for `"ETS
+   No. 5"`, tested against a real library 2026-10-22). It also finds items
+   entered by hand, which carry the number in the same field. Confirm a hit
+   by its Public Law Number before calling it a duplicate (`"ETS No. 5"`
+   also matches "ETS No. 5" inside a longer text).
+4. **No match:** make the item (below) and go on with the chosen route.
+5. **A match:** show it to the user (title, library) and check what it
+   lacks: an attached PDF (`zotero_get_item` with `include_children: true`
+   lists its attachments), and the fields in **What the item holds** that
+   are empty in it. Say what is missing, then ask:
+   - **Update the existing item** (offer this only when something is
+     missing): make the item as below, fill only its empty fields from
+     `<base>.zotero.json` with `zotero_update_item`, and attach the PDF as
+     in the **PDF** step of the direct import, with `parent` = the existing
+     item's key. Never overwrite a value the item has: where one differs
+     from the new item, show both and let the user decide. If the update
+     fails, list the fields for the user to add by hand.
+   - **Leave it as it is.**
+   - **Create a new item anyway:** make it and go on with the chosen route.
+
+   If it lacks nothing, say so and stop, unless the user asks for a new
+   item.
+
 ## Make the item
 
 ```bash
@@ -91,36 +138,17 @@ this is rare.
 
 ## Direct import with Zoteus
 
-1. `zotero_whoami`. If the desktop app is not reachable, Zoteus writes
-   through the cloud, which needs a Zotero API key; say so if it fails.
-2. **Library:** the user's own library unless they name a group or a
-   collection (group: numeric `library_id` from `zotero_groups` with
-   `library_type: "group"`; collection keys from `zotero_list_collections`
-   for that library).
-   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
-   web API key's right): through the desktop app, items and files are
-   still written. A group without file storage takes no PDF: then tell
-   the user the item has no PDF.
-3. **Duplicates:** search by the treaty number, not the title: titles of
-   treaties are generic and a full-text search for one gives hundreds of hits.
-   `zotero_search_items` with `q` = the number **with double quotes around
-   it as part of the query** (`"ETS No. 5"`), `qmode: "fields"` and `itemType: "statute"`. Unquoted, Zotero matches
-   each word on its own, and every CoE treaty has "ETS" and "No" (20 hits for
-   `ETS No. 5`, 2 for `"ETS No. 5"`, tested against a real library
-   2026-10-22). It also finds items entered by hand, which carry the number
-   in the same field. Confirm a hit by its Public Law Number before calling
-   it a duplicate (`"ETS No. 5"` also matches "ETS No. 5" inside a longer
-   text). If it is the same treaty, show it and ask: add the PDF to it, or
-   create a new item.
-4. **Ask before writing:** "Save *<title>* (<number>) to <library /
+1. **Check Zotero first** (above) is done: the library is chosen, and
+   there is no duplicate or the user wants a new item.
+2. **Ask before writing:** "Save *<title>* (<number>) to <library /
    collection>?"
-5. `zotero_create_items` with the `items` array from the JSON unchanged (add
+3. `zotero_create_items` with the `items` array from the JSON unchanged (add
    `collections` if chosen). Note the new item's key.
-6. **PDF:** `zotero_attach_file` with `parent` = the key and `url` = `pdf.url`
+4. **PDF:** `zotero_attach_file` with `parent` = the key and `url` = `pdf.url`
    from the JSON (a public rm.coe.int link; Zoteus downloads it), `title`
    "Full Text PDF". If rm.coe.int refuses Zoteus, attach the `.pdf` the
    script made instead: **Attaching a PDF that is only in the cloud** below.
-7. Report what was made: library, collection, PDF yes/no.
+5. Report what was made: library, collection, PDF yes/no.
 
 ## Attaching a PDF that is only in the cloud
 

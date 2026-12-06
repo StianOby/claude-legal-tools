@@ -140,6 +140,48 @@ credential (Bokhylla needs a Norwegian IP); FEIDE-licensed items need
      as place. Tell the user to change the item type in Zotero if they
      want something else; nothing else in the record depends on it.
 
+## Check Zotero first
+
+If the Zoteus tools (`zotero_*`) are available, look for the document in the
+user's library **before making the item**, whichever route the user chose:
+making it downloads the PDF, runs OCR and can take many minutes, which is
+wasted when the library already has it. Get the identifier from what you
+already have, never by making the item: the ISBN, surname and title are in
+the catalogue record (`https://api.nb.no/catalog/v1/items/<URN>`). Without Zoteus, skip this
+section.
+
+1. `zotero_whoami`: is the Zotero desktop app reachable? If not, Zoteus
+   writes through the cloud, which needs a Zotero API key; say so if it fails.
+2. **Library.** The user's own library unless they name a group or a
+   collection. For a group, take its numeric `library_id` from
+   `zotero_groups` and pass it with `library_type: "group"`. Take collection
+   keys from `zotero_list_collections` for the same library.
+   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
+   web API key's right): through the desktop app, items and files are
+   still written. A group without file storage takes no PDF: then tell
+   the user the item has no PDF.
+3. **Duplicates.** `zotero_search_items` with the ISBN when the item has one
+   (it also finds copies entered by hand), otherwise the surname and a title
+   word, with `itemType: "book"` (`"thesis"` for a thesis) and `qmode:
+   "fields"` (a thesis keeps its ISBN in Extra).
+4. **No match:** make the item (below) and go on with the chosen route.
+5. **A match:** show it to the user (title, library) and check what it
+   lacks: an attached PDF (`zotero_get_item` with `include_children: true`
+   lists its attachments), the Web Link "eBok (nb.no)", and empty main
+   fields (author, title, year, publisher, place, ISBN). Say what is missing, then ask:
+   - **Update the existing item** (offer this only when something is
+     missing): run `zotero_book.py` as below, fill only its empty fields
+     from `<basename>.zotero.json` with `zotero_update_item`, and add what
+     is missing as in the **Web link** and **PDF** steps of the direct
+     import, with `parent` = the existing item's key. Never overwrite a value the item has: where one differs
+     from the new item, show both and let the user decide. If the update
+     fails, list the fields for the user to add by hand.
+   - **Leave it as it is.**
+   - **Create a new item anyway:** make it and go on with the chosen route.
+
+   If it lacks nothing, say so and stop, unless the user asks for a new
+   item.
+
 ## How to invoke it
 
 `NORWAY`/`NB` items run all of this in the local shell
@@ -294,31 +336,18 @@ book straight in their library. Run `zotero_book.py` exactly as above first;
 it writes `<basename>.zotero.json`, which holds `items` (the book), `web_link`
 and `pdf`. Then:
 
-1. `zotero_whoami`: is the Zotero desktop app reachable? If not, Zoteus
-   writes through the cloud, which needs a Zotero API key; say so if it fails.
-2. **Library.** The user's own library unless they name a group or a
-   collection. For a group, take its numeric `library_id` from
-   `zotero_groups` and pass it with `library_type: "group"`. Take collection
-   keys from `zotero_list_collections` for the same library.
-   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
-   web API key's right): through the desktop app, items and files are
-   still written. A group without file storage takes no PDF: then tell
-   the user the item has no PDF.
-3. **Duplicates.** `zotero_search_items` with the ISBN when the item has
-   one (it also finds copies entered by hand), otherwise the surname and a
-   title word, with the JSON's `itemType` (`book` or `thesis`; a thesis
-   keeps its ISBN in Extra, so search it with `qmode: "fields"`). If an existing item
-   looks like the same book, show it and ask before creating another.
-4. **Ask before writing:** "Save *<title>* (<year>) to <library / collection>?"
-5. `zotero_create_items` with the `items` array from the JSON unchanged (add
+1. **Check Zotero first** (above) is done: the library is chosen, and
+   there is no duplicate or the user wants a new item.
+2. **Ask before writing:** "Save *<title>* (<year>) to <library / collection>?"
+3. `zotero_create_items` with the `items` array from the JSON unchanged (add
    `collections` if a collection was chosen). Note the new item's key.
-6. **Web link:** `zotero_create_items` again with the `web_link` object, its
+4. **Web link:** `zotero_create_items` again with the `web_link` object, its
    `parentItem` set to that key. If Zoteus refuses it, say so and give the
    user the nb.no link. It is not worth retrying.
-7. **PDF:** nb.no has no public PDF URL, so follow **Attaching a PDF that
+5. **PDF:** nb.no has no public PDF URL, so follow **Attaching a PDF that
    is only in the cloud** below. If that cannot be done, deliver the PDF as
    in SKILL.md Step 4 and follow **When the PDF is not attached**.
-8. Report what was made: library, collection, Web Link yes/no, PDF yes/no.
+6. Report what was made: library, collection, Web Link yes/no, PDF yes/no.
 
 ## Attaching a PDF that is only in the cloud
 

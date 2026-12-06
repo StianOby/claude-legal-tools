@@ -17,6 +17,62 @@ offer the second when the Zoteus tools, `zotero_*`, are available).
 **Whichever route, tell the user when the item ends up without its PDF**:
 see **When the PDF is not attached**.
 
+## Check Zotero first
+
+If the Zoteus tools (`zotero_*`) are available, look for the document in the
+user's library **before making the item**, whichever route the user chose:
+making it downloads the PDF, which is wasted when the library already has
+it. Get the identifier from what you already have, never by making the item:
+Code, number and session come from the citation. Without Zoteus, skip this
+section.
+
+1. `zotero_whoami`. If the desktop app is not reachable, Zoteus writes
+   through the cloud, which needs a Zotero API key; say so if it fails.
+2. **Library:** the user's own library unless they name a group or a
+   collection (group: numeric `library_id` from `zotero_groups` with
+   `library_type: "group"`; collection keys from `zotero_list_collections`
+   for that library).
+   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
+   web API key's right): through the desktop app, items and files are
+   still written. A group without file storage takes no PDF: then tell
+   the user the item has no PDF.
+3. **Duplicates:** search by the citation, never the title:
+   `zotero_search_items` with `q` = the series, Bill Number and Session,
+   **each in double quotes**, the series without a trailing "nr." (`"Innst."
+   "521 L" "2024–2025"`, `"Innst. O." "60" "1973–1974"`, `"Dokument" "8:269
+   S" "2024–2025"`), `itemType: "bill || report"` (older entries are
+   `report` items) and `qmode: "fields"` (every field but not the PDF text:
+   under a second, also on a miss; the number is not in the title, so the
+   default mode finds nothing). If that finds nothing, search again without
+   the series (an item entered by hand may spell it differently), then the
+   number alone in double quotes (an older item may hold the session short,
+   "1998-99", or in Code Volume). If Zoteus refuses `fields` (older than
+   1.26.0), use `qmode: "everything"` and leave the series out (`everything`
+   also searches the PDF text, where `"Prop."` makes the search time out),
+   and tell the user to update Zoteus. Every quoted part must match, but
+   each may match inside a longer word (`"1"` in `521`), so read each hit
+   with `zotero_get_item` (the search result does not show these fields): it
+   is the same document only when series, number and session agree, allowing
+   for spelling ("Ot.prop. nr.", "1998-99"). A `report` item holds them in
+   Series Title or Report Type, Report Number and Date.
+4. **No match:** make the item (below) and go on with the chosen route.
+5. **A match:** show it to the user (title, library) and check what it
+   lacks: an attached PDF (`zotero_get_item` with `include_children: true`
+   lists its attachments), and the fields in **What the item holds** that
+   are empty in it. Say what is missing, then ask:
+   - **Update the existing item** (offer this only when something is
+     missing): make the item as below, fill only its empty fields from
+     `<base>.zotero.json` with `zotero_update_item`, and attach the PDF as
+     in the **PDF** step of the direct import, with `parent` = the existing
+     item's key. Never overwrite a value the item has: where one differs
+     from the new item, show both and let the user decide. If the update
+     fails, list the fields for the user to add by hand.
+   - **Leave it as it is.**
+   - **Create a new item anyway:** make it and go on with the chosen route.
+
+   If it lacks nothing, say so and stop, unless the user asks for a new
+   item.
+
 ## Make the item
 
 ```bash
@@ -71,39 +127,16 @@ offer the direct import below.
 
 ## Direct import with Zoteus
 
-1. `zotero_whoami`. If the desktop app is not reachable, Zoteus writes
-   through the cloud, which needs a Zotero API key; say so if it fails.
-2. **Library:** the user's own library unless they name a group or a
-   collection (group: numeric `library_id` from `zotero_groups` with
-   `library_type: "group"`; collection keys from `zotero_list_collections`
-   for that library).
-   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
-   web API key's right): through the desktop app, items and files are
-   still written. A group without file storage takes no PDF: then tell
-   the user the item has no PDF.
-3. **Duplicates:** search by the citation, never the title:
-   `zotero_search_items` with `q` = Code, Bill Number and Session, **each in
-   double quotes** (`"Innst." "521 L" "2024–2025"`, `"Dokument" "8:269 S"
-   "2024–2025"`), `itemType: "bill"` and `qmode: "fields"` (every field but
-   not the PDF text: under a second, also on a miss; the number is not in
-   the title, so the default mode finds nothing). If that finds nothing,
-   search once more without the Code: an item entered by hand may spell it
-   differently. If Zoteus refuses `fields` (older than 1.26.0), use `qmode:
-   "everything"` and leave the Code out (`everything` also searches the PDF
-   text, where `"Prop."` makes the search time out), and tell the user to
-   update Zoteus. Every quoted part must match, but each may match inside a
-   longer word (`"1"` in `521`), so a hit is the same document only when its
-   Code, Bill Number and Session match exactly. The search result does not
-   show Code, Bill Number or Session: read each hit with `zotero_get_item`.
-   If it is, show it and ask: add the PDF to it, or create a new item.
-4. **Ask before writing:** "Save *<citation>* to <library / collection>?"
-5. `zotero_create_items` with the `items` array from the JSON unchanged
+1. **Check Zotero first** (above) is done: the library is chosen, and
+   there is no duplicate or the user wants a new item.
+2. **Ask before writing:** "Save *<citation>* to <library / collection>?"
+3. `zotero_create_items` with the `items` array from the JSON unchanged
    (add `collections` if chosen). Note the new item's key.
-6. **PDF:** `zotero_attach_file` with `parent` = the key, `url` = `pdf.url`
+4. **PDF:** `zotero_attach_file` with `parent` = the key, `url` = `pdf.url`
    from the JSON (a public stortinget.no link; Zoteus downloads it), `title`
    "Full Text PDF". If that fails, attach the `.pdf` the command made:
    **Attaching a PDF that is only in the cloud** below.
-7. Report what was made: library, collection, PDF yes/no.
+5. Report what was made: library, collection, PDF yes/no.
 
 ## Attaching a PDF that is only in the cloud
 
