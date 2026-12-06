@@ -43,7 +43,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.3.2"
+VERSION = "0.3.3"
 USER_AGENT = f"eea-lex-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.efta.int"
 LEX = f"{BASE}/eea-lex"

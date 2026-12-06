@@ -116,7 +116,7 @@ and bills before about 1995–96 → **lovdata-pro**; the printed volumes to
 | Search | `rg search "<words>" --type prop\|meld\|nou\|rundskriv\|horing\|all` (`--page N`, `--newest`, `--excerpts`) |
 | A hearing's responses: the list | `rg responses "<hearing>"` (100 a page; `--page 2`) |
 | One response, read | `rg responses "<hearing>" --name "<respondent as listed>"` |
-| A Zotero item (and the PDF) | `rg zotero "<ref>" --out <connected folder>/regjeringen`: read [`zotero-ready.md`](zotero-ready.md) first |
+| A Zotero item (and the PDF) | read [`zotero-ready.md`](zotero-ready.md) first, then `rg zotero "<ref>" --out …` as it says |
 
 `<ref>` is a citation (above), a hearing's case number (`"høring 17/4200"`),
 a regjeringen.no URL (a `?ch=N` in it picks the chapter) or an `/id/` link.
@@ -202,10 +202,13 @@ ministry and the date it was sent out, with the page.
   deadline.
 
 **Zotero** ("Zotero-ready", "legg den inn i Zotero"): read
-[`zotero-ready.md`](zotero-ready.md) first. `zotero` writes the document as
-a Zotero bill item (`.rdf` + the PDF) into the connected folder; with the
-Zoteus tools (`zotero_*`) it can go straight into the library instead.
-**If the item ends up without its PDF, tell the user.**
+[`zotero-ready.md`](zotero-ready.md) first. `zotero` makes the document a
+Zotero bill item (`.rdf` + the PDF): into the connected folder for the RDF
+route; with the Zoteus tools (`zotero_*`) it can go straight into the
+library instead. The "Check Zotero first" step there needs only the Zoteus
+tools, so run it before setting up the local route: a document already
+complete in the library needs no local route at all. **If the item ends up
+without its PDF, tell the user.**
 
 ## Quoting and the text
 

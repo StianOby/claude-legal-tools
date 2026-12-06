@@ -39,8 +39,8 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
-VERSION = "0.2.7"
-UA = "stortinget-historisk-skill/0.2.7 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.8"
+UA = "stortinget-historisk-skill/0.2.8 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 BASE = WEB + "/no/Saker-og-publikasjoner/Stortingsforhandlinger/"
 SCRIPTS = Path(__file__).resolve().parent
