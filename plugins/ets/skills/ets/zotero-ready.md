@@ -104,7 +104,7 @@ this is rare.
 3. **Duplicates:** search by the treaty number, not the title: titles of
    treaties are generic and a full-text search for one gives hundreds of hits.
    `zotero_search_items` with `q` = the number **with double quotes around
-   it as part of the query** (`"ETS No. 5"`) and `itemType: "statute"`. Unquoted, Zotero matches
+   it as part of the query** (`"ETS No. 5"`), `qmode: "fields"` and `itemType: "statute"`. Unquoted, Zotero matches
    each word on its own, and every CoE treaty has "ETS" and "No" (20 hits for
    `ETS No. 5`, 2 for `"ETS No. 5"`, tested against a real library
    2026-10-22). It also finds items entered by hand, which carry the number

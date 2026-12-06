@@ -94,7 +94,7 @@ offer the direct import below.
    the user the item has no PDF.
 3. **Duplicates:** by identifier, never by title. `zotero_search_items` with
    `q` = the act's number in double quotes (`"2016/679"`), `qmode:
-   "everything"` and `itemType: "statute"`; this finds items made here
+   "fields"` (every field, not the PDF text) and `itemType: "statute"`; this finds items made here
    (CELEX in Extra), the English OJ item and items entered by hand. Read
    each hit with `zotero_get_item`: it is the same item only if its Code
    starts "EØS-tillegget" and Code Number and Pages agree. If it is, show it
