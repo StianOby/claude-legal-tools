@@ -16,6 +16,54 @@ offer the second when the Zoteus tools, `zotero_*`, are available).
 **Whichever route, tell the user when the item ends up without its PDF** —
 see **When the PDF is not attached**.
 
+## Check Zotero first
+
+If the Zoteus tools (`zotero_*`) are available, look for the document in the
+user's library **before making the item**, whichever route the user chose:
+making it downloads the PDF (for a treaty in a volume, a whole volume to
+cut), which is wasted when the library already has it. Get the identifier
+from what you already have, never by making the item: the registration
+number comes from the MTDSG status or `untc.py lookup`. Without Zoteus, skip
+this section.
+
+1. `zotero_whoami`. If the desktop app is not reachable, Zoteus writes
+   through the cloud, which needs a Zotero API key; say so if it fails.
+2. **Library:** the user's own library unless they name a group or a
+   collection (group: numeric `library_id` from `zotero_groups` with
+   `library_type: "group"`; collection keys from `zotero_list_collections`
+   for that library).
+   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
+   web API key's right): through the desktop app, items and files are
+   still written. A group without file storage takes no PDF: then tell
+   the user the item has no PDF.
+3. **Duplicates:** search by the registration number, not the title: titles
+   of treaties are generic and a full-text search for one gives hundreds of
+   hits. `zotero_search_items` with `q` = the number **without its series**
+   (`18232`, not `I-18232`: the one-letter prefix makes Zotero miss it) and
+   `itemType: "statute"` and `qmode: "fields"`. That also finds items
+   entered by hand, whose UNTS PDF link carries the number (UNCLOS: `31363`;
+   tested against a real library 2026-10-22). A League of Nations treaty's
+   number is too short to search on: use the short title or a distinctive
+   title word instead. Confirm a hit by its UNTS volume and page before
+   calling it a duplicate.
+4. **No match:** make the item (below) and go on with the chosen route.
+5. **A match:** show it to the user (title, library) and check what it
+   lacks: an attached PDF (`zotero_get_item` with `include_children: true`
+   lists its attachments), and the fields in **What the item holds** that
+   are empty in it. Say what is missing, then ask:
+   - **Update the existing item** (offer this only when something is
+     missing): make the item as below, fill only its empty fields from
+     `<base>.zotero.json` with `zotero_update_item`, and attach the PDF as
+     in the **PDF** step of the direct import, with `parent` = the existing
+     item's key. Never overwrite a value the item has: where one differs
+     from the new item, show both and let the user decide. If the update
+     fails, list the fields for the user to add by hand.
+   - **Leave it as it is.**
+   - **Create a new item anyway:** make it and go on with the chosen route.
+
+   If it lacks nothing, say so and stop, unless the user asks for a new
+   item.
+
 ## Make the item
 
 Treaties deposited with the Secretary-General — an MTDSG ref or an alias:
@@ -113,39 +161,20 @@ to the item afterwards. Say that the cut is too large to hand over.
 
 ## Direct import with Zoteus
 
-1. `zotero_whoami`. If the desktop app is not reachable, Zoteus writes
-   through the cloud, which needs a Zotero API key; say so if it fails.
-2. **Library:** the user's own library unless they name a group or a
-   collection (group: numeric `library_id` from `zotero_groups` with
-   `library_type: "group"`; collection keys from `zotero_list_collections`
-   for that library).
-   In a group, ignore `canWrite: false` from `zotero_groups` (it is the
-   web API key's right): through the desktop app, items and files are
-   still written. A group without file storage takes no PDF: then tell
-   the user the item has no PDF.
-3. **Duplicates:** search by the registration number, not the title: titles
-   of treaties are generic and a full-text search for one gives hundreds of
-   hits. `zotero_search_items` with `q` = the number **without its series**
-   (`18232`, not `I-18232`: the one-letter prefix makes Zotero miss it) and
-   `itemType: "statute"` and `qmode: "fields"`. That also finds items entered by hand, whose UNTS
-   PDF link carries the number (UNCLOS: `31363`; tested against a real
-   library 2026-10-22). A League of Nations treaty's number is too short to
-   search on: use the short title or a distinctive title word instead.
-   Confirm a hit by its UNTS volume and page before calling it a duplicate.
-   If it is the same treaty, show it and ask: add the PDF to it, or create a
-   new item.
-4. **Ask before writing:** "Save *<title>* (<citation>) to <library /
+1. **Check Zotero first** (above) is done: the library is chosen, and
+   there is no duplicate or the user wants a new item.
+2. **Ask before writing:** "Save *<title>* (<citation>) to <library /
    collection>?"
-5. `zotero_create_items` with the `items` array from the JSON unchanged (add
+3. `zotero_create_items` with the `items` array from the JSON unchanged (add
    `collections` if chosen). Note the new item's key.
-6. **PDF:** if the JSON's `pdf` has a `url` (a per-treaty file on
+4. **PDF:** if the JSON's `pdf` has a `url` (a per-treaty file on
    treaties.un.org), `zotero_attach_file` with `parent` = the key and that
    `url`, `title` "Full Text PDF". A cut PDF (from a volume, or a
    per-treaty file trimmed to the English text) has no `url` of its own:
    it exists only as the `.pdf` file, so attach it through
    **Attaching a PDF that is only in the cloud** below. Do the same if
    Zoteus cannot download the `url`.
-7. Report what was made: library, collection, PDF yes/no.
+5. Report what was made: library, collection, PDF yes/no.
 
 ## Attaching a PDF that is only in the cloud
 

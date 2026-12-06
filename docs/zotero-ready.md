@@ -63,6 +63,20 @@ Claude loads only for Zotero requests, so the main SKILL.md stays short.
   `22016A0528` and the Consilium ID find exactly the item; `"ETS No. 5"`
   needs the quotes (20 hits without, 2 with); `I-31363` finds nothing, the
   bare `31363` finds it.
+- **Check Zotero first** (every skill's `zotero-ready.md`, since
+  2026-12-06, maintainer's decision): when Zoteus is available, on either
+  route, the duplicate check runs before the item is made, with the
+  identifier from the citation or a cheap lookup, so a document already in
+  the library costs no download (nbno: no OCR run; regjeringen: no files in
+  the user's folder; its direct route writes to `<dir>/out` and copies the
+  PDF into the folder only when Zotero cannot fetch the URL). On a match
+  Claude says what the existing item lacks (PDF, empty fields from the
+  skill's field table) and offers to update it (only empty fields filled,
+  `zotero_update_item`; differing values shown, the user decides), to leave
+  it, or to create a new item. eu-agreements-treaties searches the
+  Consilium ID first and the CELEX once the item is made. Not yet tested in
+  Cowork; Zoteus returned `version: 0` for some older items (Cowork test
+  2026-12-06), which may matter to `zotero_update_item`.
 
 ## Adding a skill
 
@@ -307,11 +321,14 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
   passes the citation, title, date and sponsor it reads; parsing the
   archive's publication titles across 1814–2005 was judged too flimsy. A
   bound volume (Dok. 8 before 1993) needs `--positions` or `--no-pdf`.
-- Duplicates: `q` = code, bill number and session, each quoted
-  (`"Prop." "1 LS" "2024–2025"`; NOU: the year of the date), with `qmode:
-  "fields"`, then once more without the code (spelling variants), then
-  confirm code, number and session with `zotero_get_item` (Zoteus's
-  `detailed` search result lacks `code`, `billNumber` and `session`).
+- Duplicates: `q` = series (the code without a trailing "nr."), bill
+  number and session, each quoted (`"Prop." "1 LS" "2024–2025"`,
+  `"Ot.prp." "3" "1998–1999"`; NOU: the year of the date), with `qmode:
+  "fields"` and `itemType: "bill || report"` (older entries are `report`
+  items), then without the series (spelling variants), then the number
+  alone (a short session or one in Code Volume); then confirm series,
+  number and session with `zotero_get_item` (Zoteus's `detailed` search
+  result lacks them). The same recipe as kildesjekk §7 since 2026-12-06.
   History: the default `titleCreatorYear` finds nothing; `everything`
   searches the PDF text too, where `"Prop."` matches inside every
   "proposisjon" and the search timed out, so from 2026-12-02 to 2026-12-06

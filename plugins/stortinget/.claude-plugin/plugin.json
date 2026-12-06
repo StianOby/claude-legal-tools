@@ -1,6 +1,6 @@
 {
   "name": "stortinget",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Storting documents (Innstillinger, debates, Lovvedtak, Dok. 8/12, Dokumentserien), written questions, cases and decisions from stortinget.no and its open data, with printed-page pinpoints",
   "author": {
     "name": "Stian Øby Johansen",
