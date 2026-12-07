@@ -49,9 +49,8 @@ Zoteus, skip this section.
    if its Code starts "EØS-tillegget" and Code Number and Pages agree (the
    issue and pages are in `factsheet`).
 4. **No match:** make the item (below) and go on with the chosen route.
-5. **A match:** show it to the user (its title; Zoteus lists a statute as
-   "(untitled)", so give its Name of Act or Short Title) and library, and
-   check what it lacks: an attached PDF (`zotero_get_item` with
+5. **A match:** show it to the user (its title) and library, and check
+   what it lacks: an attached PDF (`zotero_get_item` with
    `include_children: true` lists its attachments), and the fields in **What
    the item holds** that apply to this document and are empty in it. Say
    what is missing. Add one line naming filled fields whose value differs

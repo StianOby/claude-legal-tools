@@ -73,23 +73,19 @@ section.
    the user the item has no PDF.
 3. **Duplicates:** search by the citation, never the title:
    `zotero_search_items` with `q` = the series, Bill Number and Session,
-   **each in double quotes**, the series without a trailing "nr."
-   (`"Ot.prp." "23" "1961–1962"`, `"Dokument" "8:49" "1985–1986"`),
-   `itemType: "bill || report"` (older entries are `report` items) and
-   `qmode: "fields"` (every field but not the PDF text: under a second, also
-   on a miss; the number is not in the title, so the default mode finds
-   nothing). If that finds nothing, search again without the series (an item
-   entered by hand may spell it differently), then the number alone in
-   double quotes (an older item may hold the session short, "1998-99", or in
-   Code Volume). If Zoteus refuses `fields` (older than 1.26.0), use `qmode:
-   "everything"` and leave the series out (`everything` also searches the
-   PDF text, where `"Prop."` makes the search time out), and tell the user
-   to update Zoteus. Every quoted part must match, but each may match inside
-   a longer word (`"1"` in `21`), so read each hit with `zotero_get_item`
-   (the search result does not show these fields): it is the same document
-   only when series, number and session agree, allowing for spelling
-   ("Ot.prop. nr.", "1998-99"). A `report` item holds them in Series Title
-   or Report Type, Report Number and Date.
+   **each in double quotes**, the series without a trailing "nr." (`"Ot.prp."
+   "23" "1961–1962"`, `"Dokument" "8:49" "1985–1986"`), `itemType: "bill ||
+   report"` (older entries are `report` items) and `qmode: "fields"` (every
+   field but not the PDF text: under a second, also on a miss; the number is
+   not in the title, so the default mode finds nothing). If that finds
+   nothing, search again without the series (an item entered by hand may spell
+   it differently), then the number alone in double quotes (an older item may
+   hold the session short, "1998-99", or in Code Volume). Every quoted part
+   must match, but each may match inside a longer word (`"1"` in `21`), so
+   read each hit with `zotero_get_item` (the search result does not show these
+   fields): it is the same document only when series, number and session
+   agree, allowing for spelling ("Ot.prop. nr.", "1998-99"). A `report` item
+   holds them in Series Title or Report Type, Report Number and Date.
 4. **No match:** make the item (below) and go on with the chosen route.
 5. **A match:** show it to the user (title, library), and check what it
    lacks: an attached PDF (`zotero_get_item` with `include_children: true`

@@ -82,8 +82,10 @@ Claude loads only for Zotero requests, so the main SKILL.md stays short.
   update filled only empty fields and attached the PDF; the connected
   folder was untouched. `zotero_update_item` takes no `version` (Zoteus
   fetches it, and retries once after a stale one); an update on an item
-  that reads `version: 0` (older items) is untested. Zoteus lists statutes
-  as "(untitled)", so a match is shown by Name of Act or Short Title.
+  that reads `version: 0` (older items) is untested. Statutes and cases
+  were listed as "(untitled)" before Zoteus 1.26.2 (oscardvs/zoteus#134,
+  PR #136, 2026-12-07); the skills no longer work around it and assume
+  the latest Zoteus (maintainer's decision, 2026-12-07).
 
 ## Adding a skill
 
@@ -355,9 +357,10 @@ where the PDF text is searched on purpose (kildesjekk: a case cited only in
 another judgment's text, the citation string from a first page). Zoteus
 added `fields` in 1.26.0 at our request (oscardvs/zoteus#127, PR #132);
 before that only `titleCreatorYear | everything` were allowed, and
-`everything` scanned the PDF text on every miss. Each skill says: if Zoteus
-refuses `fields`, use `everything` without the series and tell the user to
-update Zoteus.
+`everything` scanned the PDF text on every miss. The skills assume the
+latest Zoteus and carry no fallback for older releases (maintainer's
+decision, 2026-12-07; until then each skill fell back to `everything`
+without the series).
 
 Zoteus 1.26.0 behaviour (PR #132, confirmed in Cowork 2026-12-06):
 - `fields` works only through the desktop local API. Through the cloud Web
