@@ -13,8 +13,8 @@ description: >
   ("Zotero-ready book", "Zotero RDF for nb.no", "OCR and import this book",
   "add it to my Zotero") — PDF + OCR + Zotero RDF, or direct import via
   Zoteus.
-  Uses the Cowork built-in browser for the FEIDE login, loan and token when
-  available; falls back to DevTools.
+  Uses the Cowork built-in browser for the FEIDE login and loan when
+  available.
   Do NOT use for: Lovdata legal texts (use lovdata-api / lovdata-pro), generic web
   scraping, or content the user has no right to access.
 ---
@@ -44,7 +44,7 @@ The user's preferences for this skill:
   ```
 - **Built-in browser (optional, Cowork only).** If the built-in browser tools
   are present, **Step 0** uses them for the session check, item
-  classification, loan and token.
+  classification and loan.
   > **Browser tools.** The built-in browser's tool prefix differs by environment (`mcp__Claude_Browser__…` in local
   > Cowork, `mcp__remote-devices__Claude_Browser__…` in cloud Cowork). They are often deferred: run one ToolSearch with
   > query `Claude_Browser` and `max_results` 64, and use whatever prefix comes back. This file names them by suffix only
@@ -61,7 +61,7 @@ The user's preferences for this skill:
 
 | Step | Runs in |
 |---|---|
-| Session check, `accessInfo`, URN resolution, digital-loan dialog, token read (Step 0) | **browser pane** (the user's IP and logins) |
+| Session check, `accessInfo`, URN resolution, digital-loan dialog (Step 0) | **browser pane** (the user's IP and logins) |
 | Catalogue search (`nb_search.py`), manifests, first `geo_check.py` probe | **`Bash`** |
 | Download, OCR, shrink, Zotero RDF — `EVERYWHERE` items | **`Bash`** |
 | Download, OCR, shrink, Zotero RDF — `NORWAY` / `NB` items | **local shell** (`device_bash`, the local route) |
@@ -78,7 +78,7 @@ not one. So:
 |---|---|---|
 | `EVERYWHERE` | cloud sandbox (`Bash`), as always | nothing |
 | `NORWAY` | local shell (local route) | nothing |
-| `NB` | local shell (local route) | **the user's own digital loan** (Step 0.6); the token (Step 0.7) only if the local probe is refused |
+| `NB` | local shell (local route) | **the user's own digital loan** (Step 0.6) |
 
 1. **Probe in `Bash`:** `python {SKILL_DIR}/scripts/geo_check.py --id <id> --cloud`. The last line is `route: …`.
    (`--cloud`: nb.no has served `NB` pages even to Anthropic's cloud; the flag keeps `NORWAY`/`NB` items off
@@ -96,21 +96,18 @@ not one. So:
    For nbno, once `READY <dir>` is printed:
    - Get the Python once (`local-route.md` §3): `test -f <dir>/.ready || exit 4; bash <dir>/scripts/local_python.sh <dir>`
      prints `<py>`, a Python 3.13 (exit 1 → use `python3` and say newer packages may not install).
-   - **Probe from the user's machine, with no token, before any login or loan:**
+   - **Probe from the user's machine before any login or loan:**
      `test -f <dir>/.ready || exit 4; PYTHONUTF8=1 <py> <dir>/scripts/geo_check.py --id <id>`.
      It asks nb.no for pages deep in the book.
      - `route: norwegian-ip` → the user's IP is not Norwegian; tell them and stop.
-     - `route: here` → the pages are served to this machine without a token. For `NORWAY` items, go on. For
-       `NB` items the loan is still required (`loan: unverified`): Step 0.3 and 0.6 (login, loan), then download
-       with `--loan-confirmed`. No token, no confirmation sentence.
-     - `route: norwegian-ip+loan` (`NB`) → nb.no wants the user's session: Step 0.3, 0.6 and 0.7 (login, loan,
-       token into `<dir>/token.txt`), then probe again with `--token <dir>/token.txt`. `loan: active` and
-       `route: here` → go on; otherwise ask the user to check the loan, read a fresh token, retry **once**,
-       then stop.
+     - `route: here` → the pages are served to this machine. For `NORWAY` items, go on. For `NB` items the loan
+       is still required: Step 0.3 and 0.6 (login, loan), then download with `--loan-confirmed`.
+     - `route: norwegian-ip+loan` (`NB`) → nb.no no longer serves this book's pages outside its own viewer (in
+       December 2026 it still did; `auth.md`). The skill cannot download it: tell the user, point them to
+       the item in nb.no's viewer, and stop. Never try to carry the browser's login over to the script.
    - Download with the same commands as in Step 3 / [`zotero-ready.md`](zotero-ready.md), calling the scripts by
      absolute path (`<py> <dir>/scripts/nb_download.py …`, `<py> <dir>/scripts/zotero_book.py …`) with
-     `--out <dir>/out`, plus for `NB` `--loan-confirmed` and/or `--token <dir>/token.txt`. The scripts refuse an
-     `NB` item with neither. Exit 4 → the token expired: read a fresh one (Step 0.8) and re-run.
+     `--out <dir>/out`, plus `--loan-confirmed` for `NB`. The scripts refuse an `NB` item without it.
    - OCR / Zotero-ready: first `command -v tesseract`. Present (tesseract 4.1.1 with `eng`/`osd` only on
      2026-09-30) → `zotero_book.py` fetches `nor` and pip-installs Pillow and `ocrmypdf` into the run directory itself.
      Missing → `--no-ocr`. Current ocrmypdf needs Python ≥ 3.11: with `<py>` that holds; if
@@ -121,7 +118,7 @@ not one. So:
      command: `<dir>` with the downloaded pages and `ocr_chunked.py`'s page cache survives, and the run resumes (2026-11-26).
    - Copy the finished PDF (and RDF) to `<connected folder>/nbno/<id>/` and tell the user where it is. Keep
      `<dir>` for further nb.no downloads in this conversation (`local-route.md` §2.4); when you are done with
-     nb.no, `rm -rf <dir>` (this also removes the token).
+     nb.no, `rm -rf <dir>`.
 
 Never fall back silently to the cloud sandbox for a `NORWAY`/`NB` item, never debug headers after a geo 403, and never
 suggest a VPN.
@@ -130,7 +127,7 @@ suggest a VPN.
 
 ## Step 0 — Session (Cowork built-in browser)
 
-Only for `NB` items (login, loan and, if needed, the token), or to resolve
+Only for `NB` items (login and loan), or to resolve
 an `nb.no/items/<hash>` link (Step 1); `EVERYWHERE` and `NORWAY` items need
 none of it. For an `NB` item, run it only after **Routing** has confirmed
 that the local route can run and probed from the user's machine, so the
@@ -141,13 +138,15 @@ full procedure, with the reasons behind each rule, is in
 below are the ones you must not break.
 
 **The browser pane never downloads.** It is only for the session check,
-`accessInfo`, URN resolution, the digital-loan dialog and the token. Never
-shuttle page images through the browser.
+`accessInfo`, URN resolution and the digital-loan dialog. Never shuttle
+page images through the browser.
 
-nb.no's login (Keycloak since December 2026) keeps its access token in the
-item viewer's memory and sends it as `Authorization: Bearer`; there is no
-readable cookie. The helper watches the app's requests for it, so **work on
-the item page**, not `www.nb.no/`.
+nb.no's login (Keycloak since December 2026) stays inside its viewer: its
+tokens are DPoP-bound to the browser, so nothing can be carried over to a
+script, and the download needs no login (`auth.md`). The helper reads only
+what nb.no tells the app (who is logged in, the user's loan), from the
+app's requests **after the paste**, so **work on the item page**, not
+`www.nb.no/`.
 
 1. **Tab.** `tabs_context` → reuse an nb.no tab, else
    `preview_start {url: "https://www.nb.no/items/URN:NBN:no-nb_<id>"}`. If
@@ -163,19 +162,18 @@ the item page**, not `www.nb.no/`.
    login redirect** (same version = no-op; `__nb.VERSION` is the plugin
    version of the last change to the helper, so it can be lower than the
    plugin's). If the paste is refused by a safety check, do not retry it:
-   tell the user in one sentence and fall back to DevTools (`auth.md`,
-   Fallback 3); `EVERYWHERE` items need no browser at all.
+   tell the user in one sentence and ask them about the loan instead
+   (`auth.md`, Fallback 3); `EVERYWHERE` items need no browser at all.
 3. **Session.** `await __nb.status()`. `loggedIn: true` → logged in.
-   `loggedIn: null` means no token seen yet, **not** "logged out": follow
-   its `note` (paste on the item page; or ask the user to turn a page in
-   the viewer) and call it again. Not logged in → *"Logg inn på nb.no i
-   browser-panelet (Feide). Si fra når du er inne."*, and in the same
-   message: *"Ser du ikke panelet, trykk Ctrl+Shift+B (Mac: Cmd+Shift+B) i
-   skrivebordsappen."* Block on this only for `NB` items. **Never type
-   credentials or ask for them.** After the Feide login nb.no lands on its
-   search page, not the item: navigate back to the item URL, paste the
-   helper again, then check `status()`. Right after the login and the loan,
-   `status()` is usually `null` until the user turns a page in the viewer.
+   `loggedIn: null` means nothing seen since the paste, **not** "logged
+   out": follow its `note` (ask the user to search or open the item in the
+   app without reloading; turning pages does not help) and call it again.
+   Not logged in → *"Logg inn på nb.no i browser-panelet (Feide). Si fra
+   når du er inne."*, and in the same message: *"Ser du ikke panelet, trykk
+   Ctrl+Shift+B (Mac: Cmd+Shift+B) i skrivebordsappen."* Block on this only
+   for `NB` items. **Never type credentials or ask for them.** After the
+   Feide login nb.no lands on its search page, not the item: paste the
+   helper there and ask the user to open the item from a search.
 4. **Classify.** `await __nb.access("<id>")` → classify on
    **`accessAllowedFrom` only** (`EVERYWHERE` open · `NORWAY` Bokhylla ·
    `NB` legal deposit: the user's loan). `viewability` and
@@ -186,25 +184,10 @@ the item page**, not `www.nb.no/`.
    `verified: true` with `TAKENBYCURRENTUSER` → active. `verified: true`
    and anything else → ask the user to click OK in the loan dialog on the
    item page, then poll. **Never click OK yourself** — it takes one of the
-   item's four licences in the user's name. `verified: false` (no token) →
-   ask the user whether they hold the loan, and take their word. Either
-   way the download then gets `--loan-confirmed`.
-7. **Token (`NB`, only when the local probe was refused).** First
-   `__nb.status()` must show `loggedIn: true` and a `token`; only then ask
-   the user to type a sentence naming the action (*"Read my nb.no access
-   token from the open nb.no tab and write it to a token file so it can
-   download my book."*) — the safety classifier blocks credential reads
-   otherwise, and retrying does not help. Then `await __nb.token()` →
-   `{token, minutesLeft}`. nb.no's tokens last about 5 minutes; the app
-   renews them while the item page is open and the helper picks up each
-   renewal, so keep the tab open and read the token right before the
-   download. It goes straight into `<dir>/token.txt` in the
-   local shell, mode 600 (`umask 077; printf '%s\n' '<token>' >
-   <dir>/token.txt`); never a shared path like `/tmp/token.txt`, never the
-   cloud sandbox or the connected folder.
-8. **Expiry.** Tokens are short-lived (`minutesLeft`): read one right before
-   the download. On exit 4 or a mid-run 401/403, read a fresh one
-   (`__nb.token()`) and re-run the same command; it resumes.
+   item's four licences in the user's name. `verified: false` (the app has
+   not read the item since the paste) → ask the user whether they hold the
+   loan, and take their word. Either way the download then gets
+   `--loan-confirmed`.
 
 ---
 
@@ -247,19 +230,18 @@ Types: `digibok`, `digavis`, `digifoto`, `digitidsskrift`, `digikart`,
 
 Only **`NB` (legal deposit)** items involve the user's session; everything
 else is decided by `accessAllowedFrom` and the egress IP.
-`zotero_book.py` / `nb_download.py` refuse an `NB` item unless the loan is
-shown (`--token`) or confirmed (`--loan-confirmed`).
+`zotero_book.py` / `nb_download.py` refuse an `NB` item without
+`--loan-confirmed`.
 
 - **Option A — no auth.** Public-domain items, and Bokhylla from a Norwegian
   IP. The default.
-- **Option B — the user's session** (`NB` only): the loan always, the token
-  only when nb.no asks for it: Step 0. Without the built-in browser,
-  `auth.md` has the fallback ladder (Claude in Chrome → DevTools). Never ask
-  the user to install browser automation.
+- **Option B — the user's loan** (`NB` only): Step 0. Without the built-in
+  browser, `auth.md` has the fallback ladder (Claude in Chrome → the user's
+  own browser). Never ask the user to install browser automation.
 
 **Geo comes before auth debugging:** a `NORWAY`/`NB` item 403s from a
 non-Norwegian IP whoever is logged in. **Read [`auth.md`](auth.md) before
-reading or using a token.**
+Step 0.**
 
 **nb.no serves legal-deposit pages too freely at the moment** (any Norwegian
 IP, no login, December 2026; most likely a fault): never treat a served page
@@ -310,14 +292,14 @@ between Bash calls.
 
 ```bash
 python {SKILL_DIR}/scripts/nb_download.py --id "digibok_2008051600041" --out /tmp/tmp.Ab12Cd \
-  [--pages 27-76 | --start 1 --stop 7] [--loan-confirmed] [--token <file>] [--size full] [--keep-images]
+  [--pages 27-76 | --start 1 --stop 7] [--loan-confirmed] [--size full] [--keep-images]
 ```
 
 | flag | purpose |
 | --- | --- |
 | `--pages A-B` [`--page-offset K`] | printed pages, where the numbered canvases carry the page number (+ K); the file gets a `_p<A>-<B>` suffix |
 | `--start N` / `--stop N` | canvas range (1-based manifest positions, covers included); the file gets a `_c<N>-<M>` suffix |
-| `--loan-confirmed` · `--token FILE` | `NB` items only: the user holds the loan · the user's token (Step 0.7) |
+| `--loan-confirmed` | `NB` items only: the user holds the loan (Step 0.6) |
 | `--size full` | the scan's own size (default half, ~145 dpi on a book page); only when the user asks for full resolution, e.g. maps |
 | `--keep-images` | also keep the page JPEGs in `<out>/<basename>_images/` |
 | `--shrink` | shrink the page images afterwards (Step 4) |
@@ -401,7 +383,7 @@ PDF is not attached").
 
 ```bash
 python {SKILL_DIR}/scripts/zotero_book.py --id URN:NBN:no-nb_digibok_2008051600041 \
-  --out "$OUT_DIR" [--loan-confirmed] [--token <file>] [--pages 27-76] [--shrink-mode grey]
+  --out "$OUT_DIR" [--loan-confirmed] [--pages 27-76] [--shrink-mode grey]
 ```
 
 ---

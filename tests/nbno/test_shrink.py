@@ -176,7 +176,7 @@ def failing_ocr(*a, **kw):
     raise SystemExit("ERROR: ocrmypdf exited with status 15:\nModuleNotFoundError: jsonschema")
 
 
-zb.fetch_nb_metadata = lambda cid, token=None: {
+zb.fetch_nb_metadata = lambda cid: {
     "metadata": {"title": "Testbok", "originInfo": {"issued": "1990"},
                  "people": [{"name": "Hansen, Hans", "roles": [{"name": "cre"}]}]},
     "accessInfo": {"accessAllowedFrom": "EVERYWHERE", "viewability": "ALL", "isPublicDomain": True}}

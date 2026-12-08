@@ -15,9 +15,9 @@ CLI tool by Lanjelin, whose work showed the way through nb.no's API.
   (`digikart`), manuscripts and letters (`digimanus`), programme reports
   (`digiprogramrapport`), and legal-deposit material (`pliktmonografi`,
   `pliktperiodika`).
-- Authenticate with nb.no via FEIDE/BankID/Vipps to access in-copyright
-  legal-deposit content — from the Cowork built-in browser where available,
-  otherwise DevTools.
+- Download in-copyright legal-deposit content on your own digital loan,
+  taken in nb.no's viewer (FEIDE/BankID/Vipps) — checked from the Cowork
+  built-in browser where available.
 - Download partial page ranges to keep batches fast, and resume a download
   that was cut off.
 - Assemble all pages into a single PDF (optionally keeping the page images).
@@ -59,8 +59,8 @@ procedures relevant to a given task are loaded into Claude's context.
 - **Python 3** — the scripts install what they need (Pillow, img2pdf, and
   for OCR and shrinking ocrmypdf, pikepdf, numpy) on first use, with the
   pinned versions in `scripts/requirements.txt` (kept current by Dependabot).
-- **Nothing else.** The login and token use the Cowork built-in browser
-  where available; everywhere else you copy the token from DevTools.
+- **Nothing else.** The login and loan check use the Cowork built-in
+  browser where available; everywhere else you confirm the loan yourself.
 
 ## Quickstart
 
@@ -89,7 +89,6 @@ python scripts/nb_download.py --id "digibok_2014050705024" --out "$OUT" --loan-c
 | `--id <ID>` | Canonical nb.no ID or full URN (required) |
 | `--out <dir>` | Output directory for the PDF (required) |
 | `--loan-confirmed` | Legal-deposit items: you hold the digital loan |
-| `--token <file>` | Legal-deposit items: your nb.no access token (auth.md) |
 | `--pages A-B` [`--page-offset K`] | Printed pages, where canvas `_0027` is p. 27 (+ K); the file gets a `_p<A>-<B>` suffix |
 | `--start N` / `--stop N` | Canvas range (1-based, inclusive); the file gets a `_c<N>-<M>` suffix |
 | `--size half\|full` | Half size (default, ~145 dpi on a book page) or the scan's own size |
@@ -98,7 +97,7 @@ python scripts/nb_download.py --id "digibok_2014050705024" --out "$OUT" --loan-c
 
 The PDF is named `AUTHOR_TITLE_(YEAR).pdf`. Exit codes: `0` success, `3` some
 pages could not be downloaded (placeholder pages in their place, each named
-in the log with the reason), `4` token file empty or token expired, `1` any
+in the log with the reason), `1` any
 other error (including a legal-deposit item without a confirmed loan). The pages
 downloaded so far stay in `<out>/_pages/` until the PDF is complete:
 re-running the same command with the same `--out` fetches only the rest.
@@ -114,50 +113,41 @@ Access divides by item class:
 |---|---|---|---|
 | Public domain | `EVERYWHERE` | **nothing** | single-shot or tiles |
 | Bokhylla | `NORWAY` | **a Norwegian IP** | single-shot first, else tiles |
-| Legal deposit (`license: copyrighted`) | `NB` | a Norwegian IP + **your own digital loan**; your nb.no token when nb.no asks for it | single-shot first, else tiles |
+| Legal deposit (`license: copyrighted`) | `NB` | a Norwegian IP + **your own digital loan** | single-shot first, else tiles |
 
 Geo is enforced at the **image resolver**, not the API: from a non-Norwegian
 IP the manifest and `accessInfo` return 200 and every page image returns 403,
 no matter who is logged in. Check first:
 
 ```bash
-python scripts/geo_check.py --id digibok_2008051600041 [--token <file>]
+python scripts/geo_check.py --id digibok_2008051600041
 ```
 
 Legal-deposit items need a **digital loan**, taken by you in a browser (the
 dialog reads *"Ved å klikke OK vil du foreta et tidsbegrenset digitalt
 lån"*). It is time-limited and consumes one of the item's licences, so the
 skill never clicks OK on your behalf. The scripts refuse a legal-deposit item
-unless the loan is confirmed (`--loan-confirmed`, after you have said you
-hold it) or shown by the catalogue (`--token`). In December 2026 nb.no
-served these pages to any Norwegian IP without a login, most likely a fault;
-the skill does not build on that.
+unless the loan is confirmed (`--loan-confirmed`, after it was seen in the
+browser or you have said you hold it). In December 2026 nb.no served these
+pages to any Norwegian IP without a login, most likely a fault; the skill
+does not build on that. When nb.no closes that hole, the skill can no
+longer download legal-deposit books: nb.no's login cannot be carried over
+to a script (below).
 
 ### Option A — No auth (open content, and Bokhylla from Norway)
 
 Run with no auth flags. If page images 403, check `accessAllowedFrom` and
 your IP first.
 
-### Option B — Your session (legal-deposit items only)
+### Option B — Your loan (legal-deposit items only)
 
-nb.no's login (Keycloak since December 2026) keeps an access token in the
-item viewer and sends it as `Authorization: Bearer`; no cookie carries the
-session any more. In Claude Desktop/Cowork the skill reads it from the
-**built-in browser** (`SKILL.md` Step 0, `scripts/browser/nbno_auth.js`),
-and only when nb.no will not serve the pages without it. Because the safety
-classifier blocks credential reads that Claude initiates on its own, it will
-ask you to type a sentence naming the action first — that is expected.
-
-Without the built-in browser: Claude in Chrome, or DevTools by hand:
-
-1. Log in to nb.no in your own browser, open the item and take the loan.
-2. If the token is needed: DevTools (F12) → **Network**, turn a page, open a
-   request to `www.nb.no/services/image/resolver/…`, and copy the
-   **Authorization** header's value after `Bearer ` into a fresh file.
-3. Use `--token <file>`.
-
-Tokens are short-lived (often minutes): copy one right before the download.
-The scripts exit 4 on an expired token, and a re-run resumes the download.
+nb.no's login (Keycloak since December 2026) stays in its viewer: its
+tokens are DPoP-bound to your browser, so neither a token nor a cookie can
+be handed to a script, and the download itself carries no login. In Claude
+Desktop/Cowork the skill checks your login and loan in the **built-in
+browser** (`SKILL.md` Step 0, `scripts/browser/nbno_auth.js`), from what
+nb.no tells its own viewer. Without it, log in to nb.no in your own
+browser, open the item, take the loan, and pass `--loan-confirmed`.
 
 ## Identifying items
 

@@ -1,38 +1,39 @@
-# nbno — authentication procedures
+# nbno — login and loan procedures
 
-Read this **before reading or using the user's nb.no token** (Step 0 and
-Step 2 in `SKILL.md`). It holds the exact capture steps, the file format and
-the header rules. The decision of *which* option to take lives in
-`SKILL.md`; this file is the *how*.
+Read this **before Step 0 and Step 2 in `SKILL.md`** for a legal-deposit
+(`NB`) item. It holds the exact steps and the reasons behind them. The
+decision of *which* option to take lives in `SKILL.md`; this file is the
+*how*.
 
 > The details below are exact and easy to get subtly wrong. Do not improvise
-> auth from memory: a wrong header silently yields an anonymous session or a
-> downsampled image with HTTP 200, which wastes debugging time.
+> from memory: an anonymous answer looks like a normal one, and a refused
+> page can come back as a small image with HTTP 200.
 
 ---
 
 ## How nb.no authenticates (December 2026)
 
-Read from nb.no's own configuration (`https://www.nb.no/nbweb/assets/config/config.json`)
-and scripts on 2026-12-08:
+Read from nb.no's configuration (`https://www.nb.no/nbweb/assets/config/config.json`),
+its scripts and its answers on 2026-12-08:
 
 - The item viewer (`www.nb.no/items/…`, an Angular app under `/nbweb/`)
   logs in through **Keycloak** (`https://www.nb.no/iam/realms/nbno`,
-  client `nbno`) and keeps the **access token in page memory**.
-- It sends that token as **`Authorization: Bearer <token>`** to its
-  protected URLs: `https://api.nb.no` (catalogue, `/me/v1`) and
-  `https://www.nb.no/services` (the IIIF image resolver). The viewer loads
-  page tiles with that header too.
-- Older sessions get a token from `https://www.nb.no/nbssotoken` instead
-  (nb.no's code calls this the legacy path; anonymously it answers an empty
-  `access_token`). That token travels the same way.
-- **No cookie carries the session where a page script can read it.** The
-  `nbsso` cookie the skill used to read is gone from `document.cookie`, and
-  `/me/v1` asked with cookies alone reports no login. So the skill reads
-  the token, not a cookie.
+  public client `nbno`, Feide / ID-porten / Google / Microsoft).
+- Its access tokens are **DPoP-bound** (RFC 9449): each request carries
+  `Authorization: DPoP <token>` and a `DPoP` proof signed by a key the
+  browser keeps. `api.nb.no` ignores a plain `Authorization: Bearer`
+  header and answers as to anyone. **So no token or cookie can be carried
+  over to a script**: a token copied out of the browser counted as
+  anonymous (Cowork test, 2026-12-08). The client accepts only nb.no's own
+  redirect addresses and has no device login, so a script cannot log in by
+  itself either.
+- What the skill uses the browser for is therefore only what the app
+  itself is told: who is logged in (`/me/v1`) and the item's record with
+  the user's loan. The helper reads those answers from the app's own
+  requests (below). The download itself carries no login.
 
-The front page `www.nb.no/` is WordPress and has no app and no token: the
-helper must run on an **item page**.
+The front page `www.nb.no/` is WordPress and has no app: the helper must
+run on an **item page** (or the app's search page).
 
 ## Auth scope — what each item class needs
 
@@ -40,27 +41,25 @@ helper must run on an **item page**.
 |---|---|---|---|
 | Public domain (`license: publicdomain`) | `EVERYWHERE` | served to anyone | nothing |
 | Bokhylla (`license: bokhylla`) | `NORWAY` | served to Norwegian IPs | a Norwegian IP |
-| Legal deposit (`license: copyrighted`) | `NB` | see below | a Norwegian IP, **the user's own digital loan**, and the token when nb.no asks for it |
+| Legal deposit (`license: copyrighted`) | `NB` | see below | a Norwegian IP and **the user's own digital loan** |
 
 **Legal deposit in December 2026.** On 2026-12-08 nb.no served full pages
-deep inside `NB` books with no login, loan or token at all — to Norwegian
-IPs (a UiO network, a home connection) and even to Anthropic's cloud (three
-books), while Bokhylla (`NORWAY`) items stayed blocked from the cloud and
-the catalogue still
-said `viewability: NONE` and "4 lisenser for Feide-brukere". Most likely a
-fault in nb.no's new login. **The skill does not build on it:** an `NB`
-item is downloaded only on the user's own loan. What the open resolver
-changes is only whether the download needs the token:
+deep inside `NB` books with no login or loan at all — to Norwegian IPs (a
+UiO network, a home connection) and even to Anthropic's cloud, while
+Bokhylla (`NORWAY`) items stayed blocked from the cloud and the catalogue
+still said `viewability: NONE` and "4 lisenser for Feide-brukere". Most
+likely a fault in nb.no's new login. **The skill does not build on it:** an
+`NB` item is downloaded only on the user's own loan, from the user's
+machine, and `zotero_book.py` / `nb_download.py` refuse one without
+`--loan-confirmed`, whatever `--force-auth` says.
 
-- the deep-page probe (`geo_check.py`, from the local shell) is served
-  without a token → no token needed; the loan is still required, and
-  confirmed by the user (`--loan-confirmed`);
-- the probe is refused → read the token (Step 0.7) and pass `--token`,
-  which also lets the catalogue show the loan.
-
-`zotero_book.py` / `nb_download.py` refuse an `NB` item unless the loan is
-shown (with `--token`) or confirmed (`--loan-confirmed`), whatever
-`--force-auth` says.
+**When nb.no closes the hole**, the deep-page probe from the user's machine
+answers 403 (`route: norwegian-ip+loan`) and the skill cannot download
+legal-deposit books at all: their pages will then be served only to nb.no's
+own viewer. Tell the user so, and point them to the viewer. Do not look
+for ways around it (copying tokens or keys, forging DPoP proofs, fetching
+pages in the browser): the maintainer decided on 2026-12-08 to revisit the
+question then (`troubleshooting.md`).
 
 Other rules that still hold:
 
@@ -80,7 +79,7 @@ Other rules that still hold:
 ### Which `accessInfo` field to trust
 
 `accessAllowedFrom` describes the **item** and reads the same for everyone.
-Everything else in the block describes **your current request** and inverts
+Everything else in the block describes **the current request** and inverts
 under you:
 
 | field | anonymous | logged in (loan active) |
@@ -91,9 +90,9 @@ under you:
 | `legalDepositReservationStatus` | absent | `TAKENBYCURRENTUSER` |
 
 Measured on `digibok_2014050705024` from one IP, one minute apart,
-2026-09-06, when the session still travelled as a cookie. The right-hand
-column now needs the request to carry the token: without it the catalogue
-answers as for an anonymous user even while the pane is logged in.
+2026-09-06. The right-hand column now shows only in the app's own
+(DPoP-signed) answer, which the helper reads (`loanStatus()`); a script's
+request always gets the left-hand column.
 
 **So classify on `accessAllowedFrom`, and use the rest for status only.**
 
@@ -107,19 +106,16 @@ loads and `accessInfo` looks plausible. Then every page image 403s.
 `accessAllowedFrom ∈ {NORWAY, NB}` plus a non-Norwegian egress IP means **the
 download cannot succeed, no matter who is logged in**.
 
-Cowork's `Bash` egresses from Anthropic's cloud, never a Norwegian IP, so
-those page images 403 there. That is expected: download through the local
-shell on the user's machine (`SKILL.md` **Routing**,
-[`local-route.md`](local-route.md)). A token read in the browser pane goes
-straight into a mode-600 file in the local shell's run directory — never
-into the cloud sandbox or the connected folder — and is deleted with it.
-Never suggest a VPN.
+Cowork's `Bash` egresses from Anthropic's cloud, never a Norwegian IP. That
+is expected: download through the local shell on the user's machine
+(`SKILL.md` **Routing**, [`local-route.md`](local-route.md)). Never suggest
+a VPN.
 
 ```bash
-# Prints the egress IP and login as nb.no sees them, one item's accessInfo,
-# a three-page deep probe, the loan (with --token) and a route line.
-# Talks only to nb.no — never a third-party geo service.
-python {SKILL_DIR}/scripts/geo_check.py --id digibok_2008051600041 [--token <dir>/token.txt]
+# Prints the egress IP as nb.no sees it, one item's accessInfo, a
+# three-page deep probe and a route line. Talks only to nb.no — never a
+# third-party geo service.
+python {SKILL_DIR}/scripts/geo_check.py --id digibok_2008051600041
 ```
 
 ### Digital loans (legal-deposit items)
@@ -143,24 +139,23 @@ Tell the user an item needs a loan *before* they decide, not after.
 
 The default. Run `nb_download.py` / `zotero_book.py` with no auth flags.
 Correct for public-domain items **and for Bokhylla items from a Norwegian
-IP**. If page images 403, check `accessAllowedFrom` and the egress IP before
-reaching for a token.
+IP**. If page images 403, check `accessAllowedFrom` and the egress IP.
 
 ---
 
-## Option B — The user's session (legal-deposit items)
+## Option B — The user's loan (legal-deposit items)
 
-Try these in order and **say which one you are using**; do not silently
-degrade from one to the next.
+The download needs no login, only the loan's confirmation
+(`--loan-confirmed`): seen in the browser, or said by the user. Try these
+in order and **say which one you are using**; do not silently degrade from
+one to the next.
 
 | # | Path | Available when |
 |---|---|---|
 | 1 | Built-in browser (Cowork) — below | `Claude_Browser` tools found by ToolSearch (see SKILL.md Prerequisites) |
 | 2 | Claude in Chrome | `mcp__claude-in-chrome__*` present and the built-in tools are offline |
-| 3 | Manual DevTools token | no browser tools at all (Claude Code CLI) |
+| 3 | The user's own browser | no browser tools at all (Claude Code CLI), or the helper paste is refused |
 
-The loan always needs the user's own browser. The token is needed only when
-the local probe is refused (see "Legal deposit in December 2026").
 **Never ask the user to install browser-automation tooling for this skill.**
 
 ### Fallback 1 (primary) — built-in browser: the full procedure
@@ -169,14 +164,14 @@ This is `SKILL.md` Step 0 in full; `SKILL.md` keeps the same numbering
 with only the rules that must not be broken.
 
 **Do all downloading from the shell, not the browser.** The browser pane is
-only for the session check, `accessInfo`, URN resolution, the loan and the
-token. Never shuttle page images through the browser.
+only for the session check, `accessInfo`, URN resolution and the loan.
+Never shuttle page images through the browser.
 
 1. **Open or reuse the item page.** `tabs_context` → reuse an nb.no tab, else
    `preview_start {url: "https://www.nb.no/items/URN:NBN:no-nb_<id>"}` (or
-   the `nb.no/items/<hash>` URL the user gave). The login and its token
-   live in the app on item pages, not on `www.nb.no/`. If a tool reports
-   the page is not approved and `request_access` exists:
+   the `nb.no/items/<hash>` URL the user gave). The login lives in the app
+   on item pages, not on `www.nb.no/`. If a tool reports the page is not
+   approved and `request_access` exists:
    `request_access {url: "https://www.nb.no/", scope: "site"}` and retry.
    Warn the user that FEIDE / IdP / BankID / Vipps domains may each need
    separate approval on first login.
@@ -187,22 +182,24 @@ token. Never shuttle page images through the browser.
    `nbno_auth.js` itself); never trim it. Idempotent — safe to paste again;
    an older helper from before a skill update is replaced. It defines
    `window.__nb` (`__nb.VERSION` shows which version runs) and starts
-   watching the app's requests for its token.
+   watching the answers nb.no gives the app.
    If a browser call is refused by a safety check ("cannot determine the
    safety of …"), do not retry it. If it was the paste, tell the user in
    one sentence and use Fallback 3 below.
-   > **Navigating the tab wipes `window.__nb`.** Paste it again (same file)
-   > after every `navigate`/`preview_start` and after the login redirect.
-   > Only `resolveUrn()` reads the current page; `access()`, `status()` and
-   > `manifest()` fetch cross-origin and work anywhere on nb.no, but the
-   > token can be seen only on an item page.
+   > **Navigating or reloading the tab wipes `window.__nb`.** Paste it again
+   > (same file) after every `navigate`/`preview_start` and after the login
+   > redirect. Only `resolveUrn()` reads the current page; `access()` and
+   > `manifest()` fetch cross-origin and work anywhere on nb.no; `status()`
+   > and `loanStatus()` see only what the app asks **after** the paste.
 3. **Check the session.** `await __nb.status()` →
-   `{loggedIn, loginProvider, displayName, ip, token: {via, minutesLeft} | null, note}`.
-   - `loggedIn: true` → logged in (`token` says how long its token lasts).
-   - `loggedIn: null` → no token seen. **This is not "logged out"**: the
-     helper sees the token only when the app sends one. Follow `note`:
-     paste on the item page, or ask the user to turn a page in the viewer,
-     then call `status()` again. `loggedIn` is never `false`.
+   `{loggedIn, loginProvider, displayName, ip, seenMinutesAgo, note}`.
+   - `loggedIn: true` → logged in (from the app's own `/me/v1` answer).
+   - `loggedIn: null` → nothing seen since the paste. **This is not
+     "logged out"**: the app asked nb.no before the helper was there, and
+     turning pages does not make it ask again (page images carry no
+     login). Ask the user to do something in the app *without reloading*,
+     such as a search in the site's search field or opening the item from
+     the results, then call `status()` again. `loggedIn` is never `false`.
    - Not logged in, and the item needs it (the loan) → *"Logg inn på nb.no
      i browser-panelet (Feide). Si fra når du er inne."* In the same
      message, tell the user how to show the pane if it is hidden:
@@ -211,75 +208,44 @@ token. Never shuttle page images through the browser.
      **Never type credentials yourself, and never ask the user to give them
      to you.**
    - Block on this only for `NB` items. After the Feide login nb.no
-     lands on its search page (`www.nb.no/search…`), not the item:
-     navigate back to the item URL and paste the helper again before
-     `status()`. Right after the login and the loan, `status()` is usually
-     `null` until the user turns a page in the viewer.
+     lands on its search page (`www.nb.no/search…`), not the item: paste
+     the helper there and ask the user to open the item from a search (an
+     in-app navigation keeps the helper and lets it see the app's
+     answers).
 4. **Classify the item.** `await __nb.access("<id>")` → `accessInfo`:
 
    | `accessAllowedFrom` | class | what to do |
    |---|---|---|
    | `EVERYWHERE` | open (`license: publicdomain`) | nothing; one request per page |
    | `NORWAY` | Bokhylla (`license: bokhylla`) | a Norwegian IP; no login |
-   | `NB` | legal deposit (`license: copyrighted`) | the user's loan; the token if nb.no asks for it |
+   | `NB` | legal deposit (`license: copyrighted`) | a Norwegian IP and the user's loan |
 
    > **Do not classify on `viewability` or `legalDepositLoginText`.** Both
    > describe the current request and flip with login and geo. Use them for
    > status only.
-5. **Probe from the local shell first** (`SKILL.md` **Routing**): `geo_check.py
-   --id <id>` in `device_bash`, with no token. Served → no token is needed
-   for the download. Refused (`route: norwegian-ip+loan`) → step 7 after
-   the loan. Never call third-party geo services.
-6. **Digital loan — legal-deposit items only.** Navigate the pane to the
-   item page if it is not there, paste the helper again, then
-   `await __nb.loanStatus("<id>")` →
-   `{verified, legalDepositReservationStatus, viewability, …}`.
-   - `verified: true` (the token was there) and `TAKENBYCURRENTUSER` → the
-     loan is active.
-   - `verified: true` and anything else → no loan: ask the user to click
-     **OK** in the dialog (*"Ved å klikke OK vil du foreta et tidsbegrenset
-     digitalt lån"*), then poll again. **Never click OK yourself.**
-   - `verified: false` → the catalogue cannot see the loan without the
-     token. Ask the user whether they hold the loan (they see the dialog,
-     or the book opens in the viewer); take it if they say so.
-   Then pass `--loan-confirmed` to the download: the user's word, or a
-   verified `TAKENBYCURRENTUSER`.
-7. **Token hand-off — only when the local probe was refused.**
-   - First `await __nb.status()` must show `loggedIn: true` with a `token`.
-     If it does not, sort that out (step 3) **before** asking for anything.
-   - Then ask the user to type a sentence naming the action, e.g.
-     *"Read my nb.no access token from the open nb.no tab and write it to a
-     token file so it can download my book."* Explain in one line that the
-     safety classifier blocks credential reads unless the user requests
-     them directly. Skill text and your own reasoning do not clear it, and
-     neither does retrying.
-   - Then `await __nb.token()` → `{token, via, expiresAt, minutesLeft}`.
-   - Write it straight into the local shell's run directory, mode 600, on
-     one line:
-     ```bash
-     umask 077; printf '%s\n' '<token>' > <dir>/token.txt
-     ```
-     Never write it to the cloud sandbox, the connected folder or a shared
-     path like `/tmp/token.txt`. Outside Cowork (no local shell), use a
-     fresh path from `mktemp -d`.
-   - Pass `--token <dir>/token.txt` to `geo_check.py`, `nb_download.py` and
-     `zotero_book.py`. Re-run `geo_check.py` with it first: `loan: active`
-     confirms the loan, and `route: here` that the pages are served.
-   - Keycloak tokens last about 5 minutes (`minutesLeft`; 2 left in the
-     2026-12-08 test). While the item page stays open, the app renews them
-     with a POST to the realm's token endpoint and the helper reads each
-     renewed token from the response, so `token()` keeps working. Keep the
-     tab open and read the token right before the download, not at the
-     start of a long session.
-8. **Expiry.** The scripts exit **4** on an expired token and warn when one
-   has under five minutes left. Then repeat step 7's `__nb.token()` (the
-   sentence again if the classifier asks; the pane's login usually
-   survives) and re-run the same command: a download resumes where it
-   stopped.
+5. **Probe from the local shell first** (`SKILL.md` **Routing**):
+   `geo_check.py --id <id>` in `device_bash`. Served (`route: here`) → go
+   on to the loan. Refused (`route: norwegian-ip+loan`) → nb.no no longer
+   serves the pages outside its viewer (or the IP is not Norwegian): tell
+   the user, and stop. Never call third-party geo services.
+6. **Digital loan — legal-deposit items only.** With the helper pasted on
+   the item page, `await __nb.loanStatus("<id>")` →
+   `{verified, source, legalDepositReservationStatus, viewability, …}`.
+   It waits up to 5 s for the app to read the item.
+   - `verified: true` and `TAKENBYCURRENTUSER` → the loan is active.
+   - `verified: true` (`source: "app"`) and anything else → no loan: ask
+     the user to click **OK** in the dialog (*"Ved å klikke OK vil du
+     foreta et tidsbegrenset digitalt lån"*), then poll again; the app
+     reads the item again when the loan is taken. **Never click OK
+     yourself.**
+   - `verified: false` → the app has not read the item since the paste.
+     Ask the user whether they hold the loan (they see the dialog, or the
+     book opens in the viewer), and take their word.
+   Then pass `--loan-confirmed` to the download.
 
 The other `__nb` functions: `resolveUrn()` (`SKILL.md` Step 1) and
 `manifest(id)` — the latter is optional, since the shell can fetch
-manifests itself.
+manifests itself. The helper returns no token, no cookie and no page bytes.
 
 #### Resolving an `nb.no/items/<hash>` URL (`SKILL.md` Step 1)
 
@@ -306,47 +272,17 @@ manifests itself.
   looking at. This catches the wrong *work*, not the wrong *edition* —
   for that, trust only `via: "url"`, `"catalog"` or `"urn-link"`.
 
-The helper returns the token **only** from `token()`, never from
-`status()` or `loanStatus()`, never any cookie and never page bytes.
-
-### Why the confirmation sentence
-
-**Do not remove this step.** The auto-mode safety classifier blocks the
-`javascript_tool` call that returns a credential, even with the mode selector
-on "Manually approve". It passes only when the user's *own
-immediately-preceding message* explicitly describes the action. Because
-context compaction can drop that message and cause a later block, ask for it
-only when the token is actually needed and readable (step 7), and read it
-then.
-
 ### Fallback 2 — Claude in Chrome
 
-Same JS helper, same confirmation-sentence requirement; substitute
-`mcp__claude-in-chrome__javascript_tool` and friends for the built-in
-browser calls.
+Same JS helper; substitute `mcp__claude-in-chrome__javascript_tool` and
+friends for the built-in browser calls.
 
-### Fallback 3 — manual DevTools token (no browser tools)
+### Fallback 3 — the user's own browser (no browser tools)
 
-The user does the reading; you never see their browser. They must open the
-item in their browser anyway, for the loan, so this adds one step to a visit
-they were already making:
-
-1. In their own browser, log in to nb.no and open the item. Accept the
-   digital loan (**OK**) if the dialog appears. Then the loan is confirmed:
-   pass `--loan-confirmed`.
-2. Only if the download needs the token (the probe is refused): DevTools
-   (F12) → **Network**, turn a page in the viewer, click a request to
-   `www.nb.no/services/image/resolver/…` or `api.nb.no/…`, and under
-   **Request Headers** copy the value of **Authorization** after `Bearer `.
-   (There is no cookie to copy any more: Application → Cookies has no
-   session cookie that works.)
-3. Paste it on one line into a fresh file (`"$(mktemp -d)/token.txt"`,
-   mode 600; **not** a shared `/tmp/token.txt`) and pass `--token <file>`.
-4. The token expires soon (often minutes): copy it right before the
-   download, and again if the script exits 4.
-
-**Ask them to paste only the token value, never the whole request headers
-or a screenshot.**
+The user does it; you never see their browser. In their own browser they
+log in to nb.no, open the item and accept the digital loan (**OK**) if the
+dialog appears. When they say they hold the loan, pass `--loan-confirmed`.
+Nothing is copied out of the browser.
 
 ---
 

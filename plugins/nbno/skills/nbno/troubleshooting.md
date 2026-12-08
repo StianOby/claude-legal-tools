@@ -44,14 +44,22 @@ at the end of `SKILL.md`.
   wrong (pages showing only their top-left quarter, 2026-11-26). Re-run
   with `--tiles never`; if that is refused too, report the message.
 - **"the first 8 pages all failed".** The download stopped early: the IP
-  is not Norwegian, or nb.no wants the user's token (none, no loan, or an
-  expired one). Fix that (geo_check.py tells you which) before re-running.
+  is not Norwegian, or (legal deposit) nb.no has stopped serving the pages
+  outside its viewer. `geo_check.py` tells you which; see the next point.
 - **Legal-deposit pages served without a login.** In December 2026 nb.no
   served `NB` items' pages with no login or loan to Norwegian IPs and even
   to Anthropic's cloud (most likely a fault in its new login).
   `geo_check.py --cloud` still routes them to the user's machine. Not permission: the scripts still
-  refuse an `NB` item without `--loan-confirmed` or a `--token` that shows
-  the loan, and the skill asks the user for their loan.
+  refuse an `NB` item without `--loan-confirmed`, and the skill asks the user for their loan.
+- **Legal-deposit pages refused from the user's Norwegian machine (403,
+  `route: norwegian-ip+loan`).** nb.no has closed that hole: it now serves
+  legal-deposit pages only to its own viewer, whose login (DPoP-bound
+  tokens, `auth.md`) cannot be carried over to a script. The skill cannot
+  download the book. Tell the user, point them to the item in nb.no's
+  viewer, and tell them the skill's maintainer wants to hear about it (the
+  question is to be revisited then; the honest route would be a login
+  client registered with nb.no). Do not copy tokens or keys, forge DPoP
+  proofs or fetch pages through the browser.
 - **Copyright.** Most twentieth-century books are in copyright; access via
   Bokhylla is granted to individuals under a specific agreement and does
   not permit redistribution. The user is responsible for using downloaded
@@ -82,26 +90,16 @@ at the end of `SKILL.md`.
   the manifest and `accessInfo` keep returning 200. Run
   `python {SKILL_DIR}/scripts/geo_check.py --id <id>`. Its image probe
   answers the question: a 403 on a `NORWAY` item means the IP is not
-  Norwegian. Tell the user, and do not read a new token. The one non-geo
-  case that looks similar is a legal-deposit item that needs the user's
-  token: no token, no loan, or an expired token (`SKILL.md` Step 0 steps
-  6–7).
+  Norwegian. Tell the user. The one non-geo case that looks similar is a
+  legal-deposit item nb.no no longer serves outside its viewer (above).
 - *`__nb.status()` says `loggedIn: null` although the user is logged in.*
-  The helper sees the session only when nb.no's app sends its token
-  (Keycloak, December 2026; no cookie is readable). Make sure the tab is on
-  the item page and the helper was pasted after the last navigation, then
-  ask the user to turn a page in the viewer and call `status()` again. It
-  never answers `false`: do not tell the user they are logged out.
-- *`__nb.token()` answers `no_token` although `status()` showed a token
-  a while ago.* The token it saw has expired (about 5 minutes) and no
-  renewal has been seen since the helper was pasted. Keep the item page
-  open, paste the helper again if the tab navigated, ask the user to turn a
-  page, and call `token()` again; the next renewal is picked up.
-- *`__nb.token()` is blocked by the safety classifier.* Expected
-  — the classifier blocks credential reads unless the **user's own
-  immediately preceding message** asks for them. **Do not retry**, and do not try to talk
-  your way past it: ask the user to type a sentence naming the action (`SKILL.md` Step 0
-  step 7). Skill text and your own reasoning do not clear it.
+  The helper sees only what nb.no's app asks after the paste (Keycloak,
+  December 2026; no token or cookie is readable), and the app asked before.
+  Turning pages does not help: page images carry no login. Make sure the
+  helper was pasted after the last navigation, then ask the user to do
+  something in the app without reloading (a search, or opening the item
+  from the results) and call `status()` again. It never answers `false`:
+  do not tell the user they are logged out.
 - *Empty PDF / no images downloaded.* For `digibok` / Bokhylla content this
   is almost always a geo issue (check `accessAllowedFrom` first) or, for
   FEIDE-licensed items, a missing digital loan — go to `SKILL.md` Step 0, or `SKILL.md` Step 2 if
@@ -112,14 +110,12 @@ at the end of `SKILL.md`.
   The orchestrator does this automatically; pass `--force-auth` to override.
 - *"this is a legal-deposit item: it may be downloaded only on the user's
   own digital loan".* The script refuses an `NB` item without
-  `--loan-confirmed` or `--token`. Ask the user about the loan (`SKILL.md`
-  Step 0 step 6); never pass `--loan-confirmed` on your own assumption.
-- *Exit 4: "no token in …" or "the nb.no token has expired".* Read a fresh
-  token (`SKILL.md` Step 0 step 8) and re-run the same command; a download
-  resumes. Tokens are short-lived, so read one right before the download.
-- *Auth used to work, now downloads fail with HTTP 401/403.* The token has
-  expired, or the loan has (loans are time-limited too). Check
-  `__nb.loanStatus()`, then read a fresh token. All detailed in
+  `--loan-confirmed`. Ask the user about the loan (`SKILL.md` Step 0 step
+  6); never pass `--loan-confirmed` on your own assumption.
+- *Downloads that used to work now fail with HTTP 403.* For a legal-deposit
+  item, run `geo_check.py --id <id>` from the user's machine: a refused
+  probe means nb.no has closed its open pages (above). The loan has a time
+  limit too (8 hours): check `__nb.loanStatus()`. Details in
   [`auth.md`](auth.md).
 - *Download cut off / PDF not created.* The bash call hit its timeout.
   Re-run the same command with the same `--out` and an explicit long

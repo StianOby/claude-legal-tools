@@ -33,29 +33,18 @@ import tempfile  # noqa: E402
 TMP = Path(tempfile.mkdtemp())
 
 
-def token_file(token):
-    f = TMP / "token.txt"
-    f.write_text(token + "\n", encoding="utf-8")
-    return str(f)
-
-
-def run(access, probe, token=None, json_out=True, extra=()):
-    """geo_check.main with the catalogue answering `access` (plus
-    `with_token` fields when the request carries the token) and the tile
+def run(access, probe, json_out=True, extra=()):
+    """geo_check.main with the catalogue answering `access` and the tile
     probe answering `probe`. Returns (exit, parsed JSON or text, probes)."""
-    def get_json(url, tok, timeout=30.0):
+    def get_json(url, timeout=30.0):
         if url == gc.ME_URL:
-            return {"ip": CLOUD_IP, "loginProvider": "feide" if tok else None}
-        a = dict(access)
-        extra = a.pop("with_token", {})
-        return {"accessInfo": {**a, **(extra if tok else {})}}
+            return {"ip": CLOUD_IP}
+        return {"accessInfo": dict(access)}
 
     probes = []
     gc._get_json = get_json
-    gc.probe_tile = lambda canonical, tok, timeout=20.0: probes.append((canonical, tok)) or probe
+    gc.probe_tile = lambda canonical, timeout=20.0: probes.append(canonical) or probe
     argv = ["--id", "URN:NBN:no-nb_digibok_2021021607640"]
-    if token:
-        argv += ["--token", token_file(token)]
     argv += list(extra)
     if json_out:
         argv.append("--json")
@@ -67,7 +56,6 @@ def run(access, probe, token=None, json_out=True, extra=()):
 
 
 print("decide_route table")
-LOAN = "TAKENBYCURRENTUSER"
 # The route says where the pages can be fetched; the loan is checked apart.
 for allowed, probe, want in [
     ("EVERYWHERE", None, "here"),
@@ -141,7 +129,7 @@ def probe_with(tiles):
     answers = list(tiles)
     seen = []
     orig_get, orig_open = gc._get_json, gc.urllib.request.urlopen
-    gc._get_json = lambda url, tok, timeout=30.0: MANIFEST
+    gc._get_json = lambda url, timeout=30.0: MANIFEST
 
     def urlopen(req, timeout=20.0):
         seen.append(req.get_header("Authorization"))
@@ -151,7 +139,7 @@ def probe_with(tiles):
         return Resp(a)
     gc.urllib.request.urlopen = urlopen
     try:
-        return gc.probe_tile("digibok_1", "tok"), seen
+        return gc.probe_tile("digibok_1"), seen
     finally:
         gc._get_json, gc.urllib.request.urlopen = orig_get, orig_open
 
@@ -160,7 +148,7 @@ page = fake_jpeg(1024, 1024) + b"x" * 60000
 blank = fake_jpeg(1024, 1024) + b"x" * 2000
 got, seen = probe_with([page, page, page])
 check("three full pages -> 200", got, 200)
-check("token sent as Bearer", seen, ["Bearer tok"] * 3)
+check("no Authorization header sent", seen, [None] * 3)
 check("one refused -> 403", probe_with([page, 403, page])[0], 403)
 check("one downsampled -> small", probe_with([page, fake_jpeg(512, 512) + b"x" * 60000, page])[0], gc.PROBE_SMALL)
 check("only blank tiles -> small", probe_with([blank, blank, blank])[0], gc.PROBE_SMALL)
@@ -176,7 +164,7 @@ print("main(): Bokhylla item from the cloud (403)")
 code, out, probes = run({"accessAllowedFrom": "NORWAY", "license": "bokhylla"}, 403)
 check("route norwegian-ip", out.get("route"), "norwegian-ip")
 check("exit 3", code, 3)
-check("probed once, canonical id, no token", probes, [("digibok_2021021607640", None)])
+check("probed once, canonical id", probes, ["digibok_2021021607640"])
 
 print("main(): Bokhylla item from a Norwegian IP (200)")
 code, out, _ = run({"accessAllowedFrom": "NORWAY", "viewability": "ALL"}, 200)
@@ -189,29 +177,17 @@ check("route norwegian-ip", text.strip().splitlines()[-1].split(" — ")[0], "ro
 check("exit 3", code, 3)
 check("says why", "viewability NONE" in text, True)
 
-print("main(): legal-deposit item from the cloud with a token (403)")
-code, out, _ = run({"accessAllowedFrom": "NB"}, 403, token="tok")
-check("route norwegian-ip+loan", out.get("route"), "norwegian-ip+loan")
+print("main(): legal-deposit item, pages refused (403)")
+code, text, _ = run({"accessAllowedFrom": "NB"}, 403, json_out=False)
+check("route norwegian-ip+loan", text.strip().splitlines()[-1].split(" — ")[0], "route: norwegian-ip+loan")
 check("exit 3", code, 3)
+check("names the lock-down", "only to its own viewer" in text, True)
 
-print("main(): legal-deposit item, Norwegian IP, token, loan active (200)")
-code, out, probes = run({"accessAllowedFrom": "NB",
-                         "with_token": {"legalDepositReservationStatus": LOAN}},
-                        200, token="tok")
-check("route here", out.get("route"), "here")
-check("loan active", out.get("loan"), "active")
-check("probe carried the token", probes[0][1], "tok")
-check("exit 0", code, 0)
-
-print("main(): legal-deposit item, token but no loan")
-code, out, _ = run({"accessAllowedFrom": "NB"}, 200, token="tok")
-check("loan none", out.get("loan"), "none")
-
-print("main(): legal-deposit item served without a login (Dec. 2026): here, loan unverified")
+print("main(): legal-deposit item served without a login (Dec. 2026): here")
 code, text, _ = run({"accessAllowedFrom": "NB"}, 200, json_out=False)
 check("route here", text.strip().splitlines()[-1].split(" — ")[0], "route: here")
 check("exit 0", code, 0)
-check("loan unverified", "loan: unverified" in text, True)
+check("no loan line", "loan:" in text, False)
 check("says the loan is still required", "loan is still required" in text, True)
 
 print("main(): --cloud never says here for a geo-gated item (2026-12-08)")
@@ -220,6 +196,7 @@ check("NB served to the cloud -> norwegian-ip+loan",
       text.strip().splitlines()[-1].split(" — ")[0], "route: norwegian-ip+loan")
 check("exit 3", code, 3)
 check("says why", "only on the user's machine" in text, True)
+check("route line agrees with the probe line", "does not serve" in text, False)
 code, out, _ = run({"accessAllowedFrom": "NORWAY", "viewability": "ALL"}, 200, extra=["--cloud"])
 check("NORWAY served to the cloud -> norwegian-ip", out.get("route"), "norwegian-ip")
 code, out, _ = run({"accessAllowedFrom": "EVERYWHERE"}, None, extra=["--cloud"])
@@ -229,40 +206,15 @@ print("main(): text output ends with the route line")
 code, text, _ = run({"accessAllowedFrom": "NORWAY"}, 403, json_out=False)
 check("last line", text.strip().splitlines()[-1].split(" — ")[0], "route: norwegian-ip")
 
-print("token files (auth.md)")
-import base64  # noqa: E402
-import time  # noqa: E402
-
-
-def jwt(exp):
-    enc = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip("=")  # noqa: E731
-    return enc({"alg": "RS256"}) + "." + enc({"exp": exp}) + ".sig"
-
-
-with tempfile.TemporaryDirectory() as d:
-    tf = Path(d) / "token.txt"
-    tf.write_text("abc123\n", encoding="utf-8")
-    check("plain token", gc.token_from_file(str(tf)), "abc123")
-    tf.write_bytes(b"\xef\xbb\xbf  Bearer abc123 \r\n")
-    check("BOM, Bearer prefix, CRLF", gc.token_from_file(str(tf)), "abc123")
-    tf.write_text("\n\n", encoding="utf-8")
-    check("empty file", gc.token_from_file(str(tf)), None)
-    check("missing file", gc.token_from_file(str(Path(d) / "nope.txt")), None)
-    check("expiry from a JWT", gc.token_expiry(jwt(1800000000)), 1800000000.0)
-    check("not a JWT: no expiry", gc.token_expiry("abc123"), None)
-    tf.write_text(jwt(int(time.time()) - 10), encoding="utf-8")
-    try:
-        gc.read_token_arg(str(tf))
-        check("expired token exits 4", "no exit", 4)
-    except SystemExit as e:
-        check("expired token exits 4", e.code, 4)
-    tf.write_text(jwt(int(time.time()) + 120), encoding="utf-8")
-    msgs = []
-    gc.read_token_arg(str(tf), log=msgs.append)
-    check("warns when it expires soon", any("expires in" in m for m in msgs), True)
-    code, _, _ = run({"accessAllowedFrom": "NB"}, 200, token=jwt(int(time.time()) - 10),
-                     json_out=False)
-    check("main: expired token exits 4", code, 4)
+print("no token route any more (DPoP, 2026-12-08)")
+try:
+    with redirect_stdout(io.StringIO()), __import__("contextlib").redirect_stderr(io.StringIO()):
+        gc.main(["--token", "x"])
+    check("no --token", "accepted", "usage error")
+except SystemExit as e:
+    check("no --token", e.code, 2)
+check("no token helpers", [hasattr(gc, n) for n in ("token_from_file", "read_token_arg", "auth_headers")],
+      [False, False, False])
 
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)

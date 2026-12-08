@@ -39,9 +39,9 @@ listed in this file:
   narrower edge region with an empty body (2026-11-26); and checks every
   tile's pixel size before pasting it (a tile at the wrong size once gave
   pages showing only their top-left quarter, with no error);
-- stops after the first 8 pages when all of them fail (wrong IP, no loan,
-  expired token), with the access hint, instead of failing the whole
-  book;
+- stops after the first 8 pages when all of them fail (wrong IP, or a
+  legal-deposit item nb.no no longer serves outside its viewer), with the
+  access hint, instead of failing the whole book;
 - leaves out the `_C2` canvas (the spine) and says so;
 - retries timeouts, dropped connections, 429 and 5xx on every request, and
   gives failed pages a second, slower pass;
@@ -52,12 +52,11 @@ listed in this file:
   empty. Tell the user which pages are placeholders and re-run to fill
   them; never quote or cite from a placeholder page.
 
-**`token` is optional.** It is the user's nb.no access token (`auth.md`),
-sent as `Authorization: Bearer` to api.nb.no and the resolver, as nb.no's
-viewer does. Public-domain and Bokhylla items need none; a legal-deposit
-item needs it only when nb.no will not serve its pages without it, and
-needs the user's own loan in any case (`zotero_book.py` checks that, this
-function does not).
+**No credential is sent.** nb.no's login cannot be carried over to a
+script (DPoP-bound tokens, `auth.md`). Public-domain items need nothing,
+Bokhylla a Norwegian IP; a legal-deposit item needs the user's own loan
+(`zotero_book.py` checks that, this function does not), and is served only
+while nb.no serves its pages outside the viewer (December 2026).
 
 ```python
 import sys
@@ -76,12 +75,11 @@ result = download_via_iiif(
     workers=12,
 )
 
-# Legal-deposit item, after the user has taken the digital loan, when nb.no
-# wants the token (`SKILL.md` Step 0).
+# Legal-deposit item, after the user has taken the digital loan
+# (`SKILL.md` Step 0), from the user's Norwegian machine.
 download_via_iiif(
     canonical_id="digibok_2014050705024",
     out_pdf=Path(OUT_DIR) / "book.pdf",
-    token="<token>",
 )
 ```
 
@@ -111,11 +109,10 @@ half-size image, black page bottoms, poster-sized PDF pages).
 
 ## Auth recap
 
-nb.no's session is a bearer token (`Authorization: Bearer`), not a cookie.
-Public-domain and Bokhylla items need no credential at all (Bokhylla needs a
-Norwegian IP, so run this in the local shell — SKILL.md **Routing**);
-legal-deposit items need the user's own digital loan, and the token when
-nb.no asks for it. Which items
+No credential is ever sent: nb.no's login stays in its viewer (DPoP-bound
+tokens). Public-domain items need nothing; Bokhylla needs a Norwegian IP,
+so run this in the local shell (SKILL.md **Routing**); legal-deposit items
+need the user's own digital loan as well. Which items
 get a single image at half size has changed over time, so the downloader
 tries one request first and tiles where it is refused. See [`auth.md`](auth.md) for the full table.
 
@@ -132,18 +129,13 @@ from pathlib import Path
 from PIL import Image
 
 ITEM_ID = "digibok_2008051600041"   # ← replace
-TOKEN   = ""                        # ← the user's token, legal-deposit items only
-                                    #   (auth.md); empty for public domain / Bokhylla
 OUT_DIR = Path(tempfile.mkdtemp()) / ITEM_ID   # scratch; copy the finished PDF to outputs
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# api.nb.no serves manifests to anyone; the token, sent as nb.no's viewer
-# sends it, makes accessInfo reflect the user's own session and lets the
-# resolver serve a legal-deposit item's pages when it asks for a login.
+# api.nb.no serves manifests to anyone; no credential is sent (auth.md).
 REFERER = f"https://www.nb.no/items/URN:NBN:no-nb_{ITEM_ID}"
-AUTH    = {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
-HDR_API = dict(AUTH)
-HDR_IMG = {"referer": REFERER, **AUTH}
+HDR_API = {}
+HDR_IMG = {"referer": REFERER}
 
 def _get_json(url, headers):
     req = urllib.request.Request(url, headers=headers)

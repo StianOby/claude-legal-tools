@@ -9,18 +9,18 @@ download without OCR, shrink or RDF):
     python zotero_book.py \\
         --id URN:NBN:no-nb_digibok_2008051600041 \\
         --out /path/to/outputs/folder \\
-        [--token <dir>/token.txt] [--loan-confirmed] \\
+        [--loan-confirmed] \\
         [--size half|full] [--start N --stop M | --pages A-B] [--keep-images] \\
         [--ocr auto|nb|tesseract] [--no-ocr] \\
         [--shrink-mode bitonal|grey|jpeg] [--no-rdf]
 
-Auth, in short: nb.no's app sends the user's access token as
-`Authorization: Bearer` to api.nb.no and the image resolver; `--token` sends
-the same (auth.md). Public-domain and Bokhylla items need none — Bokhylla
-only a Norwegian IP. Legal-deposit (NB) items need the user's own digital
-loan, taken in a browser: checked in the catalogue with --token, or
-confirmed by the user (--loan-confirmed) when there is no token. The token
-itself is needed only when nb.no will not serve the pages without it.
+Auth, in short: the requests carry no login. Public-domain items need
+none, Bokhylla items a Norwegian IP. Legal-deposit (NB) items need the
+user's own digital loan, taken in a browser and checked there or confirmed
+by the user (--loan-confirmed). nb.no's login cannot be carried over to a
+script: its tokens are DPoP-bound to the browser (auth.md). In December 2026
+nb.no served legal-deposit pages to Norwegian IPs without a login; when it
+stops, these downloads stop with a 403 (troubleshooting.md).
 
 What it produces:
 
@@ -42,12 +42,12 @@ Pipeline:
   1. Resolve --id into a canonical nb.no item ID (digibok_NNN…).
   2. Fetch metadata from https://api.nb.no/catalog/v1/items/<URN>.
   3. For a legal-deposit (NB) item, stop unless the user's loan is
-     shown (catalogue, with --token) or confirmed (--loan-confirmed). For a
+     confirmed (--loan-confirmed). For a
      geo-gated item, ask the image resolver for a tile of three pages deep
      in the book and stop on a 403 — every page would fail the same way.
      Then compute AUTHOR_TITLE_(YEAR) and the destination PDF path.
   4. Download the PDF with the in-process IIIF downloader, pages at half
-     size (--size), with the token when --token is given. Pages are kept
+     size (--size). Pages are kept
      in <out>/_pages/
      until the PDF is complete, so a re-run resumes.
   5. Add a text layer unless --no-ocr: nb.no's own OCR (ALTO, see
@@ -92,8 +92,7 @@ _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 import zotero_rdf   # noqa: E402  (after sys.path mutation)
-from geo_check import (  # noqa: E402  (the same probe and token handling)
-    PROBE_SMALL, auth_headers, probe_tile, read_token_arg)
+from geo_check import PROBE_SMALL, probe_tile  # noqa: E402  (the same probe)
 
 
 # ---------------------------------------------------------------------------
@@ -143,7 +142,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.2.1"
+VERSION = "2.2.2"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -396,18 +395,15 @@ _LANG_TO_ZOTERO = {
 }
 
 
-def fetch_nb_metadata(canonical_id: str, timeout: float = 30.0,
-                      token: Optional[str] = None) -> dict:
+def fetch_nb_metadata(canonical_id: str, timeout: float = 30.0) -> dict:
     """Hit api.nb.no for the JSON metadata blob.
 
-    The endpoint needs no auth, but `accessInfo` is both IP- and
-    session-dependent: the same Bokhylla item reports viewability NONE
-    anonymously and ALL to a logged-in Norwegian session, and the user's
-    loan shows only with their token. Pass `token` when you have it so the
-    pre-check sees what the user's own session sees.
+    The endpoint needs no auth, but `accessInfo` is IP-dependent: the same
+    Bokhylla item reports viewability NONE from abroad and ALL from Norway.
+    The user's loan shows only to nb.no's own viewer, never here.
     """
     url = f"https://api.nb.no/catalog/v1/items/{urn_form(canonical_id)}"
-    headers = {"Accept": "application/json", **auth_headers(token)}
+    headers = {"Accept": "application/json"}
     req = _request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
@@ -1012,7 +1008,6 @@ def _assemble_pages_to_pdf(page_paths: List[str], out_pdf: Path) -> None:
 def download_via_iiif(
     canonical_id: str,
     out_pdf: Path,
-    token: Optional[str] = None,
     size: str = "half",
     workers: int = 12,
     tiles: str = "auto",
@@ -1032,12 +1027,8 @@ def download_via_iiif(
     position, covers included); stop is clamped to the number of canvases. Page numbers, placeholders and the returned "canvases" are
     relative to the selected range (page 1 = canvas `start`).
 
-    Auth is optional. `api.nb.no` serves manifests and metadata to anyone;
-    `token`, the user's access token, goes to api.nb.no and the image
-    resolver as `Authorization: Bearer`, as nb.no's own viewer sends it.
-    Public-domain and Bokhylla items need none (Bokhylla needs a Norwegian
-    IP instead); a legal-deposit item needs it when nb.no will not serve its
-    pages without the user's login and loan.
+    No auth is sent. `api.nb.no` serves manifests and metadata to anyone;
+    Bokhylla and (in December 2026) legal-deposit pages need a Norwegian IP.
 
     tiles ∈ {"auto", "always", "never"}:
       - auto:   one request first, for every item; tiles on 403, an empty
@@ -1075,7 +1066,7 @@ def download_via_iiif(
         raise ValueError(f"size must be one of {sorted(SIZES)} (got {size!r})")
     pages = pages_dir(out_pdf, size)
     pages.mkdir(parents=True, exist_ok=True)
-    result = _download_via_iiif(canonical_id, out_pdf, token,
+    result = _download_via_iiif(canonical_id, out_pdf,
                                 SIZES[size], workers, tiles, pages,
                                 start, stop)
     if check_pages:
@@ -1118,19 +1109,19 @@ _NO_PAGES_HINT = (
     "Check, in this order: (1) is the egress IP Norwegian? "
     "accessAllowedFrom NORWAY/NB items 403 on every page regardless of "
     "login; (2) for a FEIDE-licensed item, has the user taken the digital "
-    "loan in a browser (legalDepositReservationStatus == TAKENBYCURRENTUSER) "
-    "and, if nb.no asks for it, is --token set and still valid?")
+    "loan in a browser; (3) has nb.no stopped serving legal-deposit pages "
+    "outside its own viewer (troubleshooting.md)?")
 
 
-def _download_via_iiif(canonical_id, out_pdf, token, scale,
+def _download_via_iiif(canonical_id, out_pdf, scale,
                        workers, tiles, tmpdir: Path,
                        start: Optional[int] = None,
                        stop: Optional[int] = None) -> dict:
     from concurrent.futures import ThreadPoolExecutor
 
     referer = f"https://www.nb.no/items/{urn_form(canonical_id)}"
-    hdr_api: Dict[str, str] = auth_headers(token)
-    hdr_img = {"referer": referer, **auth_headers(token)}
+    hdr_api: Dict[str, str] = {}
+    hdr_img = {"referer": referer}
 
     manifest = _fetch_manifest(canonical_id, hdr_api)
     canvases = manifest["sequences"][0]["canvases"]
@@ -1249,7 +1240,7 @@ def _download_via_iiif(canonical_id, out_pdf, token, scale,
         print(f"[iiif] resuming: {have} of {len(work)} pages already downloaded in {tmpdir}")
     with ThreadPoolExecutor(max_workers=workers) as pool:
         # The first pages on their own: when every one of them fails, so
-        # will the rest (no Norwegian IP, no loan, an expired token), and
+        # will the rest (no Norwegian IP, or nb.no refuses the item), and
         # fetching and retrying a whole book of failures used up a 170 s
         # call with nothing written (2026-11-26).
         for idx, path, mode in pool.map(fetch_page_safe, work[:_EARLY_PAGES]):
@@ -1661,13 +1652,13 @@ def _which_in_pylib(binary: str) -> Optional[str]:
 
 def add_nb_text_layer(canonical_id: str, pdf_path: Path,
                       page_canvases: List[Optional[str]],
-                      token: Optional[str], workers: int) -> bool:
+                      workers: int) -> bool:
     """Use nb.no's own OCR (ALTO) as the PDF's text layer and give each page
     its physical size. Returns False, having changed nothing, when the item
     does not serve ALTO to us — the caller then runs Tesseract."""
     import alto_text
     import shrink_pdf
-    headers = auth_headers(token)
+    headers: Dict[str, str] = {}
     urn = urn_form(canonical_id)
 
     def read(url: str) -> bytes:
@@ -1761,7 +1752,6 @@ def run_ocrmypdf(pdf_path: Path, languages: str = "nor",
 
 
 # legalDepositReservationStatus when the caller holds the digital loan.
-LOAN_TAKEN = "TAKENBYCURRENTUSER"
 
 
 def printed_numbers(image: str, timeout: float = 60.0) -> Optional[List[int]]:
@@ -1863,15 +1853,14 @@ def canvas_range_for_pages(names: List[str], first: int, last: int,
     return pos[lo], pos[hi]
 
 
-def probe_page_image(canonical_id: str, token: Optional[str] = None,
-                     timeout: float = 20.0) -> Optional[int]:
+def probe_page_image(canonical_id: str, timeout: float = 20.0) -> Optional[int]:
     """geo_check.probe_tile (a 1024 px tile of three pages deep in the book,
     the same requests the download makes next) as an HTTP status: 200 when
-    nb.no serves them to this IP and session, 403 when it refuses (also
+    nb.no serves them to this IP, 403 when it refuses (also
     quietly, with a smaller or blank image), None when no probe could be
     made. Only a real page tile tells a non-Norwegian IP apart: manifests
     and accessInfo are served worldwide, and thumbnails are never gated."""
-    status = probe_tile(canonical_id, token, timeout)
+    status = probe_tile(canonical_id, timeout)
     return 403 if status == PROBE_SMALL else status
 
 
@@ -1885,14 +1874,10 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="nb.no URN or canonical ID (e.g. digibok_2008051600041)")
     ap.add_argument("--out", required=True,
                     help="Output directory for the .pdf + .rdf pair.")
-    ap.add_argument("--token", default=None, metavar="FILE",
-                    help="Token file (auth.md): the user's nb.no access token, "
-                         "as __nb.token() returns it. Sent as 'Authorization: "
-                         "Bearer'; also lets the catalogue show the user's loan.")
     ap.add_argument("--loan-confirmed", action="store_true",
-                    help="Legal-deposit (NB) items without --token: the user "
-                         "has said they hold the digital loan. Pass it only "
-                         "after they have.")
+                    help="Legal-deposit (NB) items: the user holds the digital "
+                         "loan (seen in the browser, or said by the user). Pass "
+                         "it only then.")
     ap.add_argument("--start", type=int, default=None,
                     help="First canvas to include (1-based position in the "
                          "manifest, covers included). Canvas numbers are not "
@@ -2013,9 +1998,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         # Bitonal pages have lost the grey levels Tesseract reads best, and
         # --no-ocr exists for "download now, OCR later".
         args.shrink = not args.no_ocr
-    token = read_token_arg(args.token) if args.token else None
-    if token:
-        print(f"[auth] using the nb.no token from {args.token}")
 
     canonical = normalise_id(args.id)
     out_dir = Path(args.out).expanduser().resolve()
@@ -2026,7 +2008,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     os.environ.setdefault("NBNO_OUT_DIR", str(out_dir))
 
     print(f"[meta] fetching nb.no metadata for {canonical}...")
-    blob = fetch_nb_metadata(canonical, token=token)
+    blob = fetch_nb_metadata(canonical)
     book = normalize_metadata(blob)
 
     # Access pre-check: stop with a clear message before a download that
@@ -2054,54 +2036,38 @@ def main(argv: Optional[List[str]] = None) -> int:
             "       No login helps. Download it from a Norwegian IP: the local "
             "route (SKILL.md Routing).\n"
             "       Override with --force-auth if you believe accessInfo is wrong.")
-    if (access.requires_auth and access.access_allowed_from != "NB" and not token
+    if (access.requires_auth and access.access_allowed_from not in ("NB", "NORWAY")
             and not args.force_auth):
         raise SystemExit(
-            f"ERROR: this item needs a login this run does not have "
-            f"({access.reason}).\n"
-            "       Read the user's token in the browser pane (SKILL.md Step 0) "
-            "and re-run with --token <file>.\n"
+            f"ERROR: this item needs a login ({access.reason}).\n"
+            "       nb.no's login works only in its own viewer (auth.md), so the "
+            "skill cannot download it.\n"
             "       Override with --force-auth if you believe accessInfo is wrong.")
     if access.access_allowed_from == "NB":
         # The user's own loan is required, whatever nb.no serves: in December
         # 2026 it served these pages to any Norwegian IP without one (most
-        # likely a fault), and the skill does not build on that. The
-        # catalogue shows the loan only to a request carrying the token.
-        # Not skipped by --force-auth.
-        loan = (blob.get("accessInfo") or {}).get("legalDepositReservationStatus")
-        if token and loan == LOAN_TAKEN:
-            print(f"[access] loan: active ({LOAN_TAKEN}, read with the token)")
-        elif args.loan_confirmed:
-            seen = (f"the catalogue shows {loan or 'no loan'} with the token"
-                    if token else "it cannot be checked without the token")
-            print(f"[access] loan: the user has confirmed they hold one "
-                  f"(--loan-confirmed; {seen})")
-        elif token:
-            raise SystemExit(
-                f"ERROR: no active digital loan for this item "
-                f"(legalDepositReservationStatus: {loan or 'absent'}; needs {LOAN_TAKEN}).\n"
-                "       Ask the user to take the loan in the browser pane (SKILL.md "
-                "Step 0.6); if they have, read a fresh token (Step 0.7).\n"
-                "       If they say they hold it and the catalogue still does not "
-                "show it, re-run with --loan-confirmed.")
+        # likely a fault), and the skill does not build on that. The loan
+        # shows only in nb.no's viewer (SKILL.md Step 0.6), so the user's
+        # confirmation is the gate. Not skipped by --force-auth.
+        if args.loan_confirmed:
+            print("[access] loan: the user holds one (--loan-confirmed)")
         else:
             raise SystemExit(
                 "ERROR: this is a legal-deposit item: it may be downloaded only on the "
                 "user's own digital loan\n"
-                "       (Feide, taken in the browser: SKILL.md Step 0.6). Re-run with "
-                "--loan-confirmed once the user\n"
-                "       has said they hold it, or with --token, which lets the "
-                "catalogue show it.")
+                "       (taken in the browser: SKILL.md Step 0.6). Re-run with "
+                "--loan-confirmed once the loan\n"
+                "       has been seen in the browser or the user has said they hold it.")
     if access.geo_gated and not args.force_auth:
-        status = probe_page_image(canonical, token)
+        status = probe_page_image(canonical)
         if status == 200:
             print("[access] image probe: nb.no served pages deep in the book to "
-                  "this IP" + (" and session" if token else " (no token needed)"))
+                  "this IP")
         elif status == 403:
             if access.access_allowed_from == "NB":
-                why = ("either this IP is not Norwegian, or nb.no wants the user's "
-                       "token (none given, no loan, or an expired token: SKILL.md "
-                       "Step 0.7)")
+                why = ("either this IP is not Norwegian, or nb.no now serves "
+                       "legal-deposit pages only to its own viewer, which the "
+                       "skill cannot download from (troubleshooting.md)")
             else:
                 why = ("this IP is not Norwegian — Bokhylla items are served "
                        "only to Norwegian addresses, whoever is logged in")
@@ -2119,7 +2085,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if page_range:
         first, last = page_range
         names = [c["@id"].split("/")[-1] for c in
-                 _fetch_manifest(canonical, auth_headers(token))["sequences"][0]["canvases"]]
+                 _fetch_manifest(canonical, {})["sequences"][0]["canvases"]]
         try:
             args.start, args.stop = canvas_range_for_pages(
                 names, first, last, args.page_offset)
@@ -2151,15 +2117,13 @@ def main(argv: Optional[List[str]] = None) -> int:
           f"place: {book.place or '?'}")
 
     # ---- Download -----------------------------------------------------------
-    # No credential for public-domain and (from Norway) Bokhylla items; the
-    # user's token for a legal-deposit item when nb.no asks for it.
-    print(f"[dl] downloading via IIIF ({'token' if token else 'no token'}, "
-          f"size={args.size}, tiles={args.tiles})")
+    # No credential is sent: public-domain items need none, Bokhylla and
+    # legal-deposit items a Norwegian IP (and for NB, the loan above).
+    print(f"[dl] downloading via IIIF (size={args.size}, tiles={args.tiles})")
     ocr_failed = ""
     missing_pages = download_via_iiif(
         canonical_id=canonical,
         out_pdf=pdf_path,
-        token=token,
         size=args.size,
         workers=args.workers,
         tiles=args.tiles,
@@ -2178,7 +2142,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         used_nb = False
         if args.ocr != "tesseract":
             used_nb = add_nb_text_layer(canonical, pdf_path, missing_pages["canvases"],
-                                        token, args.workers)
+                                        args.workers)
             if not used_nb and args.ocr == "nb":
                 print("[text] WARNING: --ocr nb was asked for, but nb.no's OCR "
                       "is not available here; falling back to Tesseract.")

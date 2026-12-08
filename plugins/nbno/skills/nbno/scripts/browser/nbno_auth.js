@@ -5,84 +5,77 @@
 // return plain JSON-serialisable objects (that is what javascript_tool hands
 // back to the caller — no DOM nodes, no functions, no page bytes).
 //
-// Scope, deliberately narrow: session check, access/loan status, URN
-// resolution and — only when the item needs it — the user's nb.no access
-// token. Page images are NEVER fetched here; base64 through the tool channel
-// is not viable for a book. The shell does all downloading.
+// Scope, deliberately narrow: session check, access/loan status and URN
+// resolution. Page images are NEVER fetched here; base64 through the tool
+// channel is not viable for a book. The shell does all downloading, and
+// needs no token from the browser (auth.md).
 //
-// How nb.no authenticates (read from its config and scripts, 2026-12-08):
-// the item viewer (www.nb.no/nbweb/, an Angular app) logs in through
-// Keycloak (realm nbno, client nbno) and keeps the access token in page
-// memory. It sends it as `Authorization: Bearer <token>` to the protected
-// URLs: https://api.nb.no and https://www.nb.no/services (the image
-// resolver). Older sessions get a token from https://www.nb.no/nbssotoken
-// instead (the "legacy" path in nb.no's code); it travels the same way. No
-// cookie is readable for either, so the helper taps the app's own requests:
-// on paste it wraps fetch and XMLHttpRequest and remembers the last Bearer
-// sent to a protected URL. Keycloak's tokens last about 5 minutes and the
-// app renews them with a POST to the realm's token endpoint (oidc-client-ts
-// calls the global fetch), so the tap also reads access_token from those
-// responses: without that, the token seen first went stale and token()
-// found nothing after a few minutes (Cowork test, 2026-12-08). That only
-// works on an nbweb page (an item page), where the app runs; the WordPress
-// pages (www.nb.no/) have no app.
+// How nb.no authenticates (read from its config, scripts and live answers,
+// 2026-12-08): the item viewer (www.nb.no/nbweb/, an Angular app on
+// oidc-spa) logs in through Keycloak (realm and client nbno). Its access
+// tokens are DPoP-bound: each request must carry a proof signed by a key
+// the browser keeps, and api.nb.no ignores a plain Bearer header. So a
+// token is of no use outside the app, and none is read here. What the
+// helper can see are the app's own requests and the answers nb.no sends
+// back to them: on paste it wraps fetch and XMLHttpRequest and keeps, from
+// requests that carried the app's Authorization header, the answer of
+// https://api.nb.no/me/v1 (who is logged in) and of the catalogue record
+// of an item (its accessInfo, with the user's loan). That only works on an
+// nbweb page (an item page, search), where the app runs, and only for
+// requests the app makes after the paste.
 //
 // Error convention: functions never throw to the caller. They return
-// {error: 'http_<n>' | 'cors' | 'bad_id' | 'not_found' | 'ambiguous' |
-// 'no_token', detail}.
+// {error: 'http_<n>' | 'cors' | 'bad_id' | 'not_found' | 'ambiguous', detail}.
 
 // HELPER_VERSION follows the plugin version and changes whenever this file
 // does (bump it by hand; CI checks it). A helper of another
 // version already in the tab — pasted before a skill update — is replaced,
 // dropping its cache; the same version is left alone.
 (() => {
-  const HELPER_VERSION = '2.2.1';
+  const HELPER_VERSION = '2.2.2';
   if (window.__nb && window.__nb.VERSION === HELPER_VERSION) return;
 
-  // URL prefixes nb.no's app sends its token to (its config's
-  // oidc.protectedResourceUrls, minus video and the test host).
-  const PROTECTED = ['https://api.nb.no/', 'https://www.nb.no/services/'];
-  const isProtected = (url) => PROTECTED.some((p) => String(url || '').indexOf(p) === 0);
-
-  // Keycloak's token endpoint: its responses carry each renewed token.
-  const TOKEN_ENDPOINT = 'https://www.nb.no/iam/realms/nbno/protocol/openid-connect/token';
-  const isTokenEndpoint = (url) => String(url || '').indexOf(TOKEN_ENDPOINT) === 0;
+  const ME = 'https://api.nb.no/me/v1';
+  const ITEMS = 'https://api.nb.no/catalog/v1/items/';
 
   // The tap reports to whichever __nb is current, so a helper replaced by a
-  // newer version keeps receiving tokens without wrapping fetch twice.
-  const report = (url, auth) => {
+  // newer version keeps receiving without wrapping fetch twice.
+  const report = (url, authed, body) => {
     const nb = window.__nb;
-    if (nb && nb._see && isProtected(url)) nb._see(auth);
+    if (nb && nb._saw) nb._saw(String(url || ''), authed, body);
   };
-  const reportBody = (body) => {
+  const wanted = (url) => {
+    const u = String(url || '');
+    return u.indexOf(ME) === 0 || u.indexOf(ITEMS) === 0;
+  };
+  const parse = (body) => {
     try {
-      const j = typeof body === 'string' ? JSON.parse(body) : body;
-      const nb = window.__nb;
-      if (j && j.access_token && nb && nb._see) nb._see('Bearer ' + j.access_token);
-    } catch (e) { /* not JSON: not a token response */ }
-  };
-  const authOf = (h) => {
-    if (!h) return null;
-    if (typeof h.get === 'function') return h.get('Authorization');
-    const pairs = Array.isArray(h) ? h : Object.keys(h).map((k) => [k, h[k]]);
-    for (let i = 0; i < pairs.length; i++) {
-      if (String(pairs[i][0]).toLowerCase() === 'authorization') return pairs[i][1];
+      return typeof body === 'string' ? JSON.parse(body) : body;
+    } catch (e) {
+      return null;
     }
-    return null;
+  };
+  const hasAuth = (h) => {
+    if (!h) return false;
+    if (typeof h.get === 'function') return !!h.get('Authorization');
+    const pairs = Array.isArray(h) ? h : Object.keys(h).map((k) => [k, h[k]]);
+    return pairs.some((p) => String(p[0]).toLowerCase() === 'authorization' && !!p[1]);
   };
   if (typeof window.fetch === 'function' && !window.fetch.__nbTap) {
     const origFetch = window.fetch;
     const tapped = function (input, init) {
       let url = '';
+      let authed = false;
       try {
         url = typeof input === 'string' ? input : (input && input.url) || String(input);
-        const auth = authOf(init && init.headers) || authOf(input && input.headers);
-        if (auth) report(url, auth);
+        authed = hasAuth(init && init.headers) || hasAuth(input && input.headers);
       } catch (e) { /* never break the page's own request */ }
       const pending = origFetch.apply(this, arguments);
-      if (isTokenEndpoint(url)) {
+      if (authed && wanted(url)) {
         // A copy of the response, so the app still reads its own body.
-        pending.then((res) => res.clone().text()).then(reportBody).catch(() => {});
+        pending.then((res) => (res.ok ? res.clone().text() : null))
+          .then((t) => { if (t) report(url, true, parse(t)); })
+          .catch(() => {});
       }
       return pending;
     };
@@ -95,11 +88,15 @@
     const origSet = XP.setRequestHeader;
     XP.open = function (method, url) {
       this.__nbUrl = String(url);
-      if (isTokenEndpoint(this.__nbUrl) && !this.__nbListening) {
+      this.__nbAuthed = false;
+      if (wanted(this.__nbUrl) && !this.__nbListening) {
         this.__nbListening = true;
         this.addEventListener('load', function () {
           try {
-            reportBody(this.responseType === 'json' ? this.response : this.responseText);
+            if (this.__nbAuthed && (!this.status || this.status === 200)) {
+              report(this.__nbUrl, true,
+                parse(this.responseType === 'json' ? this.response : this.responseText));
+            }
           } catch (e) { /* as above */ }
         });
       }
@@ -107,7 +104,7 @@
     };
     XP.setRequestHeader = function (name, value) {
       try {
-        if (String(name).toLowerCase() === 'authorization') report(this.__nbUrl, value);
+        if (String(name).toLowerCase() === 'authorization' && value) this.__nbAuthed = true;
       } catch (e) { /* as above */ }
       return origSet.apply(this, arguments);
     };
@@ -121,10 +118,6 @@
     const MAX_CHARS = 45000;
 
     const API = 'https://api.nb.no/catalog/v1';
-    const ME = 'https://api.nb.no/me/v1';
-    const LEGACY_TOKEN = 'https://www.nb.no/nbssotoken';
-    // A token with less than this left is treated as gone.
-    const MIN_LEFT_MS = 60 * 1000;
 
     const TYPES = [
       'digibok', 'digavis', 'digifoto', 'digitidsskrift', 'digikart',
@@ -163,99 +156,50 @@
       return Array.from(new Set(all));
     }
 
-    // --- token -------------------------------------------------------------
+    // --- what the app was told ---------------------------------------------
 
-    let seen = null;   // {token, via, expiresAt|null} from the tap
+    let me = null;          // {json, at}: the app's own /me/v1 answer
+    const records = {};     // id -> {accessInfo, at}: the app's catalogue answers
 
-    // Expiry of a JWT (ms since epoch) from its payload, or null. Read, not
-    // verified: it only decides when to ask for a fresh token.
-    function jwtExpiry(token) {
-      const parts = String(token || '').split('.');
-      if (parts.length !== 3) return null;
-      try {
-        let b64 = parts[1].split('-').join('+').split('_').join('/');
-        while (b64.length % 4) b64 += '=';
-        const exp = JSON.parse(atob(b64)).exp;
-        return typeof exp === 'number' ? exp * 1000 : null;
-      } catch (e) {
-        return null;
+    // Called by the tap with an answer to a request the app made with its
+    // own credentials. Manifests and searches under ITEMS are not item
+    // records: only a record with accessInfo is kept.
+    function _saw(url, authed, json) {
+      if (!authed || !json || typeof json !== 'object') return;
+      if (url.indexOf(ME) === 0) {
+        me = { json: json, at: Date.now() };
+        return;
+      }
+      const id = normId(url.slice(ITEMS.length).split('?')[0].split('/')[0]);
+      if (id && json.accessInfo && url.slice(ITEMS.length).split('?')[0].indexOf('/') === -1) {
+        records[id] = { accessInfo: json.accessInfo, at: Date.now() };
       }
     }
 
-    function _see(auth) {
-      const m = String(auth || '').match(new RegExp('^Bearer\\s+(\\S+)', 'i'));
-      if (m) seen = { token: m[1], via: 'oidc', expiresAt: jwtExpiry(m[1]) };
-    }
-
-    const fresh = (t) => !!(t && t.token && (!t.expiresAt || t.expiresAt - Date.now() > MIN_LEFT_MS));
-
-    // An older nb.no session: the server hands its token out here (an
-    // empty access_token when there is none).
-    async function legacyToken() {
-      try {
-        const res = await fetch(LEGACY_TOKEN, { credentials: 'include' });
-        if (!res.ok) return null;
-        const j = await res.json();
-        if (!j || !j.access_token) return null;
-        const exp = jwtExpiry(j.access_token) ||
-          (j.expires_in ? Date.now() + Number(j.expires_in) * 1000 : null);
-        return { token: j.access_token, via: 'legacy', expiresAt: exp };
-      } catch (e) {
-        return null;
-      }
-    }
-
-    // Make the viewer fetch a tile, so the tap sees its Authorization
-    // header: a wheel event over the OpenSeadragon canvas zooms in, and a
-    // second one zooms back. Returns whether a viewer was found.
-    function nudgeViewer() {
-      const el = document.querySelector('.openseadragon-canvas');
-      if (!el || typeof WheelEvent !== 'function') return false;
-      const r = el.getBoundingClientRect();
-      const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
-                   bubbles: true, cancelable: true };
-      el.dispatchEvent(new WheelEvent('wheel', Object.assign({ deltaY: -120 }, at)));
-      setTimeout(() => el.dispatchEvent(new WheelEvent('wheel', Object.assign({ deltaY: 120 }, at))), 800);
-      return true;
-    }
-
-    // The session's token, or null: one the tap has seen, else the legacy
-    // one, else wait up to waitMs for the app to send one (nudging the
-    // viewer once). Internal: the value leaves the page only via token().
-    async function findToken(waitMs) {
-      if (fresh(seen)) return seen;
-      const legacy = await legacyToken();
-      if (fresh(legacy)) return legacy;
-      const deadline = Date.now() + waitMs;
-      let nudged = false;
-      while (Date.now() < deadline) {
-        if (fresh(seen)) return seen;
-        if (!nudged) {
-          nudgeViewer();
-          nudged = true;
-        }
-        await sleep(300);
-      }
-      return fresh(seen) ? seen : null;
-    }
-
-    const minutesLeft = (t) => (t && t.expiresAt
-      ? Math.max(0, Math.round((t.expiresAt - Date.now()) / 60000)) : null);
+    const minutesAgo = (at) => Math.round((Date.now() - at) / 60000);
 
     // The nbweb app (item pages, search), where the login lives.
     const onAppPage = () => location.hostname === 'www.nb.no' &&
       ['/items/', '/search', '/nbweb/'].some((p) => location.pathname.indexOf(p) === 0);
+
+    const NOTHING_SEEN = 'Nothing seen from nb.no\'s app since the paste. This is not ' +
+      '"logged out": the app asked nb.no before the helper was there. Ask the user to do ' +
+      'something in the app without reloading the page (search in the site\'s search ' +
+      'field, or open the item from the results), then call again.';
+    const NOT_APP = 'Not on an nb.no item or search page, where the login lives: navigate to ' +
+      'the item page, paste the helper again, ask the user to do something in the app ' +
+      'and call again.';
 
     // --- fetch -------------------------------------------------------------
 
     // No explicit Accept header: /me/v1 serves only application/hal+json and
     // answers 406 to `Accept: application/json`. The browser's default
     // (…, */*;q=0.8) matches everything nb.no offers, so leave it alone.
-    async function getJson(url, token) {
+    // These requests are the helper's own, without the app's DPoP proof:
+    // nb.no answers them as it answers anyone at this IP.
+    async function getJson(url) {
       try {
-        const init = { credentials: 'include' };
-        if (token) init.headers = { Authorization: 'Bearer ' + token };
-        const res = await fetch(url, init);
+        const res = await fetch(url, { credentials: 'include' });
         if (!res.ok) return { error: 'http_' + res.status, detail: url };
         return { json: await res.json() };
       } catch (e) {
@@ -266,45 +210,35 @@
 
     // --- public API --------------------------------------------------------
 
-    // Who is nb.no serving this browser as? loggedIn is true when the app
-    // holds a token (or /me/v1 names a login provider), else null: no
-    // token seen (not on an item page, or the viewer has sent nothing yet).
-    // It is never false — the old cookie check said "not logged in" to a
-    // live Keycloak session (2026-12-08). /me/v1 is asked with the token;
-    // `ip` is the browser's egress IP. The token itself is not returned
-    // (token() does that).
-    async function status(opts) {
-      const o = opts || {};
-      const t = await findToken(o.waitMs === undefined ? 8000 : Math.max(0, Number(o.waitMs) || 0));
-      const r = await getJson(ME, t && t.token);
-      if (r.error) return r;
-      const j = r.json || {};
+    // Who is nb.no serving this browser as, according to the app's own
+    // /me/v1 answer since the paste? loggedIn is true when that answer names
+    // a login provider, else null: nothing seen yet, which is not "logged
+    // out" (follow `note`). It is never false. `ip` is the browser's egress
+    // IP, from the helper's own request.
+    async function status() {
+      const r = await getJson(ME);
+      const ip = r.json ? r.json.ip || null : null;
+      const j = me ? me.json : {};
       const out = {
-        loggedIn: t || j.loginProvider ? true : null,
+        loggedIn: j.loginProvider ? true : null,
         loginProvider: j.loginProvider || null,
         displayName: j.displayName || null,
         roles: j.roles || null,
-        ip: j.ip || null,
-        token: t ? { via: t.via, minutesLeft: minutesLeft(t) } : null,
+        ip: ip,
+        seenMinutesAgo: me ? minutesAgo(me.at) : null,
       };
-      if (!t) {
-        out.note = onAppPage()
-          ? 'No token seen yet. If the user is logged in, ask them to turn a page in the ' +
-            'viewer, then call status() again.'
-          : 'Not on an nb.no item page, where the login lives: navigate to the item page, ' +
-            'paste the helper again and call status() again.';
-      }
+      if (!out.loggedIn) out.note = onAppPage() ? NOTHING_SEEN : NOT_APP;
       return out;
     }
 
-    // accessInfo is both IP- and session-dependent: the same item reports
-    // viewability NONE from abroad and ALL from Norway, and the loan shows
-    // only to a request carrying the token. accessAllowedFrom (what
+    // The catalogue record as nb.no shows it to anyone at this IP.
+    // accessInfo is IP-dependent: the same item reports viewability NONE
+    // from abroad and ALL from Norway. accessAllowedFrom (what
     // classification uses) is the same for everyone.
-    async function access(idOrUrl, token) {
+    async function access(idOrUrl) {
       const id = normId(idOrUrl);
       if (!id) return { error: 'bad_id', detail: String(idOrUrl) };
-      const r = await getJson(API + '/items/' + urnForm(id), token);
+      const r = await getJson(API + '/items/' + urnForm(id));
       if (r.error) return r;
       const j = r.json || {};
       const md = j.metadata || {};
@@ -318,39 +252,39 @@
 
     // Polled after the user clicks OK in the digital-loan dialog. Never take
     // the loan on their behalf — it accepts terms and consumes one of the
-    // item's licences. `verified` is false when no token was available, so
-    // the catalogue could not see the user's loan at all.
+    // item's licences. The loan shows only in the app's own answer for the
+    // item (the app re-reads the record when the loan is taken): `verified`
+    // is true when that answer was seen, or when nb.no shows the loan to
+    // the helper's own request. Otherwise ask the user.
     async function loanStatus(idOrUrl, opts) {
       const o = opts || {};
-      const t = await findToken(o.waitMs === undefined ? 8000 : Math.max(0, Number(o.waitMs) || 0));
-      const a = await access(idOrUrl, t && t.token);
-      if (a.error) return a;
-      const ai = a.accessInfo || {};
-      return {
-        id: a.id,
-        verified: !!t,
-        legalDepositReservationStatus: ai.legalDepositReservationStatus || null,
+      const id = normId(idOrUrl);
+      if (!id) return { error: 'bad_id', detail: String(idOrUrl) };
+      const waitMs = o.waitMs === undefined ? 5000 : Math.max(0, Number(o.waitMs) || 0);
+      const deadline = Date.now() + waitMs;
+      while (!records[id] && Date.now() < deadline) await sleep(300);
+      let ai = records[id] ? records[id].accessInfo : null;
+      const fromApp = !!ai;
+      if (!ai) {
+        const a = await access(id);
+        if (a.error) return a;
+        ai = a.accessInfo || {};
+      }
+      const loan = ai.legalDepositReservationStatus || null;
+      const out = {
+        id: id,
+        verified: fromApp || loan === 'TAKENBYCURRENTUSER',
+        source: fromApp ? 'app' : 'helper',
+        legalDepositReservationStatus: loan,
         viewability: ai.viewability || null,
         accessAllowedFrom: ai.accessAllowedFrom || null,
         isPublicDomain: !!ai.isPublicDomain,
       };
-    }
-
-    // The session's access token, for the download in the local shell. Only
-    // after the user has asked for it in their own words (SKILL.md Step 0.7).
-    async function token(opts) {
-      const o = opts || {};
-      const t = await findToken(o.waitMs === undefined ? 8000 : Math.max(0, Number(o.waitMs) || 0));
-      if (!t) {
-        return { error: 'no_token', detail: 'no nb.no token seen: is the user logged in, and is ' +
-          'the tab on the item page? Ask them to turn a page in the viewer and try again.' };
-      }
-      return {
-        token: t.token,
-        via: t.via,
-        expiresAt: t.expiresAt ? new Date(t.expiresAt).toISOString() : null,
-        minutesLeft: minutesLeft(t),
-      };
+      if (fromApp) out.seenMinutesAgo = minutesAgo(records[id].at);
+      else out.note = 'The app has not read this item since the paste, so the loan cannot ' +
+        'be seen. Ask the user whether they hold it, or to open the item again from the ' +
+        'search results (no page reload) and call again.';
+      return out;
     }
 
     // Turn the opaque https://www.nb.no/items/<hash> URL the user pasted into
@@ -482,15 +416,14 @@
     return {
       VERSION: HELPER_VERSION,
       status: status,
-      access: (idOrUrl) => access(idOrUrl, fresh(seen) ? seen.token : null),
+      access: access,
       loanStatus: loanStatus,
-      token: token,
       resolveUrn: resolveUrn,
       manifest: manifest,
-      _see: _see,
+      _saw: _saw,
       // exposed for debugging and tests only:
       _internal: { normId: normId, urnForm: urnForm, distinctIds: distinctIds,
-                   jwtExpiry: jwtExpiry, MAX_CHARS: MAX_CHARS },
+                   MAX_CHARS: MAX_CHARS },
     };
   })();
 })();

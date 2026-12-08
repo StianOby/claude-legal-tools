@@ -284,7 +284,7 @@ try:
     check("aborts", "no error", "SystemExit")
 except SystemExit as e:
     check("aborts with the access hint", "first 8 pages all failed" in str(e)
-          and "TAKENBYCURRENTUSER" in str(e), True)
+          and "own viewer" in str(e), True)
 check("only the first 8 pages tried, once each", (len(attempts), max(attempts.values())), (8, 1))
 zb._fetch_manifest = _manifest
 zb._fetch_page_singleshot = single_rec
@@ -415,21 +415,17 @@ def fake_dl(**kw):
     return {"pages": 1, "missing": [], "canvases": ["x"]}
 
 
-def nb_meta(loan=None):
-    def fetch(cid, token=None):
-        ai = {"accessAllowedFrom": "NB", "viewability": "NONE", "license": "copyrighted"}
-        if token and loan:
-            ai["legalDepositReservationStatus"] = loan
-        return {"metadata": {"title": "Bok", "originInfo": {"issued": "2019"}}, "accessInfo": ai}
-    return fetch
+def nb_meta(cid):
+    ai = {"accessAllowedFrom": "NB", "viewability": "NONE", "license": "copyrighted"}
+    return {"metadata": {"title": "Bok", "originInfo": {"issued": "2019"}}, "accessInfo": ai}
 
 
 zb.download_via_iiif = fake_dl
-zb.probe_page_image = lambda cid, token=None, timeout=20.0: 200
+zb.fetch_nb_metadata = nb_meta
+zb.probe_page_image = lambda cid, timeout=20.0: 200
 
 
-def run_main(*extra, loan=None):
-    zb.fetch_nb_metadata = nb_meta(loan)
+def run_main(*extra):
     calls.clear()
     d = tempfile.mkdtemp()
     buf = io.StringIO()
@@ -441,30 +437,20 @@ def run_main(*extra, loan=None):
     return rc, buf.getvalue()
 
 
-import base64, json as _json, time as _time  # noqa: E401,E402
-enc = lambda o: base64.urlsafe_b64encode(_json.dumps(o).encode()).decode().rstrip("=")  # noqa: E731
-tok_file = Path(tempfile.mkdtemp()) / "token.txt"
-tok_file.write_text(enc({"alg": "x"}) + "." + enc({"exp": int(_time.time()) + 3600}) + ".s", encoding="utf-8")
-
 rc, _ = run_main()
-check("no token, no confirmation: refused, nothing downloaded",
+check("no confirmation: refused, nothing downloaded",
       ("own digital loan" in str(rc), calls), (True, []))
 rc, _ = run_main("--force-auth")
 check("--force-auth does not skip the loan", "own digital loan" in str(rc), True)
 rc, log = run_main("--loan-confirmed")
-check("--loan-confirmed: downloads without a token", (rc, calls[0]["token"]), (0, None))
-check("... and says it relied on the user", "the user has confirmed" in log, True)
-rc, log = run_main("--token", str(tok_file), loan="TAKENBYCURRENTUSER")
-check("token + loan in the catalogue: downloads with the token",
-      (rc, bool(calls[0]["token"])), (0, True))
-check("... and says the loan was read", "loan: active" in log, True)
-rc, _ = run_main("--token", str(tok_file))
-check("token but no loan: refused", "no active digital loan" in str(rc), True)
-rc, _ = run_main("--token", str(tok_file), "--loan-confirmed")
-check("token, no loan in the catalogue, user confirms: downloads", rc, 0)
-zb.probe_page_image = lambda cid, token=None, timeout=20.0: 403
+check("--loan-confirmed: downloads", (rc, len(calls)), (0, 1))
+check("... and says it relied on the loan", "the user holds one" in log, True)
+rc, _ = run_main("--token", "x")
+check("--token is gone", "unrecognized arguments" in str(rc) or rc == "2", True)
+zb.probe_page_image = lambda cid, timeout=20.0: 403
 rc, _ = run_main("--loan-confirmed")
-check("loan confirmed but nb.no refuses the pages: asks for the token", "user's token" in str(rc), True)
+check("loan confirmed but nb.no refuses the pages: says why",
+      "only to its own viewer" in str(rc), True)
 
 print("normalize_metadata: edition and editor roles")
 for raw, want in [("5. utg. [redigert av] Jan E. Helgesen", "5"), ("[2. utg.]", "2"),

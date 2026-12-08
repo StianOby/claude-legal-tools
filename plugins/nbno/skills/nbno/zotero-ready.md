@@ -26,8 +26,7 @@ shrink/OCR helpers. This file documents the orchestrator on top of those.
 
 **Auth in one line:** public-domain and Bokhylla items need nothing
 (Bokhylla a Norwegian IP); legal-deposit items need the user's own digital
-loan (`--loan-confirmed`, or `--token`, which lets the catalogue show it),
-and the token when nb.no asks for it (`auth.md`).
+loan (`--loan-confirmed`, `auth.md`).
 
 ## What the orchestrator does
 
@@ -40,15 +39,15 @@ and the token when nb.no asks for it (`auth.md`).
    page count.
 3. **Access pre-check.** Keys on `accessInfo.accessAllowedFrom` — the one
    access field that is not session-dependent. An `NB` (legal deposit) item
-   is refused unless the user's loan is shown (the catalogue, read with
-   `--token`, says `TAKENBYCURRENTUSER`) or confirmed (`--loan-confirmed`,
-   only after the user has said so). `--force-auth` does not skip that.
+   is refused without `--loan-confirmed` (pass it only once the loan was
+   seen in the browser or the user has said they hold it). `--force-auth`
+   does not skip that.
    For a geo-gated item (`accessAllowedFrom: NORWAY` / `NB`), the script
    then asks the image resolver for 1024 px tiles of three pages deep in
    the book, the requests the download makes next. A 403 stops the run
    before anything is downloaded. On `NORWAY` that means the IP is not
-   Norwegian; on `NB`, that the IP is not Norwegian or nb.no wants the
-   user's token (none, no loan, or expired). `--force-auth` skips the probe
+   Norwegian; on `NB`, that the IP is not Norwegian or nb.no no longer
+   serves the pages outside its viewer (`troubleshooting.md`). `--force-auth` skips the probe
    and the other `accessInfo` checks.
 4. **Compute the basename**: `AUTHOR_TITLE_(YEAR)`, ASCII-folded
    (æ ø å → ae oe aa) and filesystem-safe. The first author's surname wins;
@@ -56,8 +55,8 @@ and the token when nb.no asks for it (`auth.md`).
    (newspaper issues, anonymous works) the author part is simply omitted —
    `VG_(1868-1923)_1870.08.17_(1870)`. "n.d." stands in for a missing year.
 5. **Download the full PDF** with the in-process IIIF downloader, which
-   needs no credential for public-domain or (from Norway) Bokhylla items
-   and sends the user's token (`--token`) when given:
+   sends no credential (public domain: none needed; Bokhylla and legal
+   deposit: a Norwegian IP):
    - It runs 12 downloads at once (`--workers`), tries both manifest endpoints (`/items/…` 404s on many items,
      including plain digibok, and `/iiif/URN:…` serves them) and fetches
      every page at **half size** (`--size half`, ~1100 px wide, ~145 dpi):
@@ -220,7 +219,7 @@ python {SKILL_DIR}/scripts/zotero_book.py \
   --out "$OUT_DIR"
 
 # Legal-deposit book, after the user has said they hold the digital loan
-# (SKILL.md Step 0.6), when nb.no serves the pages without a token
+# (SKILL.md Step 0.6)
 python {SKILL_DIR}/scripts/zotero_book.py \
   --id URN:NBN:no-nb_digibok_2014050705024 \
   --out "$OUT_DIR" \
@@ -231,13 +230,6 @@ python {SKILL_DIR}/scripts/zotero_book.py \
   --id URN:NBN:no-nb_digibok_2009010704007 \
   --out "$OUT_DIR" \
   --shrink-mode grey
-
-# Legal-deposit book with the user's token (SKILL.md Step 0.7): the
-# catalogue then shows the loan itself
-python {SKILL_DIR}/scripts/zotero_book.py \
-  --id URN:NBN:no-nb_digibok_2014050705024 \
-  --out "$OUT_DIR" \
-  --token <dir>/token.txt
 
 # Skip OCR (useful for re-runs when the PDF is already searchable)
 python {SKILL_DIR}/scripts/zotero_book.py \
@@ -490,9 +482,9 @@ fix the item afterwards with `zotero_update_item`.
 - *`ocrmypdf` complains about missing Norwegian data.* The automatic fetch
   failed; the log says why, for example no network to github.com. Install
   `tesseract-ocr-nor`, or fetch the model by hand as in `reading-ocr.md`.
-- *The token expires mid-download (exit 4, or 401/403).* Read a fresh one
-  (`SKILL.md` Step 0 step 8) and re-run the same command; it resumes. Check
-  that the digital loan is still active too — loans are time-limited.
+- *A legal-deposit download that used to work now 403s.* The loan may
+  have run out (8 hours), or nb.no has stopped serving the pages outside
+  its viewer (`troubleshooting.md`).
 - *Every page 403s although the login is fine.* Geo, not auth. For
   geo-gated items `zotero_book.py` now stops before downloading with `nb.no
   refused a page tile`, and `scripts/geo_check.py --id <id>` shows the same

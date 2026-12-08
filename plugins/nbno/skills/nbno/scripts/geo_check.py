@@ -19,19 +19,21 @@ the same request a download would make — and nb.no's answer settles it: all
 three served as full tiles means this shell can download the pages, anything
 else that it cannot. For a NORWAY (Bokhylla) item a refusal means the IP is
 not Norwegian. For an NB (legal-deposit) item it means the IP is not
-Norwegian or the request needs the user's token (a login with a loan). Not
-the first pages: nb.no serves those to anyone, as a preview (2026-11-26).
+Norwegian, or nb.no now serves the pages only to its own viewer (see
+below). Not the first pages: nb.no serves those to anyone, as a preview
+(2026-11-26).
 
 The probe settles where the pages can be fetched, not whether the user may
-have them. In December 2026 nb.no served NB items' pages to any Norwegian
-IP without a login (UiO and a home connection, 2026-12-08), most likely a
-fault in its new login; the skill still requires the user's own loan
-(zotero_book.py enforces it). For an NB item the output says whether the
-catalogue, asked with the token, shows the loan.
+have them. In December 2026 nb.no served NB items' pages to any IP it
+accepted (Norwegian ones, and even Anthropic's cloud) without a login
+(2026-12-08), most likely a fault in its new login; the skill still
+requires the user's own loan (zotero_book.py enforces it). The requests
+are anonymous: nb.no's Keycloak issues DPoP-bound tokens, which work only
+with a proof signed by the browser's own key, so a token copied out of the
+browser is treated as anonymous (Cowork test, 2026-12-08; auth.md).
 
 Usage:
-    python geo_check.py                       # anonymous view
-    python geo_check.py --token <dir>/token.txt   # the user's own session (auth.md)
+    python geo_check.py                       # the IP as nb.no sees it
     python geo_check.py --id digibok_2008051600041   # + accessInfo + tile probe
 
 Exit status: 0 normally; 3 when the route is norwegian-ip or
@@ -46,9 +48,8 @@ Reading the output:
   - accessAllowedFrom EVERYWHERE           → no login needed
   - accessAllowedFrom NORWAY (bokhylla)    → Norwegian IP, no login
   - accessAllowedFrom NB                   → Norwegian IP + a digital loan
-                                             the user takes in a browser
-                                             (and the token, when nb.no
-                                             asks for it). Classify on this
+                                             the user takes in a browser.
+                                             Classify on this
                                              field, not on
                                              viewability/legalDepositLoginText
                                              — those invert once you log in
@@ -61,13 +62,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from pathlib import Path
 import urllib.error
 import urllib.request
 from typing import Optional
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.2.1"
+VERSION = "2.2.2"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 ME_URL = "https://api.nb.no/me/v1"
@@ -85,13 +85,13 @@ GEO_GATED = ("NORWAY", "NB")
 # What the item needs, as far as this shell can tell. SKILL.md ("Where each
 # step runs") maps it to a place: `norwegian-ip*` from the cloud sandbox means
 # the local route; from the user's own machine it means the user is abroad
-# (NORWAY) or needs the user's token (NB).
+# (NORWAY), or that nb.no no longer serves NB pages outside its viewer.
 ROUTES = {
     "here": "this shell can download the pages now",
     "norwegian-ip": "Bokhylla item: needs a Norwegian IP (no login)",
-    "norwegian-ip+loan": "legal-deposit item: nb.no does not serve its pages "
-                         "to this IP and session; needs a Norwegian IP and "
-                         "the user's token with an active digital loan",
+    "norwegian-ip+loan": "legal-deposit item: downloaded only on the user's "
+                         "machine, from a Norwegian IP, on the user's own "
+                         "digital loan",
     "unknown": "could not tell; see the probe line above",
 }
 
@@ -100,8 +100,6 @@ ROUTES = {
 # smaller image than the 1024 px tile asked for (the resolver's way of
 # refusing quietly, as it downsamples), or only near-empty tiles.
 PROBE_SMALL = "small"
-# legalDepositReservationStatus when the caller holds the digital loan.
-LOAN_TAKEN = "TAKENBYCURRENTUSER"
 PROBE_SIZE = 1024
 # Where in the book the probe looks (fractions of the numbered pages).
 PROBE_AT = (0.4, 0.6, 0.8)
@@ -127,7 +125,7 @@ def decide_route(access_allowed_from: Optional[str], probe,
         # The probed pages lie deep in the book, past the preview nb.no
         # serves anyone, so served pages mean this shell can fetch them. The
         # route is only about that; whether the user holds a loan is checked
-        # separately (main's "loan", zotero_book.py).
+        # separately (the browser helper's loanStatus(), zotero_book.py).
         if probe == 200:
             return "here"
         return "norwegian-ip+loan" if probe == 403 else "unknown"
@@ -158,16 +156,10 @@ def probe_canvas_indices(names: list, at=PROBE_AT) -> list:
     return list(dict.fromkeys(picks))
 
 
-def auth_headers(token: Optional[str]) -> dict:
-    """The header that carries the user's nb.no session: the access token
-    nb.no's own app sends to api.nb.no and the image resolver."""
-    return {"Authorization": f"Bearer {token}"} if token else {}
-
-
-def _get_json(url: str, token: Optional[str], timeout: float = 30.0) -> dict:
+def _get_json(url: str, timeout: float = 30.0) -> dict:
     # `Accept: */*`, not application/json: /me/v1 serves only
     # application/hal+json and answers 406 to a narrower Accept header.
-    headers = {"Accept": "*/*", "User-Agent": USER_AGENT, **auth_headers(token)}
+    headers = {"Accept": "*/*", "User-Agent": USER_AGENT}
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
@@ -197,8 +189,7 @@ def jpeg_size(data: bytes) -> Optional[tuple]:
     return None
 
 
-def probe_tile(canonical: str, token: Optional[str],
-               timeout: float = 20.0):
+def probe_tile(canonical: str, timeout: float = 20.0):
     """200 when nb.no served a 1024 px tile of every probed page (three
     pages deep in the book, PROBE_AT) and at least one tile had a page's
     worth of content; the HTTP status of the first refusal (403); PROBE_SMALL
@@ -210,7 +201,7 @@ def probe_tile(canonical: str, token: Optional[str],
     manifest = None
     for url in MANIFEST_URLS:
         try:
-            manifest = _get_json(url.format(id=canonical), token, timeout)
+            manifest = _get_json(url.format(id=canonical), timeout)
             break
         except urllib.error.HTTPError as exc:
             if exc.code != 404:
@@ -226,7 +217,7 @@ def probe_tile(canonical: str, token: Optional[str],
     if not bases:
         return None
     headers = {"referer": f"https://www.nb.no/items/URN:NBN:no-nb_{canonical}",
-               "User-Agent": USER_AGENT, **auth_headers(token)}
+               "User-Agent": USER_AGENT}
     biggest = 0
     for base in bases:
         req = urllib.request.Request(f"{base}/0,0,1024,1024/full/0/default.jpg",
@@ -248,67 +239,8 @@ def probe_tile(canonical: str, token: Optional[str],
     return 200 if biggest >= PROBE_MIN_BYTES else PROBE_SMALL
 
 
-def token_from_file(path: str) -> Optional[str]:
-    """The access token in a token file (auth.md: the value __nb.token()
-    returned, on one line; a leading 'Bearer ' is dropped), or None.
-    Tolerates a BOM, surrounding whitespace and CRLF line endings."""
-    try:
-        text = Path(path).expanduser().read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError):
-        return None
-    for line in text.splitlines():
-        value = line.strip()
-        if value.lower().startswith("bearer "):
-            value = value[7:].strip()
-        if value:
-            return value
-    return None
-
-
-def token_expiry(token: str) -> Optional[float]:
-    """The token's expiry (seconds since the epoch) from its JWT payload, or
-    None when it is not a JWT. Read, not verified: it only tells when to ask
-    the user's browser for a fresh one."""
-    import base64
-    parts = token.split(".")
-    if len(parts) != 3:
-        return None
-    try:
-        payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
-        exp = payload.get("exp")
-        return float(exp) if isinstance(exp, (int, float)) else None
-    except (ValueError, TypeError):
-        return None
-
-
-def read_token_arg(path: str, log=print) -> str:
-    """The token from --token FILE; exits 4 when the file holds none or the
-    token has expired, and warns when it expires within five minutes."""
-    import time
-    token = token_from_file(path)
-    if not token:
-        print(f"ERROR: no token in {path}. Write the value __nb.token() returned "
-              "into it (auth.md).", file=sys.stderr)
-        raise SystemExit(4)
-    exp = token_expiry(token)
-    if exp is not None:
-        left = exp - time.time()
-        if left <= 0:
-            print("ERROR: the nb.no token has expired. Read a fresh one in the "
-                  "browser pane (__nb.token(), SKILL.md Step 0.7).", file=sys.stderr)
-            raise SystemExit(4)
-        if left < 300:
-            log(f"[auth] WARNING: the nb.no token expires in {left / 60:.0f} min; "
-                "a longer run may need a fresh one.")
-    return token
-
-
 def main(argv: Optional[list] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
-    ap.add_argument("--token", default=None, metavar="FILE",
-                    help="Token file (auth.md): the user's nb.no access token. "
-                         "Without it you see the anonymous view, which can "
-                         "differ from the user's.")
     ap.add_argument("--id", default=None,
                     help="Optional canonical id or URN — also prints that "
                          "item's accessInfo as this IP/session sees it.")
@@ -320,15 +252,9 @@ def main(argv: Optional[list] = None) -> int:
     ap.add_argument("--json", action="store_true",
                     help="Emit raw JSON instead of the human-readable summary.")
     args = ap.parse_args(argv)
-    token = None
-    if args.token:
-        try:
-            token = read_token_arg(args.token)
-        except SystemExit as exc:
-            return int(exc.code or 1)
 
     try:
-        me = _get_json(ME_URL, token)
+        me = _get_json(ME_URL)
     except urllib.error.URLError as exc:
         print(f"ERROR: could not reach {ME_URL}: {exc}", file=sys.stderr)
         return 1
@@ -338,7 +264,7 @@ def main(argv: Optional[list] = None) -> int:
     if args.id:
         canonical = args.id.split("no-nb_")[-1].strip()
         try:
-            blob = _get_json(ITEM_URL.format(id=canonical), token)
+            blob = _get_json(ITEM_URL.format(id=canonical))
             out["id"] = canonical
             out["accessInfo"] = blob.get("accessInfo")
         except urllib.error.URLError as exc:
@@ -352,7 +278,7 @@ def main(argv: Optional[list] = None) -> int:
             return 1
         allowed = (out["accessInfo"] or {}).get("accessAllowedFrom")
         if allowed in GEO_GATED:
-            out["tileProbe"] = probe_tile(canonical, token)
+            out["tileProbe"] = probe_tile(canonical)
         out["route"] = decide_route(
             allowed, out.get("tileProbe"),
             viewability=(out["accessInfo"] or {}).get("viewability"))
@@ -362,12 +288,6 @@ def main(argv: Optional[list] = None) -> int:
             # deposit pages. The skill does not download these items there.
             out["route"] = "norwegian-ip" if allowed == "NORWAY" else "norwegian-ip+loan"
             out["servedToCloud"] = True
-        if allowed == "NB":
-            # The loan, as the catalogue sees it: only a request with the
-            # token shows it. "unverified" = no token, so ask the user.
-            loan = (out["accessInfo"] or {}).get("legalDepositReservationStatus")
-            out["loan"] = ("unverified" if not token
-                           else "active" if loan == LOAN_TAKEN else "none")
 
     refused = out.get("route") in ("norwegian-ip", "norwegian-ip+loan")
 
@@ -376,11 +296,6 @@ def main(argv: Optional[list] = None) -> int:
         return 3 if refused else 0
 
     print(f"ip:            {me.get('ip')}")
-    print(f"loginProvider: {me.get('loginProvider') or '(anonymous)'}")
-    if me.get("displayName"):
-        print(f"displayName:   {me['displayName']}")
-    if me.get("roles"):
-        print(f"roles:         {me['roles']}")
 
     ai = out.get("accessInfo")
     if ai is not None:
@@ -414,20 +329,20 @@ def main(argv: Optional[list] = None) -> int:
                       "image than the 1024 px tile")
                 print("        asked for, or with blank tiles. Treat it as a "
                       "403: this IP and session will not get the pages.")
-            elif probe == 200 and ai.get("accessAllowedFrom") == "NB" and not token:
+            elif probe == 200 and ai.get("accessAllowedFrom") == "NB":
                 print("  image probe: OK — nb.no served pages deep in the book "
-                      "to this IP without a login,")
-                print("        so the download needs no token. The user's own "
-                      "loan is still required.")
+                      "to this IP without a login.")
+                print("        The user's own digital loan is still required.")
             elif probe == 200:
                 print("  image probe: OK — nb.no served pages deep in the book "
                       "to this IP and session.")
             elif probe == 403 and ai.get("accessAllowedFrom") == "NB":
                 print("  image probe: 403 — nb.no refused pages deep in the "
                       "book: either this IP is not")
-                print("        Norwegian, or nb.no wants the user's token "
-                      "(no token, no loan, or an expired token).")
-                print("        Every page past the preview would fail.")
+                print("        Norwegian, or nb.no now serves legal-deposit "
+                      "pages only to its own viewer,")
+                print("        which the skill cannot download from "
+                      "(troubleshooting.md).")
             elif probe == 403:
                 print(f"  image probe: 403 — nb.no will not serve this item's "
                       f"pages to {me.get('ip')}: the IP")
@@ -439,15 +354,6 @@ def main(argv: Optional[list] = None) -> int:
                       f"{ai['accessAllowedFrom']};")
                 print(f"        confirm {me.get('ip')} is a Norwegian address "
                       "before downloading.")
-    if "loan" in out:
-        print()
-        print("loan: " + {
-            "active": f"active ({LOAN_TAKEN}, read with the token)",
-            "none": "NONE — the catalogue, asked with the token, shows no loan "
-                    "for this user",
-            "unverified": "unverified — without the token the catalogue cannot "
-                          "see it; ask the user",
-        }[out["loan"]])
     if "route" in out:
         print()
         print(f"route: {out['route']} — {ROUTES[out['route']]}")
