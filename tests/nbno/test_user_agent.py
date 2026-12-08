@@ -37,7 +37,7 @@ for mod in (geo_check, nb_search, ocr_chunked, zotero_book):
 check("zotero_book._request sets the UA", zotero_book._request("https://example.org").get_header("User-agent"),
       zotero_book.USER_AGENT)
 check("…and keeps the caller's headers",
-      zotero_book._request("https://example.org", {"cookie": "nbsso=x"}).get_header("Cookie"), "nbsso=x")
+      zotero_book._request("https://example.org", {"Authorization": "Bearer x"}).get_header("Authorization"), "Bearer x")
 
 # No bare urlopen(<url string>): every request goes through a Request with
 # headers (a Request object or the _request helper).

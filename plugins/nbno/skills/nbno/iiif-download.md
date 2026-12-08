@@ -40,9 +40,9 @@ listed in this file:
   tile's pixel size before pasting it (a tile at the wrong size once gave
   pages showing only their top-left quarter, with no error);
 - stops after the first 8 pages when all of them fail (wrong IP, no loan,
-  expired cookie), with the access hint, instead of failing the whole
+  expired token), with the access hint, instead of failing the whole
   book;
-- skips the `_C2` back cover automatically;
+- leaves out the `_C2` canvas (the spine) and says so;
 - retries timeouts, dropped connections, 429 and 5xx on every request, and
   gives failed pages a second, slower pass;
 - never drops a page: one that cannot be downloaded becomes a placeholder
@@ -52,10 +52,12 @@ listed in this file:
   empty. Tell the user which pages are placeholders and re-run to fill
   them; never quote or cite from a placeholder page.
 
-**Auth arguments are all optional.** `api.nb.no` authenticates by cookie, so
-there is no bearer token to capture — `bearer=None` is the normal case and
-`nbsso` alone is what FEIDE-licensed items need. Public-domain and Bokhylla
-items need neither.
+**`token` is optional.** It is the user's nb.no access token (`auth.md`),
+sent as `Authorization: Bearer` to api.nb.no and the resolver, as nb.no's
+viewer does. Public-domain and Bokhylla items need none; a legal-deposit
+item needs it only when nb.no will not serve its pages without it, and
+needs the user's own loan in any case (`zotero_book.py` checks that, this
+function does not).
 
 ```python
 import sys
@@ -72,15 +74,14 @@ result = download_via_iiif(
     out_pdf=Path(OUT_DIR) / "book.pdf",
     size="half",            # default; "full" only when asked for full resolution
     workers=12,
-    public_domain=False,    # accessInfo.isPublicDomain: False goes straight to tiles
 )
 
-# FEIDE-licensed item, after the user has taken the digital loan (`SKILL.md` Step 0).
+# Legal-deposit item, after the user has taken the digital loan, when nb.no
+# wants the token (`SKILL.md` Step 0).
 download_via_iiif(
     canonical_id="digibok_2014050705024",
     out_pdf=Path(OUT_DIR) / "book.pdf",
-    nbsso="nbsso=<value>",   # bearer is not needed and defaults to None
-    public_domain=False,
+    token="<token>",
 )
 ```
 
@@ -102,7 +103,7 @@ download_via_iiif(
 you don't have the skill directory on disk), the full inline recipe lives in
 [`iiif-download.md`](iiif-download.md), together with the mechanics behind
 the resolver's silent downsampling, per-canvas tiling, per-page PDF DPI, and
-the `_C2` back cover. **Read it before hand-rolling a download** — every one
+the `_C2` spine. **Read it before hand-rolling a download** — every one
 of those gotchas yields a plausible-looking but wrong result (HTTP 200 with a
 half-size image, black page bottoms, poster-sized PDF pages).
 
@@ -110,9 +111,11 @@ half-size image, black page bottoms, poster-sized PDF pages).
 
 ## Auth recap
 
-`api.nb.no` authenticates by cookie — there is no bearer token. Public-domain
-and Bokhylla items need no credential at all (Bokhylla needs a Norwegian IP, so run this in the local shell — SKILL.md **Routing**);
-FEIDE-licensed items need `nbsso` plus an active digital loan. Which items
+nb.no's session is a bearer token (`Authorization: Bearer`), not a cookie.
+Public-domain and Bokhylla items need no credential at all (Bokhylla needs a
+Norwegian IP, so run this in the local shell — SKILL.md **Routing**);
+legal-deposit items need the user's own digital loan, and the token when
+nb.no asks for it. Which items
 get a single image at half size has changed over time, so the downloader
 tries one request first and tiles where it is refused. See [`auth.md`](auth.md) for the full table.
 
@@ -129,19 +132,18 @@ from pathlib import Path
 from PIL import Image
 
 ITEM_ID = "digibok_2008051600041"   # ← replace
-NBSSO   = ""                        # ← "nbsso=<value>", FEIDE-licensed items only;
-                                    #   leave empty for public domain / Bokhylla
+TOKEN   = ""                        # ← the user's token, legal-deposit items only
+                                    #   (auth.md); empty for public domain / Bokhylla
 OUT_DIR = Path(tempfile.mkdtemp()) / ITEM_ID   # scratch; copy the finished PDF to outputs
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# api.nb.no serves manifests to anyone and authenticates by cookie — there is
-# no bearer token. Sending nbsso to the API too makes accessInfo reflect the
-# user's own session.
+# api.nb.no serves manifests to anyone; the token, sent as nb.no's viewer
+# sends it, makes accessInfo reflect the user's own session and lets the
+# resolver serve a legal-deposit item's pages when it asks for a login.
 REFERER = f"https://www.nb.no/items/URN:NBN:no-nb_{ITEM_ID}"
-HDR_API = {"cookie": NBSSO} if NBSSO else {}
-HDR_IMG = {"referer": REFERER}
-if NBSSO:
-    HDR_IMG["cookie"] = NBSSO
+AUTH    = {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
+HDR_API = dict(AUTH)
+HDR_IMG = {"referer": REFERER, **AUTH}
 
 def _get_json(url, headers):
     req = urllib.request.Request(url, headers=headers)
@@ -280,11 +282,14 @@ bake it into each JPEG with `img.save(..., dpi=(dpi, dpi))`, then assemble with
 img2pdf. Cover and content pages are scanned at different pixel heights, so a
 single fixed DPI mis-sizes one or the other — always compute it per page.
 
-### 4. Canvas ids are heterogeneous, and `_C2` is always restricted
+### 4. Canvas ids are heterogeneous, and `_C2` is the spine
 
 A single book mixes `_C1`, `_I1`, `_0001`…, `_C3`, `_C2`. Always take ids from
-the manifest; never construct them. The final canvas `_C2` (back cover) is
-systematically restricted at any width — skip it silently, do not retry.
+the manifest; never construct them. The final canvas `_C2` is the book's
+spine (tall and narrow), not a page, and older Bokhylla books served it only
+with a 403 — skip it, and do not count it as a missing page. The numbered
+canvases are scan numbers that often equal the printed page numbers;
+`--pages` builds on that (`SKILL.md` Step 3).
 
 ### Bonus: two manifest endpoints
 

@@ -133,6 +133,10 @@ check("result names the missing PDF page",
 check("result gives each PDF page's canvas, None for the placeholder",
       [c is None for c in result["canvases"]], [False, False, True, False])
 check("the log warns about it", "placeholder pages in the PDF: [3]" in log, True)
+check("the log names the missing canvas, its PDF page and why",
+      "canvas p4 (PDF page 3): network error" in log, True)
+check("the spine is named, not counted as a lost page",
+      ("left out by design: p3_C2 (the spine" in log, "[iiif] 3/4 pages" in log), (True, True))
 check("pages kept for a re-run", assembled["dir"] == zb.pages_dir(resume_pdf), True)
 check("... and still there", sorted(p.name for p in assembled["dir"].glob("page_????.jpg")),
       ["page_0001.jpg", "page_0002.jpg", "page_0005.jpg"])
@@ -339,6 +343,87 @@ zb._read_url = fake_resolver("empty")
 check("empty one-request answer counts as refused",
       REAL_SINGLE("https://iiif/p1", 2, {}), (None, None))
 zb._read_url = _real_read_url
+
+print("--pages: printed pages to canvases")
+check("A-B", zb.parse_page_range("27-76"), (27, 76))
+check("en dash", zb.parse_page_range("27" + chr(0x2013) + "76"), (27, 76))
+check("one page", zb.parse_page_range("399"), (399, 399))
+for bad in ("76-27", "0-3", "x", "1-2-3"):
+    try:
+        zb.parse_page_range(bad)
+        check(f"rejects {bad!r}", "accepted", "ValueError")
+    except ValueError:
+        check(f"rejects {bad!r}", "ValueError", "ValueError")
+NAMES = ["b_C1", "b_I1"] + [f"b_{n:04d}" for n in range(1, 31)] + ["b_I2"] +         [f"b_{n:04d}" for n in range(31, 41)] + ["b_I3", "b_C3", "b_C2"]
+check("names = printed pages", zb.canvas_range_for_pages(NAMES, 5, 8), (7, 10))
+check("an insert between them is included", zb.canvas_range_for_pages(NAMES, 29, 32), (31, 35))
+check("offset", zb.canvas_range_for_pages(NAMES, 1, 2, offset=4), (7, 8))
+try:
+    zb.canvas_range_for_pages(NAMES, 39, 45)
+    check("past the end", "accepted", "ValueError")
+except ValueError as e:
+    check("past the end names the canvas", "_0045" in str(e), True)
+
+print("main(): a legal-deposit item needs the user's loan")
+calls = []
+
+
+def fake_dl(**kw):
+    calls.append(kw)
+    Path(kw["out_pdf"]).write_bytes(b"%PDF-1.4")
+    return {"pages": 1, "missing": [], "canvases": ["x"]}
+
+
+def nb_meta(loan=None):
+    def fetch(cid, token=None):
+        ai = {"accessAllowedFrom": "NB", "viewability": "NONE", "license": "copyrighted"}
+        if token and loan:
+            ai["legalDepositReservationStatus"] = loan
+        return {"metadata": {"title": "Bok", "originInfo": {"issued": "2019"}}, "accessInfo": ai}
+    return fetch
+
+
+zb.download_via_iiif = fake_dl
+zb.probe_page_image = lambda cid, token=None, timeout=20.0: 200
+
+
+def run_main(*extra, loan=None):
+    zb.fetch_nb_metadata = nb_meta(loan)
+    calls.clear()
+    d = tempfile.mkdtemp()
+    buf = io.StringIO()
+    try:
+        with redirect_stdout(buf):
+            rc = zb.main(["--id", "digibok_2026030948010", "--out", d, "--download-only", *extra])
+    except SystemExit as e:
+        rc = str(e)
+    return rc, buf.getvalue()
+
+
+import base64, json as _json, time as _time  # noqa: E401,E402
+enc = lambda o: base64.urlsafe_b64encode(_json.dumps(o).encode()).decode().rstrip("=")  # noqa: E731
+tok_file = Path(tempfile.mkdtemp()) / "token.txt"
+tok_file.write_text(enc({"alg": "x"}) + "." + enc({"exp": int(_time.time()) + 3600}) + ".s", encoding="utf-8")
+
+rc, _ = run_main()
+check("no token, no confirmation: refused, nothing downloaded",
+      ("own digital loan" in str(rc), calls), (True, []))
+rc, _ = run_main("--force-auth")
+check("--force-auth does not skip the loan", "own digital loan" in str(rc), True)
+rc, log = run_main("--loan-confirmed")
+check("--loan-confirmed: downloads without a token", (rc, calls[0]["token"]), (0, None))
+check("... and says it relied on the user", "the user has confirmed" in log, True)
+rc, log = run_main("--token", str(tok_file), loan="TAKENBYCURRENTUSER")
+check("token + loan in the catalogue: downloads with the token",
+      (rc, bool(calls[0]["token"])), (0, True))
+check("... and says the loan was read", "loan: active" in log, True)
+rc, _ = run_main("--token", str(tok_file))
+check("token but no loan: refused", "no active digital loan" in str(rc), True)
+rc, _ = run_main("--token", str(tok_file), "--loan-confirmed")
+check("token, no loan in the catalogue, user confirms: downloads", rc, 0)
+zb.probe_page_image = lambda cid, token=None, timeout=20.0: 403
+rc, _ = run_main("--loan-confirmed")
+check("loan confirmed but nb.no refuses the pages: asks for the token", "user's token" in str(rc), True)
 
 print("normalize_metadata: edition and editor roles")
 for raw, want in [("5. utg. [redigert av] Jan E. Helgesen", "5"), ("[2. utg.]", "2"),

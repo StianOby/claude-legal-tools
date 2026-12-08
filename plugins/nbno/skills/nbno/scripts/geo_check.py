@@ -14,18 +14,24 @@ Deliberately talks only to nb.no. Do NOT swap in a third-party geo service
 to learn something nb.no already tells us for free. This script does not map
 the IP to a country; `https://api.nb.no/me/v1` reports the IP and the login
 identity. For a geo-gated item (--id), it instead asks the image resolver for
-one 1024 px tile of a mid-book page — the same request a download would make
-— and nb.no's answer settles it for a NORWAY (Bokhylla) item: 200 means this
-IP may read the pages, 403 that it is not Norwegian. An NB (legal-deposit)
-item is `here` only when the probe is served AND the catalogue, read with
-the cookie, shows the user's loan (legalDepositReservationStatus ==
-TAKENBYCURRENTUSER): without a loan nb.no has served an anonymous caller
-the first pages and refused the rest (2026-11-26).
+one 1024 px tile of three pages deep in the book (40, 60 and 80 % through) —
+the same request a download would make — and nb.no's answer settles it: all
+three served as full tiles means this shell can download the pages, anything
+else that it cannot. For a NORWAY (Bokhylla) item a refusal means the IP is
+not Norwegian. For an NB (legal-deposit) item it means the IP is not
+Norwegian or the request needs the user's token (a login with a loan). Not
+the first pages: nb.no serves those to anyone, as a preview (2026-11-26).
+
+The probe settles where the pages can be fetched, not whether the user may
+have them. In December 2026 nb.no served NB items' pages to any Norwegian
+IP without a login (UiO and a home connection, 2026-12-08), most likely a
+fault in its new login; the skill still requires the user's own loan
+(zotero_book.py enforces it). For an NB item the output says whether the
+catalogue, asked with the token, shows the loan.
 
 Usage:
     python geo_check.py                       # anonymous view
-    python geo_check.py --nbsso "nbsso=<v>"   # the user's own session
-    python geo_check.py --cookie <dir>/cookie.txt   # same, from a cookie file (auth.md)
+    python geo_check.py --token <dir>/token.txt   # the user's own session (auth.md)
     python geo_check.py --id digibok_2008051600041   # + accessInfo + tile probe
 
 Exit status: 0 normally; 3 when the route is norwegian-ip or
@@ -37,14 +43,13 @@ unknown>` (also "route" in --json): what the item needs from the shell that
 ran the probe. SKILL.md maps it to where the download runs.
 
 Reading the output:
-  - loginProvider null                     → not logged in (or cookie expired)
-  - accessAllowedFrom EVERYWHERE           → no cookie needed
-  - accessAllowedFrom NORWAY (bokhylla)    → Norwegian IP, no cookie
-  - accessAllowedFrom NB                   → nbsso + a digital loan the user
-                                             takes in a browser
-                                             (legalDepositReservationStatus
-                                             TAKENBYCURRENTUSER).
-                                             Classify on this field, not on
+  - accessAllowedFrom EVERYWHERE           → no login needed
+  - accessAllowedFrom NORWAY (bokhylla)    → Norwegian IP, no login
+  - accessAllowedFrom NB                   → Norwegian IP + a digital loan
+                                             the user takes in a browser
+                                             (and the token, when nb.no
+                                             asks for it). Classify on this
+                                             field, not on
                                              viewability/legalDepositLoginText
                                              — those invert once you log in
   - image probe: 403 on a NORWAY item     → the IP is not Norwegian; page
@@ -62,7 +67,7 @@ import urllib.request
 from typing import Optional
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.1.9"
+VERSION = "2.2.0"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 ME_URL = "https://api.nb.no/me/v1"
@@ -80,28 +85,32 @@ GEO_GATED = ("NORWAY", "NB")
 # What the item needs, as far as this shell can tell. SKILL.md ("Where each
 # step runs") maps it to a place: `norwegian-ip*` from the cloud sandbox means
 # the local route; from the user's own machine it means the user is abroad
-# (NORWAY) or has no loan / an expired cookie (NB).
+# (NORWAY) or needs the user's token (NB).
 ROUTES = {
     "here": "this shell can download the pages now",
-    "norwegian-ip": "Bokhylla item: needs a Norwegian IP (no cookie)",
-    "norwegian-ip+loan": "legal-deposit item: needs a Norwegian IP, the nbsso "
-                         "cookie and an active digital loan",
+    "norwegian-ip": "Bokhylla item: needs a Norwegian IP (no login)",
+    "norwegian-ip+loan": "legal-deposit item: nb.no does not serve its pages "
+                         "to this IP and session; needs a Norwegian IP and "
+                         "the user's token with an active digital loan",
     "unknown": "could not tell; see the probe line above",
 }
 
 
+# probe_tile's answer when nb.no served HTTP 200 but not a real page: a
+# smaller image than the 1024 px tile asked for (the resolver's way of
+# refusing quietly, as it downsamples), or only near-empty tiles.
+PROBE_SMALL = "small"
 # legalDepositReservationStatus when the caller holds the digital loan.
 LOAN_TAKEN = "TAKENBYCURRENTUSER"
-
-
-# probe_tile's answer when nb.no served HTTP 200 but not the 1024 px tile
-# asked for: the resolver's way of refusing quietly (as it downsamples).
-PROBE_SMALL = "small"
 PROBE_SIZE = 1024
+# Where in the book the probe looks (fractions of the numbered pages).
+PROBE_AT = (0.4, 0.6, 0.8)
+# A 1024 px tile of a printed page was 58-98 kB (2026-12-08); a blank or
+# placeholder tile is a few kB. One of the probed tiles must reach this.
+PROBE_MIN_BYTES = 15000
 
 
 def decide_route(access_allowed_from: Optional[str], probe,
-                 loan: Optional[str] = None, cookie: bool = False,
                  viewability: Optional[str] = None) -> str:
     if access_allowed_from == "EVERYWHERE":
         return "here"
@@ -115,10 +124,10 @@ def decide_route(access_allowed_from: Optional[str], probe,
     if probe == PROBE_SMALL:
         probe = 403
     if access_allowed_from == "NB":
-        # A served probe is not enough: without a loan, only the first
-        # pages may be served. No cookie or no loan → whatever the probe.
-        if not (cookie and loan == LOAN_TAKEN):
-            return "norwegian-ip+loan"
+        # The probed pages lie deep in the book, past the preview nb.no
+        # serves anyone, so served pages mean this shell can fetch them. The
+        # route is only about that; whether the user holds a loan is checked
+        # separately (main's "loan", zotero_book.py).
         if probe == 200:
             return "here"
         return "norwegian-ip+loan" if probe == 403 else "unknown"
@@ -131,19 +140,34 @@ def decide_route(access_allowed_from: Optional[str], probe,
 
 def probe_canvas_index(names: list) -> Optional[int]:
     """Index of the canvas to probe: the middle numbered page, else the
-    middle canvas that is not a _C2, else None (as zotero_book.py)."""
+    middle canvas that is not a _C2, else None."""
+    picks = probe_canvas_indices(names, (0.5,))
+    return picks[0] if picks else None
+
+
+def probe_canvas_indices(names: list, at=PROBE_AT) -> list:
+    """Indices of the canvases to probe: the numbered pages at the fractions
+    `at` of the book (else the canvases that are not a _C2), without
+    duplicates; [] when there is nothing to probe."""
     numbered = [i for i, n in enumerate(names) if n.rsplit("_", 1)[-1].isdigit()]
     if not numbered:
         numbered = [i for i, n in enumerate(names) if not n.endswith("_C2")]
-    return numbered[len(numbered) // 2] if numbered else None
+    if not numbered:
+        return []
+    picks = [numbered[min(len(numbered) - 1, int(len(numbered) * f))] for f in at]
+    return list(dict.fromkeys(picks))
 
 
-def _get_json(url: str, nbsso: Optional[str], timeout: float = 30.0) -> dict:
+def auth_headers(token: Optional[str]) -> dict:
+    """The header that carries the user's nb.no session: the access token
+    nb.no's own app sends to api.nb.no and the image resolver."""
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+def _get_json(url: str, token: Optional[str], timeout: float = 30.0) -> dict:
     # `Accept: */*`, not application/json: /me/v1 serves only
     # application/hal+json and answers 406 to a narrower Accept header.
-    headers = {"Accept": "*/*", "User-Agent": USER_AGENT}
-    if nbsso:
-        headers["cookie"] = nbsso
+    headers = {"Accept": "*/*", "User-Agent": USER_AGENT, **auth_headers(token)}
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
@@ -173,18 +197,20 @@ def jpeg_size(data: bytes) -> Optional[tuple]:
     return None
 
 
-def probe_tile(canonical: str, nbsso: Optional[str],
+def probe_tile(canonical: str, token: Optional[str],
                timeout: float = 20.0):
-    """HTTP status for one 1024 px tile of a mid-book page (200 = served),
-    PROBE_SMALL when the 200 carried a smaller image than the tile asked
-    for, or None when no probe could be made. Not smaller: 256 px tiles are
-    served to anyone, like thumbnails; 1024 px is what the downloader
-    fetches and what nb.no gates. Not the first page: those can be served
-    without a loan."""
+    """200 when nb.no served a 1024 px tile of every probed page (three
+    pages deep in the book, PROBE_AT) and at least one tile had a page's
+    worth of content; the HTTP status of the first refusal (403); PROBE_SMALL
+    when a 200 carried a smaller image than the tile asked for, or every
+    tile was near-empty (a placeholder, not a page); None when no probe
+    could be made. Not smaller tiles: 256 px tiles are served to anyone,
+    like thumbnails; 1024 px is what the downloader fetches and what nb.no
+    gates. Not the first pages: those are served to anyone, as a preview."""
     manifest = None
     for url in MANIFEST_URLS:
         try:
-            manifest = _get_json(url.format(id=canonical), nbsso, timeout)
+            manifest = _get_json(url.format(id=canonical), token, timeout)
             break
         except urllib.error.HTTPError as exc:
             if exc.code != 404:
@@ -193,73 +219,111 @@ def probe_tile(canonical: str, nbsso: Optional[str],
             return None
     try:
         canvases = manifest["sequences"][0]["canvases"]
-        pick = probe_canvas_index([c["@id"].split("/")[-1] for c in canvases])
-        base = canvases[pick]["images"][0]["resource"]["service"]["@id"]
+        picks = probe_canvas_indices([c["@id"].split("/")[-1] for c in canvases])
+        bases = [canvases[i]["images"][0]["resource"]["service"]["@id"] for i in picks]
     except (TypeError, KeyError, IndexError):
         return None
-    headers = {"referer": f"https://www.nb.no/items/URN:NBN:no-nb_{canonical}",
-               "User-Agent": USER_AGENT}
-    if nbsso:
-        headers["cookie"] = nbsso
-    req = urllib.request.Request(f"{base}/0,0,1024,1024/full/0/default.jpg",
-                                 headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = resp.read()
-            status = resp.status
-    except urllib.error.HTTPError as exc:
-        return exc.code
-    except (urllib.error.URLError, OSError):
+    if not bases:
         return None
-    if status == 200:
+    headers = {"referer": f"https://www.nb.no/items/URN:NBN:no-nb_{canonical}",
+               "User-Agent": USER_AGENT, **auth_headers(token)}
+    biggest = 0
+    for base in bases:
+        req = urllib.request.Request(f"{base}/0,0,1024,1024/full/0/default.jpg",
+                                     headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = resp.read()
+                status = resp.status
+        except urllib.error.HTTPError as exc:
+            return exc.code
+        except (urllib.error.URLError, OSError):
+            return None
+        if status != 200:
+            return status
         size = jpeg_size(data)
         if size is None or max(size) < PROBE_SIZE - 4:
             return PROBE_SMALL
-    return status
+        biggest = max(biggest, len(data))
+    return 200 if biggest >= PROBE_MIN_BYTES else PROBE_SMALL
 
 
-def nbsso_from_cookie_file(path: str) -> Optional[str]:
-    """The `nbsso=<v>` pair from a cookie file (a 'cookie=nbsso=<v>; _nblb=<v>'
-    line, auth.md's format; an 'authorization=' line is ignored), or None.
-    Tolerates leading whitespace, spaces around '=' and CRLF line endings
-    (Windows captures)."""
+def token_from_file(path: str) -> Optional[str]:
+    """The access token in a token file (auth.md: the value __nb.token()
+    returned, on one line; a leading 'Bearer ' is dropped), or None.
+    Tolerates a BOM, surrounding whitespace and CRLF line endings."""
     try:
         text = Path(path).expanduser().read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError):
         return None
     for line in text.splitlines():
-        key, sep, value = line.strip().partition("=")
-        if not sep or key.strip().lower() != "cookie":
-            continue
-        for part in value.split(";"):
-            name, eq, val = part.strip().partition("=")
-            if eq and name.strip() == "nbsso" and val.strip():
-                return f"nbsso={val.strip()}"
+        value = line.strip()
+        if value.lower().startswith("bearer "):
+            value = value[7:].strip()
+        if value:
+            return value
     return None
+
+
+def token_expiry(token: str) -> Optional[float]:
+    """The token's expiry (seconds since the epoch) from its JWT payload, or
+    None when it is not a JWT. Read, not verified: it only tells when to ask
+    the user's browser for a fresh one."""
+    import base64
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+        exp = payload.get("exp")
+        return float(exp) if isinstance(exp, (int, float)) else None
+    except (ValueError, TypeError):
+        return None
+
+
+def read_token_arg(path: str, log=print) -> str:
+    """The token from --token FILE; exits 4 when the file holds none or the
+    token has expired, and warns when it expires within five minutes."""
+    import time
+    token = token_from_file(path)
+    if not token:
+        print(f"ERROR: no token in {path}. Write the value __nb.token() returned "
+              "into it (auth.md).", file=sys.stderr)
+        raise SystemExit(4)
+    exp = token_expiry(token)
+    if exp is not None:
+        left = exp - time.time()
+        if left <= 0:
+            print("ERROR: the nb.no token has expired. Read a fresh one in the "
+                  "browser pane (__nb.token(), SKILL.md Step 0.7).", file=sys.stderr)
+            raise SystemExit(4)
+        if left < 300:
+            log(f"[auth] WARNING: the nb.no token expires in {left / 60:.0f} min; "
+                "a longer run may need a fresh one.")
+    return token
 
 
 def main(argv: Optional[list] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
-    ap.add_argument("--nbsso", default=None,
-                    help="nbsso=<value> cookie pair. Without it you see the "
-                         "anonymous view, which can differ from the user's.")
-    ap.add_argument("--cookie", default=None, metavar="FILE",
-                    help="Cookie file in auth.md's format (a 'cookie=nbsso=...; "
-                         "_nblb=...' line); its nbsso pair is used as --nbsso.")
+    ap.add_argument("--token", default=None, metavar="FILE",
+                    help="Token file (auth.md): the user's nb.no access token. "
+                         "Without it you see the anonymous view, which can "
+                         "differ from the user's.")
     ap.add_argument("--id", default=None,
                     help="Optional canonical id or URN — also prints that "
                          "item's accessInfo as this IP/session sees it.")
     ap.add_argument("--json", action="store_true",
                     help="Emit raw JSON instead of the human-readable summary.")
     args = ap.parse_args(argv)
-    if args.cookie and not args.nbsso:
-        args.nbsso = nbsso_from_cookie_file(args.cookie)
-        if not args.nbsso:
-            print(f"ERROR: no nbsso=... in {args.cookie}", file=sys.stderr)
-            return 1
+    token = None
+    if args.token:
+        try:
+            token = read_token_arg(args.token)
+        except SystemExit as exc:
+            return int(exc.code or 1)
 
     try:
-        me = _get_json(ME_URL, args.nbsso)
+        me = _get_json(ME_URL, token)
     except urllib.error.URLError as exc:
         print(f"ERROR: could not reach {ME_URL}: {exc}", file=sys.stderr)
         return 1
@@ -269,7 +333,7 @@ def main(argv: Optional[list] = None) -> int:
     if args.id:
         canonical = args.id.split("no-nb_")[-1].strip()
         try:
-            blob = _get_json(ITEM_URL.format(id=canonical), args.nbsso)
+            blob = _get_json(ITEM_URL.format(id=canonical), token)
             out["id"] = canonical
             out["accessInfo"] = blob.get("accessInfo")
         except urllib.error.URLError as exc:
@@ -283,12 +347,16 @@ def main(argv: Optional[list] = None) -> int:
             return 1
         allowed = (out["accessInfo"] or {}).get("accessAllowedFrom")
         if allowed in GEO_GATED:
-            out["tileProbe"] = probe_tile(canonical, args.nbsso)
+            out["tileProbe"] = probe_tile(canonical, token)
         out["route"] = decide_route(
             allowed, out.get("tileProbe"),
-            loan=(out["accessInfo"] or {}).get("legalDepositReservationStatus"),
-            cookie=bool(args.nbsso),
             viewability=(out["accessInfo"] or {}).get("viewability"))
+        if allowed == "NB":
+            # The loan, as the catalogue sees it: only a request with the
+            # token shows it. "unverified" = no token, so ask the user.
+            loan = (out["accessInfo"] or {}).get("legalDepositReservationStatus")
+            out["loan"] = ("unverified" if not token
+                           else "active" if loan == LOAN_TAKEN else "none")
 
     refused = out.get("route") in ("norwegian-ip", "norwegian-ip+loan")
 
@@ -328,21 +396,22 @@ def main(argv: Optional[list] = None) -> int:
             elif probe == PROBE_SMALL:
                 print("  image probe: refused — nb.no answered with a smaller "
                       "image than the 1024 px tile")
-                print("        asked for. Treat it as a 403: this IP and "
-                      "session will not get the pages.")
-            elif probe == 200 and out.get("route") == "norwegian-ip+loan":
-                print("  image probe: OK, but this legal-deposit item has no "
-                      "active loan in this session")
-                print(f"        (legalDepositReservationStatus must be {LOAN_TAKEN}; "
-                      "pass --nbsso / --cookie after taking the loan).")
+                print("        asked for, or with blank tiles. Treat it as a "
+                      "403: this IP and session will not get the pages.")
+            elif probe == 200 and ai.get("accessAllowedFrom") == "NB" and not token:
+                print("  image probe: OK — nb.no served pages deep in the book "
+                      "to this IP without a login,")
+                print("        so the download needs no token. The user's own "
+                      "loan is still required.")
             elif probe == 200:
-                print("  image probe: OK — nb.no served a page tile to this "
-                      "IP and session.")
+                print("  image probe: OK — nb.no served pages deep in the book "
+                      "to this IP and session.")
             elif probe == 403 and ai.get("accessAllowedFrom") == "NB":
-                print("  image probe: 403 — either this IP is not Norwegian, "
-                      "or there is no active digital")
-                print("        loan, or the nbsso cookie has expired. Every "
-                      "page will fail until that is fixed.")
+                print("  image probe: 403 — nb.no refused pages deep in the "
+                      "book: either this IP is not")
+                print("        Norwegian, or nb.no wants the user's token "
+                      "(no token, no loan, or an expired token).")
+                print("        Every page past the preview would fail.")
             elif probe == 403:
                 print(f"  image probe: 403 — nb.no will not serve this item's "
                       f"pages to {me.get('ip')}: the IP")
@@ -354,6 +423,15 @@ def main(argv: Optional[list] = None) -> int:
                       f"{ai['accessAllowedFrom']};")
                 print(f"        confirm {me.get('ip')} is a Norwegian address "
                       "before downloading.")
+    if "loan" in out:
+        print()
+        print("loan: " + {
+            "active": f"active ({LOAN_TAKEN}, read with the token)",
+            "none": "NONE — the catalogue, asked with the token, shows no loan "
+                    "for this user",
+            "unverified": "unverified — without the token the catalogue cannot "
+                          "see it; ask the user",
+        }[out["loan"]])
     if "route" in out:
         print()
         print(f"route: {out['route']} — {ROUTES[out['route']]}")
