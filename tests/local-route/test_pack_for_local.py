@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for shared/local-route/pack_for_local.sh: the --bundle commands
+"""Tests for shared/local-route/pack_for_local.sh: the GitHub mode fetches,
+checks and installs the scripts; the --bundle commands
 arrive in files small enough for one tool result, each checks its own chunk,
 and together they rebuild the scripts exactly; the GitHub mode removes its
 run directory on a MISMATCH. Runs the script with bash on a throwaway skill;
@@ -60,6 +61,45 @@ def sh(cmd, **kw):
     return subprocess.run([BASH], input=cmd, capture_output=True, text=True, env=env, **kw)
 
 
+def posix(p):
+    """A path bash on this OS understands (Git Bash on Windows needs /c/...)."""
+    if os.name == "nt" and shutil.which("cygpath"):
+        return subprocess.run(["cygpath", "-u", str(p)], capture_output=True, text=True).stdout.strip()
+    return str(p)
+
+
+# tmp stands in for the repo root on raw.githubusercontent.com.
+genv = {**env, "HOME": posix(home), "CLT_RAW_BASE": tmp.as_uri()}
+(skill / "scripts" / "browser").mkdir()
+(skill / "scripts" / "browser" / "x.js").write_text("// browser only\n", encoding="utf-8")
+
+print("GitHub mode: one command fetches, checks and installs the scripts")
+r = subprocess.run([BASH, posix(PACK), posix(skill)], capture_output=True, text=True, env=genv)
+check("exit 0", r.returncode, 0)
+check("browser helper not in manifest", "browser/x.js" in r.stdout, False)
+r1 = subprocess.run([BASH], input=r.stdout, capture_output=True, text=True, env=genv)
+check("local side exits 0", r1.returncode, 0)
+ready = [l for l in r1.stdout.splitlines() if l.startswith("READY ")]
+check("prints READY <dir>", len(ready), 1)
+runs = list((home / ".clt").glob("demo-*"))
+check("one run dir under $HOME/.clt", len(runs), 1)
+check("files copied", (runs[0] / "scripts" / "tool.py").read_bytes() == (skill / "scripts" / "tool.py").read_bytes(), True)
+check(".ready written", (runs[0] / ".ready").exists(), True)
+
+print("GitHub mode, no skill_dir argument: found from the script's own location")
+shutil.rmtree(home / ".clt")
+shutil.copy(PACK, skill / "scripts" / "pack_for_local.sh")
+r = subprocess.run([BASH, posix(skill / "scripts" / "pack_for_local.sh")], capture_output=True,
+                   text=True, env=genv, cwd=tmp)
+check("exit 0", r.returncode, 0)
+r1 = subprocess.run([BASH], input=r.stdout, capture_output=True, text=True, env=genv)
+check("local side exits 0", r1.returncode, 0)
+check("READY under demo-", "/.clt/demo-" in r1.stdout, True)
+(skill / "scripts" / "pack_for_local.sh").unlink()
+shutil.rmtree(home / ".clt")
+shutil.rmtree(skill / "scripts" / "browser")
+
+
 print("--bundle: commands in files, each under ~16k characters")
 r = subprocess.run([BASH, str(PACK), "--bundle", str(skill)], capture_output=True, text=True, env=env)
 check("exit 0", r.returncode, 0)
@@ -113,6 +153,11 @@ if shutil.which("python3"):
     check("nothing left under $HOME/.clt", list((home / ".clt").glob("*")) if (home / ".clt").exists() else [], [])
 else:
     print("  skip (no python3)")
+
+print("--bundle: over the hard limit it refuses")
+(skill / "scripts" / "huge.bin").write_bytes(os.urandom(800_000))
+r6 = subprocess.run([BASH, str(PACK), "--bundle", str(skill)], capture_output=True, text=True, env=env)
+check("exit 4", r6.returncode, 4)
 
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"{failures} failure(s)" if failures else "all ok")
