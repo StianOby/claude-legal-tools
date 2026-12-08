@@ -68,7 +68,7 @@ pydantic-core==2.50.4
     # via pydantic
 pygments==2.21.0
     # via rich
-pypdf==7.1.0
+pypdf==7.1.1
     # via -r requirements.in
 pypdfium2==5.15.2
     # via ocrmypdf
@@ -92,5 +92,5 @@ typing-inspection==0.4.5
     # via pydantic
 uharfbuzz==0.57.0
     # via ocrmypdf
-uv==0.13.8
+uv==0.13.9
     # via -r requirements.in
