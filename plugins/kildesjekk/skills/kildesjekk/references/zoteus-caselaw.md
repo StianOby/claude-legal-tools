@@ -16,7 +16,7 @@ Some items, typically unpublished lower-court decisions, have only party names i
 ## How the search behaves
 
 - Every space-separated word in `q` must match, in any one field. "Holship Transportarbeiderforbund" finds Holship; "Holship Finanger" finds nothing.
-- The default search covers `caseName`, creators and year only. **Pin `qmode: "fields"`**: it covers every field (`caseName`, `docketNumber`, `history`, …) but not the PDF text, and takes under a second, also on a miss (Zoteus 1.26.0, Cowork test 2026-12-06). Without `qmode`, Zoteus broadens an empty search to `fields` and then to `everything` (the PDF text too, slow); with `itemType: "case"` that last step only costs time. If Zoteus refuses `fields` (older than 1.26.0), leave `qmode` out and tell the user to update Zoteus.
+- The default search covers `caseName`, creators and year only. **Pin `qmode: "fields"`**: it covers every field (`caseName`, `docketNumber`, `history`, …) but not the PDF text, and takes under a second, also on a miss (Zoteus 1.26.0, Cowork test 2026-12-06). Without `qmode`, Zoteus broadens an empty search to `fields` and then to `everything` (the PDF text too, slow); with `itemType: "case"` that last step only costs time.
 - With `itemType: "case"` only parent items come back. Hits from inside a PDF are returned as the *attachment* item, so the filter hides them. To search inside judgment texts, drop `itemType`, then call `zotero_get_item` on the attachment key and follow `parentItem`.
 
 ## Recipe
