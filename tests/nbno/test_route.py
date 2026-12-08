@@ -39,7 +39,7 @@ def token_file(token):
     return str(f)
 
 
-def run(access, probe, token=None, json_out=True):
+def run(access, probe, token=None, json_out=True, extra=()):
     """geo_check.main with the catalogue answering `access` (plus
     `with_token` fields when the request carries the token) and the tile
     probe answering `probe`. Returns (exit, parsed JSON or text, probes)."""
@@ -56,6 +56,7 @@ def run(access, probe, token=None, json_out=True):
     argv = ["--id", "URN:NBN:no-nb_digibok_2021021607640"]
     if token:
         argv += ["--token", token_file(token)]
+    argv += list(extra)
     if json_out:
         argv.append("--json")
     buf = io.StringIO()
@@ -212,6 +213,17 @@ check("route here", text.strip().splitlines()[-1].split(" — ")[0], "route: her
 check("exit 0", code, 0)
 check("loan unverified", "loan: unverified" in text, True)
 check("says the loan is still required", "loan is still required" in text, True)
+
+print("main(): --cloud never says here for a geo-gated item (2026-12-08)")
+code, text, _ = run({"accessAllowedFrom": "NB"}, 200, json_out=False, extra=["--cloud"])
+check("NB served to the cloud -> norwegian-ip+loan",
+      text.strip().splitlines()[-1].split(" — ")[0], "route: norwegian-ip+loan")
+check("exit 3", code, 3)
+check("says why", "only on the user's machine" in text, True)
+code, out, _ = run({"accessAllowedFrom": "NORWAY", "viewability": "ALL"}, 200, extra=["--cloud"])
+check("NORWAY served to the cloud -> norwegian-ip", out.get("route"), "norwegian-ip")
+code, out, _ = run({"accessAllowedFrom": "EVERYWHERE"}, None, extra=["--cloud"])
+check("EVERYWHERE in the cloud stays here", out.get("route"), "here")
 
 print("main(): text output ends with the route line")
 code, text, _ = run({"accessAllowedFrom": "NORWAY"}, 403, json_out=False)

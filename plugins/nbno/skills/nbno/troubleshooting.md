@@ -47,8 +47,9 @@ at the end of `SKILL.md`.
   is not Norwegian, or nb.no wants the user's token (none, no loan, or an
   expired one). Fix that (geo_check.py tells you which) before re-running.
 - **Legal-deposit pages served without a login.** In December 2026 nb.no
-  served `NB` items' pages to any Norwegian IP, with no login or loan (most
-  likely a fault in its new login). Not permission: the scripts still
+  served `NB` items' pages with no login or loan to Norwegian IPs and even
+  to Anthropic's cloud (most likely a fault in its new login).
+  `geo_check.py --cloud` still routes them to the user's machine. Not permission: the scripts still
   refuse an `NB` item without `--loan-confirmed` or a `--token` that shows
   the loan, and the skill asks the user for their loan.
 - **Copyright.** Most twentieth-century books are in copyright; access via
@@ -91,6 +92,11 @@ at the end of `SKILL.md`.
   the item page and the helper was pasted after the last navigation, then
   ask the user to turn a page in the viewer and call `status()` again. It
   never answers `false`: do not tell the user they are logged out.
+- *`__nb.token()` answers `no_token` although `status()` showed a token
+  a while ago.* The token it saw has expired (about 5 minutes) and no
+  renewal has been seen since the helper was pasted. Keep the item page
+  open, paste the helper again if the tab navigated, ask the user to turn a
+  page, and call `token()` again; the next renewal is picked up.
 - *`__nb.token()` is blocked by the safety classifier.* Expected
   — the classifier blocks credential reads unless the **user's own
   immediately preceding message** asks for them. **Do not retry**, and do not try to talk

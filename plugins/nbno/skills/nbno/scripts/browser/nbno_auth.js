@@ -19,8 +19,13 @@
 // instead (the "legacy" path in nb.no's code); it travels the same way. No
 // cookie is readable for either, so the helper taps the app's own requests:
 // on paste it wraps fetch and XMLHttpRequest and remembers the last Bearer
-// sent to a protected URL. That only works on an nbweb page (an item page),
-// where the app runs; the WordPress pages (www.nb.no/) have no app.
+// sent to a protected URL. Keycloak's tokens last about 5 minutes and the
+// app renews them with a POST to the realm's token endpoint (oidc-client-ts
+// calls the global fetch), so the tap also reads access_token from those
+// responses: without that, the token seen first went stale and token()
+// found nothing after a few minutes (Cowork test, 2026-12-08). That only
+// works on an nbweb page (an item page), where the app runs; the WordPress
+// pages (www.nb.no/) have no app.
 //
 // Error convention: functions never throw to the caller. They return
 // {error: 'http_<n>' | 'cors' | 'bad_id' | 'not_found' | 'ambiguous' |
@@ -31,7 +36,7 @@
 // version already in the tab — pasted before a skill update — is replaced,
 // dropping its cache; the same version is left alone.
 (() => {
-  const HELPER_VERSION = '2.2.0';
+  const HELPER_VERSION = '2.2.1';
   if (window.__nb && window.__nb.VERSION === HELPER_VERSION) return;
 
   // URL prefixes nb.no's app sends its token to (its config's
@@ -39,11 +44,22 @@
   const PROTECTED = ['https://api.nb.no/', 'https://www.nb.no/services/'];
   const isProtected = (url) => PROTECTED.some((p) => String(url || '').indexOf(p) === 0);
 
+  // Keycloak's token endpoint: its responses carry each renewed token.
+  const TOKEN_ENDPOINT = 'https://www.nb.no/iam/realms/nbno/protocol/openid-connect/token';
+  const isTokenEndpoint = (url) => String(url || '').indexOf(TOKEN_ENDPOINT) === 0;
+
   // The tap reports to whichever __nb is current, so a helper replaced by a
   // newer version keeps receiving tokens without wrapping fetch twice.
   const report = (url, auth) => {
     const nb = window.__nb;
     if (nb && nb._see && isProtected(url)) nb._see(auth);
+  };
+  const reportBody = (body) => {
+    try {
+      const j = typeof body === 'string' ? JSON.parse(body) : body;
+      const nb = window.__nb;
+      if (j && j.access_token && nb && nb._see) nb._see('Bearer ' + j.access_token);
+    } catch (e) { /* not JSON: not a token response */ }
   };
   const authOf = (h) => {
     if (!h) return null;
@@ -57,12 +73,18 @@
   if (typeof window.fetch === 'function' && !window.fetch.__nbTap) {
     const origFetch = window.fetch;
     const tapped = function (input, init) {
+      let url = '';
       try {
-        const url = typeof input === 'string' ? input : (input && input.url) || String(input);
+        url = typeof input === 'string' ? input : (input && input.url) || String(input);
         const auth = authOf(init && init.headers) || authOf(input && input.headers);
         if (auth) report(url, auth);
       } catch (e) { /* never break the page's own request */ }
-      return origFetch.apply(this, arguments);
+      const pending = origFetch.apply(this, arguments);
+      if (isTokenEndpoint(url)) {
+        // A copy of the response, so the app still reads its own body.
+        pending.then((res) => res.clone().text()).then(reportBody).catch(() => {});
+      }
+      return pending;
     };
     tapped.__nbTap = true;
     window.fetch = tapped;
@@ -73,6 +95,14 @@
     const origSet = XP.setRequestHeader;
     XP.open = function (method, url) {
       this.__nbUrl = String(url);
+      if (isTokenEndpoint(this.__nbUrl) && !this.__nbListening) {
+        this.__nbListening = true;
+        this.addEventListener('load', function () {
+          try {
+            reportBody(this.responseType === 'json' ? this.response : this.responseText);
+          } catch (e) { /* as above */ }
+        });
+      }
       return origOpen.apply(this, arguments);
     };
     XP.setRequestHeader = function (name, value) {

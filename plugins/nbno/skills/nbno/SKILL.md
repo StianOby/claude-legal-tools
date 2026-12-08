@@ -80,14 +80,16 @@ not one. So:
 | `NORWAY` | local shell (local route) | nothing |
 | `NB` | local shell (local route) | **the user's own digital loan** (Step 0.6); the token (Step 0.7) only if the local probe is refused |
 
-1. **Probe in `Bash`:** `python {SKILL_DIR}/scripts/geo_check.py --id <id>`. The last line is `route: …`.
+1. **Probe in `Bash`:** `python {SKILL_DIR}/scripts/geo_check.py --id <id> --cloud`. The last line is `route: …`.
+   (`--cloud`: nb.no has served `NB` pages even to Anthropic's cloud; the flag keeps `NORWAY`/`NB` items off
+   the cloud route whatever nb.no serves.)
    - `route: here` → download in `Bash` (Step 3). This is every `EVERYWHERE` item.
    - `route: norwegian-ip` or `norwegian-ip+loan` → expected, not an error: use the local route
      (step 2). **First make sure it can run** (`local-route.md` §1: load the tools, find a connected folder),
      before asking the user to log in or take a loan.
    - `route: unknown` → report the probe line and ask before downloading.
-   - A `NORWAY`/`NB` item never downloads in `Bash`: if the cloud probe says `here` for one, treat it as
-     `norwegian-ip`, use the local route, and tell the user the probe was wrong.
+   - A `NORWAY`/`NB` item never downloads in `Bash`. (Without `--cloud` the probe can say `here` for one; treat
+     that as `norwegian-ip` and use the local route.)
 2. **Local route** — follow [`local-route.md`](local-route.md) (it decides whether `device_bash` and a connected folder
    are available and has the fixed messages if not). **Check for a connected folder first** (`ls -d "$HOME"/mnt/*/`
    in `device_bash`; if none, ask for one as `local-route.md` §1 says) — `device_bash` refuses to run without one.
@@ -170,7 +172,10 @@ the item page**, not `www.nb.no/`.
    browser-panelet (Feide). Si fra når du er inne."*, and in the same
    message: *"Ser du ikke panelet, trykk Ctrl+Shift+B (Mac: Cmd+Shift+B) i
    skrivebordsappen."* Block on this only for `NB` items. **Never type
-   credentials or ask for them.**
+   credentials or ask for them.** After the Feide login nb.no lands on its
+   search page, not the item: navigate back to the item URL, paste the
+   helper again, then check `status()`. Right after the login and the loan,
+   `status()` is usually `null` until the user turns a page in the viewer.
 4. **Classify.** `await __nb.access("<id>")` → classify on
    **`accessAllowedFrom` only** (`EVERYWHERE` open · `NORWAY` Bokhylla ·
    `NB` legal deposit: the user's loan). `viewability` and
@@ -190,7 +195,10 @@ the item page**, not `www.nb.no/`.
    token from the open nb.no tab and write it to a token file so it can
    download my book."*) — the safety classifier blocks credential reads
    otherwise, and retrying does not help. Then `await __nb.token()` →
-   `{token, minutesLeft}`. It goes straight into `<dir>/token.txt` in the
+   `{token, minutesLeft}`. nb.no's tokens last about 5 minutes; the app
+   renews them while the item page is open and the helper picks up each
+   renewal, so keep the tab open and read the token right before the
+   download. It goes straight into `<dir>/token.txt` in the
    local shell, mode 600 (`umask 077; printf '%s\n' '<token>' >
    <dir>/token.txt`); never a shared path like `/tmp/token.txt`, never the
    cloud sandbox or the connected folder.
@@ -268,26 +276,26 @@ pages unless they say otherwise.
 **Printed pages: `--pages A-B`.** Most books' numbered canvases (`_0001`,
 `_0002` …, after covers `_C1`, `_I1`) are scan numbers that often equal the
 printed page numbers (canvas `_0399` = p. 399 in *Juridisk metode og
-tenkemåte*, 2019). The manifest cannot tell whether they do, so check one
-page first: fetch it alone, `--pages 45 --keep-images`, and read the
-printed number on it.
-- It matches → `--pages 45-60`.
-- It is off by *k* (printed p. 45 on canvas `_0049`: *k* = 4) →
-  `--pages 45-60 --page-offset 4`.
+tenkemåte*, 2019; `_0027` = p. 27 in *Praktisk rettskildelære*, 1992). The
+manifest cannot tell whether they do, so the download checks: it reads the
+head and foot strips of the first and last page with Tesseract and prints a
+`[pages]` line.
+- `[pages] checked: …` → the range is right; deliver.
+- `[pages] WARNING: printed p. 45 was not read …` with a `--page-offset`
+  hint → the numbers are off: re-run with that offset (other canvases are
+  fetched; the cache does not mix them up).
+- A warning without a hint (a chapter's first page often has no number),
+  or `no tesseract here` → look at the page yourself before delivering. On
+  the cloud route, add `--keep-images` and look at the image. On the local
+  route, the page images must not leave `<dir>`: copy the finished PDF to
+  the connected folder as usual, then `device_stage_files` it, render the
+  first page with `pdftoppm` and look (`local-route.md` §3).
 - Covers and inserts between the pages (`_I2` …) are included; the files
   get a `_p<A>-<B>` suffix.
 
-On the cloud route, look at the image. On the local route you cannot see
-it, because it sits in `<dir>` and must not be copied to the user's folder.
-Read the number with the local tesseract instead:
-`tesseract <img> - 2>/dev/null | sed -n '1,3p;$p' | grep -oE '[0-9]+'`
-prints only the numbers in the head and foot lines, not the body text. OCR
-can add noise (`123)`), so match loosely. To check the final pages on the
-local route, pass `--keep-images` on the final call as well and read the
-first and last page the same way. Fetch front matter before printed p. 1
-only if asked (`--start`/`--stop`: 1-based **canvas** positions in the
-manifest, covers included), and name both the printed pages and the
-canvases when you deliver.
+Fetch front matter before printed p. 1 only if asked (`--start`/`--stop`:
+1-based **canvas** positions in the manifest, covers included), and name
+both the printed pages and the canvases when you deliver.
 Use **one `--out` for every call in a task**, the probes and the final
 download, so Pillow and img2pdf install into `<out>/_pylib` only once.
 

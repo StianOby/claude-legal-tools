@@ -43,8 +43,10 @@ helper must run on an **item page**.
 | Legal deposit (`license: copyrighted`) | `NB` | see below | a Norwegian IP, **the user's own digital loan**, and the token when nb.no asks for it |
 
 **Legal deposit in December 2026.** On 2026-12-08 nb.no served full pages
-deep inside `NB` books to Norwegian IPs with no login, loan or token at all
-(a UiO network and a home connection, two books), while the catalogue still
+deep inside `NB` books with no login, loan or token at all — to Norwegian
+IPs (a UiO network, a home connection) and even to Anthropic's cloud (three
+books), while Bokhylla (`NORWAY`) items stayed blocked from the cloud and
+the catalogue still
 said `viewability: NONE` and "4 lisenser for Feide-brukere". Most likely a
 fault in nb.no's new login. **The skill does not build on it:** an `NB`
 item is downloaded only on the user's own loan. What the open resolver
@@ -208,8 +210,11 @@ token. Never shuttle page images through the browser.
      selecting the tab does not unhide it.
      **Never type credentials yourself, and never ask the user to give them
      to you.**
-   - Block on this only for `NB` items. The login redirect wipes `__nb`:
-     paste it again before `status()`.
+   - Block on this only for `NB` items. After the Feide login nb.no
+     lands on its search page (`www.nb.no/search…`), not the item:
+     navigate back to the item URL and paste the helper again before
+     `status()`. Right after the login and the loan, `status()` is usually
+     `null` until the user turns a page in the viewer.
 4. **Classify the item.** `await __nb.access("<id>")` → `accessInfo`:
 
    | `accessAllowedFrom` | class | what to do |
@@ -260,9 +265,12 @@ token. Never shuttle page images through the browser.
    - Pass `--token <dir>/token.txt` to `geo_check.py`, `nb_download.py` and
      `zotero_book.py`. Re-run `geo_check.py` with it first: `loan: active`
      confirms the loan, and `route: here` that the pages are served.
-   - Keycloak tokens are short-lived (`minutesLeft`; often minutes, not
-     hours): read it right before the download, not at the start of a long
-     session.
+   - Keycloak tokens last about 5 minutes (`minutesLeft`; 2 left in the
+     2026-12-08 test). While the item page stays open, the app renews them
+     with a POST to the realm's token endpoint and the helper reads each
+     renewed token from the response, so `token()` keeps working. Keep the
+     tab open and read the token right before the download, not at the
+     start of a long session.
 8. **Expiry.** The scripts exit **4** on an expired token and warn when one
    has under five minutes left. Then repeat step 7's `__nb.token()` (the
    sentence again if the classifier asks; the pane's login usually

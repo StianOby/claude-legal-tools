@@ -67,7 +67,7 @@ import urllib.request
 from typing import Optional
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.2.0"
+VERSION = "2.2.1"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 ME_URL = "https://api.nb.no/me/v1"
@@ -312,6 +312,11 @@ def main(argv: Optional[list] = None) -> int:
     ap.add_argument("--id", default=None,
                     help="Optional canonical id or URN — also prints that "
                          "item's accessInfo as this IP/session sees it.")
+    ap.add_argument("--cloud", action="store_true",
+                    help="This shell is Anthropic's cloud sandbox (SKILL.md "
+                         "Routing step 1). NORWAY and NB items are then never "
+                         "'here', whatever nb.no serves: they are downloaded only "
+                         "on the user's machine.")
     ap.add_argument("--json", action="store_true",
                     help="Emit raw JSON instead of the human-readable summary.")
     args = ap.parse_args(argv)
@@ -351,6 +356,12 @@ def main(argv: Optional[list] = None) -> int:
         out["route"] = decide_route(
             allowed, out.get("tileProbe"),
             viewability=(out["accessInfo"] or {}).get("viewability"))
+        if args.cloud and allowed in GEO_GATED and out["route"] == "here":
+            # nb.no served NB pages even to Anthropic's cloud (Cowork test,
+            # 2026-12-08), most likely the same fault as the open legal-
+            # deposit pages. The skill does not download these items there.
+            out["route"] = "norwegian-ip" if allowed == "NORWAY" else "norwegian-ip+loan"
+            out["servedToCloud"] = True
         if allowed == "NB":
             # The loan, as the catalogue sees it: only a request with the
             # token shows it. "unverified" = no token, so ask the user.
@@ -388,7 +399,12 @@ def main(argv: Optional[list] = None) -> int:
         if ai.get("accessAllowedFrom") in GEO_GATED:
             probe = out.get("tileProbe")
             print()
-            if out.get("route") == "norwegian-ip" and probe in (200, PROBE_SMALL):
+            if out.get("servedToCloud"):
+                print("  image probe: nb.no served the pages to this cloud IP, but "
+                      f"{ai.get('accessAllowedFrom')} items are")
+                print("        downloaded only on the user's machine (SKILL.md "
+                      "Routing): use the local route.")
+            elif out.get("route") == "norwegian-ip" and probe in (200, PROBE_SMALL):
                 print(f"  catalogue: viewability NONE — nb.no will not let "
                       f"{me.get('ip')} read this Bokhylla item:")
                 print("        the IP is not Norwegian. (The tile probe is not "

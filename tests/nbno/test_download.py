@@ -364,6 +364,47 @@ try:
 except ValueError as e:
     check("past the end names the canvas", "_0045" in str(e), True)
 
+print("check_printed_pages: the [pages] line")
+real_pn = zb.printed_numbers
+reads = {}
+zb.printed_numbers = lambda image, timeout=60.0: reads[image]
+reads.update({"a": [27, 1992], "b": [76]})
+buf = io.StringIO()
+with redirect_stdout(buf):
+    r = zb.check_printed_pages("a", "b", 27, 76)
+check("both found", (r["first"], r["last"], "checked:" in buf.getvalue()), (True, True, True))
+reads.update({"a": [2, 31], "b": [80]})
+buf = io.StringIO()
+with redirect_stdout(buf):
+    r = zb.check_printed_pages("a", "b", 27, 76)
+log = buf.getvalue()
+check("mismatch reported", (r["first"], "WARNING: printed p. 27" in log), (False, True))
+check("offset suggested from the one near number", "--page-offset -4" in log, True)
+reads.update({"a": None, "b": None})
+buf = io.StringIO()
+with redirect_stdout(buf):
+    r = zb.check_printed_pages("a", "b", 27, 76)
+check("no tesseract: says so", (r["first"], "no tesseract" in buf.getvalue()), (None, True))
+zb.printed_numbers = real_pn
+real_which = zb.shutil.which
+zb.shutil.which = lambda name: None
+check("printed_numbers without tesseract", zb.printed_numbers("x.jpg"), None)
+zb.shutil.which = real_which
+
+print("download_via_iiif: cached pages of other canvases are not reused")
+zb._fetch_manifest = _manifest
+zb._fetch_page_singleshot = single_rec
+cache_pdf = Path(tempfile.mkdtemp()) / "c.pdf"
+cache = zb.pages_dir(cache_pdf)
+cache.mkdir(parents=True)
+(cache / "canvases.txt").write_text("other_0001" + chr(10), encoding="utf-8")
+(cache / "page_0001.jpg").write_bytes(b"stale")
+buf = io.StringIO()
+with redirect_stdout(buf):
+    zb.download_via_iiif("digibok_1", cache_pdf, workers=2, start=1, stop=1)
+check("says it starts afresh", "for other canvases" in buf.getvalue(), True)
+check("did not resume from the stale page", "resuming" in buf.getvalue(), False)
+
 print("main(): a legal-deposit item needs the user's loan")
 calls = []
 

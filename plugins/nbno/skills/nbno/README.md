@@ -72,7 +72,7 @@ python scripts/nb_search.py "Eckhoff Rettskildelære" --year 2001
 OUT=$(mktemp -d)   # scratch dir; copy the finished PDF to outputs afterwards
 python scripts/nb_download.py --id "digibok_2008051600041" --out "$OUT"
 
-# printed pages 5-6 (numbered canvases carry the page numbers; check one first)
+# printed pages 5-6 (numbered canvases carry the page numbers; the download checks the first and last)
 python scripts/nb_download.py --id "digibok_2008051600041" --out "$OUT" --pages 5-6
 
 # specific canvas range (1-based manifest positions, covers included)

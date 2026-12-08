@@ -75,6 +75,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unicodedata
@@ -142,7 +143,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.2.0"
+VERSION = "2.2.1"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -1018,6 +1019,7 @@ def download_via_iiif(
     start: Optional[int] = None,
     stop: Optional[int] = None,
     keep_images: bool = False,
+    check_pages: Optional[Tuple[int, int, int]] = None,
 ) -> dict:
     """Fast in-process downloader.
 
@@ -1055,6 +1057,10 @@ def download_via_iiif(
     caller must tell the user about; `canvases` gives each PDF page's canvas
     name (None for a placeholder), which the ALTO text layer is keyed on.
 
+    check_pages=(first, last, offset), from --pages: before the page images
+    are cleaned up, read the printed numbers on the first and last page
+    (check_printed_pages) and log whether they are the pages asked for.
+
     Resume: pages are saved in pages_dir(out_pdf, size) beside the PDF. A run
     that stops early (the ~170 s call limit, an error) or leaves placeholders
     keeps that folder, and a re-run with the same arguments fetches only the
@@ -1072,6 +1078,11 @@ def download_via_iiif(
     result = _download_via_iiif(canonical_id, out_pdf, token,
                                 SIZES[size], workers, tiles, pages,
                                 start, stop)
+    if check_pages:
+        files = sorted(pages.glob("page_[0-9][0-9][0-9][0-9].jpg"))
+        if files:
+            result["page_check"] = check_printed_pages(str(files[0]), str(files[-1]),
+                                                       *check_pages)
     if result["missing"]:
         print(f"[iiif] the pages downloaded so far are kept in {pages}; "
               "re-running the same command fetches only the missing ones.")
@@ -1140,6 +1151,17 @@ def _download_via_iiif(canonical_id, out_pdf, token, scale,
         entries.append({"canvas": canvas_name, "base_url": base,
                         "width": int(c.get("width") or 0),
                         "height": int(c.get("height") or 0)})
+
+    # The cache is keyed on the PDF's name, which --pages builds from the
+    # printed pages, not the canvases: a re-run with another --page-offset
+    # would otherwise reuse pages of the wrong canvases.
+    marker = tmpdir / "canvases.txt"
+    wanted = "\n".join(e["canvas"] for e in entries) + "\n"
+    if marker.exists() and marker.read_text(encoding="utf-8") != wanted:
+        for old in tmpdir.glob("page_*"):
+            old.unlink()
+        print("[iiif] the cached pages were for other canvases; starting afresh")
+    marker.write_text(wanted, encoding="utf-8")
 
     label = "half size" if scale == 2 else "full size"
     how = {"always": "as tiles", "never": "one request each",
@@ -1742,6 +1764,70 @@ def run_ocrmypdf(pdf_path: Path, languages: str = "nor",
 LOAN_TAKEN = "TAKENBYCURRENTUSER"
 
 
+def printed_numbers(image: str, timeout: float = 60.0) -> Optional[List[int]]:
+    """Numbers Tesseract reads in the head and foot strips of a page image
+    (the top and bottom 15 %, enlarged, read as a block and as sparse text),
+    or None when there is no tesseract. Page numbers are small and sit in a
+    corner or beside a running head; reading the whole page and taking its
+    first and last lines missed them (Cowork test, 2026-12-08)."""
+    exe = shutil.which("tesseract")
+    if not exe:
+        return None
+    Image = _ensure_pillow()
+    with Image.open(image) as im:
+        grey = im.convert("L")
+    w, h = grey.size
+    band = max(1, int(h * 0.15))
+    strips = [grey.crop((0, 0, w, band)), grey.crop((0, h - band, w, h))]
+    found: List[int] = []
+    with tempfile.TemporaryDirectory() as d:
+        for k, strip in enumerate(strips):
+            path = Path(d) / f"strip{k}.png"
+            strip.resize((strip.width * 2, strip.height * 2)).save(path)
+            for psm in ("6", "11"):
+                try:
+                    out = subprocess.run([exe, str(path), "stdout", "--psm", psm],
+                                         capture_output=True, text=True,
+                                         timeout=timeout).stdout
+                except (OSError, subprocess.SubprocessError):
+                    continue
+                found += [int(x) for x in re.findall(r"[0-9]{1,4}", out)]
+    return sorted(set(found))
+
+
+def check_printed_pages(first_image: str, last_image: str, first: int,
+                        last: int, offset: int = 0) -> Dict[str, Any]:
+    """Log whether the first and last downloaded pages show printed pages
+    `first` and `last`. Returns {"first": bool|None, "last": bool|None}
+    (None: not readable here) plus "read" (the numbers seen)."""
+    out: Dict[str, Any] = {"read": {}}
+    for key, image, want in (("first", first_image, first), ("last", last_image, last)):
+        nums = printed_numbers(image)
+        out["read"][key] = nums
+        out[key] = None if nums is None else want in nums
+    if out["first"] is None:
+        print("[pages] no tesseract here, so the printed page numbers were not "
+              f"checked: look at the first and last page (pp. {first} and {last}).")
+    elif out["first"] and out["last"]:
+        print(f"[pages] checked: the first page shows printed p. {first} and the "
+              f"last p. {last}.")
+    else:
+        for key, want in (("first", first), ("last", last)):
+            if out[key]:
+                continue
+            nums = out["read"][key] or []
+            near = [n for n in nums if 0 < abs(n - want) <= 50]
+            hint = ""
+            if len(near) == 1:
+                hint = (f" If that page is printed p. {near[0]}, re-run with "
+                        f"--page-offset {offset + want - near[0]}.")
+            print(f"[pages] WARNING: printed p. {want} was not read on the {key} "
+                  f"page (numbers read in its head and foot lines: {nums or 'none'}).{hint} "
+                  "A chapter's first page often has no number: look at the page "
+                  "before trusting or changing the range.")
+    return out
+
+
 def parse_page_range(text: str) -> Tuple[int, int]:
     """'27-76' (also with an en dash) or '27' → (27, 76) / (27, 27)."""
     parts = text.replace("\u2013", "-").split("-")
@@ -1952,8 +2038,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if access.login_text:
         print(f"[access] legalDepositLoginText: {access.login_text}")
     if access.geo_gated:
-        print(f"[access] GEO-GATED: images are served only from "
-              f"{access.access_allowed_from}.")
+        print("[access] " + {
+            "NORWAY": "Bokhylla: pages are served only to Norwegian IPs.",
+            "NB": "legal deposit: pages only to Norwegian IPs, on the user's own "
+                  "digital loan.",
+        }[access.access_allowed_from])
     if (access.access_allowed_from == "NORWAY" and access.viewability == "NONE"
             and not args.force_auth):
         # The catalogue answers per IP: NONE for a Bokhylla item means this
@@ -2041,8 +2130,7 @@ def main(argv: Optional[List[str]] = None) -> int:
               f"{names[args.stop - 1].rsplit('_', 1)[-1]} "
               f"(manifest positions {args.start}-{args.stop}"
               + (f", offset {args.page_offset:+d}" if args.page_offset else "")
-              + "). Canvas names are scan numbers: check that the first page "
-              f"shows printed p. {first}.")
+              + "); the first and last page are checked after the download.")
 
     base = compute_basename(book)
     if page_range:
@@ -2078,6 +2166,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         start=args.start,
         stop=args.stop,
         keep_images=args.keep_images,
+        check_pages=(page_range[0], page_range[1], args.page_offset) if page_range else None,
     )
     print(f"[dl] PDF: {pdf_path}  ({pdf_path.stat().st_size/1e6:.1f} MB)")
 
