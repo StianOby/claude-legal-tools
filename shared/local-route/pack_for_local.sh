@@ -14,9 +14,16 @@
 #
 # Default mode prints ONE command. The local shell downloads the scripts from
 # the public repo and checks each file against the sha256 of the copy synced
-# into this sandbox, so the version is exact; a mismatch exits 3 and you run
-# --bundle instead. --bundle prints one or more commands (chunked above
-# 64,000 characters; refuses above 1,000,000); paste them in order.
+# into this sandbox, so the version is exact; a mismatch removes what it
+# fetched, exits 3, and you run --bundle instead.
+#
+# --bundle writes the commands to files of at most ~15,000 characters
+# (refuses above 1,000,000) and prints where they are. Print each with `cat`
+# in its own call and paste it into device_bash unchanged, in order: a tool
+# result carries only ~20-30k characters, so 64,000-character commands
+# arrived cut short (Cowork test, 2026-12-08). Each command checks its own
+# chunk's sha256 and prints "chunk i/N ok"; the last one joins them, checks
+# the whole bundle and prints READY.
 #
 # Every printed command uses one literal directory under $HOME/.clt/, created
 # here with a random suffix; shell state does not carry across device_bash
@@ -25,7 +32,7 @@
 set -euo pipefail
 
 REPO_RAW="${CLT_RAW_BASE:-https://raw.githubusercontent.com/StianOby/claude-legal-tools/main}"
-CHUNK=64000
+CHUNK=15000
 LIMIT=1000000
 
 mode=github
@@ -67,6 +74,12 @@ for line in manifest.strip().splitlines():
     with open(path, "wb") as f:
         f.write(data)
 if bad:
+    import shutil
+    shutil.rmtree(root, ignore_errors=True)   # no half-filled run directory
+    try:
+        os.rmdir(os.path.dirname(root))       # $HOME/.clt, when now empty
+    except OSError:
+        pass
     print("MISMATCH (use pack_for_local.sh --bundle):", *bad, sep="\n  ")
     sys.exit(3)
 open(os.path.join(root, ".ready"), "w").write("ok\n")
@@ -88,14 +101,22 @@ if [ "$n" -gt "$LIMIT" ]; then
   exit 4
 fi
 parts=$(( (n + CHUNK - 1) / CHUNK ))
-echo "# $parts command(s); paste each into device_bash in order."
+out=$(mktemp -d)
+names=""
+for ((i = 0; i < parts; i++)); do names="$names \"\$R/b.$i\""; done
 for ((i = 0; i < parts; i++)); do
   chunk=${b64:i*CHUNK:CHUNK}
-  pre=""
-  [ "$i" -eq 0 ] && pre="R=\"$run\"; mkdir -p \"\$R\" && chmod 700 \"\$R\" && : > \"\$R/b.b64\" && "
-  [ "$i" -gt 0 ] && pre="R=\"$run\"; "
-  post=""
-  [ "$i" -eq $((parts - 1)) ] && post=" && base64 -d \"\$R/b.b64\" > \"\$R/b.tgz\" && echo \"$sum  \$R/b.tgz\" | sha256sum -c --quiet && tar xzf \"\$R/b.tgz\" -C \"\$R\" && rm \"\$R/b.b64\" \"\$R/b.tgz\" && echo ok > \"\$R/.ready\" && echo \"READY \$R\""
-  echo "# --- command $((i + 1))/$parts ---"
-  echo "${pre}printf %s '$chunk' >> \"\$R/b.b64\"${post}"
+  csum=$(printf %s "$chunk" | sha256sum | cut -d' ' -f1)
+  if [ "$i" -eq 0 ]; then
+    pre="R=\"$run\"; mkdir -p \"\$R\" && chmod 700 \"\$R\" && "
+  else
+    pre="R=\"$run\"; test -d \"\$R\" || { echo \"run command 1 first\"; exit 4; }; "
+  fi
+  post=" && echo \"chunk $((i + 1))/$parts ok\""
+  [ "$i" -eq $((parts - 1)) ] && post="$post && cat$names > \"\$R/b.b64\" && base64 -d \"\$R/b.b64\" > \"\$R/b.tgz\" && echo \"$sum  \$R/b.tgz\" | sha256sum -c --quiet && tar xzf \"\$R/b.tgz\" -C \"\$R\" && rm \"\$R\"/b.* && echo ok > \"\$R/.ready\" && echo \"READY \$R\""
+  printf '%s\n' "${pre}printf %s '$chunk' > \"\$R/b.$i\" && echo \"$csum  \$R/b.$i\" | sha256sum -c --quiet${post}" > "$out/cmd_$((i + 1)).sh"
 done
+echo "# $parts command(s) in $out: cmd_1.sh ... cmd_$parts.sh"
+echo "# Print each with: cat $out/cmd_<i>.sh   (one per call), then paste it"
+echo "# into device_bash unchanged, in order. Each prints \"chunk i/$parts ok\";"
+echo "# the last also prints READY <dir>."
