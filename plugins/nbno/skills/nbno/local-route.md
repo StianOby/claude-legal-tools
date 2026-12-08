@@ -88,11 +88,17 @@ The local shell does not have the skill's files, so every run copies them in.
    **Note `<dir>`: use it literally in every later `device_bash` call** —
    shell variables and `cd` do not carry from one call to the next.
 3. Exit 3 with `MISMATCH` means GitHub has moved on from the installed
-   version (or is unreachable). Then run
-   `bash {SKILL_DIR}/scripts/pack_for_local.sh --bundle` and paste
-   each printed command into `device_bash` in order. This copies the files
-   through the commands themselves: slower and costly for big skills, so it
-   is the fallback. Tell the user it will take a few calls.
+   version (or is unreachable, or this is a test build); it removes what it
+   fetched. Then run `bash {SKILL_DIR}/scripts/pack_for_local.sh --bundle`.
+   It writes the commands to files (`cmd_1.sh` … `cmd_N.sh`, ~15,000
+   characters each) and prints where. For each in order: `cat` it in
+   `Bash`, **one file per call** (a tool result carries only ~20–30k
+   characters), and paste it into `device_bash` unchanged. Each prints
+   `chunk i/N ok`; the last also prints `READY <dir>`. A command that fails
+   its check was pasted wrong: `cat` that file again and paste it again,
+   then go on. This copies the files through the commands themselves:
+   slower and costly for big skills, so it is the fallback. Tell the user it
+   will take a few calls.
 4. Within one conversation, keep using the same `<dir>` for every call (the
    `.ready` check tells you if it vanished). Never keep a copy of the scripts
    in the connected folder, and never reuse a `<dir>` from an earlier
