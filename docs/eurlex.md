@@ -15,13 +15,13 @@ routing to the other skills, full-text search, and the traps below.
 
 ## Traps, as tested on 2.5.0 and 2.5.1 (2026-12-09)
 
-2.5.1 changed only the `provision` query, so only the first row was tested on
-it; the others stand as tested on 2.5.0.
+2.5.1 changed only the `provision` query, so only the first two rows were
+tested on it; the others stand as tested on 2.5.0.
 
 | Trap | Evidence | Upstream |
 |---|---|---|
 | `provision` with `date_from` / `date_to` drops rulings inside the window. Cellar's own evaluation: the server's query replayed against the endpoint gives the same shortfall, and the same query without the date `FILTER` returns all of them with dates in the window. Not the #104 pattern (their tags sit on the 23-language work) | GDPR Art. 6, `date_to` 2023-06-30: 13 or 14 rulings against 18 (62017CJ0496, 62019CJ0061, 62021CJ0034, 62021CJ0579 missing); `date_from` 2023-07-01: 24 = 24; Art. 6(1), 2023: 12 | [#107](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/107) |
-| `eurlex_metadata` times out (about 92 s) | 3 of 3 calls on 2026-12-09 (also a bare `celex_id` lookup in `eurlex_case_law`, once; 27 s on retry) | – |
+| `eurlex_metadata` times out (about 92 s: a 30 s limit, tried three times); a retry usually works | 2.5.1: 2 of 7 calls (first tries on 32016R0679 and 32022R2065; both retries ok, the second took 90 s; a bare `celex_id` lookup in `eurlex_case_law` ok). 2.5.0: 3 of 3 (also that `eurlex_case_law` lookup, once; 27 s on retry) | [#108](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/108) |
 | No paragraph outline | 62012CJ0131, 62012CC0131 (rechecked); 61962CJ0026, opinions 62021CC0252, 62024CC0312; 62000CJ0112 lacks paragraph 1 | – |
 | Undecoded HTML entities in plain text | 62000CJ0112 (rechecked), 62024CC0312 | – |
 | `eurlex_summary` on a judgment gives another case's summary | 62012CJ0131 → headed C-507/17 (rechecked) | – |
