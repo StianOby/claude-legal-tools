@@ -34,7 +34,8 @@ list only says which tool to pick.
 - **Text of an act, treaty article or judgment:** `eurlex_fetch`. Pass
   `format: "plain"` (the default is `xhtml`).
 - **Consolidated text of an act:** `eurlex_consolidated`, also with
-  `format: "plain"`. Check the date it returns (see "Consolidated versions").
+  `format: "plain"`; with `date` the version that applied on that day. Check
+  the date it returns (see "Consolidated versions").
 - **Where an article or paragraph begins:** `eurlex_structure`.
 - **Dates, in-force status, legal basis:** `eurlex_metadata`. `null` means
   "not recorded". For staged application read `dates_effect`, not only
@@ -63,11 +64,16 @@ case (see "Authentic language" below).
 The MCP takes CELEX everywhere, plus ECLI in `eurlex_case_law` and ELI /
 OJ references for legislation. Convert what the user gives you:
 
-- **Case number → CELEX (sector 6):** `6` + 4-digit year + type + number
-  padded to 4 digits. `C-131/12` → `62012CJ0131`. Court of Justice:
-  `CJ` judgment, `CO` order, `CC` Advocate General opinion. General Court:
-  `TJ` judgment, `TO` order. Joined cases use the first number. Old cases
-  keep their real year: `26/62` (Van Gend en Loos) → `61962CJ0026`.
+- **Case number:** pass it as `query` to `eurlex_case_law` (`"C-131/12"`,
+  `"26/62"`). It answers at once with the judgment, orders and AG opinion,
+  their CELEX and ECLI. The second number of joined cases (C-594/12) falls
+  back to a title scan (about 45 s) and finds the joined judgment under the
+  first number.
+- **Case number → CELEX (sector 6)**, to fetch without a lookup: `6` + 4-digit
+  year + type + number padded to 4 digits. `C-131/12` → `62012CJ0131`. Court
+  of Justice: `CJ` judgment, `CO` order, `CC` Advocate General opinion.
+  General Court: `TJ` judgment, `TO` order. Joined cases use the first number.
+  Old cases keep their real year: `26/62` (Van Gend en Loos) → `61962CJ0026`.
 - **ECLI:** pass straight to `eurlex_case_law` (`ecli: "ECLI:EU:C:2014:317"`);
   the result gives the CELEX and title.
 - **Case name only** ("Schrems II", "Bauer"): `eurlex_case_law` with `query`
@@ -76,9 +82,6 @@ OJ references for legislation. Convert what the user gives you:
   résumés come too (`62012CA0131`, `62018CJ0311_RES`); a CELEX ending `_RES`
   cannot be fetched, so drop the suffix. If that fails, use `related_celex` with
   the act the case interprets, or `eurlex_sparql`.
-- **Case number as a `query`** works, but scans every title (about 20 s).
-  When you have the number, build the CELEX instead; keep `query` for party
-  names.
 - **Treaty article:** sector 1, e.g. `12016E267` (Article 267 TFEU),
   `12016M006` (Article 6 TEU), in `eurlex_fetch`.
 - **Act name / number:** `eurlex_consolidated` with `doc_type: "reg"`,
@@ -90,7 +93,10 @@ OJ references for legislation. Convert what the user gives you:
 
 `related_celex` takes a whole act. Cellar also records which provision a
 decision cites or interprets, and in which of its paragraphs (`N 49`). Query it
-with `eurlex_sparql`, here for Article 12(5) GDPR:
+with `eurlex_sparql`, here for Article 12(5) GDPR. Do not rely on
+`eurlex_case_law` with `provision` for the list: it drops rulings whose tags
+Cellar keeps on a second, single-language record of the case (C-340/21 for
+Article 82 GDPR, C-667/21 for Article 6(1)); the query below finds them.
 
 ```sparql
 PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
@@ -248,40 +254,21 @@ Plain text of older documents can contain undecoded HTML entities (`&uuml;`,
 `&hellip;`). Read them as the character they stand for; they are not a
 discrepancy in a quotation.
 
-For legislation as published in the OJ, `eurlex_structure` gives article
-offsets the same way.
+For legislation, `eurlex_structure` gives article offsets the same way, for
+the OJ text and for a consolidated version alike (pass its CELEX).
 
 ## Consolidated versions
 
 - **Amendments that do not apply yet.** `eurlex_consolidated` returns the
   version that applies today. If `upcoming_consolidation_date` is set, a
-  later version is already published; tell the user when the wording matters
-  (its text is out of reach, as in the next point).
-- **The law on a given date.** The tool takes no date, and `eurlex_fetch`
-  rejects a consolidated CELEX (`02013L0034-20260318`) and a dated ELI. List
-  the versions with `eurlex_sparql` (about 10 s; replace both CELEX numbers,
-  the act's own and the same with a leading `0`):
-
-  ```sparql
-  PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
-  SELECT ?c WHERE {
-    ?b cdm:resource_legal_id_celex ?bc . FILTER(STR(?bc) = "32013L0034")
-    ?w cdm:act_consolidated_consolidates_resource_legal ?b .
-    ?w cdm:resource_legal_id_celex ?c . FILTER(STRSTARTS(STR(?c), "02013L0034-"))
-  } ORDER BY DESC(?c) LIMIT 100
-  ```
-
-  The last eight digits are the date; the version that applied is the latest
-  one not after the date in question. If that is the one
-  `eurlex_consolidated` returns, use it. Otherwise its text is out of reach:
-  give the user the link
-  `https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02013L0034-20260318`
-  and say that you have not read it, or work from the original act and the
-  amending acts and say so.
-- **Offsets from `eurlex_structure` do not fit consolidated text.** They index
-  the OJ version. Page through the consolidated text with `next_offset`, or
-  jump by estimate and step until the article heading appears. The annexes
-  and amendment list make estimates rough.
+  later version is already published; tell the user when the wording matters,
+  and read it by passing a `date` on or after that one.
+- **The law on a given date:** `eurlex_consolidated` with `date`. Before the
+  act's first consolidation it returns an error naming that date; then work
+  from the OJ text (and say so).
+- **Reading one article:** `eurlex_structure` and `eurlex_fetch` take the
+  returned `consolidated_celex` (`02016R0679-20160504`). Outline that CELEX,
+  never the original act: the original's offsets do not fit consolidated text.
 - **"No consolidated version available"** means either that there is none
   (often because the act was never amended) or that one exists but "could not
   be retrieved" (e.g. 32003L0088). The message shows which. In the second
