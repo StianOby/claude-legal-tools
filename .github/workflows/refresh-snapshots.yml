@@ -1,6 +1,6 @@
 name: Refresh data snapshots
 
-# Weekly refresh of the data the skills fetch from this repository rather
+# Monthly refresh of the data the skills fetch from this repository rather
 # than ship (snapshots.json; currently the untc treaty index in data/untc/).
 # The result is pushed straight to main: a data-only commit outside
 # plugins/ needs no plugin bump and no Desktop sync, so it does not go
@@ -9,7 +9,9 @@ name: Refresh data snapshots
 # job then fails instead of committing a partial index.
 on:
   schedule:
-    - cron: "41 4 * * 1"   # Mondays, before the weekly validate run
+    # Monthly: the UN Secretary-General takes on new treaties only 3-4 times
+    # a year, and a lookup that misses rebuilds an old index live anyway.
+    - cron: "41 4 1 * *"   # the 1st of each month
   workflow_dispatch:
 
 permissions:
@@ -43,5 +45,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           count=$(python3 -c "import json; print(len(json.load(open('data/untc/index.json'))['treaties']))")
           git commit -m "untc: refresh untc-index snapshot ($(date -u +%F), $count records)" \
-                     -m "Weekly run of .github/workflows/refresh-snapshots.yml."
+                     -m "Monthly run of .github/workflows/refresh-snapshots.yml."
           git push origin HEAD:main

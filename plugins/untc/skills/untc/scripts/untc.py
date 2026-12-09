@@ -69,12 +69,12 @@ UNTS_DIR = CACHE_DIR / "unts"
 VOLUMES_DIR = UNTS_DIR / "volumes"
 INDEX_PATH = CACHE_DIR / "index.json"
 # The MTDSG chapter index, kept in the repository (data/untc/) and refreshed
-# there weekly by .github/workflows/refresh-snapshots.yml, so the plugin
+# there monthly by .github/workflows/refresh-snapshots.yml, so the plugin
 # ships no copy and needs no release for a data update.
 INDEX_URL = ("https://raw.githubusercontent.com/StianOby/claude-legal-tools/main/"
              "data/untc/index.json")
 # A local index older than this is replaced by the repository's when that
-# one is newer (the weekly refresh keeps it within about a week).
+# one is newer (the monthly refresh keeps it within about a month).
 INDEX_SYNC_DAYS = 3
 
 BASE = "https://treaties.un.org"
