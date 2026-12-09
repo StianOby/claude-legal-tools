@@ -171,10 +171,15 @@ checks for a real PDF and reports "no MTDSG status document at …".
   CLI says which pages, and their text must be read from the PDF.
 - Only the English chapter index is harvested for name lookup; the
   `lookup` fuzzy match is title-based. The index lives in the repository
-  (`data/untc/index.json`), refreshed weekly by a GitHub Action; the CLI
+  (`data/untc/index.json`), refreshed monthly by a GitHub Action; the CLI
   fetches it on first use and again when its copy is over 3 days old, and
-  `lookup` rebuilds it live when a miss could be a newer treaty. Use
-  `index --refresh` to rebuild it by hand.
+  `lookup` rebuilds it live when a miss could be a newer treaty and the
+  index is over 70 days old. A treaty deposited since the index was made
+  is found in the depositary notifications of the last six months, which
+  `lookup` reads before answering NO MATCH. The chapter pages leave some
+  treaties out (UN Regulations 184-186 and XIX-18-b in December 2026); the
+  index adds them from the full list of refs. Use `index --refresh` to
+  rebuild it by hand.
 - Structured extraction of the parties table and reservations into JSON
   is not implemented; the extracted status text is one row per state and
   greppable.

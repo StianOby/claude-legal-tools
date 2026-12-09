@@ -1,5 +1,5 @@
 {
-  "fetched_utc": "2026-12-09T09:04:56Z",
+  "fetched_utc": "2026-12-09T09:29:53Z",
   "source": "https://treaties.un.org/Pages/Treaties.aspx",
   "chapters": [
     1,
@@ -4757,6 +4757,34 @@
       "subchapter": "",
       "title": "Agreement on Succession Issues",
       "place_date": "Vienna, 29 June 2001"
+    },
+    {
+      "ref": "XI-B-16-184",
+      "chapter_int": 11,
+      "subchapter": "B",
+      "title": "United Nations Regulation No. 184. Uniform provisions concerning the approval of motor vehicles and their components with regard to the safetyrelated performance of vehicles and systems fuelled with liquefied hydrogen",
+      "place_date": "Geneva, 26 June 2026"
+    },
+    {
+      "ref": "XI-B-16-185",
+      "chapter_int": 11,
+      "subchapter": "B",
+      "title": "United Nations Regulation No. 185. Uniform provisions concerning the approval of motor vehicles with regard to their Automated Driving Systems",
+      "place_date": "Geneva, 19 June 2026"
+    },
+    {
+      "ref": "XI-B-16-186",
+      "chapter_int": 11,
+      "subchapter": "B",
+      "title": "United Nations Regulation No. 186. Uniform provisions concerning the approval of tyres with regard to abrasion performance",
+      "place_date": "Geneva, 26 June 2026"
+    },
+    {
+      "ref": "XIX-18-b",
+      "chapter_int": 19,
+      "subchapter": "",
+      "title": "Extension of the International Sugar Agreement, 1977*",
+      "place_date": "Geneva, 21 May 1982"
     }
   ]
 }

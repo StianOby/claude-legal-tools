@@ -134,7 +134,7 @@ plugin** (since 2026-12-09). The untc index lives in `data/untc/index.json`,
 outside `plugins/`; `untc.py` downloads it from `main` on GitHub (and falls
 back to a live build), so a data update needs no plugin version bump and
 reaches users at once. `.github/workflows/refresh-snapshots.yml` refreshes
-every snapshot with a `refresh` command weekly (Mondays) through
+every snapshot with a `refresh` command monthly (the 1st) through
 `snapshots.py refresh --all` and pushes the result straight to `main`: a
 data-only commit outside `plugins/` needs no Desktop sync, so the PR rule
 does not apply to it. A data file shipped inside a plugin goes stale
@@ -145,8 +145,8 @@ being worked on:
 
 1. **At the start of any session that will change files under `plugins/`,
    run `.github/scripts/snapshots.py check`.** CI runs the same
-   check and prints a warning for anything older than `max_age_days` (30);
-   it does not block. With the weekly job working, a stale snapshot means
+   check and prints a warning for anything older than `max_age_days` (35);
+   it does not block. With the monthly job working, a stale snapshot means
    the job has failed: look at its last run before refreshing by hand.
 2. If a snapshot is stale and has a `refresh` command, refresh it with
    `.github/scripts/snapshots.py refresh <name>` (or `--all`). The script
@@ -168,7 +168,9 @@ being worked on:
 must never miss a newer treaty or party because a skill read old data. So a
 skill that ships a snapshot must, at runtime, either refresh it from the live
 source before relying on it for "not found" (untc: a miss on an index
-older than 7 days rebuilds it), or read the live source directly (ets fetches
+older than 70 days rebuilds it; the maintainer accepts an index up to two
+months old for treaties, which are deposited only 3-4 times a year), or
+read the live source directly (ets fetches
 its index live on first use; eu-agreements-treaties reads the party list from
 the live search form).
 If it cannot refresh, it must print a `COVERAGE WARNING` with the snapshot's

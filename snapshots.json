@@ -1,6 +1,6 @@
 {
   "_comment": "Checked-in data fetched from live sources. `.github/scripts/snapshots.py check` warns when one is older than max_age_days; see CLAUDE.md → 'Cached data snapshots'.",
-  "max_age_days": 30,
+  "max_age_days": 35,
   "snapshots": [
     {
       "name": "untc-index",
@@ -10,7 +10,7 @@
       "count_key": "treaties",
       "last_refreshed": "2026-12-09",
       "refresh": "d=$(mktemp -d) && UNTC_CACHE_DIR=$d python3 plugins/untc/skills/untc/scripts/untc.py index --refresh && cp \"$d/index.json\" data/untc/index.json",
-      "note": "Not shipped in the plugin: untc.py fetches it from main at runtime. Refreshed weekly by .github/workflows/refresh-snapshots.yml, which pushes to main directly (no plugin bump needed)."
+      "note": "Not shipped in the plugin: untc.py fetches it from main at runtime. Refreshed monthly by .github/workflows/refresh-snapshots.yml, which pushes to main directly (no plugin bump needed)."
     }
   ]
 }

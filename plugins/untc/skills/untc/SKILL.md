@@ -101,8 +101,8 @@ Concrete invocations Claude should use:
 
 Available subcommands (`python3 scripts/untc.py --help` shows all):
 
-- `lookup <query>` — find a treaty by title or acronym, in three steps:
-  1. **MTDSG index** (from the skill's repository, refreshed weekly; ~675 treaties deposited with the UN
+- `lookup <query>` — find a treaty by title or acronym, in four steps:
+  1. **MTDSG index** (from the skill's repository, refreshed monthly; ~675 treaties deposited with the UN
      Secretary-General). Known acronyms (ICCPR, OPCAT, CRPD-OP, UNCLOS,
      Paris Agreement, ...) resolve directly; UNTS-only treaties in the
      built-in list (NPT, Geneva Conventions, NATO, Chicago Convention, ...)
@@ -116,16 +116,27 @@ Available subcommands (`python3 scripts/untc.py --help` shows all):
      These have no status document — with one exception the script guards
      against: a treaty deposited with the Secretary-General *after* the
      index was built. So when a multilateral hit was concluded after the
-     index date and the index is older than 7 days, `lookup` rebuilds the
+     index date and the index is older than 70 days, `lookup` rebuilds the
      index first and reports the MTDSG entry if there is one. If it could
      not rebuild, the hit carries a `CAUTION` line: check its depositary
      with `unts-details` before telling the user it has no status
      document.
-  3. **Both miss → the index is rebuilt** if older than 7 days (about a
+  3. **Both miss → the index is rebuilt** if older than 70 days (about a
      minute; this is the case of a treaty newly deposited with the
      Secretary-General and not yet in force, which is not yet registered
      in the UNTS), then searched again.
-  `NO MATCH` means none of the three found it; it names the index date.
+  4. **Still no hit → the Secretary-General's depositary notifications of
+     the last six months** (about 3.5 s). A treaty deposited since the index
+     was made shows up there from its first action (adoption, signature),
+     before it is in the index or the UNTS. A hit is printed as `Not in the
+     MTDSG index …, but in the Secretary-General's depositary
+     notifications`, with its ref, its latest notification and
+     `untc.py status <ref>`: use that ref from then on (`fetch` by name will
+     not find it until the index has it).
+  `NO MATCH` means none of these found it; it names the index date and
+  says whether the notifications were searched (if their page could not
+  be read, stderr says so: then a treaty deposited since the index date
+  may be missing — tell the user).
   Any titles listed under it merely share a word. If stderr has a
   `COVERAGE WARNING` (the rebuild failed), tell the user that treaties
   deposited after that date may be missing — never present an old index's
@@ -190,15 +201,17 @@ Available subcommands (`python3 scripts/untc.py --help` shows all):
 - `show <ref> [--kind status|text] [--lang ..]` / `show --vol N --reg M`
   — print a previously cached extracted-text file.
 - `index [--refresh]` — rebuild the chapter index (about 35 page
-  fetches, 1–2 min). Not needed for normal use: the index (about 675
+  fetches, 1–2 min). Not needed for normal use: the index (about 680
   treaties incl. optional protocols and all of chapter XI) is fetched from
-  the skill's GitHub repository, where it is refreshed weekly, and built
-  from treaties.un.org only when GitHub cannot be reached.
+  the skill's GitHub repository, where it is refreshed monthly, and built
+  from treaties.un.org only when GitHub cannot be reached. It holds the
+  chapter pages' lists plus the treaties those pages leave out (found in
+  the full list of refs; their titles come from their status documents).
 
 ## Cache layout
 
 ```
-~/.cache/untc/index.json                             # title -> ref index (from the repository, refreshed weekly)
+~/.cache/untc/index.json                             # title -> ref index (from the repository, refreshed monthly)
 ~/.cache/untc/treaties/<chapter>/<ref>/meta.json     # parsed metadata (English; meta.fr.json for French)
 ~/.cache/untc/treaties/<chapter>/<ref>/status.en.pdf
 ~/.cache/untc/treaties/<chapter>/<ref>/status.en.txt
