@@ -145,12 +145,34 @@ if shutil.which("python3"):
     (served / "big.bin").write_bytes(b"something else")
     (served / "tool.py").write_text("print('hi')\n", encoding="utf-8")
     shutil.rmtree(home / ".clt", ignore_errors=True)
-    genv = {**env, "CLT_RAW_BASE": (tmp / "served").as_uri()}
+    api = tmp / "api"   # stands in for api.github.com/repos/<owner>/<repo>
+    (api / "git" / "blobs").mkdir(parents=True)
+    genv = {**env, "CLT_RAW_BASE": (tmp / "served").as_uri(), "CLT_API_BASE": api.as_uri()}
     cmd = subprocess.run([BASH, str(PACK), str(skill)], capture_output=True, text=True, env=genv).stdout
     r5 = subprocess.run([BASH], input=cmd, capture_output=True, text=True, env=genv)
     check("exit 3", r5.returncode, 3)
     check("names the file", "big.bin" in r5.stdout, True)
     check("nothing left under $HOME/.clt", list((home / ".clt").glob("*")) if (home / ".clt").exists() else [], [])
+
+    print("GitHub mode: a file that differs on main is fetched by its git hash")
+    import hashlib
+    data = (skill / "scripts" / "big.bin").read_bytes()
+    blob = hashlib.sha1(b"blob %d" % len(data) + bytes([0]) + data).hexdigest()
+    check("manifest carries the git blob hash", blob in cmd, True)
+    (api / "git" / "blobs" / blob).write_bytes(data)
+    r7 = subprocess.run([BASH], input=cmd, capture_output=True, text=True, env=genv)
+    check("exit 0", r7.returncode, 0)
+    check("says one file came by hash", "1 file(s) differ from main" in r7.stdout, True)
+    last = r7.stdout.strip().splitlines()[-1]
+    check("READY", last.startswith("READY "), True)
+    run = host_path(last.split(" ", 1)[1])
+    check("the right bytes", (run / "scripts" / "big.bin").read_bytes() == data, True)
+    shutil.rmtree(home / ".clt", ignore_errors=True)
+
+    print("GitHub mode: a blob with other content is refused")
+    (api / "git" / "blobs" / blob).write_bytes(b"tampered")
+    r8 = subprocess.run([BASH], input=cmd, capture_output=True, text=True, env=genv)
+    check("exit 3", r8.returncode, 3)
 else:
     print("  skip (no python3)")
 
