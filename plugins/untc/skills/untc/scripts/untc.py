@@ -68,7 +68,14 @@ TREATIES_DIR = CACHE_DIR / "treaties"
 UNTS_DIR = CACHE_DIR / "unts"
 VOLUMES_DIR = UNTS_DIR / "volumes"
 INDEX_PATH = CACHE_DIR / "index.json"
-SEED_INDEX = SKILL_ROOT / "cache" / "index.json"
+# The MTDSG chapter index, kept in the repository (data/untc/) and refreshed
+# there weekly by .github/workflows/refresh-snapshots.yml, so the plugin
+# ships no copy and needs no release for a data update.
+INDEX_URL = ("https://raw.githubusercontent.com/StianOby/claude-legal-tools/main/"
+             "data/untc/index.json")
+# A local index older than this is replaced by the repository's when that
+# one is newer (the weekly refresh keeps it within about a week).
+INDEX_SYNC_DAYS = 3
 
 BASE = "https://treaties.un.org"
 USER_AGENT = (
@@ -430,12 +437,35 @@ def parse_chapter_index(page_html, chapter_int):
     return out
 
 
+def _fetch_repo_index():
+    """The index kept in the repository, or None when it cannot be had
+    (no network to GitHub, or not a usable index)."""
+    try:
+        req = urllib.request.Request(INDEX_URL, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+    if not isinstance(payload, dict) or not payload.get("treaties"):
+        return None
+    return payload
+
+
 def _seed_index_if_needed():
-    """Copy the bundled snapshot to the cache dir if no live index exists yet."""
-    if _has_content(INDEX_PATH) or not SEED_INDEX.exists():
+    """Put the repository's index in the cache dir when there is none yet, or
+    when the local one is more than INDEX_SYNC_DAYS old and the repository's
+    is newer. Without GitHub the local index (if any) stays; with no index
+    at all, build_index() crawls treaties.un.org."""
+    local = _read_json(INDEX_PATH) if _has_content(INDEX_PATH) else None
+    if local and index_age_days(local) <= INDEX_SYNC_DAYS:
+        return
+    remote = _fetch_repo_index()
+    if not remote:
+        return
+    if local and (remote.get("fetched_utc") or "") <= (local.get("fetched_utc") or ""):
         return
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(str(SEED_INDEX), str(INDEX_PATH))
+    _write_json(INDEX_PATH, remote)
 
 
 def build_index(*, refresh=False, polite_delay=0.4,
@@ -508,11 +538,15 @@ def build_index(*, refresh=False, polite_delay=0.4,
 
 def load_index():
     _seed_index_if_needed()
-    if not _has_content(INDEX_PATH):
-        raise SystemExit(
-            "no cached index - run `untc.py index` first to build it."
-        )
-    return _read_json(INDEX_PATH)
+    if _has_content(INDEX_PATH):
+        return _read_json(INDEX_PATH)
+    print("the MTDSG index could not be fetched from GitHub - building it from "
+          "treaties.un.org (about a minute) ...", file=sys.stderr)
+    try:
+        return build_index(refresh=True)
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise SystemExit("no MTDSG index: neither GitHub nor treaties.un.org could be "
+                         "reached (%s). Retry later; `untc.py index` builds it." % e)
 
 
 # A title search that finds nothing rebuilds an index older than this before

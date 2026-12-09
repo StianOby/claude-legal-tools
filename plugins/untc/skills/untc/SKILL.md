@@ -102,7 +102,7 @@ Concrete invocations Claude should use:
 Available subcommands (`python3 scripts/untc.py --help` shows all):
 
 - `lookup <query>` — find a treaty by title or acronym, in three steps:
-  1. **MTDSG index** (bundled, ~670 treaties deposited with the UN
+  1. **MTDSG index** (from the skill's repository, refreshed weekly; ~675 treaties deposited with the UN
      Secretary-General). Known acronyms (ICCPR, OPCAT, CRPD-OP, UNCLOS,
      Paris Agreement, ...) resolve directly; UNTS-only treaties in the
      built-in list (NPT, Geneva Conventions, NATO, Chicago Convention, ...)
@@ -190,14 +190,15 @@ Available subcommands (`python3 scripts/untc.py --help` shows all):
 - `show <ref> [--kind status|text] [--lang ..]` / `show --vol N --reg M`
   — print a previously cached extracted-text file.
 - `index [--refresh]` — rebuild the chapter index (about 35 page
-  fetches, 1–2 min). Not needed for normal use: the bundled snapshot
-  (`cache/index.json`, 670 treaties incl. optional protocols and all of
-  chapter XI) is seeded automatically.
+  fetches, 1–2 min). Not needed for normal use: the index (about 675
+  treaties incl. optional protocols and all of chapter XI) is fetched from
+  the skill's GitHub repository, where it is refreshed weekly, and built
+  from treaties.un.org only when GitHub cannot be reached.
 
 ## Cache layout
 
 ```
-~/.cache/untc/index.json                             # title -> ref index (seeded from the bundled snapshot)
+~/.cache/untc/index.json                             # title -> ref index (from the repository, refreshed weekly)
 ~/.cache/untc/treaties/<chapter>/<ref>/meta.json     # parsed metadata (English; meta.fr.json for French)
 ~/.cache/untc/treaties/<chapter>/<ref>/status.en.pdf
 ~/.cache/untc/treaties/<chapter>/<ref>/status.en.txt
@@ -241,7 +242,7 @@ is known. The index is only used for name-based `lookup` / `fetch`.
    `status` or `fetch` directly.
 2. **If only a name is given**, use `fetch "<name>"` or `lookup
    "<name>"`. Acronyms resolve through the alias table; other names
-   through the bundled index. If `fetch` reports the name as ambiguous,
+   through the MTDSG index. If `fetch` reports the name as ambiguous,
    pick the right ref from its candidate list.
 3. **Prefer reading `meta.json` for factual questions** (parties count,
    entry into force, registration number) — it's already parsed.

@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "untc" / "skills" / "untc" / "scripts"))
 
 import untc  # noqa: E402
+untc._fetch_repo_index = lambda: None   # offline: never ask GitHub for the index
 
 failures = []
 

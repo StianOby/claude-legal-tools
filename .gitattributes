@@ -1,3 +1,8 @@
+# Every text file is checked out with LF on every platform, whatever
+# core.autocrlf says (Git for Windows defaults it to true). CRLF copies
+# broke test zips, byte-compared shared copies and the git blob hashes the
+# local route fetches by (2026-12-09). Binary files are detected and left alone.
+* text=auto eol=lf
 # Shell scripts must keep LF even in a Windows checkout (bash chokes on CR).
 *.sh text eol=lf
 # Shared files and their copies inside plugins must be byte-identical on

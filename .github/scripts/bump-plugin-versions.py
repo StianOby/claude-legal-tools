@@ -65,7 +65,7 @@ def bump(name: str, part: str, base) -> str:
     text = manifest.read_text(encoding="utf-8")
     old = json.loads(text)["version"]
     new = bumped(old, part)
-    manifest.write_text(text.replace(f'"version": "{old}"', f'"version": "{new}"', 1), encoding="utf-8")
+    manifest.write_text(text.replace(f'"version": "{old}"', f'"version": "{new}"', 1), encoding="utf-8", newline="\n")
     patterns = [
         (re.compile(r'(\bVERSION = ")' + re.escape(old) + '"'), r"\g<1>" + new + '"'),
         (re.compile(r"(\b" + re.escape(name) + r"-skill/)" + re.escape(old) + r"\b"), r"\g<1>" + new),
@@ -85,7 +85,7 @@ def bump(name: str, part: str, base) -> str:
             for pat, repl in patterns:
                 out = pat.sub(repl, out)
         if out != src:
-            path.write_text(out, encoding="utf-8")
+            path.write_text(out, encoding="utf-8", newline="\n")
             touched.append(rel)
     print(f"{name}: {old} -> {new}" + (f" ({', '.join(touched)})" if touched else ""))
     return new
