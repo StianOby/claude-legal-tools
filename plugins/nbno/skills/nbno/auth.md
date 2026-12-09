@@ -125,11 +125,17 @@ item's page shows a dialog:
 
 > *Ved å klikke OK vil du foreta et tidsbegrenset digitalt lån*  — **OK** / **Avbryt**
 
-> **Never click OK yourself.** It accepts the loan terms on the user's behalf
-> and consumes one of the item's four licences for a limited period. Navigate
-> the pane to the item page, tell the user what the dialog is and that
-> clicking OK takes a loan in their name, wait, then check
-> `__nb.loanStatus("<id>")`.
+Since December 2026 the dialog also has a checkbox that must be ticked
+before OK works: *"Jeg bekrefter med dette at min bruk er til forsknings- og
+dokumentasjonsformål"* (the user declares research or documentation use,
+under §§ 1-10a/1-10b of the regulation to the copyright act).
+
+> **Never tick the box or click OK yourself.** The box is the user's own
+> declaration, and OK accepts the loan terms on their behalf and consumes
+> one of the item's four licences for a limited period. Navigate the pane
+> to the item page, tell the user what the dialog is, that the box declares
+> research or documentation use and that OK takes a loan in their name,
+> wait, then check `__nb.loanStatus("<id>")`.
 
 Tell the user an item needs a loan *before* they decide, not after.
 
@@ -193,13 +199,17 @@ Never shuttle page images through the browser.
    > and `loanStatus()` see only what the app asks **after** the paste.
 3. **Check the session.** `await __nb.status()` →
    `{loggedIn, loginProvider, displayName, ip, seenMinutesAgo, note}`.
-   - `loggedIn: true` → logged in (from the app's own `/me/v1` answer).
-   - `loggedIn: null` → nothing seen since the paste. **This is not
-     "logged out"**: the app asked nb.no before the helper was there, and
-     turning pages does not make it ask again (page images carry no
-     login). Ask the user to do something in the app *without reloading*,
-     such as a search in the site's search field or opening the item from
-     the results, then call `status()` again. `loggedIn` is never `false`.
+   - `loggedIn: true` → logged in: the app has sent a signed request to
+     nb.no's API since the paste (it signs them only for a logged-in
+     user). `loginProvider` is usually `null`: the app asks `/me/v1` only
+     when it starts, before any paste.
+   - `loggedIn: null` → no signed request seen since the paste. **This is
+     not "logged out"**: turning pages does not make the app ask (page
+     images carry no login). Ask the user to do something in the app
+     *without reloading*, such as a search in the site's search field or
+     opening the item from the results, then call `status()` again. Still
+     `null` after that → the user is most likely not logged in: ask them
+     to log in. `loggedIn` is never `false`.
    - Not logged in, and the item needs it (the loan) → *"Logg inn på nb.no
      i browser-panelet (Feide). Si fra når du er inne."* In the same
      message, tell the user how to show the pane if it is hidden:
@@ -234,10 +244,10 @@ Never shuttle page images through the browser.
    It waits up to 5 s for the app to read the item.
    - `verified: true` and `TAKENBYCURRENTUSER` → the loan is active.
    - `verified: true` (`source: "app"`) and anything else → no loan: ask
-     the user to click **OK** in the dialog (*"Ved å klikke OK vil du
-     foreta et tidsbegrenset digitalt lån"*), then poll again; the app
-     reads the item again when the loan is taken. **Never click OK
-     yourself.**
+     the user to tick the research-use box and click **OK** in the dialog
+     (*"Ved å klikke OK vil du foreta et tidsbegrenset digitalt lån"*), then
+     poll again; the app reads the item again when the loan is taken.
+     **Never tick the box or click OK yourself.**
    - `verified: false` → the app has not read the item since the paste.
      Ask the user whether they hold the loan (they see the dialog, or the
      book opens in the viewer), and take their word.

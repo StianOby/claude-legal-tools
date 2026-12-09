@@ -142,7 +142,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.2.2"
+VERSION = "2.2.3"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -1968,6 +1968,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="Skip the accessInfo and image-probe checks (not the "
                          "loan check for legal-deposit items).")
     args = ap.parse_args(argv)
+    # Line by line, so a refusal on stderr comes after the log lines that
+    # led to it when both go to one pipe.
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(line_buffering=True)
+        except (ValueError, OSError):
+            pass
     if args.start is not None and args.start < 1:
         ap.error("--start must be 1 or more")
     if args.stop is not None and args.stop < (args.start or 1):
@@ -2000,8 +2007,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         args.shrink = not args.no_ocr
 
     canonical = normalise_id(args.id)
+    # Created only once the access checks have passed: a refused item
+    # leaves no empty folder behind (Cowork test, 2026-12-09).
     out_dir = Path(args.out).expanduser().resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
 
     # Pin pip --target installs to the workspace so they survive across bash
     # invocations in Cowork (~/.local/ is wiped, outputs/ is not).
@@ -2098,6 +2106,7 @@ def main(argv: Optional[List[str]] = None) -> int:
               + (f", offset {args.page_offset:+d}" if args.page_offset else "")
               + "); the first and last page are checked after the download.")
 
+    out_dir.mkdir(parents=True, exist_ok=True)
     base = compute_basename(book)
     if page_range:
         # A partial copy must not overwrite (or be mistaken for) the full book.

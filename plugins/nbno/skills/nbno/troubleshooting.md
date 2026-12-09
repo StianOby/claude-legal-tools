@@ -93,13 +93,14 @@ at the end of `SKILL.md`.
   Norwegian. Tell the user. The one non-geo case that looks similar is a
   legal-deposit item nb.no no longer serves outside its viewer (above).
 - *`__nb.status()` says `loggedIn: null` although the user is logged in.*
-  The helper sees only what nb.no's app asks after the paste (Keycloak,
-  December 2026; no token or cookie is readable), and the app asked before.
-  Turning pages does not help: page images carry no login. Make sure the
-  helper was pasted after the last navigation, then ask the user to do
-  something in the app without reloading (a search, or opening the item
-  from the results) and call `status()` again. It never answers `false`:
-  do not tell the user they are logged out.
+  The helper sees only the app's signed requests after the paste
+  (Keycloak, December 2026; no token or cookie is readable). Turning pages
+  does not help: page images carry no login. Make sure the helper was
+  pasted after the last navigation, then ask the user to do something in
+  the app without reloading (a search, or opening the item from the
+  results) and call `status()` again. It never answers `false`; if it stays
+  `null`, ask the user whether they are logged in rather than telling them
+  they are not.
 - *Empty PDF / no images downloaded.* For `digibok` / Bokhylla content this
   is almost always a geo issue (check `accessAllowedFrom` first) or, for
   FEIDE-licensed items, a missing digital loan — go to `SKILL.md` Step 0, or `SKILL.md` Step 2 if

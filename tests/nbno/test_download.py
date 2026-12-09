@@ -442,6 +442,13 @@ check("no confirmation: refused, nothing downloaded",
       ("own digital loan" in str(rc), calls), (True, []))
 rc, _ = run_main("--force-auth")
 check("--force-auth does not skip the loan", "own digital loan" in str(rc), True)
+fresh = Path(tempfile.mkdtemp()) / "never"
+try:
+    with redirect_stdout(io.StringIO()):
+        zb.main(["--id", "digibok_2026030948010", "--out", str(fresh), "--download-only"])
+except SystemExit:
+    pass
+check("a refused item leaves no --out folder behind", fresh.exists(), False)
 rc, log = run_main("--loan-confirmed")
 check("--loan-confirmed: downloads", (rc, len(calls)), (0, 1))
 check("... and says it relied on the loan", "the user holds one" in log, True)

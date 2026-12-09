@@ -18,8 +18,9 @@
 // token is of no use outside the app, and none is read here. What the
 // helper can see are the app's own requests and the answers nb.no sends
 // back to them: on paste it wraps fetch and XMLHttpRequest and keeps, from
-// requests that carried the app's Authorization header, the answer of
-// https://api.nb.no/me/v1 (who is logged in) and of the catalogue record
+// requests that carried the app's Authorization header: that such a
+// request was made (someone is logged in), the answer of
+// https://api.nb.no/me/v1 when the app asks it, and the catalogue record
 // of an item (its accessInfo, with the user's loan). That only works on an
 // nbweb page (an item page, search), where the app runs, and only for
 // requests the app makes after the paste.
@@ -32,7 +33,7 @@
 // version already in the tab — pasted before a skill update — is replaced,
 // dropping its cache; the same version is left alone.
 (() => {
-  const HELPER_VERSION = '2.2.2';
+  const HELPER_VERSION = '2.2.3';
   if (window.__nb && window.__nb.VERSION === HELPER_VERSION) return;
 
   const ME = 'https://api.nb.no/me/v1';
@@ -48,6 +49,9 @@
     const u = String(url || '');
     return u.indexOf(ME) === 0 || u.indexOf(ITEMS) === 0;
   };
+  // Any request the app signs for nb.no's API: it carries the app's
+  // Authorization header only when someone is logged in.
+  const isApi = (url) => String(url || '').indexOf('https://api.nb.no/') === 0;
   const parse = (body) => {
     try {
       return typeof body === 'string' ? JSON.parse(body) : body;
@@ -71,6 +75,7 @@
         authed = hasAuth(init && init.headers) || hasAuth(input && input.headers);
       } catch (e) { /* never break the page's own request */ }
       const pending = origFetch.apply(this, arguments);
+      if (authed && isApi(url)) report(url, true, null);
       if (authed && wanted(url)) {
         // A copy of the response, so the app still reads its own body.
         pending.then((res) => (res.ok ? res.clone().text() : null))
@@ -104,7 +109,10 @@
     };
     XP.setRequestHeader = function (name, value) {
       try {
-        if (String(name).toLowerCase() === 'authorization' && value) this.__nbAuthed = true;
+        if (String(name).toLowerCase() === 'authorization' && value) {
+          this.__nbAuthed = true;
+          if (isApi(this.__nbUrl)) report(this.__nbUrl, true, null);
+        }
       } catch (e) { /* as above */ }
       return origSet.apply(this, arguments);
     };
@@ -159,21 +167,29 @@
     // --- what the app was told ---------------------------------------------
 
     let me = null;          // {json, at}: the app's own /me/v1 answer
+    let signedAt = null;    // when the app last sent a signed API request
     const records = {};     // id -> {accessInfo, at}: the app's catalogue answers
 
-    // Called by the tap with an answer to a request the app made with its
-    // own credentials. Manifests and searches under ITEMS are not item
+    // Called by the tap for a request the app made with its own credentials
+    // (json null: only that it was made). The app calls /me/v1 only when it
+    // starts, before any paste, so a signed request is the usual sign of a
+    // login (Cowork test, 2026-12-09). The app reads items by their opaque
+    // hash (catalog/v1/items/<hash>), so the record's own identifiers name
+    // the item, not the URL. Manifests and other sub-paths are not item
     // records: only a record with accessInfo is kept.
     function _saw(url, authed, json) {
-      if (!authed || !json || typeof json !== 'object') return;
+      if (!authed) return;
+      signedAt = Date.now();
+      if (!json || typeof json !== 'object') return;
       if (url.indexOf(ME) === 0) {
         me = { json: json, at: Date.now() };
         return;
       }
-      const id = normId(url.slice(ITEMS.length).split('?')[0].split('/')[0]);
-      if (id && json.accessInfo && url.slice(ITEMS.length).split('?')[0].indexOf('/') === -1) {
-        records[id] = { accessInfo: json.accessInfo, at: Date.now() };
-      }
+      if (url.indexOf(ITEMS) !== 0 || !json.accessInfo) return;
+      if (url.slice(ITEMS.length).split('?')[0].indexOf('/') !== -1) return;
+      const ids = (json.metadata && json.metadata.identifiers) || {};
+      const id = normId(ids.urn) || normId(json.id) || normId(url);
+      if (id) records[id] = { accessInfo: json.accessInfo, at: Date.now() };
     }
 
     const minutesAgo = (at) => Math.round((Date.now() - at) / 60000);
@@ -182,10 +198,11 @@
     const onAppPage = () => location.hostname === 'www.nb.no' &&
       ['/items/', '/search', '/nbweb/'].some((p) => location.pathname.indexOf(p) === 0);
 
-    const NOTHING_SEEN = 'Nothing seen from nb.no\'s app since the paste. This is not ' +
-      '"logged out": the app asked nb.no before the helper was there. Ask the user to do ' +
-      'something in the app without reloading the page (search in the site\'s search ' +
-      'field, or open the item from the results), then call again.';
+    const NOTHING_SEEN = 'No signed request from nb.no\'s app since the paste. This is not ' +
+      '"logged out": the app may not have asked nb.no since the helper was there. Ask the ' +
+      'user to do something in the app without reloading the page (search in the site\'s ' +
+      'search field, or open the item from the results), then call again. If it stays ' +
+      'null, the user is probably not logged in: ask them to log in.';
     const NOT_APP = 'Not on an nb.no item or search page, where the login lives: navigate to ' +
       'the item page, paste the helper again, ask the user to do something in the app ' +
       'and call again.';
@@ -210,22 +227,23 @@
 
     // --- public API --------------------------------------------------------
 
-    // Who is nb.no serving this browser as, according to the app's own
-    // /me/v1 answer since the paste? loggedIn is true when that answer names
-    // a login provider, else null: nothing seen yet, which is not "logged
-    // out" (follow `note`). It is never false. `ip` is the browser's egress
-    // IP, from the helper's own request.
+    // Is someone logged in, by what the app did since the paste? loggedIn is
+    // true when the app sent a signed API request (or its /me/v1 answer
+    // names a login provider), else null: nothing seen yet, which is not
+    // "logged out" (follow `note`). It is never false. loginProvider and
+    // displayName come only from an app /me/v1 answer, usually absent. `ip`
+    // is the browser's egress IP, from the helper's own request.
     async function status() {
       const r = await getJson(ME);
       const ip = r.json ? r.json.ip || null : null;
       const j = me ? me.json : {};
       const out = {
-        loggedIn: j.loginProvider ? true : null,
+        loggedIn: signedAt || j.loginProvider ? true : null,
         loginProvider: j.loginProvider || null,
         displayName: j.displayName || null,
         roles: j.roles || null,
         ip: ip,
-        seenMinutesAgo: me ? minutesAgo(me.at) : null,
+        seenMinutesAgo: signedAt ? minutesAgo(signedAt) : null,
       };
       if (!out.loggedIn) out.note = onAppPage() ? NOTHING_SEEN : NOT_APP;
       return out;

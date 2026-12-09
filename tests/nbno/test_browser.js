@@ -36,7 +36,8 @@ function page({ pathname = '/items/URN:NBN:no-nb_' + ID, me = {}, item = {}, ano
     let body;
     if (String(url).indexOf('https://api.nb.no/me/v1') === 0) body = Object.assign({ ip: '1.2.3.4' }, auth ? me : {});
     else if (String(url).indexOf('https://api.nb.no/catalog/v1/items/') === 0) {
-      body = { metadata: { title: 'T' }, accessInfo: Object.assign({ accessAllowedFrom: 'NB' }, auth ? item : anonItem) };
+      body = { id: 'abc123hash', metadata: { title: 'T', identifiers: { urn: 'URN:NBN:no-nb_' + ID } },
+               accessInfo: Object.assign({ accessAllowedFrom: 'NB' }, auth ? item : anonItem) };
     } else body = {};
     const res = { ok: true, status: 200, json: () => Promise.resolve(body),
                   text: () => Promise.resolve(JSON.stringify(body)) };
@@ -132,6 +133,33 @@ const APP = { headers: { Authorization: 'DPoP x', DPoP: 'proof' } };
     check('verified', l.verified, true);
     check('from the app', l.source, 'app');
     check('loan seen', l.legalDepositReservationStatus, 'TAKENBYCURRENTUSER');
+  }
+
+  console.log('loanStatus(): the app reads the item by its opaque hash (2026-12-09)');
+  {
+    const { ctx } = page();
+    const x = new ctx.XMLHttpRequest();
+    x.open('GET', 'https://api.nb.no/catalog/v1/items/8326363fb5ebbc471c4eb5302b8cacbf');
+    x.setRequestHeader('Authorization', 'DPoP x');
+    x.fireLoad(JSON.stringify({ id: '8326363fb5ebbc471c4eb5302b8cacbf',
+      metadata: { identifiers: { urn: 'URN:NBN:no-nb_' + ID } },
+      accessInfo: { accessAllowedFrom: 'NB', legalDepositReservationStatus: 'TAKENBYCURRENTUSER' } }));
+    const l = await ctx.__nb.loanStatus(ID, { waitMs: 0 });
+    check('found by the record\'s URN', [l.source, l.legalDepositReservationStatus], ['app', 'TAKENBYCURRENTUSER']);
+  }
+
+  console.log('status(): any signed API request means logged in (no /me/v1 call)');
+  {
+    const { ctx } = page();
+    const x = new ctx.XMLHttpRequest();
+    x.open('GET', 'https://api.nb.no/catalog/v1/legaldeposit/reservation/abc');
+    x.setRequestHeader('Authorization', 'DPoP x');
+    const s = await ctx.__nb.status();
+    check('loggedIn true', s.loggedIn, true);
+    check('provider unknown', s.loginProvider, null);
+    const { ctx: c2 } = page();
+    await c2.fetch('https://example.org/x', APP);
+    check('another host does not count', (await c2.__nb.status()).loggedIn, null);
   }
 
   console.log('loanStatus(): the app\'s manifest request is not an item record');

@@ -165,9 +165,10 @@ app's requests **after the paste**, so **work on the item page**, not
    tell the user in one sentence and ask them about the loan instead
    (`auth.md`, Fallback 3); `EVERYWHERE` items need no browser at all.
 3. **Session.** `await __nb.status()`. `loggedIn: true` → logged in.
-   `loggedIn: null` means nothing seen since the paste, **not** "logged
-   out": follow its `note` (ask the user to search or open the item in the
-   app without reloading; turning pages does not help) and call it again.
+   `loggedIn: null` means no signed request from the app since the paste,
+   **not** "logged out": follow its `note` (ask the user to search or open
+   the item in the app without reloading; turning pages does not help) and
+   call it again; still `null` → ask the user to log in.
    Not logged in → *"Logg inn på nb.no i browser-panelet (Feide). Si fra
    når du er inne."*, and in the same message: *"Ser du ikke panelet, trykk
    Ctrl+Shift+B (Mac: Cmd+Shift+B) i skrivebordsappen."* Block on this only
@@ -182,9 +183,11 @@ app's requests **after the paste**, so **work on the item page**, not
 5. **Geo.** `NORWAY`/`NB` → run the probes and follow **Routing** above.
 6. **Loan (`NB` only, always).** `await __nb.loanStatus("<id>")`.
    `verified: true` with `TAKENBYCURRENTUSER` → active. `verified: true`
-   and anything else → ask the user to click OK in the loan dialog on the
-   item page, then poll. **Never click OK yourself** — it takes one of the
-   item's four licences in the user's name. `verified: false` (the app has
+   and anything else → ask the user to tick the research-use box and click
+   OK in the loan dialog on the item page, then poll. **Never tick the box
+   or click OK yourself** — the box is the user's declaration of research or
+   documentation use, and OK takes one of the item's four licences in the
+   user's name. `verified: false` (the app has
    not read the item since the paste) → ask the user whether they hold the
    loan, and take their word. Either way the download then gets
    `--loan-confirmed`.
