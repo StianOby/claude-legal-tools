@@ -84,7 +84,7 @@ def fake_build(refresh=False, **kw):
 
 
 untc.build_index = fake_build
-write_index(30, [OLD_TREATY])
+write_index(100, [OLD_TREATY])
 out, err = lookup("marine biological diversity")
 check("rebuilt once", rebuilds, [True])
 check("found after the rebuild", "XXI-10" in out, True)
@@ -95,9 +95,17 @@ out, err = lookup("no such treaty zzqx")
 check("no rebuild", rebuilds, [])
 check("NO MATCH names the index date", "MTDSG index (as of " + stamp(0)[:10] in out, True)
 
+print("an index under the 70-day limit is not rebuilt on a miss (2026-12-09)")
+rebuilds.clear()
+write_index(40, [OLD_TREATY])
+out, err = lookup("no such treaty zzqx")
+check("limit is 70 days", untc.INDEX_MAX_AGE_DAYS, 70)
+check("no rebuild at 40 days", rebuilds, [])
+check("NO MATCH names the 40-day-old date", "MTDSG index (as of " + stamp(40)[:10] in out, True)
+
 print("a treaty outside MTDSG is found in UNTS, without rebuilding an old index")
 rebuilds.clear()
-write_index(30, [OLD_TREATY])
+write_index(100, [OLD_TREATY])
 UNTS_HITS["waiver of refunds"] = [{"reg": "I-37181", "title": "Agreement between Norway and Germany on the waiver of refunds",
                                    "objid": "080000028008dd46", "concluded": "28/05/1999", "eif": "31/03/2000",
                                    "type": "Bilateral"}]
@@ -121,14 +129,14 @@ UNTS_HITS["marine biodiversity"] = [{"reg": "I-58000", "title": NEW_IN_FORCE["ti
                                      "concluded": time.strftime("%d/%m/%Y", time.gmtime(time.time() - 5 * 86400)),
                                      "eif": "", "type": "Open Multilateral"}]
 rebuilds.clear()
-write_index(30, [OLD_TREATY])
+write_index(100, [OLD_TREATY])
 out, err = lookup("marine biodiversity")
 check("newer multilateral UNTS hit: index rebuilt", rebuilds, [True])
 check("… and reported as the MTDSG treaty, not 'Not in the MTDSG index'",
       ("XXI-10" in out, "Not in the MTDSG index" in out), (True, False))
 
 rebuilds.clear()
-write_index(30, [OLD_TREATY])
+write_index(100, [OLD_TREATY])
 UNTS_HITS["old multilateral"] = [dict(UNTS_HITS["waiver of refunds"][0], type="Closed Multilateral", concluded="01/02/1999")]
 out, err = lookup("old multilateral")
 check("multilateral concluded long before the index: no rebuild", rebuilds, [])
@@ -142,7 +150,7 @@ def offline_build(refresh=False, **kw):
 
 
 untc.build_index = offline_build
-write_index(30, [OLD_TREATY])
+write_index(100, [OLD_TREATY])
 out, err = lookup("marine biodiversity")
 check("failed rebuild: UNTS hit shown with a CAUTION and a coverage warning",
       ("CAUTION: I-58000" in out, "COVERAGE WARNING" in err), (True, True))
@@ -189,9 +197,9 @@ def failing_build(refresh=False, **kw):
 
 
 untc.build_index = failing_build
-write_index(30, [OLD_TREATY])
+write_index(100, [OLD_TREATY])
 out, err = lookup("marine biological diversity")
-check("coverage warning", "COVERAGE WARNING" in err and stamp(30)[:10] in err, True)
+check("coverage warning", "COVERAGE WARNING" in err and stamp(100)[:10] in err, True)
 
 print("a partial rebuild never shrinks the index")
 import importlib  # noqa: E402

@@ -116,12 +116,12 @@ Available subcommands (`python3 scripts/untc.py --help` shows all):
      These have no status document — with one exception the script guards
      against: a treaty deposited with the Secretary-General *after* the
      index was built. So when a multilateral hit was concluded after the
-     index date and the index is older than 7 days, `lookup` rebuilds the
+     index date and the index is older than 70 days, `lookup` rebuilds the
      index first and reports the MTDSG entry if there is one. If it could
      not rebuild, the hit carries a `CAUTION` line: check its depositary
      with `unts-details` before telling the user it has no status
      document.
-  3. **Both miss → the index is rebuilt** if older than 7 days (about a
+  3. **Both miss → the index is rebuilt** if older than 70 days (about a
      minute; this is the case of a treaty newly deposited with the
      Secretary-General and not yet in force, which is not yet registered
      in the UNTS), then searched again.

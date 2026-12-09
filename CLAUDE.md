@@ -168,7 +168,9 @@ being worked on:
 must never miss a newer treaty or party because a skill read old data. So a
 skill that ships a snapshot must, at runtime, either refresh it from the live
 source before relying on it for "not found" (untc: a miss on an index
-older than 7 days rebuilds it), or read the live source directly (ets fetches
+older than 70 days rebuilds it; the maintainer accepts an index up to two
+months old for treaties, which are deposited only 3-4 times a year), or
+read the live source directly (ets fetches
 its index live on first use; eu-agreements-treaties reads the party list from
 the live search form).
 If it cannot refresh, it must print a `COVERAGE WARNING` with the snapshot's

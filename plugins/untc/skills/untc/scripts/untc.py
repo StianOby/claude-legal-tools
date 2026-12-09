@@ -552,7 +552,12 @@ def load_index():
 # A title search that finds nothing rebuilds an index older than this before
 # answering NO MATCH: a treaty deposited since the index was made would
 # otherwise be reported as "not deposited with the Secretary-General".
-INDEX_MAX_AGE_DAYS = 7
+# 70 days: the repository's index is refreshed monthly and the
+# Secretary-General takes on new treaties only 3-4 times a year, so an
+# index up to two months old is accepted (maintainer, 2026-12-09); the
+# live rebuild (about a minute) is kept for an index older than that, e.g.
+# when the monthly job has failed twice.
+INDEX_MAX_AGE_DAYS = 70
 
 
 def index_date(payload) -> str:
