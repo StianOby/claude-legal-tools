@@ -95,12 +95,26 @@ OJ references for legislation. Convert what the user gives you:
 
 ## Cases on a particular article
 
-`related_celex` takes a whole act. Cellar also records which provision a
-decision cites or interprets, and in which of its paragraphs (`N 49`). Query it
-with `eurlex_sparql`, here for Article 12(5) GDPR. Do not rely on
-`eurlex_case_law` with `provision` for the list: it drops rulings whose tags
-Cellar keeps on a second, single-language record of the case (C-340/21 for
-Article 82 GDPR, C-667/21 for Article 6(1)); the query below finds them.
+Cellar records which provision a decision cites or interprets, and in which of
+its paragraphs (`N 49`).
+
+**An article of a regulation, directive or decision:** `eurlex_case_law` with
+`related_celex`, `provision` (`"12(5)"`, `"3(2)"`, `"recital 39"`) and
+`limit: 50`; add `type: "JUDG"` for judgments only. It returns the rulings that
+interpret or only cite the provision, ranked by relevance, with the citing
+paragraphs.
+
+- **Never add `date_from` or `date_to`** with `provision`: they drop rulings
+  that fall inside the dates (Article 6 GDPR up to 30 June 2023: 14 of 18).
+  To limit the years, use the SPARQL query below.
+- **`total_matched` larger than the number of results, or `truncated: true`,**
+  means there are more. Get the full list with the SPARQL query below, and give
+  the user the number.
+- Decisions are often tagged only with the article, so for a paragraph also run
+  the article alone (`"12"`) and look at the paragraphs it lists.
+
+**Treaty and Charter articles, and lists longer than 50:** `eurlex_sparql`, here
+for Article 12(5) GDPR.
 
 ```sparql
 PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
@@ -126,9 +140,8 @@ SELECT ?case ?how ?prov ?paras WHERE {
   point (b), `SNT2` sentence, `C63` recital. The pattern above includes
   everything below Article 12(5). **Single-digit articles are zero-padded:**
   Article 3(2) is `^A0?3P2([^0-9]|$)` (without the `0` the query finds next to
-  nothing). Articles 3a and 3b are `A03BIS` and `A03TER`. Decisions are often
-  tagged only with the article, so also try `^A12([^0-9]|$)` (the paragraphs
-  then come along).
+  nothing). Articles 3a and 3b are `A03BIS` and `A03TER`. As above, also try
+  the article alone, `^A12([^0-9]|$)` (the paragraphs then come along).
 - **Case types:** `[CT]J` is judgments; use `[CT][JCO]` to add AG opinions
   and orders.
 - **Treaty and Charter articles** have a CELEX of their own, one per edition,
@@ -145,8 +158,8 @@ SELECT ?case ?how ?prov ?paras WHERE {
 - **Older cases** may be tagged with the article's former number or the
   predecessor act; search those too when they matter.
 - **Recent judgments are missing:** for several months after delivery they have
-  no article tags at all, and some of the later ones never get any. So after the
-  SPARQL query, unless the user only asks about older cases, run **one**
+  no article tags at all, and some of the later ones never get any. So after that
+  list, unless the user only asks about older cases, run **one**
   full-text search for the article and the act, from four years before today,
   **in French**, the Court's working language (unpublished judgments are usually
   not translated into English):
@@ -174,7 +187,7 @@ Use the script **only when the search has to look inside the texts**:
 | Cases interpreting or citing a known act, no particular wording in mind | MCP only (`eurlex_case_law` with `related_celex`, `eurlex_citations`) |
 | Where a phrase stands in a known judgment | MCP only: fetch the text and look |
 | Cases on a doctrine, phrase or concept, where the question is not about a particular article | script |
-| Cases citing or interpreting a particular article | MCP (`eurlex_sparql`), then one script search for the last four years (see "Cases on a particular article") |
+| Cases citing or interpreting a particular article | MCP (`eurlex_case_law` with `provision`; `eurlex_sparql` for Treaty and Charter articles), then one script search for the last four years (see "Cases on a particular article") |
 | A name or nickname the title search does not find | script, after the MCP search |
 | Text, quotation, metadata | always MCP, also for the script's hits (their CELEX and ECLI may be used as printed) |
 

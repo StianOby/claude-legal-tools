@@ -1,6 +1,6 @@
 # eurlex: what the skill adds to the MCP server
 
-Last reviewed against: eurlex-mcp-server **2.5.0** (2026-12-09).
+Last reviewed against: eurlex-mcp-server **2.5.1** (2026-12-09).
 
 The skill covers only what the eurlex MCP server's own tool descriptions and
 instructions do not. Parameters are left to the server, so they cannot go
@@ -11,16 +11,16 @@ Why a skill is still needed: since 2.5.0 the server sends `instructions`
 has an `eurlex_guide` tool with the CDM cheat sheet. Whether Cowork passes
 the instructions to Claude is untested. The skill adds triggering,
 installation help, quoting by paragraph, citation, authentic language,
-routing to the other skills, full-text search, and the traps below. Where the
-two disagree the skill says so explicitly: the server's instructions point to
-`eurlex_case_law` with `provision` for rulings on one article, the skill to
-its own SPARQL query (first trap below).
+routing to the other skills, full-text search, and the traps below.
 
-## Traps, as tested on 2.5.0 (2026-12-09)
+## Traps, as tested on 2.5.0 and 2.5.1 (2026-12-09)
+
+2.5.1 changed only the `provision` query, so only the first row was tested on
+it; the others stand as tested on 2.5.0.
 
 | Trap | Evidence | Upstream |
 |---|---|---|
-| `provision` filter drops rulings whose tags sit on a second Cellar work of the same CELEX that has only one language (the `_1` record); the title join then finds no `ENG` title | GDPR Art. 6(1): 36 rulings against 37 by CELEX (C-667/21 missing; its tags are on a DEU-only work); Art. 82: C-340/21 missing; InfoSoc Art. 3(1): 49 = 49 | [#104](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/104) |
+| `provision` with `date_from` / `date_to` drops rulings inside the window. Cellar's own evaluation: the server's query replayed against the endpoint gives the same shortfall, and the same query without the date `FILTER` returns all of them with dates in the window. Not the #104 pattern (their tags sit on the 23-language work) | GDPR Art. 6, `date_to` 2023-06-30: 13 or 14 rulings against 18 (62017CJ0496, 62019CJ0061, 62021CJ0034, 62021CJ0579 missing); `date_from` 2023-07-01: 24 = 24; Art. 6(1), 2023: 12 | [#107](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/107) |
 | `eurlex_metadata` times out (about 92 s) | 3 of 3 calls on 2026-12-09 (also a bare `celex_id` lookup in `eurlex_case_law`, once; 27 s on retry) | – |
 | No paragraph outline | 62012CJ0131, 62012CC0131 (rechecked); 61962CJ0026, opinions 62021CC0252, 62024CC0312; 62000CJ0112 lacks paragraph 1 | – |
 | Undecoded HTML entities in plain text | 62000CJ0112 (rechecked), 62024CC0312 | – |
@@ -32,9 +32,24 @@ Fixed in 2.5.0 and dropped from SKILL.md: dated consolidations and outlines
 of consolidated text (#86: `date` on `eurlex_consolidated`, consolidated CELEX
 and dated ELI in `eurlex_fetch` / `eurlex_structure`; GDPR Art. 2 lands
 exactly), slow case-number lookups (#97: C-131/12, C-311/18, C-252/21, 26/62
-in about 0.1 s), the guide only as a prompt (#88). New in 2.5.0 and not used
-by the skill: the `provision` filter (#89), see the first trap; Treaty and
-Charter articles are outside it anyway, and the skill's query covers them.
+in about 0.1 s), the guide only as a prompt (#88).
+
+Fixed in 2.5.1: `provision` dropped rulings whose tags sit on a second,
+single-language Cellar work of the same CELEX (#104). Retested: GDPR Art. 6(1)
+37 = 37 by the skill's SPARQL query (C-667/21 now in), Art. 82 18 = 18
+(C-340/21 in), InfoSoc Art. 3(1) 49 = 49, each in about 0.6 s.
+
+**The `provision` route (skill 1.4.0, maintainer's decision 2026-12-09).** With
+#104 fixed, SKILL.md sends cases on an article of an act to `eurlex_case_law`
+with `provision`, as the server's instructions do. It ranks by relevance, gives
+the citing paragraphs and parses `3(2)` itself (no zero-padding). Its limits,
+and the fallback the maintainer asked for: at most 50 results and no offset, so
+when `total_matched` exceeds the results, or `truncated` is true, the skill's
+SPARQL query gives the full list (100 rows, narrowed by case year in the
+CELEX). The date parameters are not used with `provision` (first trap). Treaty
+and Charter articles stay on the SPARQL query: `provision` takes one
+`related_celex`, and their cases are spread over four editions, tagged from
+the paragraph down.
 
 ## Full-text search of case law (1.3.0, 2026-11-24)
 
@@ -77,8 +92,8 @@ Behaviour, as probed:
 
 Not used: the `citationsMotif`, `citationsDispositif` and `citationsConclusion`
 facets (acts and provisions cited, e.g. `12008M004-P3`). Cellar has the same
-data with citing paragraphs, so cases on an article go through
-`eurlex_sparql`. Both lack some tags (C-307/22 for Article 12(5) GDPR).
+data with citing paragraphs, so cases on an article go through the MCP
+(`provision`, or `eurlex_sparql`). Both lack some tags (C-307/22 for Article 12(5) GDPR).
 
 Judgments (Court of Justice and General Court) with no article tag on any
 `cdm:work_cites_work` relation, by date of judgment, measured 2026-11-24:
@@ -114,7 +129,7 @@ If it breaks, look at the request the site itself sends and compare.
 
 ## Reviewing a new release
 
-1. Compare the source with the last reviewed version (`git diff v2.5.0..` in
+1. Compare the source with the last reviewed version (`git diff v2.5.1..` in
    a clone of the server's repository). If nothing under `src/` changed, go
    to step 5.
 2. List the tools of the new version and compare their names and descriptions
