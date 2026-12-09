@@ -17,6 +17,8 @@ os.environ["UNTC_CACHE_DIR"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "untc" / "skills" / "untc" / "scripts"))
 import untc  # noqa: E402
 untc._fetch_repo_index = lambda: None   # offline: never ask GitHub for the index
+untc.recent_notifications = lambda: []   # offline: no notifications page
+untc.all_mtdsg_refs = lambda: []         # offline: no full list of refs
 
 failures = 0
 

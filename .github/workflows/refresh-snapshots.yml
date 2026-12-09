@@ -31,6 +31,11 @@ jobs:
         with:
           python-version: "3.13"
 
+      # untc reads the status documents (PDF) of treaties the chapter pages
+      # leave out, to get their titles.
+      - name: Install what the refresh commands need
+        run: pip install --quiet -r plugins/untc/skills/untc/requirements.txt
+
       - name: Refresh every snapshot that has a refresh command
         run: python3 .github/scripts/snapshots.py refresh --all
 

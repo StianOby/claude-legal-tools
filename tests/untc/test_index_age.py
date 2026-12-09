@@ -20,6 +20,8 @@ os.environ["UNTC_CACHE_DIR"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "untc" / "skills" / "untc" / "scripts"))
 import untc  # noqa: E402
 untc._fetch_repo_index = lambda: None   # offline: never ask GitHub for the index
+untc.recent_notifications = lambda: []   # offline: no notifications page
+untc.all_mtdsg_refs = lambda: []         # offline: no full list of refs
 
 failures = 0
 
@@ -205,6 +207,8 @@ print("a partial rebuild never shrinks the index")
 import importlib  # noqa: E402
 untc = importlib.reload(untc)  # undo the build_index stubs above
 untc._fetch_repo_index = lambda: None   # the reload undid the offline stub
+untc.recent_notifications = lambda: []   # offline: no notifications page
+untc.all_mtdsg_refs = lambda: []         # offline: no full list of refs
 
 CH4_OLD = {"ref": "IV-4", "chapter_int": 4, "subchapter": "", "title": "ICCPR", "place_date": "x"}
 CH6_OLD = {"ref": "VI-19", "chapter_int": 6, "subchapter": "", "title": "Single Convention", "place_date": "x"}
@@ -288,6 +292,8 @@ check("query cut to 100 characters at a word", (len(q) <= 100, long_title.starts
 print("unts_find falls back: phrase, all words, then without an 'adopted …' clause")
 untc = importlib.reload(untc)
 untc._fetch_repo_index = lambda: None   # the reload undid the offline stub
+untc.recent_notifications = lambda: []   # offline: no notifications page
+untc.all_mtdsg_refs = lambda: []         # offline: no full list of refs
 searches = []
 
 

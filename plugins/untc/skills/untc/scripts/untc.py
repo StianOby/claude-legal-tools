@@ -451,6 +451,119 @@ def _fetch_repo_index():
     return payload
 
 
+# The Secretary-General's depositary notifications (C.N.s). The first tab
+# lists the latest ones and filters them to the last 10 days, 30 days or 6
+# months; the second tab's treaty list names every MTDSG reference.
+URL_CNS = BASE + "/Pages/CNs.aspx?cnTab=tab1&clang=_en"
+URL_CN_SEARCH = BASE + "/Pages/CNs.aspx?cnTab=tab2&clang=_en"
+_CN_FORM = "ctl00$ctl00$ContentPlaceHolder1$ContentPlaceHolderInnerPage$"
+_CN_LINK_RE = re.compile(
+    r'<a title="([^"]*)" href="ViewDetails\.aspx\?src=TREATY&amp;mtdsg_no=([^&"]+)')
+
+
+def _ref_slug(raw):
+    """UNTC's own spelling of a ref, or None for one the index does not use
+    (PARTII-*, the League of Nations treaties)."""
+    try:
+        return MTDSGRef.parse(html.unescape(raw)).slug
+    except ValueError:
+        return None
+
+
+def recent_notifications(timeout=60):
+    """The depositary notifications of the last six months, newest first:
+    [{"date", "action", "ref", "title"}]. The page's own "Last 6 Months"
+    search, as its form sends it (two requests, about 3.5 s and 1.7 MB,
+    2026-12-09). Raises URLError/OSError when the page cannot be had."""
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    headers = {"User-Agent": USER_AGENT}
+    with opener.open(urllib.request.Request(URL_CNS, headers=headers), timeout=timeout) as r:
+        page = r.read().decode("utf-8", errors="replace")
+    form = {k: v for k, v in re.findall(r'<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"', page)
+            if k.startswith("__") or k.endswith("hdnLanguage")}
+    if "__VIEWSTATE" not in form:
+        raise ValueError("the notifications page has no search form")
+    form.update({_CN_FORM + "ddlDate": "Last6M", _CN_FORM + "drpPageSizeLatestCNs": "1500",
+                 _CN_FORM + "btnSubmitLatestCNs": "Search"})
+    req = urllib.request.Request(URL_CNS, data=urllib.parse.urlencode(form).encode(),
+                                 headers=dict(headers, **{"Content-Type":
+                                                          "application/x-www-form-urlencoded"}))
+    with opener.open(req, timeout=timeout) as r:
+        page = r.read().decode("utf-8", errors="replace")
+    out = []
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
+        link = _CN_LINK_RE.search(row)
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
+        ref = _ref_slug(link.group(2)) if link else None
+        if not ref or len(cells) < 4:
+            continue
+        text = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", c))).strip()
+                for c in cells[:4]]
+        out.append({"date": text[0], "action": text[3], "ref": ref,
+                    "title": re.sub(r"\s+", " ", html.unescape(link.group(1))).strip()})
+    return out
+
+
+def recent_treaties_not_in_index(payload):
+    """Treaties in the last six months' notifications that the index does
+    not hold, one entry each with its newest notification."""
+    known = {_ref_slug(e.get("ref", "")) for e in payload.get("treaties", [])}
+    seen = {}
+    for n in recent_notifications():
+        if n["ref"] not in known and n["ref"] not in seen:
+            seen[n["ref"]] = n
+    return list(seen.values())
+
+
+def title_matches(query, title):
+    """The whole query in the title, or every word of it (3+ letters)."""
+    q, t = _norm_query(query), _norm_query(title)
+    if q and q in t:
+        return True
+    words = [w for w in re.split(r"\W+", q) if len(w) > 2]
+    title_words = set(re.split(r"\W+", t))
+    return bool(words) and all(w in title_words for w in words)
+
+
+def all_mtdsg_refs(timeout=60):
+    """Every MTDSG reference treaties.un.org knows, from the treaty list of
+    the notifications search (one request, about 1 s). The chapter pages
+    leave some out: UN Regulations 184-186 (June 2026) and XIX-18-b were
+    missing from them on 2026-12-09."""
+    page = http_get(URL_CN_SEARCH, timeout=timeout)
+    m = re.search(r'name="[^"]*\$drpTreaty"[^>]*>(.*?)</select>', page, re.S)
+    if not m:
+        raise ValueError("the notifications search has no treaty list")
+    refs = (_ref_slug(v) for v in re.findall(r'<option[^>]*value="([^"]+)"', m.group(1)))
+    return sorted({r for r in refs if r})
+
+
+def _entries_from_status(missing):
+    """Index entries for refs the chapter pages leave out, read from each
+    one's status document (about 1 s each)."""
+    out = []
+    for slug in missing:
+        try:
+            ref = MTDSGRef.parse(slug)
+            meta = fetch_status(ref)
+        except (SystemExit, urllib.error.URLError, OSError, ValueError) as e:
+            print("  %s: not on the chapter pages, and no status document (%s)" % (slug, e),
+                  file=sys.stderr)
+            continue
+        # Regulation titles come as "184) United Nations Regulation No. 184. ...".
+        title = re.sub(r"^\d+[A-Za-z]?\)\s*", "", (meta.get("title") or "").strip()).rstrip(".")
+        if not title:
+            continue
+        place = ", ".join(x for x in (meta.get("place"), meta.get("date")) if x)
+        out.append(asdict(IndexEntry(ref=ref.slug, chapter_int=ref.chapter_int,
+                                     subchapter=ref.subchapter, title=title,
+                                     place_date=place)))
+        print("  %s: added from its status document (not on the chapter pages)" % slug,
+              file=sys.stderr)
+    return out
+
+
 def _seed_index_if_needed():
     """Put the repository's index in the cache dir when there is none yet, or
     when the local one is more than INDEX_SYNC_DAYS old and the repository's
@@ -520,6 +633,13 @@ def build_index(*, refresh=False, polite_delay=0.4,
         print("  chapter %2d: %d treaties" % (ch, len(chapter_entries)), file=sys.stderr)
     if not index or (previous.get("treaties") and len(kept_old) == len(chapters_seen)):
         raise urllib.error.URLError("no chapter page could be fetched; the index is unchanged")
+    # Treaties the chapter pages leave out, from the full list of refs.
+    try:
+        have = {_ref_slug(e["ref"]) for e in index}
+        index.extend(_entries_from_status([r for r in all_mtdsg_refs() if r not in have]))
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print("  the full list of refs could not be read (%s); the index holds what the "
+              "chapter pages list" % e, file=sys.stderr)
     payload = {
         "fetched_utc": (previous.get("fetched_utc") if kept_old else None)
         or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -2292,6 +2412,28 @@ def cmd_lookup(args):
                 print("COVERAGE WARNING: could not rebuild the index (%s); searched the "
                       "index as of %s. Treaties deposited since then are missing - tell "
                       "the user." % (e, index_date(payload)), file=sys.stderr)
+    cn_checked = False
+    if q not in UNTS_ONLY and (not hits or hits[0][0] < 100):
+        # A treaty newly deposited with the Secretary-General and not yet in
+        # force is in neither the index (refreshed monthly) nor the UNTS; it
+        # is in the depositary notifications from its first action on.
+        try:
+            recent = recent_treaties_not_in_index(payload)
+            cn_checked = True
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            recent = []
+            print("(the depositary notifications of the last six months could not be "
+                  "checked: %s)" % e, file=sys.stderr)
+        found = [r for r in recent if title_matches(args.query, r["title"])]
+        if found:
+            print("Not in the MTDSG index (as of %s), but in the Secretary-General's "
+                  "depositary notifications of the last six months: deposited since "
+                  "the index was made." % index_date(payload))
+            for r in found:
+                print("  %-10s  %s" % (r["ref"], r["title"]))
+                print("              -- latest notification: %s, %s. Status document: "
+                      "`untc.py status %s`" % (r["action"], r["date"], r["ref"]))
+            return
     if q in UNTS_ONLY:
         # The built-in entry is the answer; word overlaps with SG-deposited
         # titles (NATO -> the Baltic cetaceans agreement) only mislead.
@@ -2299,12 +2441,14 @@ def cmd_lookup(args):
         if not hits:
             return
     elif not hits or hits[0][0] < 100:
-        print("NO MATCH: %r is neither in the MTDSG index (as of %s) nor in a UNTS "
+        print("NO MATCH: %r is not in the MTDSG index (as of %s)%s or a UNTS "
               "Online title search. Try other words from the title (`untc.py "
               "unts-search \"<words>\" --words`), or find its UNTS citation (e.g. "
               "'34 UNTS 243' = volume 34, page 243) and run `untc.py text --vol "
               "<volume> --page <page>`. A treaty not yet in force is not registered "
-              "in the UNTS." % (args.query.strip(), index_date(payload)))
+              "in the UNTS." % (args.query.strip(), index_date(payload),
+                                (", the depositary notifications of the last six months"
+                                 if cn_checked else "")))
         if hits:
             print("Titles sharing only some words (almost certainly NOT the "
                   "treaty asked for):")
