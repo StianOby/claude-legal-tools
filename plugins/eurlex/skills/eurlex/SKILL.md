@@ -55,9 +55,13 @@ list only says which tool to pick.
 or read EU acts and case law, unless the user asks for it. If neither the
 MCP server nor the script gives the answer, say so and let the user choose.
 
-EUR-Lex has no Norwegian texts. For Norwegian users fetch `ENG` (what
-Norwegian legal writing cites) and, when wording matters, the language of the
-case (see "Authentic language" below).
+EUR-Lex has no Norwegian text of EU acts or judgments (its Norwegian material
+is the 1972 accession treaty, Norwegian court decisions under the
+Lugano Convention, and EU publications). For Norwegian users fetch `ENG`
+(what Norwegian legal writing cites) and, when wording matters, the language
+of the case (see "Authentic language" below). The Norwegian text of an EU act
+incorporated into the EEA Agreement (the EEA translation, authentic for the
+EEA once published in the EEA Supplement) comes from `eea-lex`.
 
 ## Identifiers: getting to a CELEX
 
