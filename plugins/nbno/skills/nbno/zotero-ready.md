@@ -24,10 +24,9 @@ and access classification (Step 0), ID forms (Step 1), authentication options
 (Step 2), the IIIF download paths and their gotchas (Step 3), and the
 shrink/OCR helpers. This file documents the orchestrator on top of those.
 
-**Auth in one line:** `--bearer` is optional and normally unavailable —
-`api.nb.no` authenticates by cookie. Public-domain and Bokhylla items need no
-credential (Bokhylla needs a Norwegian IP); FEIDE-licensed items need
-`--nbsso` plus a digital loan the user takes in a browser.
+**Auth in one line:** public-domain and Bokhylla items need nothing
+(Bokhylla a Norwegian IP); legal-deposit items need the user's own digital
+loan (`--loan-confirmed`, `auth.md`).
 
 ## What the orchestrator does
 
@@ -39,27 +38,25 @@ credential (Bokhylla needs a Norwegian IP); FEIDE-licensed items need
    editor, trl → translator), publisher, place, year, language, ISBN, and
    page count.
 3. **Access pre-check.** Keys on `accessInfo.accessAllowedFrom` — the one
-   access field that is not session-dependent. If it says `NB` (legal
-   deposit) and no auth (nbsso/bearer/cookie) was passed,
-   the script exits with a clear error instead of starting a doomed no-auth
-   download. Override with `--force-auth` if you have reason to believe
-   `accessInfo` is wrong. `accessInfo` is IP- and session-dependent, so the
-   pre-check sends `--nbsso` when you supply it and sees what the user's own
-   session sees. For a geo-gated item (`accessAllowedFrom: NORWAY` / `NB`),
-   the script then asks the image resolver for one 1024 px page tile, the
-   same request the download makes next. A 403 stops the run before
-   anything is downloaded. On `NORWAY` that means the IP is not Norwegian.
-   On `NB` it means the IP is not Norwegian, there is no active loan, or the
-   cookie has expired. `--force-auth` skips the probe as well.
+   access field that is not session-dependent. An `NB` (legal deposit) item
+   is refused without `--loan-confirmed` (pass it only once the loan was
+   seen in the browser or the user has said they hold it). `--force-auth`
+   does not skip that.
+   For a geo-gated item (`accessAllowedFrom: NORWAY` / `NB`), the script
+   then asks the image resolver for 1024 px tiles of three pages deep in
+   the book, the requests the download makes next. A 403 stops the run
+   before anything is downloaded. On `NORWAY` that means the IP is not
+   Norwegian; on `NB`, that the IP is not Norwegian or nb.no no longer
+   serves the pages outside its viewer (`troubleshooting.md`). `--force-auth` skips the probe
+   and the other `accessInfo` checks.
 4. **Compute the basename**: `AUTHOR_TITLE_(YEAR)`, ASCII-folded
    (æ ø å → ae oe aa) and filesystem-safe. The first author's surname wins;
    falls back to the first organisation/contributor; with no creator at all
    (newspaper issues, anonymous works) the author part is simply omitted —
    `VG_(1868-1923)_1870.08.17_(1870)`. "n.d." stands in for a missing year.
 5. **Download the full PDF** with the in-process IIIF downloader, which
-   needs no credential for public-domain or (from Norway) Bokhylla items
-   and takes `--nbsso` or a `--cookie` file for FEIDE ones (`--bearer` is
-   optional and rarely available):
+   sends no credential (public domain: none needed; Bokhylla and legal
+   deposit: a Norwegian IP):
    - It runs 12 downloads at once (`--workers`), tries both manifest endpoints (`/items/…` 404s on many items,
      including plain digibok, and `/iiif/URN:…` serves them) and fetches
      every page at **half size** (`--size half`, ~1100 px wide, ~145 dpi):
@@ -221,24 +218,18 @@ python {SKILL_DIR}/scripts/zotero_book.py \
   --id URN:NBN:no-nb_digibok_2009010704007 \
   --out "$OUT_DIR"
 
-# FEIDE-licensed book: nbsso only (no bearer), after the user has taken the
-# digital loan in a browser. See SKILL.md Step 0.
+# Legal-deposit book, after the user has said they hold the digital loan
+# (SKILL.md Step 0.6)
 python {SKILL_DIR}/scripts/zotero_book.py \
   --id URN:NBN:no-nb_digibok_2014050705024 \
   --out "$OUT_DIR" \
-  --nbsso "nbsso=$NBSSO"
+  --loan-confirmed
 
 # Grey tones kept (pencil notes, stamps, illustrations): greyscale JPEG pages
 python {SKILL_DIR}/scripts/zotero_book.py \
   --id URN:NBN:no-nb_digibok_2009010704007 \
   --out "$OUT_DIR" \
   --shrink-mode grey
-
-# FEIDE-licensed book, nbsso from a cookie file (auth.md, Option C)
-python {SKILL_DIR}/scripts/zotero_book.py \
-  --id URN:NBN:no-nb_digibok_2014050705024 \
-  --out "$OUT_DIR" \
-  --cookie auto
 
 # Skip OCR (useful for re-runs when the PDF is already searchable)
 python {SKILL_DIR}/scripts/zotero_book.py \
@@ -251,7 +242,6 @@ python {SKILL_DIR}/scripts/zotero_book.py \
 python {SKILL_DIR}/scripts/zotero_book.py \
   --id URN:NBN:no-nb_digibok_2008051600041 \
   --out "$OUT_DIR" \
-  --nbsso "nbsso=$NBSSO" \
   --no-ocr
 
 # Then ONE of these per bash tool call, re-running while it exits 2
@@ -271,7 +261,7 @@ New flags worth knowing about:
 | --- | --- |
 | `--size {half,full}` | IIIF page size. `half` (default): ~1100 px wide, ~145 dpi, enough for OCR and the bitonal shrink. `full`: the scan's own size, 3× the requests; only when the user asks for full resolution. |
 | `--tiles {auto,always,never}` | IIIF tile strategy. `auto` (default): one request per page, tiles wherever it is refused, empty or downsampled (and for the rest of the book after a few refusals); `always` tiles every page; `never` disables tiles. |
-| `--ocr-jobs N`   | parallel jobs for ocrmypdf (default: half the usable CPUs, at most 4) |
+| `--ocr-jobs N`   | parallel jobs for ocrmypdf (default: the usable CPUs less one, at most 6) |
 | `--force-auth`   | skip the `accessInfo` pre-check and the page-tile probe; attempt the chosen path regardless |
 | `--ocr {auto,nb,tesseract}` | where the text layer comes from. `auto` (default): nb.no's own OCR when the item serves it (public-domain books), else Tesseract. `nb`: the same, but warn loudly on fallback. `tesseract`: always OCR ourselves. |
 | `--no-ocr`       | no text layer at all, and no shrink (unless `--shrink`), so `ocr_chunked.py` gets the downloaded pages afterwards |
@@ -492,10 +482,9 @@ fix the item afterwards with `zotero_update_item`.
 - *`ocrmypdf` complains about missing Norwegian data.* The automatic fetch
   failed; the log says why, for example no network to github.com. Install
   `tesseract-ocr-nor`, or fetch the model by hand as in `reading-ocr.md`.
-- *Cookies expire mid-download.* Re-read the cookie (`SKILL.md` Step 0 step 7
-  with the browser, or re-copy `nbsso` from DevTools) and re-run. If the item is
-  FEIDE-licensed, check the digital loan is still active before blaming the
-  cookie — loans are time-limited too.
+- *A legal-deposit download that used to work now 403s.* The loan may
+  have run out (8 hours), or nb.no has stopped serving the pages outside
+  its viewer (`troubleshooting.md`).
 - *Every page 403s although the login is fine.* Geo, not auth. For
   geo-gated items `zotero_book.py` now stops before downloading with `nb.no
   refused a page tile`, and `scripts/geo_check.py --id <id>` shows the same

@@ -1,56 +1,85 @@
-# nbno — authentication procedures
+# nbno — login and loan procedures
 
-Read this **before capturing or using any cookie** (Step 0 and Step 2 in
-`SKILL.md`). It holds the exact capture steps, file formats, and header rules.
-The decision of *which* option to take — and the `accessInfo` pre-check — lives
-in `SKILL.md`; this file is the *how*.
+Read this **before Step 0 and Step 2 in `SKILL.md`** for a legal-deposit
+(`NB`) item. It holds the exact steps and the reasons behind them. The
+decision of *which* option to take lives in `SKILL.md`; this file is the
+*how*.
 
-> The cookie details below are exact and easy to get subtly wrong. Do not
-> improvise auth from memory — a wrong header silently yields a blank session
-> or a downsampled image with HTTP 200, which wastes debugging time.
+> The details below are exact and easy to get subtly wrong. Do not improvise
+> from memory: an anonymous answer looks like a normal one, and a refused
+> page can come back as a small image with HTTP 200.
 
 ---
 
-## Auth scope — what each item class actually needs
+## How nb.no authenticates (December 2026)
 
-Verified 2026-09-06 from a Norwegian IP with a FEIDE session, by direct
-`curl` from `Bash`. **This table is the source of truth**; it replaces
-the older bearer-token and `_nblb` guidance, both of which were wrong.
+Read from nb.no's configuration (`https://www.nb.no/nbweb/assets/config/config.json`),
+its scripts and its answers on 2026-12-08:
 
-| Item class | Manifest / `accessInfo` | One request `/full/<size>/` | Tiles `regionByPx` ≤ 1024 | Credential needed |
-|---|---|---|---|---|
-| Public domain (`accessAllowedFrom: EVERYWHERE`) | 200, no auth | 200 | 200 | **none** |
-| Bokhylla (`license: bokhylla`, `accessAllowedFrom: NORWAY`) | 200, no auth | 200 up to 1/4 size, **403 above** (2026-10-23) | 200 | **none** — a Norwegian IP is the whole requirement |
-| Legal deposit (`accessAllowedFrom: NB`, `license: copyrighted`) | 200, no auth | 403 above 1/4 size on 2026-10-23; **200 at half size with a loan** on 2026-11-26 | 200 with `nbsso` | **`nbsso` alone**, plus an active digital loan |
+- The item viewer (`www.nb.no/items/…`, an Angular app under `/nbweb/`)
+  logs in through **Keycloak** (`https://www.nb.no/iam/realms/nbno`,
+  public client `nbno`, Feide / ID-porten / Google / Microsoft).
+- Its access tokens are **DPoP-bound** (RFC 9449): each request carries
+  `Authorization: DPoP <token>` and a `DPoP` proof signed by a key the
+  browser keeps. `api.nb.no` ignores a plain `Authorization: Bearer`
+  header and answers as to anyone. **So no token or cookie can be carried
+  over to a script**: a token copied out of the browser counted as
+  anonymous (Cowork test, 2026-12-08). The client accepts only nb.no's own
+  redirect addresses and has no device login, so a script cannot log in by
+  itself either.
+- What the skill uses the browser for is therefore only what the app
+  itself is told: who is logged in (`/me/v1`) and the item's record with
+  the user's loan. The helper reads those answers from the app's own
+  requests (below). The download itself carries no login.
 
-Four consequences, each of which contradicts something the skill used to say:
+The front page `www.nb.no/` is WordPress and has no app: the helper must
+run on an **item page** (or the app's search page).
 
-- **There is no bearer token to capture.** `api.nb.no` has no bearer in
-  `localStorage`, `sessionStorage` or `window` — it authenticates by cookie.
-  Manifests and catalog metadata are served to anyone; `nbsso` only changes
-  `accessInfo` to reflect the user's own session. `--bearer` is optional
-  everywhere and exists only for older DevTools captures that
-  happened to include one.
-- **`_nblb` is not a lighter alternative.** It grants nothing on its own:
-  FEIDE-licensed tiles return 403 with `_nblb` only, and Bokhylla needs no
-  cookie at all. Capture it only because the cookie-file format has a slot
-  for it.
+## Auth scope — what each item class needs
+
+| Item class | `accessAllowedFrom` | Page images | Needed |
+|---|---|---|---|
+| Public domain (`license: publicdomain`) | `EVERYWHERE` | served to anyone | nothing |
+| Bokhylla (`license: bokhylla`) | `NORWAY` | served to Norwegian IPs | a Norwegian IP |
+| Legal deposit (`license: copyrighted`) | `NB` | see below | a Norwegian IP and **the user's own digital loan** |
+
+**Legal deposit in December 2026.** On 2026-12-08 nb.no served full pages
+deep inside `NB` books with no login or loan at all — to Norwegian IPs (a
+UiO network, a home connection) and even to Anthropic's cloud, while
+Bokhylla (`NORWAY`) items stayed blocked from the cloud and the catalogue
+still said `viewability: NONE` and "4 lisenser for Feide-brukere". Most
+likely a fault in nb.no's new login. **The skill does not build on it:** an
+`NB` item is downloaded only on the user's own loan, from the user's
+machine, and `zotero_book.py` / `nb_download.py` refuse one without
+`--loan-confirmed`, whatever `--force-auth` says.
+
+**When nb.no closes the hole**, the deep-page probe from the user's machine
+answers 403 (`route: norwegian-ip+loan`) and the skill cannot download
+legal-deposit books at all: their pages will then be served only to nb.no's
+own viewer. Tell the user so, and point them to the viewer. Do not look
+for ways around it (copying tokens or keys, forging DPoP proofs, fetching
+pages in the browser): the maintainer decided on 2026-12-08 to revisit the
+question then (`troubleshooting.md`).
+
+Other rules that still hold:
+
 - **One request or tiles: nb.no has changed its mind.** On 2026-10-23 a
   one-request `/full/<size>/` was 403 for anything not public domain from
-  half size up (1/4 size, ~560 px, was served). On 2026-11-26 a loaned
-  legal-deposit book got every page at half size in one request, while
-  its tiles were broken at the right edge (an empty 200 for a narrower
-  edge region). Tiles are served scaled by the server to at most
-  1024 px a side. So `zotero_book.py` tries one request first for every
-  item, checks the size it gets, and uses tiles where it is refused,
-  empty or downsampled.
-- **`referer` is not required.** Send it anyway (it costs nothing and matches
-  what the viewer does), but it is not what gates the resolver.
+  half size up; on 2026-11-26 a loaned book got every page at half size in
+  one request while its tiles broke at the right edge. Tiles are served
+  scaled to at most 1024 px a side. So `zotero_book.py` tries one request
+  first, checks the size it gets, and uses tiles where refused, empty or
+  downsampled.
+- **`referer` is not required.** Send it anyway; it is not what gates the
+  resolver.
+- **Thumbnails** (`/full/0,200/0/native.jpg`) and 256 px tiles are never
+  gated: a liveness check, never an access check. The probe asks for
+  1024 px tiles.
 
 ### Which `accessInfo` field to trust
 
 `accessAllowedFrom` describes the **item** and reads the same for everyone.
-Everything else in the block describes **your current request** and inverts
+Everything else in the block describes **the current request** and inverts
 under you:
 
 | field | anonymous | logged in (loan active) |
@@ -60,64 +89,53 @@ under you:
 | `legalDepositLoginText` | present | **absent** |
 | `legalDepositReservationStatus` | absent | `TAKENBYCURRENTUSER` |
 
-Measured on `digibok_2014050705024` from one IP, one minute apart, 2026-09-06.
-`legalDepositLoginText` is the *"log in to read this"* prompt — of course it
-vanishes once you are logged in.
+Measured on `digibok_2014050705024` from one IP, one minute apart,
+2026-09-06. The right-hand column now shows only in the app's own
+(DPoP-signed) answer, which the helper reads (`loanStatus()`); a script's
+request always gets the left-hand column.
 
 **So classify on `accessAllowedFrom`, and use the rest for status only.**
-Keying on `viewability`/`legalDepositLoginText` makes a logged-in session with
-an active loan look like it needs no credential, when its images still 403
-without `nbsso`. `check_nb_access()` in `zotero_book.py` had exactly that bug.
 
 The same asymmetry appears geographically: the same Bokhylla item reports
-`viewability: NONE` with a login prompt from Spain and `viewability: ALL` from
-Norway. Read `accessInfo` *with* the user's session — from the browser pane,
-or with `--nbsso` in bash — not anonymously.
+`viewability: NONE` from Spain and `viewability: ALL` from Norway.
 
 ### Geo is enforced at the image resolver, not at the API
 
-Everything up to the first page image works fine from anywhere: the manifest
-loads, `accessInfo` looks plausible, `/me/v1` confirms the FEIDE login. Then
-every page image 403s. `accessAllowedFrom ∈ {NORWAY, NB}` plus a
-non-Norwegian egress IP means **the download cannot succeed, no matter who is
-logged in** — stop before downloading rather than debugging headers.
+Everything up to the first page image works from anywhere: the manifest
+loads and `accessInfo` looks plausible. Then every page image 403s.
+`accessAllowedFrom ∈ {NORWAY, NB}` plus a non-Norwegian egress IP means **the
+download cannot succeed, no matter who is logged in**.
 
-Where the download runs matters: Cowork's `Bash` egresses
-from Anthropic's cloud, which is never a Norwegian IP, so `NORWAY`/`NB` page
-images 403 there even though the user's browser pane is Norwegian. That 403
-is expected: download through the local shell on the user's machine instead
-(SKILL.md **Routing**, and [`local-route.md`](local-route.md)). For an `NB`
-item the `nbsso` cookie read in the browser pane goes straight into a
-mode-600 file in the local shell's run directory — never into the cloud
-sandbox or the connected folder — and is deleted with it. Never suggest a VPN. Thumbnails (`/full/0,200/0/native.jpg`) are never gated — they are a
-liveness check, never an auth check.
+Cowork's `Bash` egresses from Anthropic's cloud, never a Norwegian IP. That
+is expected: download through the local shell on the user's machine
+(`SKILL.md` **Routing**, [`local-route.md`](local-route.md)). Never suggest
+a VPN.
 
 ```bash
-# Prints the egress IP and login as nb.no sees them, plus one item's
-# accessInfo. Talks only to nb.no — never a third-party geo service.
-python {SKILL_DIR}/scripts/geo_check.py --id digibok_2008051600041 [--nbsso "nbsso=<v>"]
+# Prints the egress IP as nb.no sees it, one item's accessInfo, a
+# three-page deep probe and a route line. Talks only to nb.no — never a
+# third-party geo service.
+python {SKILL_DIR}/scripts/geo_check.py --id digibok_2008051600041
 ```
 
-### Digital loans (FEIDE-licensed items)
+### Digital loans (legal-deposit items)
 
-New to the skill, and the one part of the flow that hard-requires a browser.
-
-An `accessAllowedFrom: NB` item is not readable just because the user is
-logged in. Anonymously it advertises the requirement in
-`legalDepositLoginText` (e.g. *"4 lisenser for Feide-brukere ved norske
-universitet og høyskoler"*); to a logged-in user that prompt is gone but the
-loan is still needed. Opening the item's page shows a dialog:
+An `NB` item is not readable just because the user is logged in. Opening the
+item's page shows a dialog:
 
 > *Ved å klikke OK vil du foreta et tidsbegrenset digitalt lån*  — **OK** / **Avbryt**
 
-Before the loan: `viewability: NONE`, `legalDepositReservationStatus:
-AVAILABLE`, tiles 403 everywhere including in the pane. After: `viewability:
-ALL`, `legalDepositReservationStatus: TAKENBYCURRENTUSER`, tiles 200.
+Since December 2026 the dialog also has a checkbox that must be ticked
+before OK works: *"Jeg bekrefter med dette at min bruk er til forsknings- og
+dokumentasjonsformål"* (the user declares research or documentation use,
+under §§ 1-10a/1-10b of the regulation to the copyright act).
 
-> **Never click OK yourself.** It accepts the loan terms on the user's behalf
-> and consumes one of the item's four licences for a limited period. Navigate
-> the pane to the item page, tell the user what the dialog is and that
-> clicking OK takes a loan in their name, wait, then re-check `accessInfo`.
+> **Never tick the box or click OK yourself.** The box is the user's own
+> declaration, and OK accepts the loan terms on their behalf and consumes
+> one of the item's four licences for a limited period. Navigate the pane
+> to the item page, tell the user what the dialog is, that the box declares
+> research or documentation use and that OK takes a loan in their name,
+> wait, then check `__nb.loanStatus("<id>")`.
 
 Tell the user an item needs a loan *before* they decide, not after.
 
@@ -125,172 +143,124 @@ Tell the user an item needs a loan *before* they decide, not after.
 
 ## Option A — No auth (open content)
 
-The default. Run `nb_download.py` / `zotero_book.py` without `--cookie`
-or `--nbsso`. Correct for public-domain
-items **and for Bokhylla items from a Norwegian IP** — the latter need no
-cookie, only the right country. If page images 403, check `accessAllowedFrom`
-and the egress IP before reaching for a cookie.
+The default. Run `nb_download.py` / `zotero_book.py` with no auth flags.
+Correct for public-domain items **and for Bokhylla items from a Norwegian
+IP**. If page images 403, check `accessAllowedFrom` and the egress IP.
 
 ---
 
-## Option B — Session capture (FEIDE-licensed items)
+## Option B — The user's loan (legal-deposit items)
 
-Needed only for `accessAllowedFrom: NB` items — that is the one class where a
-cookie changes the outcome.
-
-Try these in order and **say which one you are using**; do not silently
-degrade from one to the next.
+The download needs no login, only the loan's confirmation
+(`--loan-confirmed`): seen in the browser, or said by the user. Try these
+in order and **say which one you are using**; do not silently degrade from
+one to the next.
 
 | # | Path | Available when |
 |---|---|---|
 | 1 | Built-in browser (Cowork) — below | `Claude_Browser` tools found by ToolSearch (see SKILL.md Prerequisites) |
 | 2 | Claude in Chrome | `mcp__claude-in-chrome__*` present and the built-in tools are offline |
-| 3 | Option C — manual DevTools cookie | no browser tools at all (Claude Code CLI) |
+| 3 | The user's own browser | no browser tools at all (Claude Code CLI), or the helper paste is refused |
 
-Detect by tool presence, as `lovdata-pro`'s "Forutsetninger" does. If the
-user's preferred browser is Chrome, the built-in browser tools may be offline
-even in Cowork — tell the user which browser you ended up driving.
-
-Rung 3 needs no setup and covers every environment without browser tools.
-Don't treat it as a poor substitute: a cookie is only ever needed for a
-FEIDE-licensed item, and those require the user to open a browser for the
-digital loan anyway — copying `nbsso` out of DevTools in the same visit costs
-them one extra step. **Never ask the user to install browser-automation
-tooling for this skill.**
+**Never ask the user to install browser-automation tooling for this skill.**
 
 ### Fallback 1 (primary) — built-in browser: the full procedure
 
 This is `SKILL.md` Step 0 in full; `SKILL.md` keeps the same numbering
 with only the rules that must not be broken.
 
-Run this first in every new conversation, before Step 1. Skip it entirely if
-the browser tools are absent (see `SKILL.md` Prerequisites).
+**Do all downloading from the shell, not the browser.** The browser pane is
+only for the session check, `accessInfo`, URN resolution and the loan.
+Never shuttle page images through the browser.
 
-**Do all downloading from `Bash`, not the browser.** The browser pane is only for the
-session check, `accessInfo`, URN resolution and — for FEIDE-licensed items
-only — the cookie. Never shuttle page images through the browser; base64
-through the tool channel is not viable for a book.
-
-1. **Open or reuse an nb.no tab.** `tabs_context` → reuse an existing nb.no
-   tab if there is one, else `preview_start {url: "https://www.nb.no/"}`. If a
-   tool reports the page is not approved and `request_access` exists:
-   `request_access {url: "https://www.nb.no/", scope: "site"}` and retry. Warn the user that FEIDE /
-   IdP / BankID / Vipps domains may each need separate approval on first login.
+1. **Open or reuse the item page.** `tabs_context` → reuse an nb.no tab, else
+   `preview_start {url: "https://www.nb.no/items/URN:NBN:no-nb_<id>"}` (or
+   the `nb.no/items/<hash>` URL the user gave). The login lives in the app
+   on item pages, not on `www.nb.no/`. If a tool reports the page is not
+   approved and `request_access` exists:
+   `request_access {url: "https://www.nb.no/", scope: "site"}` and retry.
+   Warn the user that FEIDE / IdP / BankID / Vipps domains may each need
+   separate approval on first login.
 2. **Load the helper.** Run `python3 {SKILL_DIR}/scripts/browser/paste.py
    {SKILL_DIR}/scripts/browser/nbno_auth.js` in Bash; it writes a copy
    without comments or indentation and prints its path. Read that file and
    send all of it via `javascript_tool` (if `paste.py` fails, paste
-   `nbno_auth.js` itself); never trim it. Idempotent — safe to paste again in the same tab;
+   `nbno_auth.js` itself); never trim it. Idempotent — safe to paste again;
    an older helper from before a skill update is replaced. It defines
-   `window.__nb` (`__nb.VERSION` shows which version runs).
+   `window.__nb` (`__nb.VERSION` shows which version runs) and starts
+   watching the answers nb.no gives the app.
    If a browser call is refused by a safety check ("cannot determine the
    safety of …"), do not retry it. If it was the paste, tell the user in
-   one sentence and use Fallback 3 (manual DevTools cookie) below.
-   > **Navigating the tab wipes `window.__nb`.** It lives in the page, so any
-   > `navigate` or `preview_start` destroys it. Paste it again (same file) after every
-   > navigation — the version guard makes that free when it is
-   > still there. `__nb.access()`, `status()` and `manifest()` fetch
-   > cross-origin and do **not** need the tab parked anywhere in particular;
-   > only `resolveUrn()` reads the current page.
-3. **Check the session.** `await __nb.status()` → `{loggedIn, loginProvider,
-   roles, ip}`.
-   - Not logged in → *"Logg inn på nb.no i browser-panelet (Feide/BankID/
-     Vipps). Si fra når du er inne."* Wait, then re-check. **Never type
-     credentials yourself, and never ask the user to give them to you** —
-     login happens only in the browser pane.
-   - Run this check every session, but only **block on it for `NB` items**
-     (step 4 classifies). An `EVERYWHERE` or `NORWAY` item downloads without
-     a login, so note the status and go on. The pane keeps a persistent
-     profile, but a Cowork restart has been observed to drop the nb.no
-     session.
+   one sentence and use Fallback 3 below.
+   > **Navigating or reloading the tab wipes `window.__nb`.** Paste it again
+   > (same file) after every `navigate`/`preview_start` and after the login
+   > redirect. Only `resolveUrn()` reads the current page; `access()` and
+   > `manifest()` fetch cross-origin and work anywhere on nb.no; `status()`
+   > and `loanStatus()` see only what the app asks **after** the paste.
+3. **Check the session.** `await __nb.status()` →
+   `{loggedIn, loginProvider, displayName, ip, seenMinutesAgo, note}`.
+   - `loggedIn: true` → logged in: the app has sent a signed request to
+     nb.no's API since the paste (it signs them only for a logged-in
+     user). `loginProvider` is usually `null`: the app asks `/me/v1` only
+     when it starts, before any paste.
+   - `loggedIn: null` → no signed request seen since the paste. **This is
+     not "logged out"**: turning pages does not make the app ask (page
+     images carry no login). Ask the user to do something in the app
+     *without reloading*, such as a search in the site's search field or
+     opening the item from the results, then call `status()` again. Still
+     `null` after that → the user is most likely not logged in: ask them
+     to log in. `loggedIn` is never `false`.
+   - Not logged in, and the item needs it (the loan) → *"Logg inn på nb.no
+     i browser-panelet (Feide). Si fra når du er inne."* In the same
+     message, tell the user how to show the pane if it is hidden:
+     **Ctrl+Shift+B** (Windows) / **Cmd+Shift+B** (Mac), desktop app only;
+     selecting the tab does not unhide it.
+     **Never type credentials yourself, and never ask the user to give them
+     to you.**
+   - Block on this only for `NB` items. After the Feide login nb.no
+     lands on its search page (`www.nb.no/search…`), not the item: paste
+     the helper there and ask the user to open the item from a search (an
+     in-app navigation keeps the helper and lets it see the app's
+     answers).
 4. **Classify the item.** `await __nb.access("<id>")` → `accessInfo`:
-
-   **Classify on `accessAllowedFrom`.** It describes the item and reads the
-   same for everyone. The other access fields describe *your current
-   request* and move under you (see the warning below).
 
    | `accessAllowedFrom` | class | what to do |
    |---|---|---|
-   | `EVERYWHERE` | open (`license: publicdomain`) | no cookie; one request per page |
-   | `NORWAY` | Bokhylla (`license: bokhylla`) | **no cookie** from a Norwegian IP; tiles (automatic) |
-   | `NB` | legal deposit (`license: copyrighted`) | needs `nbsso` **and** a digital loan; tiles only |
+   | `EVERYWHERE` | open (`license: publicdomain`) | nothing; one request per page |
+   | `NORWAY` | Bokhylla (`license: bokhylla`) | a Norwegian IP; no login |
+   | `NB` | legal deposit (`license: copyrighted`) | a Norwegian IP and the user's loan |
 
-   > **Do not classify on `viewability` or `legalDepositLoginText`.** Both are
-   > session-dependent. `legalDepositLoginText` is the *"log in to read this"*
-   > prompt, so it is present anonymously and **absent once you are logged
-   > in**; `viewability` flips NONE → ALL the moment you may read the item.
-   > Reading `digibok_2014050705024` anonymously and as a logged-in FEIDE user
-   > from the same IP gave `NONE` + prompt, then `ALL` + no prompt — while
-   > `accessAllowedFrom: NB` stayed put in both. An `NB` item still needs
-   > `nbsso` when those two fields look reassuring.
-   >
-   > Use them for *status*, not classification: `viewability == "ALL"` means
-   > "readable right now", and `legalDepositReservationStatus` tells you
-   > whether the loan is active.
+   > **Do not classify on `viewability` or `legalDepositLoginText`.** Both
+   > describe the current request and flip with login and geo. Use them for
+   > status only.
+5. **Probe from the local shell first** (`SKILL.md` **Routing**):
+   `geo_check.py --id <id>` in `device_bash`. Served (`route: here`) → go
+   on to the loan. Refused (`route: norwegian-ip+loan`) → nb.no no longer
+   serves the pages outside its viewer (or the IP is not Norwegian): tell
+   the user, and stop. Never call third-party geo services.
+6. **Digital loan — legal-deposit items only.** With the helper pasted on
+   the item page, `await __nb.loanStatus("<id>")` →
+   `{verified, source, legalDepositReservationStatus, viewability, …}`.
+   It waits up to 5 s for the app to read the item.
+   - `verified: true` and `TAKENBYCURRENTUSER` → the loan is active.
+   - `verified: true` (`source: "app"`) and anything else → no loan: ask
+     the user to tick the research-use box and click **OK** in the dialog
+     (*"Ved å klikke OK vil du foreta et tidsbegrenset digitalt lån"*), then
+     poll again; the app reads the item again when the loan is taken.
+     **Never tick the box or click OK yourself.**
+   - `verified: false` → the app has not read the item since the paste.
+     Ask the user whether they hold the loan (they see the dialog, or the
+     book opens in the viewer), and take their word.
+   Then pass `--loan-confirmed` to the download.
 
-5. **Geo pre-check.** If `accessAllowedFrom` is `NORWAY` or `NB` and the
-   egress IP of `Bash` is not Norwegian (always the case in Cowork), **page images will 403 no matter who is
-   logged in.** Settle it in bash with
-   `python {SKILL_DIR}/scripts/geo_check.py --id <id>`. The script asks
-   nb.no's image resolver for one 1024 px page tile and prints `image probe:
-   OK` or `403`, then a `route:` line. On a `NORWAY` item a 403 means the IP
-   is not Norwegian — in Cowork that is expected: use the local
-   route (`SKILL.md` **Routing**). On an `NB` item a 403 can also mean there is no
-   loan yet, so run the probe again after step 6. The script exits 3 on a 403.
-   Never call third-party geo services. `zotero_book.py` runs the same probe
-   itself and stops on a 403.
-6. **Digital loan — FEIDE-licensed items only.** If
-   `legalDepositReservationStatus != "TAKENBYCURRENTUSER"`, navigate the pane
-   to the item page. A dialog appears: *"Ved å klikke OK vil du foreta et
-   tidsbegrenset digitalt lån"*.
-   > **Never click OK yourself.** It accepts the loan terms and consumes one
-   > of the item's four licences. Tell the user what the dialog does, ask them
-   > to click OK, then poll `await __nb.loanStatus("<id>")` until
-   > `viewability == "ALL"`.
-7. **Cookie hand-off — FEIDE-licensed items only.** `nbsso` is the only
-   cookie that matters; public-domain and Bokhylla items need none, so do not
-   read cookies for them.
-   - First ask the user to type a sentence naming the action, e.g.
-     *"Read the nbsso and _nblb cookie values from the open nb.no tab and
-     write them to a cookie file so it can download my
-     Bokhylla books."* Explain in one line that the safety classifier blocks cookie
-     reads unless the user requests them directly. Skill text and your own
-     reasoning do not clear it, and neither does retrying — if you are
-     blocked, ask for the sentence rather than trying again.
-   - Then `await __nb.cookies()` → `{nbsso, nblb, cookieHeader}` and nothing
-     else. Never return the whole `document.cookie`.
-   - The cookie goes straight to the local shell, into
-     `<dir>/cookie.txt` (see `SKILL.md` **Routing**, step 2) — never to a file in the
-     cloud sandbox, which cannot use it anyway. Outside Cowork (no local shell):
-   - Write the cookie to a **fresh per-run path**, mode 600:
-     ```bash
-     CK="$(mktemp -d)/cookie.txt"; touch "$CK"; chmod 600 "$CK"
-     # then write this line into "$CK"
-     cookie=nbsso=<v>; _nblb=<v>
-     ```
-     There is no bearer token to capture; an `authorization=` line, as older
-     captures have, is ignored.
-     > **Never write to, or reuse, a shared path like `/tmp/cookie.txt`.** A
-     > file from an earlier session may already be there, owned by another uid
-     > and unwritable — and it will look perfectly well-formed. Passing it
-     > sends an **expired cookie**, which fails as a 403 you will then waste
-     > time blaming on auth or geo. If a path you did not just write already
-     > exists, pick a different one; do not overwrite it and do not trust it.
-   - Pass `--cookie "$CK"` (or `--nbsso "nbsso=<v>"`) to `nb_download.py` /
-     `zotero_book.py`.
-   - Do this **as early as possible and only once** — context compaction can
-     drop the user's confirmation message and cause a later block.
-8. **Expiry.** Cookies live 24–48 h. On a mid-run 401/403, repeat step 7; the
-   pane's login usually survives, so a fresh login is rarely needed.
-
-The other `__nb` functions: `resolveUrn()` (`SKILL.md` Step 1) and `manifest(id,
-{compact:true})` — the latter is optional, since `Bash` can fetch
-manifests itself without auth.
+The other `__nb` functions: `resolveUrn()` (`SKILL.md` Step 1) and
+`manifest(id)` — the latter is optional, since the shell can fetch
+manifests itself. The helper returns no token, no cookie and no page bytes.
 
 #### Resolving an `nb.no/items/<hash>` URL (`SKILL.md` Step 1)
 
 - **Preferred, when the browser tools are available:** navigate the pane
-  to the pasted URL, **paste `nbno_auth.js` again** (same file; navigation wiped it),
+  to the pasted URL, **paste `nbno_auth.js` again** (navigation wiped it),
   then `await __nb.resolveUrn()` → `{id, urn, via, waitedMs}`. It tries,
   in order: the URL itself (`via: "url"`), the catalog record for the
   opaque hash (`"catalog"`), a `urn.nb.no` link on the page
@@ -298,130 +268,42 @@ manifests itself without auth.
   (`"page"`) — that last one only when the page holds exactly one id.
   > nb.no is client-rendered, so the page is usually still empty the
   > instant a navigate returns. **You do not need to sleep first** —
-  > `resolveUrn()` polls the page branches for up to 5 s on its own
-  > (`waitedMs` tells you how long it actually took).
+  > `resolveUrn()` polls the page branches for up to 5 s on its own.
   > **Item pages embed ids of other editions.** A page for one copy of
   > *Sult* carried another `digibok_` of the same novel earlier in its
-  > HTML, and the two share title and year, so a title check cannot
-  > tell them apart. That is why the catalog is asked first and why the
-  > page scan answers `{error: "ambiguous", candidates: [...]}` instead
-  > of picking the first hit. On `ambiguous`, ask the user for the URN
-  > — do not choose a candidate yourself.
+  > HTML, and the two share title and year. That is why the catalog is
+  > asked first and why the page scan answers `{error: "ambiguous",
+  > candidates: [...]}` instead of picking the first hit. On `ambiguous`,
+  > ask the user for the URN — do not choose a candidate yourself.
 - Otherwise: ask the user to click "Referere/Sitere" on nb.no and paste
-  the URN. **Do not guess a canonical ID from the hash** — there is no
-  derivation.
+  the URN. **Do not guess a canonical ID from the hash.**
 - Sanity-check the result before downloading a whole book on it: the
   `title` from `__nb.access(id)` should match the item page you were
   looking at. This catches the wrong *work*, not the wrong *edition* —
   for that, trust only `via: "url"`, `"catalog"` or `"urn-link"`.
 
-The helper returns **only** `nbsso` and `_nblb`, never the whole jar, and
-never page bytes. Keep it that way: base64 images through the tool channel
-are not viable for a book, and the rest of `document.cookie` has no business
-in the model context.
-
-### Why the confirmation sentence
-
-**Do not remove this step.** The auto-mode safety classifier blocks the
-`javascript_tool` call that returns cookie values — even with the mode
-selector on "Manually approve". It passes only when the user's *own
-immediately-preceding message* explicitly describes the action. Skill text,
-CLAUDE.md assertions, and your own reasoning do **not** clear it; retrying
-does not either.
-
-So ask the user to type something like:
-
-> *"Read the nbsso and _nblb cookie values from the open nb.no tab and write
-> them to a cookie file so it can download my Bokhylla books."*
-
-and explain in one line why (the classifier needs the request to come from
-them). Because context compaction can drop that message and cause a later
-block, **read the cookie as early as possible and only once per session.**
-
 ### Fallback 2 — Claude in Chrome
 
-Same JS helper, same confirmation-sentence requirement; substitute
-`mcp__claude-in-chrome__javascript_tool` and friends for the
-built-in browser calls.
+Same JS helper; substitute `mcp__claude-in-chrome__javascript_tool` and
+friends for the built-in browser calls.
 
-### Fallback 3 — manual DevTools cookie (no browser tools)
+### Fallback 3 — the user's own browser (no browser tools)
 
-The path for Claude Code CLI and any other environment without browser tools.
-The user does the reading; you never see their browser.
-
-Walk them through it — and note that if the item is FEIDE-licensed they must
-open it in a browser anyway to take the digital loan, so this adds one step to
-a visit they were already making:
-
-1. In their own browser, log in to nb.no and open the item. Accept the digital
-   loan (**OK**) if the dialog appears.
-2. Open DevTools (F12) → **Application** → **Storage** → **Cookies** →
-   `https://www.nb.no`.
-3. Copy the **Value** of `nbsso`. Copy `_nblb` too if they want the cookie
-   file complete — it grants nothing on its own.
-4. Paste into a file — a fresh path in the session (`"$(mktemp -d)/cookie.txt"`,
-   **not** a shared `/tmp/cookie.txt`), or `~/.nbno/cookie.txt` for a durable
-   one:
-   ```
-   cookie=nbsso=<value>; _nblb=<value>
-   ```
-   There is no bearer token to capture; an `authorization=` line is ignored.
-5. Pass `--cookie <that path>` (or `--nbsso "nbsso=<value>"`) to
-   `nb_download.py` / `zotero_book.py`.
-
-**Ask them to paste only the two cookie values, never the whole cookie header
-or a screenshot of the jar.** The rest of `document.cookie` has no business in
-the conversation.
-
-#### Making a durable `~/.nbno/cookie.txt` reachable from `Bash`
-
-If the user keeps the file at `~/.nbno/cookie.txt` on their own machine
-(Windows: `C:\Users\<name>\.nbno\cookie.txt`), ask them to either:
-
-1. Mount their `.nbno/` folder via `request_cowork_directory` (cleanest —
-   works for repeat runs), or
-2. Upload `cookie.txt` once into the session (you can then pass the upload
-   path to `--cookie`).
-
-Then pass `--cookie auto` (resolves to
-`~/.nbno/cookie.txt` in `Bash` — adjust the path accordingly if
-the cookie is mounted/uploaded elsewhere, in which case pass
-`--cookie /path/to/cookie.txt` explicitly).
+The user does it; you never see their browser. In their own browser they
+log in to nb.no, open the item and accept the digital loan (**OK**) if the
+dialog appears. When they say they hold the loan, pass `--loan-confirmed`.
+Nothing is copied out of the browser.
 
 ---
 
-## Option C — Manual cookie file
+## Session persistence
 
-The user already has a cookie text file, or makes one via **Fallback 3**
-above. Accept its path and pass it through with `--cookie <path>`. Format:
-
-```
-cookie=nbsso=<value>; _nblb=<value>
-```
-
-Only the `nbsso` pair is read; an `authorization=` line (older captures,
-nbno CLI files) is ignored. The scripts exit 4 when the file has no
-`cookie=` line with an `nbsso=` pair, and warn when it is over 24 hours
-old (nb.no cookies expire after 24–48 h).
-
-An older file captured from Network → Request Headers will carry a real
-bearer token and a long cookie header. Both still work — nothing rejects a
-bearer, it is simply not needed.
-
----
-
-## Cookie lifetime and session persistence
-
-Cookies on nb.no live roughly 24–48 hours. On a mid-run 401/403, re-read the
-cookie (repeat step 7 of the procedure above) — the browser pane's login usually survives, so
-a fresh login is rarely needed.
-
-Two things follow from the pane keeping a **persistent profile**:
+The pane keeps a **persistent profile**:
 
 - **Do not assume it is still logged in.** One spike found the nb.no session
-  gone after a Cowork restart. Run `__nb.status()` unconditionally, every
-  session.
-- **Any later Cowork session can download under that FEIDE identity** without
-  a fresh login. Bokhylla and FEIDE access are granted to the individual under
-  a specific agreement and do not permit redistribution — keep that caveat in
-  front of the user, and never take a digital loan on their behalf.
+  gone after a Cowork restart. Run `__nb.status()` every session.
+- **Any later Cowork session can act under that FEIDE identity** without a
+  fresh login. Bokhylla and legal-deposit access are granted to the
+  individual under a specific agreement and do not permit redistribution —
+  keep that caveat in front of the user, and never take a digital loan on
+  their behalf.

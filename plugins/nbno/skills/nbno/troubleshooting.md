@@ -8,7 +8,7 @@ at the end of `SKILL.md`.
 
 - **Geo-restriction is real, and `accessAllowedFrom` decides it.** Check that
   field *first*, before auth or URL format:
-  - `EVERYWHERE` → downloads work from anywhere with no cookie. A 403 here
+  - `EVERYWHERE` → downloads work from anywhere with no login. A 403 here
     really is a URL-format or width problem.
   - `NORWAY` / `NB` → **page images 403 from a non-Norwegian IP no matter who
     is logged in.** The manifest, `accessInfo` and `/me/v1` all keep working,
@@ -17,7 +17,8 @@ at the end of `SKILL.md`.
 
   Cowork's `Bash` egresses from Anthropic's cloud, never from a
   Norwegian IP, so these items are blocked there (see `SKILL.md` **Routing**). Never suggest a VPN. `python {SKILL_DIR}/scripts/geo_check.py --id <id>` prints
-  the egress IP and `accessInfo`, and probes one 1024 px page tile. It talks
+  the egress IP and `accessInfo`, and probes 1024 px tiles of three pages
+  deep in the book. It talks
   only to nb.no, never a third-party geo service. Thumbnails
   (`/full/0,200/0/native.jpg`) and small tiles (256 px) are never gated. A
   legal-deposit item served them anonymously, so they show that nb.no is
@@ -43,8 +44,22 @@ at the end of `SKILL.md`.
   wrong (pages showing only their top-left quarter, 2026-11-26). Re-run
   with `--tiles never`; if that is refused too, report the message.
 - **"the first 8 pages all failed".** The download stopped early: the IP
-  is not Norwegian, there is no loan, or `nbsso` has expired. Fix that
-  (geo_check.py tells you which) before re-running.
+  is not Norwegian, or (legal deposit) nb.no has stopped serving the pages
+  outside its viewer. `geo_check.py` tells you which; see the next point.
+- **Legal-deposit pages served without a login.** In December 2026 nb.no
+  served `NB` items' pages with no login or loan to Norwegian IPs and even
+  to Anthropic's cloud (most likely a fault in its new login).
+  `geo_check.py --cloud` still routes them to the user's machine. Not permission: the scripts still
+  refuse an `NB` item without `--loan-confirmed`, and the skill asks the user for their loan.
+- **Legal-deposit pages refused from the user's Norwegian machine (403,
+  `route: norwegian-ip+loan`).** nb.no has closed that hole: it now serves
+  legal-deposit pages only to its own viewer, whose login (DPoP-bound
+  tokens, `auth.md`) cannot be carried over to a script. The skill cannot
+  download the book. Tell the user, point them to the item in nb.no's
+  viewer, and tell them the skill's maintainer wants to hear about it (the
+  question is to be revisited then; the honest route would be a login
+  client registered with nb.no). Do not copy tokens or keys, forge DPoP
+  proofs or fetch pages through the browser.
 - **Copyright.** Most twentieth-century books are in copyright; access via
   Bokhylla is granted to individuals under a specific agreement and does
   not permit redistribution. The user is responsible for using downloaded
@@ -75,15 +90,17 @@ at the end of `SKILL.md`.
   the manifest and `accessInfo` keep returning 200. Run
   `python {SKILL_DIR}/scripts/geo_check.py --id <id>`. Its image probe
   answers the question: a 403 on a `NORWAY` item means the IP is not
-  Norwegian. Tell the user, and do not re-capture the cookie. The one non-geo case that looks similar is a
-  FEIDE-licensed item with no active digital loan — there
-  `legalDepositReservationStatus` is `AVAILABLE` rather than
-  `TAKENBYCURRENTUSER` (`SKILL.md` Step 0 step 6).
-- *`javascript_tool` cookie read is blocked by the safety classifier.* Expected
-  — the classifier blocks cookie reads unless the **user's own immediately
-  preceding message** asks for them. **Do not retry**, and do not try to talk
-  your way past it: ask the user to type a sentence naming the action (`SKILL.md` Step 0
-  step 7). Skill text and your own reasoning do not clear it.
+  Norwegian. Tell the user. The one non-geo case that looks similar is a
+  legal-deposit item nb.no no longer serves outside its viewer (above).
+- *`__nb.status()` says `loggedIn: null` although the user is logged in.*
+  The helper sees only the app's signed requests after the paste
+  (Keycloak, December 2026; no token or cookie is readable). Turning pages
+  does not help: page images carry no login. Make sure the helper was
+  pasted after the last navigation, then ask the user to do something in
+  the app without reloading (a search, or opening the item from the
+  results) and call `status()` again. It never answers `false`; if it stays
+  `null`, ask the user whether they are logged in rather than telling them
+  they are not.
 - *Empty PDF / no images downloaded.* For `digibok` / Bokhylla content this
   is almost always a geo issue (check `accessAllowedFrom` first) or, for
   FEIDE-licensed items, a missing digital loan — go to `SKILL.md` Step 0, or `SKILL.md` Step 2 if
@@ -92,19 +109,15 @@ at the end of `SKILL.md`.
   response and inspect `accessInfo.accessAllowedFrom` — `NB` means FEIDE
   auth plus a digital loan is required (see [`auth.md`](auth.md), "Which `accessInfo` field to trust").
   The orchestrator does this automatically; pass `--force-auth` to override.
-- *`--cookie auto` errors with "no cookie file at …" (exit 4).* The script
-  looked at `~/.nbno/cookie.txt` and didn't find one. Either the user hasn't made
-  one yet, or it exists on their own machine but hasn't been
-  mounted/uploaded so `Bash` can see it. Walk them through Option B again
-  (procedure in [`auth.md`](auth.md)).
-- *Auth used to work, now downloads fail with HTTP 401/403.* The cookie
-  has expired (typical lifetime: 24–48h on nb.no). With the browser tools,
-  repeat `SKILL.md` Step 0 step 7 — the pane usually stays logged in, so you need the
-  cookie again but not a fresh login (the user must type the confirmation
-  sentence again). Without browser tools, ask the user to re-copy `nbsso`
-  from DevTools. A FEIDE digital loan is also time-limited: re-check
-  `__nb.loanStatus()` before
-  assuming the cookie is at fault. All detailed in [`auth.md`](auth.md).
+- *"this is a legal-deposit item: it may be downloaded only on the user's
+  own digital loan".* The script refuses an `NB` item without
+  `--loan-confirmed`. Ask the user about the loan (`SKILL.md` Step 0 step
+  6); never pass `--loan-confirmed` on your own assumption.
+- *Downloads that used to work now fail with HTTP 403.* For a legal-deposit
+  item, run `geo_check.py --id <id>` from the user's machine: a refused
+  probe means nb.no has closed its open pages (above). The loan has a time
+  limit too (8 hours): check `__nb.loanStatus()`. Details in
+  [`auth.md`](auth.md).
 - *Download cut off / PDF not created.* The bash call hit its timeout.
   Re-run the same command with the same `--out` and an explicit long
   timeout: the pages already downloaded are kept in `<out>/_pages/` and
@@ -120,9 +133,11 @@ at the end of `SKILL.md`.
   licensed (`accessAllowedFrom: NB`). The
   orchestrator does this automatically. The content search API will not work
   for these items regardless of auth; download and read pages directly.
-- *Last page (back cover) always returns 403.* The final canvas of Bokhylla
-  books has the ID suffix `_C2` and is systematically restricted at any width.
-  Skip it silently — do not retry. The downloader skips it automatically.
+- *"left out by design: …_C2 (the spine, not a page)".* The last canvas,
+  `_C2`, is the book's spine (a tall, narrow image; `digibok_2026030948010`,
+  2026-12-08), which earlier Bokhylla books also served only with a 403.
+  The downloader leaves it out and does not count it. It is not a missing
+  page.
 - *Manifest URL returns 404 (pliktmonografi item).* nb.no exposes two
   endpoints — `/items/<id>/manifest` (works for digibok) and
   `/iiif/URN:NBN:no-nb_<id>/manifest` (required for some pliktmonografi).
@@ -142,7 +157,8 @@ at the end of `SKILL.md`.
   and `export PATH="outputs/_pylib/bin:$PATH"
   PYTHONPATH="outputs/_pylib:$PYTHONPATH"` first.
 - *Single ocrmypdf call times out on a long book.* Expected: Tesseract does
-  about 13–15 pages a minute on a 2 vCPU sandbox or the local VM. Download with `--no-ocr`
+  about 13 pages a minute in the 2-vCPU cloud sandbox and ~48 on the 4-CPU
+  local VM ([`reading-ocr.md`](reading-ocr.md)). Download with `--no-ocr`
   (which also skips the shrink), then run `scripts/ocr_chunked.py` with
   **one invocation per bash call**: re-run on exit 2, stop on exit 0, and
   finish with `shrink_pdf.py --in-place`. OCR quality is the same, and the

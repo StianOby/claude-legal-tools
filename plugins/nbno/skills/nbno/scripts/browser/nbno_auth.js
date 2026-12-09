@@ -1,15 +1,29 @@
 // nb.no in-page helper — paste into javascript_tool once per tab.
 //
 // Idempotent: re-pasting is a no-op if the same version of window.__nb
-// already exists (see HELPER_VERSION below). All
-// functions are async and return plain JSON-serialisable objects (that is
-// what javascript_tool hands back to the caller — no DOM nodes, no
-// functions, no page bytes).
+// already exists (see HELPER_VERSION below). All functions are async and
+// return plain JSON-serialisable objects (that is what javascript_tool hands
+// back to the caller — no DOM nodes, no functions, no page bytes).
 //
-// Scope, deliberately narrow: session check, access/loan status, URN
-// resolution and — only when the item needs it — the two readable nb.no
-// cookies. Page images are NEVER fetched here; base64 through the tool
-// channel is not viable for a book. `Bash` does all downloading.
+// Scope, deliberately narrow: session check, access/loan status and URN
+// resolution. Page images are NEVER fetched here; base64 through the tool
+// channel is not viable for a book. The shell does all downloading, and
+// needs no token from the browser (auth.md).
+//
+// How nb.no authenticates (read from its config, scripts and live answers,
+// 2026-12-08): the item viewer (www.nb.no/nbweb/, an Angular app on
+// oidc-spa) logs in through Keycloak (realm and client nbno). Its access
+// tokens are DPoP-bound: each request must carry a proof signed by a key
+// the browser keeps, and api.nb.no ignores a plain Bearer header. So a
+// token is of no use outside the app, and none is read here. What the
+// helper can see are the app's own requests and the answers nb.no sends
+// back to them: on paste it wraps fetch and XMLHttpRequest and keeps, from
+// requests that carried the app's Authorization header: that such a
+// request was made (someone is logged in), the answer of
+// https://api.nb.no/me/v1 when the app asks it, and the catalogue record
+// of an item (its accessInfo, with the user's loan). That only works on an
+// nbweb page (an item page, search), where the app runs, and only for
+// requests the app makes after the paste.
 //
 // Error convention: functions never throw to the caller. They return
 // {error: 'http_<n>' | 'cors' | 'bad_id' | 'not_found' | 'ambiguous', detail}.
@@ -19,8 +33,92 @@
 // version already in the tab — pasted before a skill update — is replaced,
 // dropping its cache; the same version is left alone.
 (() => {
-  const HELPER_VERSION = '1.3.3';
+  const HELPER_VERSION = '2.2.4';
   if (window.__nb && window.__nb.VERSION === HELPER_VERSION) return;
+
+  const ME = 'https://api.nb.no/me/v1';
+  const ITEMS = 'https://api.nb.no/catalog/v1/items/';
+
+  // The tap reports to whichever __nb is current, so a helper replaced by a
+  // newer version keeps receiving without wrapping fetch twice.
+  const report = (url, authed, body) => {
+    const nb = window.__nb;
+    if (nb && nb._saw) nb._saw(String(url || ''), authed, body);
+  };
+  const wanted = (url) => {
+    const u = String(url || '');
+    return u.indexOf(ME) === 0 || u.indexOf(ITEMS) === 0;
+  };
+  // Any request the app signs for nb.no's API: it carries the app's
+  // Authorization header only when someone is logged in.
+  const isApi = (url) => String(url || '').indexOf('https://api.nb.no/') === 0;
+  const parse = (body) => {
+    try {
+      return typeof body === 'string' ? JSON.parse(body) : body;
+    } catch (e) {
+      return null;
+    }
+  };
+  const hasAuth = (h) => {
+    if (!h) return false;
+    if (typeof h.get === 'function') return !!h.get('Authorization');
+    const pairs = Array.isArray(h) ? h : Object.keys(h).map((k) => [k, h[k]]);
+    return pairs.some((p) => String(p[0]).toLowerCase() === 'authorization' && !!p[1]);
+  };
+  if (typeof window.fetch === 'function' && !window.fetch.__nbTap) {
+    const origFetch = window.fetch;
+    const tapped = function (input, init) {
+      let url = '';
+      let authed = false;
+      try {
+        url = typeof input === 'string' ? input : (input && input.url) || String(input);
+        authed = hasAuth(init && init.headers) || hasAuth(input && input.headers);
+      } catch (e) { /* never break the page's own request */ }
+      const pending = origFetch.apply(this, arguments);
+      if (authed && isApi(url)) report(url, true, null);
+      if (authed && wanted(url)) {
+        // A copy of the response, so the app still reads its own body.
+        pending.then((res) => (res.ok ? res.clone().text() : null))
+          .then((t) => { if (t) report(url, true, parse(t)); })
+          .catch(() => {});
+      }
+      return pending;
+    };
+    tapped.__nbTap = true;
+    window.fetch = tapped;
+  }
+  const XP = window.XMLHttpRequest && window.XMLHttpRequest.prototype;
+  if (XP && !XP.__nbTap) {
+    const origOpen = XP.open;
+    const origSet = XP.setRequestHeader;
+    XP.open = function (method, url) {
+      this.__nbUrl = String(url);
+      this.__nbAuthed = false;
+      if (wanted(this.__nbUrl) && !this.__nbListening) {
+        this.__nbListening = true;
+        this.addEventListener('load', function () {
+          try {
+            if (this.__nbAuthed && (!this.status || this.status === 200)) {
+              report(this.__nbUrl, true,
+                parse(this.responseType === 'json' ? this.response : this.responseText));
+            }
+          } catch (e) { /* as above */ }
+        });
+      }
+      return origOpen.apply(this, arguments);
+    };
+    XP.setRequestHeader = function (name, value) {
+      try {
+        if (String(name).toLowerCase() === 'authorization' && value) {
+          this.__nbAuthed = true;
+          if (isApi(this.__nbUrl)) report(this.__nbUrl, true, null);
+        }
+      } catch (e) { /* as above */ }
+      return origSet.apply(this, arguments);
+    };
+    XP.__nbTap = true;
+  }
+
   window.__nb = (() => {
     // javascript_tool errors above ~49-50K raw characters ("result exceeds
     // maximum allowed tokens") rather than truncating silently. 45000 leaves
@@ -28,7 +126,6 @@
     const MAX_CHARS = 45000;
 
     const API = 'https://api.nb.no/catalog/v1';
-    const ME = 'https://api.nb.no/me/v1';
 
     const TYPES = [
       'digibok', 'digavis', 'digifoto', 'digitidsskrift', 'digikart',
@@ -37,6 +134,8 @@
     // e.g. digibok_2008051600041 — the type prefix keeps a stray opaque
     // items-hash from matching.
     const ID_RE = new RegExp('(?:' + TYPES.join('|') + ')_[0-9A-Za-z_]+');
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // --- id handling -------------------------------------------------------
 
@@ -61,15 +160,60 @@
     const ID_RE_G = new RegExp(ID_RE.source, 'g');
     function distinctIds(text) {
       const all = (String(text || '').match(ID_RE_G) || [])
-        .map((id) => id.replace(/_C\d+$/, ''));
+        .map((id) => id.replace(new RegExp('_C[0-9]+$'), ''));
       return Array.from(new Set(all));
     }
+
+    // --- what the app was told ---------------------------------------------
+
+    let me = null;          // {json, at}: the app's own /me/v1 answer
+    let signedAt = null;    // when the app last sent a signed API request
+    const records = {};     // id -> {accessInfo, at}: the app's catalogue answers
+
+    // Called by the tap for a request the app made with its own credentials
+    // (json null: only that it was made). The app calls /me/v1 only when it
+    // starts, before any paste, so a signed request is the usual sign of a
+    // login (Cowork test, 2026-12-09). The app reads items by their opaque
+    // hash (catalog/v1/items/<hash>), so the record's own identifiers name
+    // the item, not the URL. Manifests and other sub-paths are not item
+    // records: only a record with accessInfo is kept.
+    function _saw(url, authed, json) {
+      if (!authed) return;
+      signedAt = Date.now();
+      if (!json || typeof json !== 'object') return;
+      if (url.indexOf(ME) === 0) {
+        me = { json: json, at: Date.now() };
+        return;
+      }
+      if (url.indexOf(ITEMS) !== 0 || !json.accessInfo) return;
+      if (url.slice(ITEMS.length).split('?')[0].indexOf('/') !== -1) return;
+      const ids = (json.metadata && json.metadata.identifiers) || {};
+      const id = normId(ids.urn) || normId(json.id) || normId(url);
+      if (id) records[id] = { accessInfo: json.accessInfo, at: Date.now() };
+    }
+
+    const minutesAgo = (at) => Math.round((Date.now() - at) / 60000);
+
+    // The nbweb app (item pages, search), where the login lives.
+    const onAppPage = () => location.hostname === 'www.nb.no' &&
+      ['/items/', '/search', '/nbweb/'].some((p) => location.pathname.indexOf(p) === 0);
+
+    const NOTHING_SEEN = 'No signed request from nb.no\'s app since the paste. This is not ' +
+      '"logged out": the app may not have asked nb.no since the helper was there. Ask the ' +
+      'user to do something in the app without reloading the page (search in the site\'s ' +
+      'search field, or open the item from the results), then call again. If it stays ' +
+      'null, the user is probably not logged in: ask them to log in.';
+    const NOT_APP = 'Not on an nb.no item or search page, where the login lives: navigate to ' +
+      'the item page, paste the helper again, ask the user to do something in the app ' +
+      'and call again.';
 
     // --- fetch -------------------------------------------------------------
 
     // No explicit Accept header: /me/v1 serves only application/hal+json and
     // answers 406 to `Accept: application/json`. The browser's default
     // (…, */*;q=0.8) matches everything nb.no offers, so leave it alone.
+    // These requests are the helper's own, without the app's DPoP proof:
+    // nb.no answers them as it answers anyone at this IP.
     async function getJson(url) {
       try {
         const res = await fetch(url, { credentials: 'include' });
@@ -83,26 +227,32 @@
 
     // --- public API --------------------------------------------------------
 
-    // Who is nb.no serving this browser as? Anonymous responses carry only
-    // {ip}; a logged-in one adds loginProvider/roles/displayName. `ip` is the
-    // egress IP the image resolver geo-checks for this browser. `Bash` shares it only
-    // in local Cowork; in a cloud session it egresses from Anthropic's cloud.
+    // Is someone logged in, by what the app did since the paste? loggedIn is
+    // true when the app sent a signed API request (or its /me/v1 answer
+    // names a login provider), else null: nothing seen yet, which is not
+    // "logged out" (follow `note`). It is never false. loginProvider and
+    // displayName come only from an app /me/v1 answer, usually absent. `ip`
+    // is the browser's egress IP, from the helper's own request.
     async function status() {
       const r = await getJson(ME);
-      if (r.error) return r;
-      const j = r.json || {};
-      return {
-        loggedIn: !!j.loginProvider,
+      const ip = r.json ? r.json.ip || null : null;
+      const j = me ? me.json : {};
+      const out = {
+        loggedIn: signedAt || j.loginProvider ? true : null,
         loginProvider: j.loginProvider || null,
-        roles: j.roles || null,
-        ip: j.ip || null,
         displayName: j.displayName || null,
+        roles: j.roles || null,
+        ip: ip,
+        seenMinutesAgo: signedAt ? minutesAgo(signedAt) : null,
       };
+      if (!out.loggedIn) out.note = onAppPage() ? NOTHING_SEEN : NOT_APP;
+      return out;
     }
 
-    // accessInfo is both IP- and session-dependent: the same item reports
-    // viewability NONE from abroad and ALL from Norway. Always read it here
-    // (in the logged-in tab), not anonymously from the sandbox.
+    // The catalogue record as nb.no shows it to anyone at this IP.
+    // accessInfo is IP-dependent: the same item reports viewability NONE
+    // from abroad and ALL from Norway. accessAllowedFrom (what
+    // classification uses) is the same for everyone.
     async function access(idOrUrl) {
       const id = normId(idOrUrl);
       if (!id) return { error: 'bad_id', detail: String(idOrUrl) };
@@ -120,21 +270,40 @@
 
     // Polled after the user clicks OK in the digital-loan dialog. Never take
     // the loan on their behalf — it accepts terms and consumes one of the
-    // item's licences.
-    async function loanStatus(idOrUrl) {
-      const a = await access(idOrUrl);
-      if (a.error) return a;
-      const ai = a.accessInfo || {};
-      return {
-        id: a.id,
+    // item's licences. The loan shows only in the app's own answer for the
+    // item (the app re-reads the record when the loan is taken): `verified`
+    // is true when that answer was seen, or when nb.no shows the loan to
+    // the helper's own request. Otherwise ask the user.
+    async function loanStatus(idOrUrl, opts) {
+      const o = opts || {};
+      const id = normId(idOrUrl);
+      if (!id) return { error: 'bad_id', detail: String(idOrUrl) };
+      const waitMs = o.waitMs === undefined ? 5000 : Math.max(0, Number(o.waitMs) || 0);
+      const deadline = Date.now() + waitMs;
+      while (!records[id] && Date.now() < deadline) await sleep(300);
+      let ai = records[id] ? records[id].accessInfo : null;
+      const fromApp = !!ai;
+      if (!ai) {
+        const a = await access(id);
+        if (a.error) return a;
+        ai = a.accessInfo || {};
+      }
+      const loan = ai.legalDepositReservationStatus || null;
+      const out = {
+        id: id,
+        verified: fromApp || loan === 'TAKENBYCURRENTUSER',
+        source: fromApp ? 'app' : 'helper',
+        legalDepositReservationStatus: loan,
         viewability: ai.viewability || null,
-        legalDepositReservationStatus: ai.legalDepositReservationStatus || null,
         accessAllowedFrom: ai.accessAllowedFrom || null,
         isPublicDomain: !!ai.isPublicDomain,
       };
+      if (fromApp) out.seenMinutesAgo = minutesAgo(records[id].at);
+      else out.note = 'The app has not read this item since the paste, so the loan cannot ' +
+        'be seen. Ask the user whether they hold it, or to open the item again from the ' +
+        'search results (no page reload) and call again.';
+      return out;
     }
-
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     // Turn the opaque https://www.nb.no/items/<hash> URL the user pasted into
     // a canonical id. Run this with the tab parked on that page.
@@ -190,11 +359,11 @@
         // 4. Ids embedded in the rendered HTML. Trusted only when the page
         //    contains exactly one; several means related items are on the
         //    page and the first hit is no better than a coin toss.
-        const seen = distinctIds(document.documentElement.innerHTML);
-        if (seen.length === 1) {
-          return { id: seen[0], urn: urnForm(seen[0]), via: 'page', waitedMs: waited() };
+        const seenIds = distinctIds(document.documentElement.innerHTML);
+        if (seenIds.length === 1) {
+          return { id: seenIds[0], urn: urnForm(seenIds[0]), via: 'page', waitedMs: waited() };
         }
-        if (seen.length > 1) ambiguous = seen;
+        if (seenIds.length > 1) ambiguous = seenIds;
 
         if (Date.now() >= deadline) break;
         await sleep(300);
@@ -216,46 +385,12 @@
       };
     }
 
-    // The two nb.no cookies that are readable from document.cookie (neither
-    // is HttpOnly). Returns NOTHING else — never hand the whole jar to the
-    // model context.
-    //
-    // Only `nbsso` grants anything: it is what the IIIF resolver checks for
-    // FEIDE-licensed items. `_nblb` is returned solely so the cookie file
-    // matches the format the nbno CLI and DevTools captures use; on its own
-    // it authenticates nothing.
-    //
-    // document.cookie can list `nbsso` twice (same value, two cookie
-    // domains) — take the last occurrence.
-    function cookies() {
-      const jar = {};
-      const parts = String(document.cookie || '').split(';');
-      for (let i = 0; i < parts.length; i++) {
-        const eq = parts[i].indexOf('=');
-        if (eq < 0) continue;
-        const k = parts[i].slice(0, eq).trim();
-        if (k !== 'nbsso' && k !== '_nblb') continue;
-        jar[k] = parts[i].slice(eq + 1).trim();   // last wins
-      }
-      return {
-        nbsso: jar.nbsso || null,
-        nblb: jar._nblb || null,
-        // Ready to paste into the sandbox cookie file's `cookie=` line.
-        cookieHeader: [
-          jar.nbsso ? 'nbsso=' + jar.nbsso : null,
-          jar._nblb ? '_nblb=' + jar._nblb : null,
-        ].filter(Boolean).join('; ') || null,
-      };
-    }
-
     // Compact IIIF manifest: canvas name + image service id only. Optional —
-    // the sandbox can fetch the manifest itself without any auth. Use this
+    // the shell can fetch the manifest itself without any auth. Use this
     // only if that ever fails.
     //
-    // opts: {offset, limit} to page through a long book. `compact: true` is
-    // accepted for call-signature compatibility but is always on — a full
-    // manifest would not survive the tool channel, so there is no non-compact
-    // mode to turn off.
+    // opts: {offset, limit} to page through a long book. A full manifest
+    // would not survive the tool channel, so the result is always compact.
     //
     // Canvas ids are heterogeneous (_C1, _I1, _0001…, _C2). Always read them
     // from here; never construct them.
@@ -266,7 +401,7 @@
 
       let r = await getJson(API + '/items/' + id + '/manifest');
       if (r.error === 'http_404') {
-        // Required for some pliktmonografi items.
+        // Required for many items.
         r = await getJson(API + '/iiif/' + urnForm(id) + '/manifest');
       }
       if (r.error) return r;
@@ -302,10 +437,11 @@
       access: access,
       loanStatus: loanStatus,
       resolveUrn: resolveUrn,
-      cookies: cookies,
       manifest: manifest,
-      // exposed for debugging only:
-      _internal: { normId: normId, urnForm: urnForm, distinctIds: distinctIds, MAX_CHARS: MAX_CHARS },
+      _saw: _saw,
+      // exposed for debugging and tests only:
+      _internal: { normId: normId, urnForm: urnForm, distinctIds: distinctIds,
+                   MAX_CHARS: MAX_CHARS },
     };
   })();
 })();

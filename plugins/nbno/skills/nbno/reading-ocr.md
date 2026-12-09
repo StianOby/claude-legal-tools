@@ -76,10 +76,15 @@ machine-readable text rather than a visual check.
 ### OCR for whole books — `ocr_chunked.py`
 
 `scripts/ocr_chunked.py` is a resumable wrapper around ocrmypdf for books
-whose OCR does not fit one bash call. That is most books: on a 2-vCPU
-Cowork sandbox Tesseract manages about **13 pages a minute** (the local
-VM, also 2 vCPUs, ~15 on 2026-11-26), so a 400-page book takes about
-30 minutes over roughly 11–12 calls. If every page fails (a missing
+whose OCR does not fit one bash call. That is most books. Speeds:
+
+| Where | CPUs | Default `--jobs` | Pages a minute | 400-page book |
+|---|---|---|---|---|
+| Local VM (`device_bash`) | 4 (2026-12-08) | 3 | **~48** (111–118 per 130–145 s call) | ~9 min, 4 calls |
+| Cloud sandbox (`Bash`) | 2 | 1 | **~13** | ~30 min, 11–12 calls |
+
+Give the user the estimate for the shell you are in (`nproc` tells; the
+local VM had 2 CPUs and ~15 pages/min on 2026-11-26). If every page fails (a missing
 language model, say), the call stops after a few pages and exits 1. Its input must be an
 unshrunk PDF (bitonal pages OCR worse): `zotero_book.py --no-ocr` leaves
 the pages unshrunk for this reason.
@@ -118,10 +123,11 @@ merged PDF is ~100 MB for 400 pages. Run this in its own bash call:
 `--mode grey` if the user wants grey tones kept). It takes about 15 s per
 100 pages. `--in-place` keeps the filename the Zotero RDF points at.
 
-Leave `--jobs` at its default (half the usable CPUs, at most 4 — 1 on a
-2-vCPU sandbox). Each worker runs Ghostscript plus multi-threaded Tesseract;
-more workers than that thrash the CPU (a 2-vCPU sandbox with `--jobs 4`
-went from ~4 s to ~24 s per page, with complete stalls).
+Leave `--jobs` at its default (the usable CPUs less one, at most 6: 1 on
+a 2-vCPU sandbox, 3 on the 4-CPU local VM). Each worker runs Ghostscript
+plus Tesseract, which is held to its share of the CPUs; more workers than
+that thrash the CPU (a 2-vCPU sandbox with `--jobs 4` went from ~4 s to
+~24 s per page, with complete stalls).
 
 > **⛔ Do NOT wrap this in a single-call `until … ; do … ; done` loop.**
 > The loop would have to finish inside one bash call's timeout, which is

@@ -51,7 +51,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.1.9"
+VERSION = "2.2.4"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 # Mirror the install-target / preflight helpers from zotero_book.py.
@@ -132,11 +132,13 @@ def usable_cpus() -> int:
 
 
 def default_ocr_jobs() -> int:
-    """Parallel ocrmypdf workers: half the usable CPUs, at most 4. Every
-    worker runs Ghostscript and a multi-threaded Tesseract, so one worker per
-    core already oversubscribes; on a 2-vCPU Cowork sandbox the old default
-    of 4 thrashed to ~24 s/page against ~4 s/page with 1."""
-    return max(1, min(4, usable_cpus() // 2))
+    """Parallel ocrmypdf workers: the usable CPUs less one, at most 6, so one
+    core is left for Ghostscript and the rest of the run (ocr_env holds each
+    Tesseract to its share). On the Cowork local VM (4 CPUs) 3 jobs did ~48
+    pages/min against ~15 with the old half-the-CPUs default (2026-12-08);
+    the 2-vCPU cloud sandbox gets 1, as before (4 there thrashed to ~24
+    s/page against ~4 s/page with 1)."""
+    return max(1, min(6, usable_cpus() - 1))
 
 
 def ocr_env(jobs: int) -> dict:
@@ -494,8 +496,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                          "~180 s whatever timeout was requested, so do not "
                          "go above ~150.")
     ap.add_argument("--jobs", type=int, default=None,
-                    help="Parallel ocrmypdf workers (default: half the "
-                         "usable CPUs, at most 4 — 1 on a 2-vCPU sandbox).")
+                    help="Parallel ocrmypdf workers (default: the usable "
+                         "CPUs less one, at most 6 — 1 on a 2-vCPU sandbox, "
+                         "3 on the 4-CPU local VM).")
     ap.add_argument("--keep-intermediates", action="store_true",
                     help="Keep the per-page cache directory after merging. "
                          "By default the cache is deleted on a successful "

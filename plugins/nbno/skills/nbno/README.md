@@ -15,9 +15,9 @@ CLI tool by Lanjelin, whose work showed the way through nb.no's API.
   (`digikart`), manuscripts and letters (`digimanus`), programme reports
   (`digiprogramrapport`), and legal-deposit material (`pliktmonografi`,
   `pliktperiodika`).
-- Authenticate with nb.no via FEIDE/BankID/Vipps to access in-copyright
-  legal-deposit content — from the Cowork built-in browser where available,
-  otherwise a manual cookie file.
+- Download in-copyright legal-deposit content on your own digital loan,
+  taken in nb.no's viewer (FEIDE/BankID/Vipps) — checked from the Cowork
+  built-in browser where available.
 - Download partial page ranges to keep batches fast, and resume a download
   that was cut off.
 - Assemble all pages into a single PDF (optionally keeping the page images).
@@ -59,8 +59,8 @@ procedures relevant to a given task are loaded into Claude's context.
 - **Python 3** — the scripts install what they need (Pillow, img2pdf, and
   for OCR and shrinking ocrmypdf, pikepdf, numpy) on first use, with the
   pinned versions in `scripts/requirements.txt` (kept current by Dependabot).
-- **Nothing else.** Cookie capture uses the Cowork built-in browser where
-  available; everywhere else you paste two cookie values from DevTools.
+- **Nothing else.** The login and loan check use the Cowork built-in
+  browser where available; everywhere else you confirm the loan yourself.
 
 ## Quickstart
 
@@ -72,11 +72,14 @@ python scripts/nb_search.py "Eckhoff Rettskildelære" --year 2001
 OUT=$(mktemp -d)   # scratch dir; copy the finished PDF to outputs afterwards
 python scripts/nb_download.py --id "digibok_2008051600041" --out "$OUT"
 
+# printed pages 5-6 (numbered canvases carry the page numbers; the download checks the first and last)
+python scripts/nb_download.py --id "digibok_2008051600041" --out "$OUT" --pages 5-6
+
 # specific canvas range (1-based manifest positions, covers included)
 python scripts/nb_download.py --id "digibok_2008051600041" --out "$OUT" --start 10 --stop 16
 
-# FEIDE-licensed content (after capturing nbsso and taking the digital loan)
-python scripts/nb_download.py --id "digibok_2014050705024" --out "$OUT" --cookie auto
+# legal-deposit content, after you have taken the digital loan
+python scripts/nb_download.py --id "digibok_2014050705024" --out "$OUT" --loan-confirmed
 ```
 
 ## Download flags
@@ -85,16 +88,17 @@ python scripts/nb_download.py --id "digibok_2014050705024" --out "$OUT" --cookie
 |---|---|
 | `--id <ID>` | Canonical nb.no ID or full URN (required) |
 | `--out <dir>` | Output directory for the PDF (required) |
-| `--cookie auto` / `--cookie <path>` | Use the nbsso cookie saved at `~/.nbno/cookie.txt` / an explicit path |
-| `--nbsso "nbsso=<v>"` | The cookie pair itself |
+| `--loan-confirmed` | Legal-deposit items: you hold the digital loan |
+| `--pages A-B` [`--page-offset K`] | Printed pages, where canvas `_0027` is p. 27 (+ K); the file gets a `_p<A>-<B>` suffix |
 | `--start N` / `--stop N` | Canvas range (1-based, inclusive); the file gets a `_c<N>-<M>` suffix |
 | `--size half\|full` | Half size (default, ~145 dpi on a book page) or the scan's own size |
 | `--keep-images` | Also keep the page images in `<out>/<basename>_images/` |
 | `--shrink` | Recompress the page images (see `reading-ocr.md`) |
 
 The PDF is named `AUTHOR_TITLE_(YEAR).pdf`. Exit codes: `0` success, `3` some
-pages could not be downloaded (placeholder pages in their place), `4` cookie
-file missing or without a usable `nbsso`, `1` any other error. The pages
+pages could not be downloaded (placeholder pages in their place, each named
+in the log with the reason), `1` any
+other error (including a legal-deposit item without a confirmed loan). The pages
 downloaded so far stay in `<out>/_pages/` until the PDF is complete:
 re-running the same command with the same `--out` fetches only the rest.
 
@@ -103,66 +107,47 @@ RDF (see `zotero-ready.md`).
 
 ## Authentication
 
-Less is needed than you might expect. `api.nb.no` authenticates by cookie, so
-**there is no bearer token to capture**, and access divides cleanly by item
-class (verified 2026-09-06 from a Norwegian IP):
+Access divides by item class:
 
-| Item class | `accessAllowedFrom` | Credential needed | Image requests |
+| Item class | `accessAllowedFrom` | Needed | Image requests |
 |---|---|---|---|
-| Public domain | `EVERYWHERE` | **none** | single-shot or tiles |
-| Bokhylla | `NORWAY` | **none** — a Norwegian IP is the whole requirement | single-shot first, else tiles |
-| Legal deposit (`license: copyrighted`) | `NB` | **`nbsso`** + an active digital loan | single-shot first, else tiles |
+| Public domain | `EVERYWHERE` | **nothing** | single-shot or tiles |
+| Bokhylla | `NORWAY` | **a Norwegian IP** | single-shot first, else tiles |
+| Legal deposit (`license: copyrighted`) | `NB` | a Norwegian IP + **your own digital loan** | single-shot first, else tiles |
 
 Geo is enforced at the **image resolver**, not the API: from a non-Norwegian
 IP the manifest and `accessInfo` return 200 and every page image returns 403,
 no matter who is logged in. Check first:
 
 ```bash
-python scripts/geo_check.py --id digibok_2008051600041 [--nbsso "nbsso=<v>"]
+python scripts/geo_check.py --id digibok_2008051600041
 ```
 
-FEIDE-licensed items additionally need a **digital loan**, taken by the user
-in a browser (the dialog reads *"Ved å klikke OK vil du foreta et
-tidsbegrenset digitalt lån"*). It is time-limited and consumes one of the
-item's licences, so the skill never clicks OK on the user's behalf.
+Legal-deposit items need a **digital loan**, taken by you in a browser (the
+dialog reads *"Ved å klikke OK vil du foreta et tidsbegrenset digitalt
+lån"*). It is time-limited and consumes one of the item's licences, so the
+skill never clicks OK on your behalf. The scripts refuse a legal-deposit item
+unless the loan is confirmed (`--loan-confirmed`, after it was seen in the
+browser or you have said you hold it). In December 2026 nb.no served these
+pages to any Norwegian IP without a login, most likely a fault; the skill
+does not build on that. When nb.no closes that hole, the skill can no
+longer download legal-deposit books: nb.no's login cannot be carried over
+to a script (below).
 
 ### Option A — No auth (open content, and Bokhylla from Norway)
 
-Run without `--cookie`. If page images 403, check `accessAllowedFrom` and
-your IP *before* reaching for a cookie.
+Run with no auth flags. If page images 403, check `accessAllowedFrom` and
+your IP first.
 
-### Option B — Session capture (FEIDE-licensed items only)
+### Option B — Your loan (legal-deposit items only)
 
-In Claude Desktop/Cowork the skill captures `nbsso` from the **built-in
-browser** (`SKILL.md` Step 0, using `scripts/browser/nbno_auth.js`). Because
-the safety classifier blocks cookie reads that Claude initiates on its own,
-it will ask you to type a sentence naming the action first — that is expected,
-not a bug.
-
-Fallback ladder when the built-in browser is unavailable: Claude in Chrome →
-manual DevTools cookie. A client with no built-in browser lands on
-the manual route, which costs one copy-paste:
-
-1. Log in to nb.no in your own browser and open the item. Accept the digital
-   loan if prompted.
-2. DevTools (F12) → **Application** → **Cookies** → `https://www.nb.no`.
-3. Copy the `nbsso` value into `~/.nbno/cookie.txt`:
-   ```
-   cookie=nbsso=<value>; _nblb=<value>
-   ```
-4. Use `--cookie auto` (or `--nbsso "nbsso=<value>"`).
-
-Cookies typically live 24–48 hours; re-copy when downloads start failing with
-auth errors (the scripts warn when the file is over 24 hours old). Note that
-a FEIDE-licensed item needs you in a browser for the digital loan anyway, so
-this adds nothing to the trip.
-
-### Option C — Manual cookie file
-
-Supply a cookie text file captured from DevTools (Application → Cookies →
-nb.no — you need `nbsso`; `_nblb` grants nothing on its own), with the line
-`cookie=nbsso=<value>; _nblb=<value>`. An `authorization=` line, as older
-captures have, is ignored. Pass the file with `--cookie /path/to/cookie.txt`.
+nb.no's login (Keycloak since December 2026) stays in its viewer: its
+tokens are DPoP-bound to your browser, so neither a token nor a cookie can
+be handed to a script, and the download itself carries no login. In Claude
+Desktop/Cowork the skill checks your login and loan in the **built-in
+browser** (`SKILL.md` Step 0, `scripts/browser/nbno_auth.js`), from what
+nb.no tells its own viewer. Without it, log in to nb.no in your own
+browser, open the item, take the loan, and pass `--loan-confirmed`.
 
 ## Identifying items
 
@@ -214,7 +199,7 @@ skill automatically.
 ## Caveats
 
 - **Geo-restriction.** Items with `accessAllowedFrom: NORWAY` or `NB` serve
-  page images only to Norwegian IPs, and no cookie changes that. The skill
+  page images only to Norwegian IPs, and no login changes that. The skill
   cannot bypass it. In a cloud Cowork session the shell runs in Anthropic's
   cloud (not a Norwegian IP), so the skill downloads such items through the
   sandboxed local shell on your own computer instead (the Claude desktop app

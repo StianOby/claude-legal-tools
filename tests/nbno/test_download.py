@@ -133,6 +133,10 @@ check("result names the missing PDF page",
 check("result gives each PDF page's canvas, None for the placeholder",
       [c is None for c in result["canvases"]], [False, False, True, False])
 check("the log warns about it", "placeholder pages in the PDF: [3]" in log, True)
+check("the log names the missing canvas, its PDF page and why",
+      "canvas p4 (PDF page 3): network error" in log, True)
+check("the spine is named, not counted as a lost page",
+      ("left out by design: p3_C2 (the spine" in log, "[iiif] 3/4 pages" in log), (True, True))
 check("pages kept for a re-run", assembled["dir"] == zb.pages_dir(resume_pdf), True)
 check("... and still there", sorted(p.name for p in assembled["dir"].glob("page_????.jpg")),
       ["page_0001.jpg", "page_0002.jpg", "page_0005.jpg"])
@@ -280,7 +284,7 @@ try:
     check("aborts", "no error", "SystemExit")
 except SystemExit as e:
     check("aborts with the access hint", "first 8 pages all failed" in str(e)
-          and "TAKENBYCURRENTUSER" in str(e), True)
+          and "own viewer" in str(e), True)
 check("only the first 8 pages tried, once each", (len(attempts), max(attempts.values())), (8, 1))
 zb._fetch_manifest = _manifest
 zb._fetch_page_singleshot = single_rec
@@ -339,6 +343,121 @@ zb._read_url = fake_resolver("empty")
 check("empty one-request answer counts as refused",
       REAL_SINGLE("https://iiif/p1", 2, {}), (None, None))
 zb._read_url = _real_read_url
+
+print("--pages: printed pages to canvases")
+check("A-B", zb.parse_page_range("27-76"), (27, 76))
+check("en dash", zb.parse_page_range("27" + chr(0x2013) + "76"), (27, 76))
+check("one page", zb.parse_page_range("399"), (399, 399))
+for bad in ("76-27", "0-3", "x", "1-2-3"):
+    try:
+        zb.parse_page_range(bad)
+        check(f"rejects {bad!r}", "accepted", "ValueError")
+    except ValueError:
+        check(f"rejects {bad!r}", "ValueError", "ValueError")
+NAMES = ["b_C1", "b_I1"] + [f"b_{n:04d}" for n in range(1, 31)] + ["b_I2"] +         [f"b_{n:04d}" for n in range(31, 41)] + ["b_I3", "b_C3", "b_C2"]
+check("names = printed pages", zb.canvas_range_for_pages(NAMES, 5, 8), (7, 10))
+check("an insert between them is included", zb.canvas_range_for_pages(NAMES, 29, 32), (31, 35))
+check("offset", zb.canvas_range_for_pages(NAMES, 1, 2, offset=4), (7, 8))
+try:
+    zb.canvas_range_for_pages(NAMES, 39, 45)
+    check("past the end", "accepted", "ValueError")
+except ValueError as e:
+    check("past the end names the canvas", "_0045" in str(e), True)
+
+print("check_printed_pages: the [pages] line")
+real_pn = zb.printed_numbers
+reads = {}
+zb.printed_numbers = lambda image, timeout=60.0: reads[image]
+reads.update({"a": [27, 1992], "b": [76]})
+buf = io.StringIO()
+with redirect_stdout(buf):
+    r = zb.check_printed_pages("a", "b", 27, 76)
+check("both found", (r["first"], r["last"], "checked:" in buf.getvalue()), (True, True, True))
+reads.update({"a": [2, 31], "b": [80]})
+buf = io.StringIO()
+with redirect_stdout(buf):
+    r = zb.check_printed_pages("a", "b", 27, 76)
+log = buf.getvalue()
+check("mismatch reported", (r["first"], "WARNING: printed p. 27" in log), (False, True))
+check("offset suggested from the one near number", "--page-offset -4" in log, True)
+reads.update({"a": None, "b": None})
+buf = io.StringIO()
+with redirect_stdout(buf):
+    r = zb.check_printed_pages("a", "b", 27, 76)
+check("no tesseract: says so", (r["first"], "no tesseract" in buf.getvalue()), (None, True))
+zb.printed_numbers = real_pn
+real_which = zb.shutil.which
+zb.shutil.which = lambda name: None
+check("printed_numbers without tesseract", zb.printed_numbers("x.jpg"), None)
+zb.shutil.which = real_which
+
+print("download_via_iiif: cached pages of other canvases are not reused")
+zb._fetch_manifest = _manifest
+zb._fetch_page_singleshot = single_rec
+cache_pdf = Path(tempfile.mkdtemp()) / "c.pdf"
+cache = zb.pages_dir(cache_pdf)
+cache.mkdir(parents=True)
+(cache / "canvases.txt").write_text("other_0001" + chr(10), encoding="utf-8")
+(cache / "page_0001.jpg").write_bytes(b"stale")
+buf = io.StringIO()
+with redirect_stdout(buf):
+    zb.download_via_iiif("digibok_1", cache_pdf, workers=2, start=1, stop=1)
+check("says it starts afresh", "for other canvases" in buf.getvalue(), True)
+check("did not resume from the stale page", "resuming" in buf.getvalue(), False)
+
+print("main(): a legal-deposit item needs the user's loan")
+calls = []
+
+
+def fake_dl(**kw):
+    calls.append(kw)
+    Path(kw["out_pdf"]).write_bytes(b"%PDF-1.4")
+    return {"pages": 1, "missing": [], "canvases": ["x"]}
+
+
+def nb_meta(cid):
+    ai = {"accessAllowedFrom": "NB", "viewability": "NONE", "license": "copyrighted"}
+    return {"metadata": {"title": "Bok", "originInfo": {"issued": "2019"}}, "accessInfo": ai}
+
+
+zb.download_via_iiif = fake_dl
+zb.fetch_nb_metadata = nb_meta
+zb.probe_page_image = lambda cid, timeout=20.0: 200
+
+
+def run_main(*extra):
+    calls.clear()
+    d = tempfile.mkdtemp()
+    buf = io.StringIO()
+    try:
+        with redirect_stdout(buf):
+            rc = zb.main(["--id", "digibok_2026030948010", "--out", d, "--download-only", *extra])
+    except SystemExit as e:
+        rc = str(e)
+    return rc, buf.getvalue()
+
+
+rc, _ = run_main()
+check("no confirmation: refused, nothing downloaded",
+      ("own digital loan" in str(rc), calls), (True, []))
+rc, _ = run_main("--force-auth")
+check("--force-auth does not skip the loan", "own digital loan" in str(rc), True)
+fresh = Path(tempfile.mkdtemp()) / "never"
+try:
+    with redirect_stdout(io.StringIO()):
+        zb.main(["--id", "digibok_2026030948010", "--out", str(fresh), "--download-only"])
+except SystemExit:
+    pass
+check("a refused item leaves no --out folder behind", fresh.exists(), False)
+rc, log = run_main("--loan-confirmed")
+check("--loan-confirmed: downloads", (rc, len(calls)), (0, 1))
+check("... and says it relied on the loan", "the user holds one" in log, True)
+rc, _ = run_main("--token", "x")
+check("--token is gone", "unrecognized arguments" in str(rc) or rc == "2", True)
+zb.probe_page_image = lambda cid, timeout=20.0: 403
+rc, _ = run_main("--loan-confirmed")
+check("loan confirmed but nb.no refuses the pages: says why",
+      "only to its own viewer" in str(rc), True)
 
 print("normalize_metadata: edition and editor roles")
 for raw, want in [("5. utg. [redigert av] Jan E. Helgesen", "5"), ("[2. utg.]", "2"),

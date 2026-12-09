@@ -9,7 +9,11 @@ and file name (AUTHOR_TITLE_(YEAR).pdf), without OCR, shrink or Zotero RDF.
     python nb_download.py --id <URN or id> --out <dir>
         [--start N --stop M]          canvas range (1-based manifest
                                       positions, covers included)
-        [--nbsso "nbsso=<v>" | --cookie <file>|auto]   FEIDE (NB) items only
+        [--pages A-B [--page-offset K]]   printed pages, where the numbered
+                                      canvases carry the page numbers
+                                      (SKILL.md Step 3)
+        [--loan-confirmed]            legal-deposit (NB) items: the
+                                      user's own loan (auth.md)
         [--size half|full]            half (default) or the scan's own size
         [--keep-images]               also keep the page JPEGs in
                                       <out>/<basename>_images/
@@ -21,7 +25,8 @@ its pages in <out>/_pages/: re-run the same command with the same --out to
 fetch only the rest.
 
 Exit codes as zotero_book.py: 0 done, 3 some pages are placeholders,
-4 no usable cookie file, 1 any other error (the message says which).
+1 any other error (the message says
+which; a legal-deposit item without a confirmed loan is refused this way).
 """
 from __future__ import annotations
 

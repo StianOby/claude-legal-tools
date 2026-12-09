@@ -29,20 +29,23 @@ def check(name, got, want):
 CLOUD_IP = "160.79.106.137"
 
 
-def run(access, probe, nbsso=None, json_out=True):
-    """geo_check.main with the catalogue answering `access` and the tile probe
-    answering `probe`. Returns (exit, parsed JSON or text)."""
-    def get_json(url, cookie, timeout=30.0):
+import tempfile  # noqa: E402
+TMP = Path(tempfile.mkdtemp())
+
+
+def run(access, probe, json_out=True, extra=()):
+    """geo_check.main with the catalogue answering `access` and the tile
+    probe answering `probe`. Returns (exit, parsed JSON or text, probes)."""
+    def get_json(url, timeout=30.0):
         if url == gc.ME_URL:
-            return {"ip": CLOUD_IP, "loginProvider": "feide" if cookie else None}
-        return {"accessInfo": access}
+            return {"ip": CLOUD_IP}
+        return {"accessInfo": dict(access)}
 
     probes = []
     gc._get_json = get_json
-    gc.probe_tile = lambda canonical, cookie, timeout=20.0: probes.append(canonical) or probe
+    gc.probe_tile = lambda canonical, timeout=20.0: probes.append(canonical) or probe
     argv = ["--id", "URN:NBN:no-nb_digibok_2021021607640"]
-    if nbsso:
-        argv += ["--nbsso", nbsso]
+    argv += list(extra)
     if json_out:
         argv.append("--json")
     buf = io.StringIO()
@@ -53,25 +56,21 @@ def run(access, probe, nbsso=None, json_out=True):
 
 
 print("decide_route table")
-LOAN = "TAKENBYCURRENTUSER"
-for allowed, probe, loan, cookie, want in [
-    ("EVERYWHERE", None, None, False, "here"),
-    ("NORWAY", 200, None, False, "here"),
-    ("NORWAY", 403, None, False, "norwegian-ip"),
-    ("NORWAY", None, None, False, "unknown"),
-    ("NB", 200, LOAN, True, "here"),
-    ("NB", 403, LOAN, True, "norwegian-ip+loan"),
-    ("NB", 500, LOAN, True, "unknown"),
-    # Served first pages without a loan (2026-11-26): not "here".
-    ("NB", 200, None, False, "norwegian-ip+loan"),
-    ("NB", 200, "NOTRESERVED", True, "norwegian-ip+loan"),
-    ("NB", 200, LOAN, False, "norwegian-ip+loan"),
-    ("NB", None, None, False, "norwegian-ip+loan"),
-    (None, None, None, False, "unknown"),
-    ("SOMETHING_NEW", 200, None, False, "unknown"),
+# The route says where the pages can be fetched; the loan is checked apart.
+for allowed, probe, want in [
+    ("EVERYWHERE", None, "here"),
+    ("NORWAY", 200, "here"),
+    ("NORWAY", 403, "norwegian-ip"),
+    ("NORWAY", None, "unknown"),
+    ("NB", 200, "here"),
+    ("NB", 403, "norwegian-ip+loan"),
+    ("NB", gc.PROBE_SMALL, "norwegian-ip+loan"),
+    ("NB", 500, "unknown"),
+    ("NB", None, "unknown"),
+    (None, None, "unknown"),
+    ("SOMETHING_NEW", 200, "unknown"),
 ]:
-    check(f"{allowed} / {probe} / {loan} / cookie={cookie}",
-          gc.decide_route(allowed, probe, loan=loan, cookie=cookie), want)
+    check(f"{allowed} / {probe}", gc.decide_route(allowed, probe), want)
 # Cloud sandbox, 2026-11-27: viewability NONE but the tile probe said 200.
 check("NORWAY, viewability NONE, probe 200 -> norwegian-ip",
       gc.decide_route("NORWAY", 200, viewability="NONE"), "norwegian-ip")
@@ -80,7 +79,7 @@ check("NORWAY, viewability ALL, probe 200 -> here",
 check("NORWAY, a too-small 200 counts as refused",
       gc.decide_route("NORWAY", gc.PROBE_SMALL, viewability="ALL"), "norwegian-ip")
 check("NB, viewability NONE is normal anonymously (not geo)",
-      gc.decide_route("NB", 200, loan=LOAN, cookie=True, viewability="NONE"), "here")
+      gc.decide_route("NB", 200, viewability="NONE"), "here")
 
 print("jpeg_size")
 import struct  # noqa: E402
@@ -97,6 +96,88 @@ check("middle numbered page", gc.probe_canvas_index(
     ["x_C1", "x_C2", "x_I1", "x_0001", "x_0002", "x_0003", "x_0004", "x_C3"]), 5)
 check("no numbered page: middle non-C2", gc.probe_canvas_index(["a_C1", "a_C2", "a_C3"]), 2)
 check("nothing to probe", gc.probe_canvas_index(["a_C2"]), None)
+book = ["x_C1", "x_I1"] + [f"x_{n:04d}" for n in range(1, 101)] + ["x_C3", "x_C2"]
+check("three pages deep in the book", gc.probe_canvas_indices(book), [42, 62, 82])
+check("short book: no duplicates", gc.probe_canvas_indices(["x_C1", "x_0001", "x_C2"]), [1])
+check("nothing to probe (indices)", gc.probe_canvas_indices(["a_C2"]), [])
+
+print("probe_tile(): every probed page must be a real, full tile")
+import urllib.error  # noqa: E402
+MANIFEST = {"sequences": [{"canvases": [
+    {"@id": f"https://x/canvas/URN_{n:04d}",
+     "images": [{"resource": {"service": {"@id": f"https://img/URN_{n:04d}"}}}]}
+    for n in range(1, 11)]}]}
+
+
+class Resp:
+    def __init__(self, data, status=200):
+        self.data, self.status = data, status
+
+    def read(self):
+        return self.data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def probe_with(tiles):
+    """probe_tile with the resolver answering each probed page from `tiles`
+    in turn: bytes for a 200, an int for an HTTP error."""
+    answers = list(tiles)
+    seen = []
+    orig_get, orig_open = gc._get_json, gc.urllib.request.urlopen
+    gc._get_json = lambda url, timeout=30.0: MANIFEST
+
+    def urlopen(req, timeout=20.0):
+        seen.append(req.get_header("Authorization"))
+        a = answers.pop(0)
+        if isinstance(a, int):
+            raise urllib.error.HTTPError(req.full_url, a, "x", {}, None)
+        return Resp(a)
+    gc.urllib.request.urlopen = urlopen
+    try:
+        return gc.probe_tile("digibok_1"), seen
+    finally:
+        gc._get_json, gc.urllib.request.urlopen = orig_get, orig_open
+
+
+page = fake_jpeg(1024, 1024) + b"x" * 60000
+blank = fake_jpeg(1024, 1024) + b"x" * 2000
+got, seen = probe_with([page, page, page])
+check("three full pages -> 200", got, 200)
+check("no Authorization header sent", seen, [None] * 3)
+check("one refused -> 403", probe_with([page, 403, page])[0], 403)
+check("one downsampled -> small", probe_with([page, fake_jpeg(512, 512) + b"x" * 60000, page])[0], gc.PROBE_SMALL)
+check("only blank tiles -> small", probe_with([blank, blank, blank])[0], gc.PROBE_SMALL)
+check("a blank page among real ones -> 200", probe_with([blank, page, page])[0], 200)
+
+print("probe_tile: a slow manifest is tried once more (2026-12-09)")
+calls = []
+
+
+def slow_once(url, timeout=30.0):
+    calls.append(timeout)
+    if len(calls) == 1:
+        raise urllib.error.URLError("timed out")
+    return MANIFEST
+
+
+orig_get, orig_open = gc._get_json, gc.urllib.request.urlopen
+answers = [page, page, page]
+gc._get_json = slow_once
+gc.urllib.request.urlopen = lambda req, timeout=20.0: Resp(answers.pop(0))
+try:
+    check("served after the retry", gc.probe_tile("digibok_1"), 200)
+    check("two manifest tries, with the long timeout", calls, [gc.MANIFEST_TIMEOUT] * 2)
+    calls.clear()
+    gc._get_json = lambda url, timeout=30.0: calls.append(1) or (_ for _ in ()).throw(urllib.error.URLError("down"))
+    check("still failing -> None", gc.probe_tile("digibok_1"), None)
+    check("each manifest URL tried at most twice", len(calls), 2)
+finally:
+    gc._get_json, gc.urllib.request.urlopen = orig_get, orig_open
 
 print("main(): open item, as from the cloud sandbox")
 code, out, probes = run({"accessAllowedFrom": "EVERYWHERE", "license": "publicdomain"}, None)
@@ -121,39 +202,44 @@ check("route norwegian-ip", text.strip().splitlines()[-1].split(" — ")[0], "ro
 check("exit 3", code, 3)
 check("says why", "viewability NONE" in text, True)
 
-print("main(): legal-deposit item from the cloud with a cookie (403)")
-code, out, _ = run({"accessAllowedFrom": "NB"}, 403, nbsso="nbsso=x")
-check("route norwegian-ip+loan", out.get("route"), "norwegian-ip+loan")
+print("main(): legal-deposit item, pages refused (403)")
+code, text, _ = run({"accessAllowedFrom": "NB"}, 403, json_out=False)
+check("route norwegian-ip+loan", text.strip().splitlines()[-1].split(" — ")[0], "route: norwegian-ip+loan")
 check("exit 3", code, 3)
+check("names the lock-down", "only to its own viewer" in text, True)
 
-print("main(): legal-deposit item, Norwegian IP, loan active (200)")
-code, out, _ = run({"accessAllowedFrom": "NB", "legalDepositReservationStatus": LOAN},
-                   200, nbsso="nbsso=x")
-check("route here", out.get("route"), "here")
+print("main(): legal-deposit item served without a login (Dec. 2026): here")
+code, text, _ = run({"accessAllowedFrom": "NB"}, 200, json_out=False)
+check("route here", text.strip().splitlines()[-1].split(" — ")[0], "route: here")
 check("exit 0", code, 0)
+check("no loan line", "loan:" in text, False)
+check("says the loan is still required", "loan is still required" in text, True)
 
-print("main(): legal-deposit item, Norwegian IP, anonymous, probe served (200)")
-code, out, _ = run({"accessAllowedFrom": "NB"}, 200)
-check("route norwegian-ip+loan", out.get("route"), "norwegian-ip+loan")
+print("main(): --cloud never says here for a geo-gated item (2026-12-08)")
+code, text, _ = run({"accessAllowedFrom": "NB"}, 200, json_out=False, extra=["--cloud"])
+check("NB served to the cloud -> norwegian-ip+loan",
+      text.strip().splitlines()[-1].split(" — ")[0], "route: norwegian-ip+loan")
 check("exit 3", code, 3)
+check("says why", "only on the user's machine" in text, True)
+check("route line agrees with the probe line", "does not serve" in text, False)
+code, out, _ = run({"accessAllowedFrom": "NORWAY", "viewability": "ALL"}, 200, extra=["--cloud"])
+check("NORWAY served to the cloud -> norwegian-ip", out.get("route"), "norwegian-ip")
+code, out, _ = run({"accessAllowedFrom": "EVERYWHERE"}, None, extra=["--cloud"])
+check("EVERYWHERE in the cloud stays here", out.get("route"), "here")
 
 print("main(): text output ends with the route line")
 code, text, _ = run({"accessAllowedFrom": "NORWAY"}, 403, json_out=False)
 check("last line", text.strip().splitlines()[-1].split(" — ")[0], "route: norwegian-ip")
 
-print("nbsso_from_cookie_file(): the cookie file auth.md describes")
-import tempfile  # noqa: E402
-with tempfile.TemporaryDirectory() as d:
-    ck = Path(d) / "cookie.txt"
-    ck.write_text("authorization=\ncookie=nbsso=abc123; _nblb=lb9\n", encoding="utf-8")
-    check("nbsso pair", gc.nbsso_from_cookie_file(str(ck)), "nbsso=abc123")
-    ck.write_bytes(b"authorization=\r\n  Cookie = _nblb=lb9 ; nbsso = abc123\r\n")
-    check("CRLF, indent, spaces, any order", gc.nbsso_from_cookie_file(str(ck)), "nbsso=abc123")
-    ck.write_text("authorization=\ncookie=nbsso=; _nblb=lb9\n", encoding="utf-8")
-    check("empty nbsso value", gc.nbsso_from_cookie_file(str(ck)), None)
-    ck.write_text("authorization=\ncookie=_nblb=lb9\n", encoding="utf-8")
-    check("no nbsso", gc.nbsso_from_cookie_file(str(ck)), None)
-    check("missing file", gc.nbsso_from_cookie_file(str(Path(d) / "nope.txt")), None)
+print("no token route any more (DPoP, 2026-12-08)")
+try:
+    with redirect_stdout(io.StringIO()), __import__("contextlib").redirect_stderr(io.StringIO()):
+        gc.main(["--token", "x"])
+    check("no --token", "accepted", "usage error")
+except SystemExit as e:
+    check("no --token", e.code, 2)
+check("no token helpers", [hasattr(gc, n) for n in ("token_from_file", "read_token_arg", "auth_headers")],
+      [False, False, False])
 
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)
