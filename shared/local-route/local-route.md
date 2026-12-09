@@ -83,13 +83,15 @@ The local shell does not have the skill's files, so every run copies them in.
    It prints **one command**. Paste it into `device_bash` unchanged.
 2. The local shell downloads the scripts from the skill's public GitHub
    repository and checks every file against the sha256 of the copy in the
-   cloud sandbox, so it runs exactly the installed version. It ends with
+   cloud sandbox, so it runs exactly the installed version. A file that
+   differs on `main` (an installed copy older than `main`, or a test build)
+   is fetched by its git hash instead. It ends with
    `READY <dir>`, e.g. `READY /sessions/ab12/.clt/nbno-3f9c01a2b4e5`.
    **Note `<dir>`: use it literally in every later `device_bash` call** —
    shell variables and `cd` do not carry from one call to the next.
-3. Exit 3 with `MISMATCH` means GitHub has moved on from the installed
-   version (or is unreachable, or this is a test build); it removes what it
-   fetched. Then run `bash {SKILL_DIR}/scripts/pack_for_local.sh --bundle`.
+3. Exit 3 with `MISMATCH` means a file could not be fetched from GitHub
+   even by its hash (GitHub unreachable, its hourly limit reached, or a
+   build from files never pushed); it removes what it fetched. Then run `bash {SKILL_DIR}/scripts/pack_for_local.sh --bundle`.
    It writes the commands to files (`cmd_1.sh` … `cmd_N.sh`, ~15,000
    characters each) and prints where. For each in order: `cat` it in
    `Bash`, **one file per call** (a tool result carries only ~20–30k

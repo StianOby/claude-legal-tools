@@ -14,8 +14,13 @@
 #
 # Default mode prints ONE command. The local shell downloads the scripts from
 # the public repo and checks each file against the sha256 of the copy synced
-# into this sandbox, so the version is exact; a mismatch removes what it
-# fetched, exits 3, and you run --bundle instead.
+# into this sandbox, so the version is exact. It asks `main` first; a file
+# that differs there (an installed copy older than main, or a test build from
+# a pushed branch) is fetched by its git blob hash from GitHub's API, which
+# serves any blob ever pushed to the repo (one API request per such file; 60
+# an hour per IP without a login). Only when that fails too (no network, a
+# file never pushed) does it remove what it fetched, exit 3 and ask for
+# --bundle.
 #
 # --bundle writes the commands to files of at most ~15,000 characters
 # (refuses above 1,000,000) and prints where they are. Print each with `cat`
@@ -32,6 +37,8 @@
 set -euo pipefail
 
 REPO_RAW="${CLT_RAW_BASE:-https://raw.githubusercontent.com/StianOby/claude-legal-tools/main}"
+REPO_API="${CLT_API_BASE:-https://api.github.com/repos/StianOby/claude-legal-tools}"
+UA="claude-legal-tools-local-route (+https://github.com/StianOby/claude-legal-tools)"
 CHUNK=15000
 LIMIT=1000000
 
@@ -52,23 +59,44 @@ files=$(cd "$dir" && find scripts -type f ! -path 'scripts/browser/*' \
 [ -n "$files" ] || { echo "pack_for_local: nothing under $dir/scripts" >&2; exit 2; }
 
 if [ "$mode" = github ]; then
-  manifest=$(cd "$dir" && sha256sum $files)
+  # "<sha256> <git blob sha1> <path>" per file: the blob hash is what git
+  # names the file's content by (sha1 of "blob <size>\0" + the bytes).
+  manifest=$(cd "$dir" && for f in $files; do
+    sum=$(sha256sum "$f" | cut -c1-64)
+    blob=$({ printf 'blob %s\0' "$(wc -c < "$f" | tr -d ' ')"; cat "$f"; } | sha1sum | cut -c1-40)
+    printf '%s %s %s\n' "$sum" "$blob" "$f"
+  done)
   cat <<EOF
 R="$run"; mkdir -p "\$R" && chmod 700 "\$R" && python3 - "\$R" <<'PY'
 import hashlib, os, sys, urllib.request
 root = sys.argv[1]
 base = "$REPO_RAW/plugins/$skill/skills/$skill/"
+blobs = "$REPO_API/git/blobs/"
 manifest = """$manifest"""
+def get(url, accept=None):
+    headers = {"User-Agent": "$UA"}
+    if accept:
+        headers["Accept"] = accept
+    req = urllib.request.Request(url, headers=headers)
+    return urllib.request.urlopen(req, timeout=30).read()
 bad = []
+by_hash = 0
 for line in manifest.strip().splitlines():
-    want, name = line.split(None, 1)
-    name = name.lstrip("*")
+    want, blob, name = line.split(None, 2)
+    data = None
     try:
-        data = urllib.request.urlopen(base + name, timeout=30).read()
-    except Exception as e:
-        bad.append(f"{name} ({e})"); continue
-    if hashlib.sha256(data).hexdigest() != want:
-        bad.append(name); continue
+        data = get(base + name)
+    except Exception:
+        pass
+    if data is None or hashlib.sha256(data).hexdigest() != want:
+        # Not main's version: ask for this exact content by its blob hash.
+        try:
+            data = get(blobs + blob, "application/vnd.github.raw")
+        except Exception as e:
+            bad.append(f"{name} ({e})"); continue
+        if hashlib.sha256(data).hexdigest() != want:
+            bad.append(name); continue
+        by_hash += 1
     path = os.path.join(root, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
@@ -83,6 +111,8 @@ if bad:
     print("MISMATCH (use pack_for_local.sh --bundle):", *bad, sep="\n  ")
     sys.exit(3)
 open(os.path.join(root, ".ready"), "w").write("ok\n")
+if by_hash:
+    print(f"{by_hash} file(s) differ from main: fetched by their git hash")
 print("READY", root)
 PY
 EOF
