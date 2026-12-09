@@ -31,7 +31,7 @@ def load():
 
 
 def save(m):
-    with open(MANIFEST, "w", encoding="utf-8") as f:
+    with open(MANIFEST, "w", encoding="utf-8", newline="\n") as f:
         json.dump(m, f, indent=2, ensure_ascii=False)
         f.write("\n")
 
