@@ -112,8 +112,11 @@ Rules:
   `node .github/scripts/embed-source-text.js` and bump those helpers'
   `HELPER_VERSION` and plugins; `tests/source-text/test_source_text.js`
   fails while a copy differs.
-  Keep `pack_for_local.sh` in step with the repo URL: the local route
-  downloads scripts from `main` on GitHub and checks them by sha256.
+  Keep `pack_for_local.sh` in step with the repo URL, in both its
+  addresses: the local route downloads scripts from `main` on GitHub
+  (`raw.githubusercontent.com/…/main`) and checks them by sha256; a file
+  that differs there is fetched by its git blob hash from GitHub's API
+  (`api.github.com/repos/<owner>/<repo>/git/blobs/<hash>`).
 
 ## Cached data snapshots
 
