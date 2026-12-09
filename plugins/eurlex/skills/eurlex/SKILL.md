@@ -263,13 +263,14 @@ the OJ text and for a consolidated version alike (pass its CELEX).
 
 ## Consolidated versions
 
-- **Amendments that do not apply yet.** `eurlex_consolidated` returns the
-  version that applies today. If `upcoming_consolidation_date` is set, a
-  later version is already published; tell the user when the wording matters,
-  and read it by passing a `date` on or after that one.
-- **The law on a given date:** `eurlex_consolidated` with `date`. Before the
-  act's first consolidation it returns an error naming that date; then work
-  from the OJ text (and say so).
+`eurlex_consolidated` returns the version that applies today. Two variants:
+
+- **The law on a given date:** pass `date`. Before the act's first
+  consolidation it returns an error naming that date; then work from the OJ
+  text (and say so).
+- **Amendments that do not apply yet:** `upcoming_consolidation_date` is set
+  when a later version is already published. Mention it if the wording
+  matters; `date` on or after it reads that version.
 - **Reading one article:** `eurlex_structure` and `eurlex_fetch` take the
   returned `consolidated_celex` (`02016R0679-20160504`). Outline that CELEX,
   never the original act: the original's offsets do not fit consolidated text.
