@@ -363,10 +363,11 @@ def write_zotero_files(item: dict, out_dir: Path, base: str,
     rdf_path = out_dir / f"{base}.rdf"
     json_path = out_dir / f"{base}.zotero.json"
     rdf_path.write_text(build_rdf(item, pdf_filename, link_url, link_title, item_id),
-                        encoding="utf-8")
+                        encoding="utf-8", newline="\n")
     json_path.write_text(json.dumps(zoteus_payload(item, pdf_filename, link_url, link_title,
                                                    pdf_url),
-                                    ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                                    ensure_ascii=False, indent=2) + "\n",
+                         encoding="utf-8", newline="\n")
     print(f"[rdf] {rdf_path}")
     print(f"[rdf] {json_path}  (item for zotero_create_items)")
     if not pdf_filename:
@@ -400,7 +401,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         args.link_title = args.link_title or data["web_link"]["title"]
     out = Path(args.out)
     out.write_text(build_rdf(item, args.pdf_filename, args.link_url,
-                             args.link_title, args.item_id), encoding="utf-8")
+                             args.link_title, args.item_id),
+                   encoding="utf-8", newline="\n")
     print(f"[rdf] {out}")
     if not args.pdf_filename:
         print(pdf_missing_notice("no --pdf-filename was given"))
