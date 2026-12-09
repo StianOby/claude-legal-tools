@@ -67,7 +67,7 @@ import urllib.request
 from typing import Optional
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.2.3"
+VERSION = "2.2.4"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 ME_URL = "https://api.nb.no/me/v1"
@@ -106,6 +106,8 @@ PROBE_AT = (0.4, 0.6, 0.8)
 # A 1024 px tile of a printed page was 58-98 kB (2026-12-08); a blank or
 # placeholder tile is a few kB. One of the probed tiles must reach this.
 PROBE_MIN_BYTES = 15000
+# Seconds to wait for a manifest (tried twice).
+MANIFEST_TIMEOUT = 60.0
 
 
 def decide_route(access_allowed_from: Optional[str], probe,
@@ -200,14 +202,22 @@ def probe_tile(canonical: str, timeout: float = 20.0):
     gates. Not the first pages: those are served to anyone, as a preview."""
     manifest = None
     for url in MANIFEST_URLS:
-        try:
-            manifest = _get_json(url.format(id=canonical), timeout)
+        # A manifest can be slow to come (15.7 s for a 384-page book, and
+        # over the 20 s tile timeout the first time: Cowork test,
+        # 2026-12-09), so it gets its own longer timeout and one retry.
+        for attempt in (1, 2):
+            try:
+                manifest = _get_json(url.format(id=canonical), MANIFEST_TIMEOUT)
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code != 404:
+                    return None
+                break
+            except (urllib.error.URLError, OSError, ValueError):
+                if attempt == 2:
+                    return None
+        if manifest is not None:
             break
-        except urllib.error.HTTPError as exc:
-            if exc.code != 404:
-                return None
-        except (urllib.error.URLError, OSError, ValueError):
-            return None
     try:
         canvases = manifest["sequences"][0]["canvases"]
         picks = probe_canvas_indices([c["@id"].split("/")[-1] for c in canvases])
@@ -353,7 +363,8 @@ def main(argv: Optional[list] = None) -> int:
                       f" This item is served only from "
                       f"{ai['accessAllowedFrom']};")
                 print(f"        confirm {me.get('ip')} is a Norwegian address "
-                      "before downloading.")
+                      "before downloading. nb.no may just have been slow:")
+                print("        run the probe once more before asking the user.")
     if "route" in out:
         print()
         print(f"route: {out['route']} — {ROUTES[out['route']]}")

@@ -154,6 +154,31 @@ check("one downsampled -> small", probe_with([page, fake_jpeg(512, 512) + b"x" *
 check("only blank tiles -> small", probe_with([blank, blank, blank])[0], gc.PROBE_SMALL)
 check("a blank page among real ones -> 200", probe_with([blank, page, page])[0], 200)
 
+print("probe_tile: a slow manifest is tried once more (2026-12-09)")
+calls = []
+
+
+def slow_once(url, timeout=30.0):
+    calls.append(timeout)
+    if len(calls) == 1:
+        raise urllib.error.URLError("timed out")
+    return MANIFEST
+
+
+orig_get, orig_open = gc._get_json, gc.urllib.request.urlopen
+answers = [page, page, page]
+gc._get_json = slow_once
+gc.urllib.request.urlopen = lambda req, timeout=20.0: Resp(answers.pop(0))
+try:
+    check("served after the retry", gc.probe_tile("digibok_1"), 200)
+    check("two manifest tries, with the long timeout", calls, [gc.MANIFEST_TIMEOUT] * 2)
+    calls.clear()
+    gc._get_json = lambda url, timeout=30.0: calls.append(1) or (_ for _ in ()).throw(urllib.error.URLError("down"))
+    check("still failing -> None", gc.probe_tile("digibok_1"), None)
+    check("each manifest URL tried at most twice", len(calls), 2)
+finally:
+    gc._get_json, gc.urllib.request.urlopen = orig_get, orig_open
+
 print("main(): open item, as from the cloud sandbox")
 code, out, probes = run({"accessAllowedFrom": "EVERYWHERE", "license": "publicdomain"}, None)
 check("route here", out.get("route"), "here")

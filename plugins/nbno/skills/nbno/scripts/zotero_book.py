@@ -142,7 +142,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.2.3"
+VERSION = "2.2.4"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -2022,8 +2022,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     # Access pre-check: stop with a clear message before a download that
     # would 403 on every page, or that the user has no loan for.
     access = check_nb_access(blob)
+    # viewability as nb.no answers this shell, which has no login: NONE for
+    # a legal-deposit book even while the user's loan shows ALL in the
+    # browser (Cowork test, 2026-12-09).
     print(f"[access] accessAllowedFrom={access.access_allowed_from}; "
-          f"viewability={access.viewability}; "
+          f"viewability={access.viewability} (as seen by this shell, no login); "
           f"requires_auth={access.requires_auth}")
     if access.login_text:
         print(f"[access] legalDepositLoginText: {access.login_text}")

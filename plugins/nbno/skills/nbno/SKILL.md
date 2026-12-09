@@ -87,7 +87,8 @@ not one. So:
    - `route: norwegian-ip` or `norwegian-ip+loan` → expected, not an error: use the local route
      (step 2). **First make sure it can run** (`local-route.md` §1: load the tools, find a connected folder),
      before asking the user to log in or take a loan.
-   - `route: unknown` → report the probe line and ask before downloading.
+   - `route: unknown` → run the probe once more (nb.no can be slow); still `unknown` → report the probe line
+     and ask before downloading.
    - A `NORWAY`/`NB` item never downloads in `Bash`. (Without `--cloud` the probe can say `here` for one; treat
      that as `norwegian-ip` and use the local route.)
 2. **Local route** — follow [`local-route.md`](local-route.md) (it decides whether `device_bash` and a connected folder

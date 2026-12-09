@@ -33,7 +33,7 @@
 // version already in the tab — pasted before a skill update — is replaced,
 // dropping its cache; the same version is left alone.
 (() => {
-  const HELPER_VERSION = '2.2.3';
+  const HELPER_VERSION = '2.2.4';
   if (window.__nb && window.__nb.VERSION === HELPER_VERSION) return;
 
   const ME = 'https://api.nb.no/me/v1';
