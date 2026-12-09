@@ -129,6 +129,13 @@ def cmd_mark(args):
 
 
 def main():
+    # The Windows console's default encoding (cp1252) cannot print the
+    # arrows below; a refresh crashed after its crawl (2026-12-09).
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
