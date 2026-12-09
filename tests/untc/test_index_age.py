@@ -196,6 +196,7 @@ check("coverage warning", "COVERAGE WARNING" in err and stamp(30)[:10] in err, T
 print("a partial rebuild never shrinks the index")
 import importlib  # noqa: E402
 untc = importlib.reload(untc)  # undo the build_index stubs above
+untc._fetch_repo_index = lambda: None   # the reload undid the offline stub
 
 CH4_OLD = {"ref": "IV-4", "chapter_int": 4, "subchapter": "", "title": "ICCPR", "place_date": "x"}
 CH6_OLD = {"ref": "VI-19", "chapter_int": 6, "subchapter": "", "title": "Single Convention", "place_date": "x"}
@@ -278,6 +279,7 @@ check("query cut to 100 characters at a word", (len(q) <= 100, long_title.starts
 
 print("unts_find falls back: phrase, all words, then without an 'adopted …' clause")
 untc = importlib.reload(untc)
+untc._fetch_repo_index = lambda: None   # the reload undid the offline stub
 searches = []
 
 
