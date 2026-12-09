@@ -1,0 +1,47 @@
+name: Refresh data snapshots
+
+# Weekly refresh of the data the skills fetch from this repository rather
+# than ship (snapshots.json; currently the untc treaty index in data/untc/).
+# The result is pushed straight to main: a data-only commit outside
+# plugins/ needs no plugin bump and no Desktop sync, so it does not go
+# through a PR (CLAUDE.md, "Cached data snapshots"). snapshots.py refuses
+# to stamp a refresh whose record count dropped by more than 10 %, and the
+# job then fails instead of committing a partial index.
+on:
+  schedule:
+    - cron: "41 4 * * 1"   # Mondays, before the weekly validate run
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-snapshots
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Refresh every snapshot that has a refresh command
+        run: python3 .github/scripts/snapshots.py refresh --all
+
+      - name: Commit and push the refreshed data
+        run: |
+          git add snapshots.json data/
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          count=$(python3 -c "import json; print(len(json.load(open('data/untc/index.json'))['treaties']))")
+          git commit -m "untc: refresh untc-index snapshot ($(date -u +%F), $count records)" \
+                     -m "Weekly run of .github/workflows/refresh-snapshots.yml."
+          git push origin HEAD:main

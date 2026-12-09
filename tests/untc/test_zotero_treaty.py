@@ -112,7 +112,7 @@ check("deposited note -> depositary", zt.clean_title(
     "Charter of the United Nations (deposited in the archives of the Government of the United States of America)"),
     ("Charter of the United Nations", "Government of the United States of America"))
 check("footnote mark", zt.clean_title("International Sugar Agreement, 1977*")[0], "International Sugar Agreement, 1977")
-index = {e["ref"]: e for e in json.loads((SKILL / "cache" / "index.json").read_text(encoding="utf-8"))["treaties"]}
+index = {e["ref"]: e for e in json.loads((Path(__file__).resolve().parents[2] / "data" / "untc" / "index.json").read_text(encoding="utf-8"))["treaties"]}
 for ref, want in [("IV-9-b", "IV-9"), ("XI-B-16-171", "XI-B-16"), ("III-2-1", "III-2"),
                   ("IV-4", None), ("XI-B-16", None)]:
     check(f"parent of {ref}", zt.parent_ref(ref, index), want)

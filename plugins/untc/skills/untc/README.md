@@ -46,8 +46,6 @@ untc/
 ├── README.md            # you are here
 ├── zotero-ready.md      # Zotero-ready treaties (RDF file or Zoteus)
 ├── requirements.txt     # pypdf
-├── cache/
-│   └── index.json       # bundled snapshot of the MTDSG chapter index (670 treaties)
 ├── evals/
 └── scripts/
     ├── untc.py          # the CLI
@@ -59,7 +57,7 @@ Nothing is written inside the skill folder. All downloads and extracted
 text go to `~/.cache/untc/` (override with `$UNTC_CACHE_DIR`):
 
 ```
-~/.cache/untc/index.json                          # title -> ref index (seeded from cache/index.json)
+~/.cache/untc/index.json                          # title -> ref index (fetched from data/untc/ on GitHub)
 ~/.cache/untc/treaties/<chapter>/<ref>/meta.json  # parsed metadata (English)
 ~/.cache/untc/treaties/<chapter>/<ref>/status.{en,fr}.{pdf,txt}
 ~/.cache/untc/treaties/<chapter>/<ref>/text.{en,fr,other}.{pdf,txt}
@@ -79,7 +77,7 @@ text go to `~/.cache/untc/` (override with `$UNTC_CACHE_DIR`):
 ## Quickstart
 
 ```bash
-# resolve a treaty by name (uses the bundled index; no crawl)
+# resolve a treaty by name (uses the index from the repository; no crawl)
 python3 scripts/untc.py lookup "vienna convention on the law of treaties"
 
 # get everything for a treaty (status doc + text), in one go
@@ -172,8 +170,11 @@ checks for a real PDF and reports "no MTDSG status document at …".
   texts as the parties submitted them, as scans with no text layer; the
   CLI says which pages, and their text must be read from the PDF.
 - Only the English chapter index is harvested for name lookup; the
-  `lookup` fuzzy match is title-based, so use `index --refresh` if a
-  treaty adopted after the snapshot date is missing.
+  `lookup` fuzzy match is title-based. The index lives in the repository
+  (`data/untc/index.json`), refreshed weekly by a GitHub Action; the CLI
+  fetches it on first use and again when its copy is over 3 days old, and
+  `lookup` rebuilds it live when a miss could be a newer treaty. Use
+  `index --refresh` to rebuild it by hand.
 - Structured extraction of the parties table and reservations into JSON
   is not implemented; the extracted status text is one row per state and
   greppable.

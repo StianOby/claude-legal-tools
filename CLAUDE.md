@@ -120,14 +120,25 @@ Rules:
 
 ## Cached data snapshots
 
-Some skills ship data fetched from a live source (currently only the untc
-treaty index; the ets index and the eu-agreements-treaties party list were
-dropped on 2026-10-21 — both are now read live). Users get whatever was
-checked in, so these go stale silently. Ship a snapshot only when building
-the data live costs real time in every session (untc: a ~30 s crawl);
-otherwise fetch it live on first use. `snapshots.json` at the repo root
-lists every such file with its source, `last_refreshed` date and refresh
-command; `.github/scripts/snapshots.py` keeps them honest.
+Some skills use data fetched from a live source and kept in the repo
+(currently only the untc treaty index; the ets index and the
+eu-agreements-treaties party list were dropped on 2026-10-21 — both are now
+read live). Keep such data only when building it live costs real time in
+every session (untc: a ~30 s crawl); otherwise fetch it live on first use.
+`snapshots.json` at the repo root lists every such file with its source,
+`last_refreshed` date and refresh command; `.github/scripts/snapshots.py`
+keeps them honest.
+
+**Prefer data the skill fetches from the repo over data shipped in the
+plugin** (since 2026-12-09). The untc index lives in `data/untc/index.json`,
+outside `plugins/`; `untc.py` downloads it from `main` on GitHub (and falls
+back to a live build), so a data update needs no plugin version bump and
+reaches users at once. `.github/workflows/refresh-snapshots.yml` refreshes
+every snapshot with a `refresh` command weekly (Mondays) through
+`snapshots.py refresh --all` and pushes the result straight to `main`: a
+data-only commit outside `plugins/` needs no Desktop sync, so the PR rule
+does not apply to it. A data file shipped inside a plugin goes stale
+silently on users' machines; avoid it for new data.
 
 The routine — no fixed schedule, just a check whenever the skills are
 being worked on:
@@ -135,15 +146,17 @@ being worked on:
 1. **At the start of any session that will change files under `plugins/`,
    run `.github/scripts/snapshots.py check`.** CI runs the same
    check and prints a warning for anything older than `max_age_days` (30);
-   it does not block.
+   it does not block. With the weekly job working, a stale snapshot means
+   the job has failed: look at its last run before refreshing by hand.
 2. If a snapshot is stale and has a `refresh` command, refresh it with
    `.github/scripts/snapshots.py refresh <name>` (or `--all`). The script
    runs the command, prints the before/after record count, refuses to stamp
    if the count dropped by more than 10 % (a partial fetch), and writes
-   today's date into `snapshots.json`. Commit the data, the manifest and
-   the plugin's version bump together as their own commit —
+   today's date into `snapshots.json`. Commit the data and the manifest
+   together as their own commit —
    `<plugin>: refresh <name> snapshot (YYYY-MM-DD, N records)` — separate
-   from whatever feature work prompted the session.
+   from whatever feature work prompted the session (a version bump only
+   if the data sits under `plugins/`).
 3. If a snapshot has `"refresh": null`, it needs a manual procedure
    (`refresh_manual`; none at present). Tell the user it is due and
    how; do not silently skip it. After the manual refresh, run
