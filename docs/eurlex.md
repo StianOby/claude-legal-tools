@@ -1,6 +1,6 @@
 # eurlex: what the skill adds to the MCP server
 
-Last reviewed against: eurlex-mcp-server **2.5.1** (2026-12-09).
+Last reviewed against: eurlex-mcp-server **2.5.2** (2026-12-11).
 
 The skill covers only what the eurlex MCP server's own tool descriptions and
 instructions do not. Parameters are left to the server, so they cannot go
@@ -13,20 +13,26 @@ the instructions to Claude is untested. The skill adds triggering,
 installation help, quoting by paragraph, citation, authentic language,
 routing to the other skills, full-text search, and the traps below.
 
-## Traps, as tested on 2.5.0 and 2.5.1 (2026-12-09)
+## Traps, as tested on 2.5.2 (2026-12-11)
 
-2.5.1 changed only the `provision` query, so only the first two rows were
-tested on it; the others stand as tested on 2.5.0.
+"Rechecked" means tested on 2.5.2; the rest stand as tested on 2.5.0.
 
 | Trap | Evidence | Upstream |
 |---|---|---|
-| `provision` with `date_from` / `date_to` drops rulings inside the window. Cellar's own evaluation: the server's query replayed against the endpoint gives the same shortfall, and the same query without the date `FILTER` returns all of them with dates in the window. Not the #104 pattern (their tags sit on the 23-language work) | GDPR Art. 6, `date_to` 2023-06-30: 13 or 14 rulings against 18 (62017CJ0496, 62019CJ0061, 62021CJ0034, 62021CJ0579 missing); `date_from` 2023-07-01: 24 = 24; Art. 6(1), 2023: 12 | [#107](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/107) |
-| `eurlex_metadata` times out (about 92 s: a 30 s limit, tried three times); a retry usually works | 2.5.1: 2 of 7 calls (first tries on 32016R0679 and 32022R2065; both retries ok, the second took 90 s; a bare `celex_id` lookup in `eurlex_case_law` ok). 2.5.0: 3 of 3 (also that `eurlex_case_law` lookup, once; 27 s on retry) | [#108](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/108) |
-| No paragraph outline | 62012CJ0131, 62012CC0131 (rechecked); 61962CJ0026, opinions 62021CC0252, 62024CC0312; 62000CJ0112 lacks paragraph 1 | – |
-| Undecoded HTML entities in plain text | 62000CJ0112 (rechecked), 62024CC0312 | – |
-| `eurlex_summary` on a judgment gives another case's summary | 62012CJ0131 → headed C-507/17 (rechecked) | – |
-| Consolidated version exists but is not retrievable | 32003L0088 (rechecked) | – |
-| Second number of joined cases in `query` falls back to the title scan | C-594/12: 46 s, finds 62012CJ0293 | – |
+| No paragraph outline. CRLF line endings (Google Spain: 100 paragraphs once normalised); opinions number with `1.` | 62012CJ0131, 62012CC0131, 61962CJ0026, opinions 62021CC0252, 62021CC0579, 62024CC0312 (all rechecked); 62000CJ0112 lacks paragraph 1 | [#112](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/112), except 61962CJ0026 and 62000CJ0112 |
+| Undecoded HTML entities in plain text: `stripHtml` decodes only six | 62000CJ0112, 62024CC0312 (both rechecked) | [#113](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/113) |
+
+**Kept short on purpose (maintainer's decision, 2026-12-11):** the server's
+developers answer bug reports quickly, so report a bug rather than build on a
+workaround, and remove the workaround when the fix is released. Dropped in 1.4.1
+because the server now says or does the same, or the case is rare: building
+CELEX numbers by hand, ECLI and ELI lookups, `_RES` documents (a case-number
+lookup no longer lists them, and their CELEX is refused), the slow lookup of
+the second number of joined cases (C-594/12: 75 s, right result), retries with
+`xhtml` for an empty text, offsets in consolidated text, and consolidated versions
+that Cellar lists but answers 404 for (32003L0088; the message says so). The
+warning that `eurlex_summary` gives another case's summary was wrong: the one
+for 62012CJ0131 covers both C-507/17 and C-131/12.
 
 Fixed in 2.5.0 and dropped from SKILL.md: dated consolidations and outlines
 of consolidated text (#86: `date` on `eurlex_consolidated`, consolidated CELEX
@@ -39,14 +45,29 @@ single-language Cellar work of the same CELEX (#104). Retested: GDPR Art. 6(1)
 37 = 37 by the skill's SPARQL query (C-667/21 now in), Art. 82 18 = 18
 (C-340/21 in), InfoSoc Art. 3(1) 49 = 49, each in about 0.6 s.
 
+Fixed in 2.5.2, both reported from here:
+
+- [#107](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/107):
+  `provision` with dates dropped rulings inside the window. The server now
+  filters by date itself. Retested: GDPR Art. 6 to 2023-06-30 18 (was 13 or 14),
+  from 2023-07-01 24, undated 42; Directive 93/13 Art. 6: five periods together
+  give all 137.
+- [#108](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/108):
+  `eurlex_metadata` timed out (2 of 7 calls on 2.5.1, 3 of 3 on 2.5.0). Exact
+  CELEX, ECLI and ELI lookups now match typed literals, in all tools. Retested:
+  27 of 27 uncached calls ok, 25 in under 2 s, the others 24 and 31 s (one
+  timeout or slow answer, then ok). Cellar itself can still be slow, so SKILL.md
+  keeps the rule that a timeout is not a negative result.
+
 **The `provision` route (skill 1.4.0, maintainer's decision 2026-12-09).** With
 #104 fixed, SKILL.md sends cases on an article of an act to `eurlex_case_law`
 with `provision`, as the server's instructions do. It ranks by relevance, gives
-the citing paragraphs and parses `3(2)` itself (no zero-padding). Its limits,
-and the fallback the maintainer asked for: at most 50 results and no offset, so
-when `total_matched` exceeds the results, or `truncated` is true, the skill's
-SPARQL query gives the full list (100 rows, narrowed by case year in the
-CELEX). The date parameters are not used with `provision` (first trap). Treaty
+the citing paragraphs and parses `3(2)` itself (no zero-padding). It
+returns at most 50 results, with no offset. Since
+2.5.2 a longer list is fetched by periods, with the date parameters (skill
+1.4.1). There is no SPARQL fallback for `truncated` (maintainer's decision
+2026-12-11): the server's caps are 5,000 rulings or 10,000 rows, counted before
+the date filter, and the largest known set is about 2,200 rulings. Treaty
 and Charter articles stay on the SPARQL query: `provision` takes one
 `related_celex`, and their cases are spread over four editions, tagged from
 the paragraph down.
@@ -129,7 +150,7 @@ If it breaks, look at the request the site itself sends and compare.
 
 ## Reviewing a new release
 
-1. Compare the source with the last reviewed version (`git diff v2.5.1..` in
+1. Compare the source with the last reviewed version (`git diff v2.5.2..` in
    a clone of the server's repository). If nothing under `src/` changed, go
    to step 5.
 2. List the tools of the new version and compare their names and descriptions
