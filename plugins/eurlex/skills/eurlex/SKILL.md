@@ -11,9 +11,8 @@ law, which it lacks and `scripts/case_law_search.py` provides. The server
 ([Honeyfield-Org/eurlex-mcp-server](https://github.com/Honeyfield-Org/eurlex-mcp-server))
 is installed by the user separately (the `eurlex` plugin does not bundle it).
 Its tools are the ones whose names end in `__eurlex_<tool>` (pattern
-`*__eurlex_*`, e.g. `mcp__eurlex__eurlex_fetch`), with `<tool>` one of the
-names listed below. The prefix before `__eurlex_` varies by client
-(cloud Cowork adds `mcp__remote-devices__`) and by the name the user gave the
+`*__eurlex_*`, e.g. `mcp__eurlex__eurlex_fetch`). The prefix before `__eurlex_`
+varies by client (cloud Cowork adds `mcp__remote-devices__`) and by the name the user gave the
 server, so never assume one. The tools are often deferred: run one ToolSearch
 with query `eurlex` and `max_results` 20 before deciding they are absent, and
 use the names that come back. If no `*__eurlex_*` tools are present, stop and
@@ -28,28 +27,18 @@ Developer → Edit Config** (`claude_desktop_config.json`, under
 
 ## Which tool when
 
-Parameters are documented in the tools' own descriptions; read those. This
-list only says which tool to pick.
+The tools' own descriptions say what each does and which parameters it takes.
+In addition:
 
-- **Text of an act, treaty article or judgment:** `eurlex_fetch`. Pass
-  `format: "plain"` (the default is `xhtml`).
-- **Consolidated text of an act:** `eurlex_consolidated`, also with
-  `format: "plain"`; with `date` the version that applied on that day. Check
-  the date it returns (see "Consolidated versions").
-- **Where an article or paragraph begins:** `eurlex_structure`.
-- **Dates, in-force status, legal basis:** `eurlex_metadata`. `null` means
-  "not recorded". For staged application read `dates_effect`, not only
-  `date_application`. It gives neither ECLI nor language of the case.
-- **Case law, and the ECLI of a case:** `eurlex_case_law`, with
-  `type: "JUDG"` when you want the judgment itself. Its `query` matches
-  titles only; for words inside judgments see "Full-text search" below.
-- **Legislation by title / by topic:** `eurlex_search` / `eurlex_by_eurovoc`.
-- **What cites, amends, repeals what:** `eurlex_citations`.
-- **National implementing measures:** `eurlex_transposition`.
-- **Plain-language overview:** `eurlex_summary`. Never a source for a
-  quotation. Given a judgment it can return the summary of an act or case
-  line that mentions it (for Google Spain, one headed by C-507/17).
-- **Anything else:** `eurlex_sparql`.
+- **`eurlex_fetch` and `eurlex_consolidated`:** pass `format: "plain"` (the
+  default is `xhtml`).
+- **`eurlex_metadata`:** `null` means "not recorded". For staged application
+  read `dates_effect`, not only `date_application`. It gives neither ECLI nor
+  language of the case.
+- **`eurlex_case_law`:** use `type: "JUDG"` when you want the judgment itself.
+  `query` matches titles only; for words inside judgments see "Full-text search"
+  below.
+- **`eurlex_summary`:** never a source for a quotation.
 
 **Do not use web search, the EUR-Lex or Curia websites, or the browser** to find
 or read EU acts and case law, unless the user asks for it. If neither the
@@ -65,33 +54,14 @@ EEA once published in the EEA Supplement) comes from `eea-lex`.
 
 ## Identifiers: getting to a CELEX
 
-The MCP takes CELEX everywhere, plus ECLI in `eurlex_case_law` and ELI /
-OJ references for legislation. Convert what the user gives you:
-
-- **Case number:** pass it as `query` to `eurlex_case_law` (`"C-131/12"`,
-  `"26/62"`). It answers at once with the judgment, orders and AG opinion,
-  their CELEX and ECLI. The second number of joined cases (C-594/12) falls
-  back to a title scan (about 45 s) and finds the joined judgment under the
-  first number.
-- **Case number → CELEX (sector 6)**, to fetch without a lookup: `6` + 4-digit
-  year + type + number padded to 4 digits. `C-131/12` → `62012CJ0131`. Court
-  of Justice: `CJ` judgment, `CO` order, `CC` Advocate General opinion.
-  General Court: `TJ` judgment, `TO` order. Joined cases use the first number.
-  Old cases keep their real year: `26/62` (Van Gend en Loos) → `61962CJ0026`.
-- **ECLI:** pass straight to `eurlex_case_law` (`ecli: "ECLI:EU:C:2014:317"`);
-  the result gives the CELEX and title.
-- **Case name only** ("Schrems II", "Bauer"): `eurlex_case_law` with `query`
-  matches the *title*, so search a party name, not the nickname; narrow with
-  `type: "JUDG"`, `date_from`/`date_to` or `court`. Without `type`, notices and
-  résumés come too (`62012CA0131`, `62018CJ0311_RES`); a CELEX ending `_RES`
-  cannot be fetched, so drop the suffix. If that fails, use `related_celex` with
-  the act the case interprets, or `eurlex_sparql`.
-- **Treaty article:** sector 1, e.g. `12016E267` (Article 267 TFEU),
-  `12016M006` (Article 6 TEU), in `eurlex_fetch`.
-- **Act name / number:** `eurlex_consolidated` with `doc_type: "reg"`,
-  `year: 2016`, `number: 679` needs no CELEX at all. Otherwise
-  `eurlex_search` (`resource_type: "REG"|"DIR"|"DEC"`) or ELI short form
-  `reg/2016/679` in `eurlex_fetch`.
+- **Case number:** pass it as `query` to `eurlex_case_law` (`"C-131/12"`). The
+  result gives the CELEX and ECLI of the judgment, orders and AG opinion.
+- **Case name only** ("Schrems II", "Bauer"): `query` in `eurlex_case_law`
+  matches the *title*, so search a party name, not the nickname, with
+  `type: "JUDG"`. If that fails, use `related_celex` with the act the case
+  interprets.
+- **Treaty or Charter article:** `12016E267` (Article 267 TFEU), `12016M006`
+  (Article 6 TEU), `12016P047` (Article 47 of the Charter), in `eurlex_fetch`.
 
 ## Cases on a particular article
 
@@ -104,17 +74,14 @@ its paragraphs (`N 49`).
 interpret or only cite the provision, ranked by relevance, with the citing
 paragraphs.
 
-- **Never add `date_from` or `date_to`** with `provision`: they drop rulings
-  that fall inside the dates (Article 6 GDPR up to 30 June 2023: 14 of 18).
-  To limit the years, use the SPARQL query below.
-- **`total_matched` larger than the number of results, or `truncated: true`,**
-  means there are more. Get the full list with the SPARQL query below, and give
-  the user the number.
+- **`total_matched` larger than the number of results** means there are more.
+  Give the user the number. For the full list, repeat the call for successive
+  periods with `date_from` and `date_to` (both days included) until each
+  returns all its matches.
 - Decisions are often tagged only with the article, so for a paragraph also run
   the article alone (`"12"`) and look at the paragraphs it lists.
 
-**Treaty and Charter articles, and lists longer than 50:** `eurlex_sparql`, here
-for Article 12(5) GDPR.
+**A Treaty or Charter article:** `eurlex_sparql`, here for Article 4(3) TEU.
 
 ```sparql
 PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
@@ -122,7 +89,7 @@ PREFIX annot: <http://publications.europa.eu/ontology/annotation#>
 PREFIX owl: <http://www.w3.org/2002/07/owl#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 SELECT ?case ?how ?prov ?paras WHERE {
-  VALUES ?act { "32016R0679"^^xsd:string }
+  VALUES ?act { "12008M004"^^xsd:string "12010M004"^^xsd:string "12012M004"^^xsd:string "12016M004"^^xsd:string }
   VALUES (?rel ?ann ?how) {
     (cdm:work_cites_work annot:fragment_cited_target "cites")
     (cdm:case-law_interpretes_resource_legal annot:reference_to_modified_location "interprets")
@@ -130,31 +97,28 @@ SELECT ?case ?how ?prov ?paras WHERE {
   ?t cdm:resource_legal_id_celex ?act .
   ?a owl:annotatedTarget ?t ; owl:annotatedProperty ?rel ; owl:annotatedSource ?w ; ?ann ?prov .
   ?w cdm:resource_legal_id_celex ?case .
-  FILTER(REGEX(STR(?prov), "^A12P5([^0-9]|$)"))
+  FILTER(REGEX(STR(?prov), "^P3([^0-9]|$)"))
   FILTER(REGEX(STR(?case), "^6....[CT]J"))
   OPTIONAL { ?a annot:fragment_citing_source ?paras }
 } ORDER BY DESC(?case) LIMIT 100
 ```
 
-- **Provision codes:** `A12` article, `P5` paragraph, `L1` subparagraph, `LB`
-  point (b), `SNT2` sentence, `C63` recital. The pattern above includes
-  everything below Article 12(5). **Single-digit articles are zero-padded:**
-  Article 3(2) is `^A0?3P2([^0-9]|$)` (without the `0` the query finds next to
-  nothing). Articles 3a and 3b are `A03BIS` and `A03TER`. As above, also try
-  the article alone, `^A12([^0-9]|$)` (the paragraphs then come along).
+- **The article** has a CELEX per edition of the Treaties, and cases are spread
+  over them, so put all in `VALUES ?act`: TFEU `12008E267`, `12010E267`,
+  `12012E267`, `12016E267` (TEU likewise with `M004`); Charter `12007P047`,
+  `12010P047`, `12012P047`, `12016P047`.
+- **The paragraph** is the code in the `?prov` filter: `P3` paragraph 3, `L2` an
+  unnumbered second paragraph (Article 47 of the Charter). Many decisions
+  are tagged only with the article, so search that too: replace `; ?ann ?prov .`
+  with `.` and the `?prov` filter with `OPTIONAL { ?a ?ann ?prov }`.
 - **Case types:** `[CT]J` is judgments; use `[CT][JCO]` to add AG opinions
   and orders.
-- **Treaty and Charter articles** have a CELEX of their own, one per edition,
-  and cases are spread over them: put all in `VALUES ?act`, e.g.
-  `"12008E267"^^xsd:string "12010E267"^^xsd:string "12012E267"^^xsd:string
-  "12016E267"^^xsd:string` (TEU likewise with `M004`; Charter `12007P007`,
-  `12010P007`, `12012P007`, `12016P007`). The provision code then starts at
-  the paragraph: `^P3([^0-9]|$)` for Article 4(3) TEU. For a whole article, replace
-  `; ?ann ?prov .` with `.` and the `?prov` filter with
-  `OPTIONAL { ?a ?ann ?prov }`.
-- **100 rows, or `truncated: true`** (100 is the tool's maximum) means there are more: narrow the years in
-  the `?case` filter (`^6202[0-9][CT]J`) and repeat. One case can have several
-  rows.
+- **100 rows, or `truncated: true`** (100 is the tool's maximum) means there are
+  more: narrow the years in the `?case` filter (`^6202[0-9][CT]J`) and repeat.
+  One case can have several rows.
+
+Then, for any article:
+
 - **Older cases** may be tagged with the article's former number or the
   predecessor act; search those too when they matter.
 - **Recent judgments are missing:** for several months after delivery they have
@@ -187,7 +151,7 @@ Use the script **only when the search has to look inside the texts**:
 | Cases interpreting or citing a known act, no particular wording in mind | MCP only (`eurlex_case_law` with `related_celex`, `eurlex_citations`) |
 | Where a phrase stands in a known judgment | MCP only: fetch the text and look |
 | Cases on a doctrine, phrase or concept, where the question is not about a particular article | script |
-| Cases citing or interpreting a particular article | MCP (`eurlex_case_law` with `provision`; `eurlex_sparql` for Treaty and Charter articles), then one script search for the last four years (see "Cases on a particular article") |
+| Cases citing or interpreting a particular article | MCP, then one script search (see "Cases on a particular article") |
 | A name or nickname the title search does not find | script, after the MCP search |
 | Text, quotation, metadata | always MCP, also for the script's hits (their CELEX and ECLI may be used as printed) |
 
@@ -213,8 +177,8 @@ python3 scripts/case_law_search.py '"abuse of rights" tax' --type judgment --cou
 - A hit only shows that the words occur, perhaps in a party's argument. The
   snippet is for choosing what to read: fetch the hit's CELEX with
   `eurlex_fetch` before relying on it, and quote from that, never from the
-  snippet. If a hit has no CELEX, build it from the case number, and say so if it
-  cannot be fetched.
+  snippet. If a hit has no CELEX, look the case number up with
+  `eurlex_case_law`, and say so if the text cannot be fetched.
 - **Type codes:** `ARRET` judgment, `CONCL` AG opinion, `ORD` order; `_NP` marks
   a decision not published in the Reports. **`_DR` is only a summary notice of
   such a decision.** The search has then matched the notice, not the text. The
@@ -232,65 +196,44 @@ python3 scripts/case_law_search.py '"abuse of rights" tax' --type judgment --cou
 
 ## Quoting a paragraph of a long judgment
 
-Long judgments exceed one `eurlex_fetch` call (default 20 000 chars, max
-50 000 per call). Do not page blindly from the start:
+Find the paragraph's `offset` with `eurlex_structure`, and fetch from there as
+plain text in the same language; do not page from the start. Beyond the 300
+entries the outline can hold, go on by offset and read the paragraph numbers in
+the text.
 
-1. `eurlex_structure(celex_id, language)` — read the `offset` of
-   `Paragraph N` for the first paragraph you need.
-2. `eurlex_fetch(celex_id, language, format: "plain", offset: <that offset>,
-   max_chars: …)` — offsets are for **plain** text in the **same language**;
-   mixing `xhtml` or another language misaligns them.
-3. Keep calling with `next_offset` until you have the last paragraph; stop
-   when `next_offset` is `null`.
-4. Quote verbatim with the paragraph number, keeping the source's characters
-   (curly quotes, non-breaking hyphens). Never reconstruct a paragraph
-   from memory; if the fetched text does not contain it, say so.
+Quote verbatim with the paragraph number, keeping the source's characters (curly
+quotes, non-breaking hyphens). Never reconstruct a paragraph from memory; if
+the fetched text does not contain it, say so.
 
 The same goes for describing a case: state its facts and reasoning, and cite
 paragraphs, only from text you have fetched. Mark anything from memory as such,
 case names included. If a document could not be fetched, say that; do not guess
 why.
 
-`eurlex_structure` caps at 300 entries and sets `truncated: true` for very
-large documents; then fetch by offset ranges and read paragraph numbers from
-the text itself.
-
-**No `Paragraph N` entries.** Some judgments (Google Spain, 62012CJ0131; Van
-Gend en Loos) and AG opinions generally come back without an outline, though
-the tool calls such a document "short" or "PDF". A single number can also be
-missing (Schmidberger, 62000CJ0112, starts at 2); it then stands just before
-the next one. Without an outline, estimate: fetch a small piece near the end
-to learn the last paragraph number and where the grounds end (the operative
-part, "On those grounds, the Court … hereby rules", and the costs follow the
-last paragraph). Start at about
+**No outline.** AG opinions and some judgments (Google Spain, 62012CJ0131; Van
+Gend en Loos) come back without one, though the tool calls the document
+"short" or "PDF". Then estimate: fetch a piece near the end to learn the last
+paragraph number and where the grounds end (before the costs and the operative
+part; the total length overshoots). Start at about
 `N / last_paragraph × <offset where the grounds end>`, minus 10 %, and step
-forward or back by the paragraph numbers you see until you have paragraph N.
-Using the total length overshoots.
+forward or back until you have paragraph N. If only one number is missing
+(Schmidberger, 62000CJ0112, starts at 2), it stands just before the next.
 
 Plain text of older documents can contain undecoded HTML entities (`&uuml;`,
 `&hellip;`). Read them as the character they stand for; they are not a
 discrepancy in a quotation.
 
-For legislation, `eurlex_structure` gives article offsets the same way, for
-the OJ text and for a consolidated version alike (pass its CELEX).
-
 ## Consolidated versions
 
-`eurlex_consolidated` returns the version that applies today. Two variants:
+`eurlex_consolidated` returns the version that applies today, or with `date` the
+one that applied on that day.
 
-- **The law on a given date:** pass `date`. Before the act's first
-  consolidation it returns an error naming that date; then work from the OJ
-  text (and say so).
-- **Amendments that do not apply yet:** `upcoming_consolidation_date` is set
-  when a later version is already published. Mention it if the wording
-  matters; `date` on or after it reads that version.
-- **Reading one article:** `eurlex_structure` and `eurlex_fetch` take the
-  returned `consolidated_celex` (`02016R0679-20160504`). Outline that CELEX,
-  never the original act: the original's offsets do not fit consolidated text.
-- **"No consolidated version available"** means either that there is none
-  (often because the act was never amended) or that one exists but "could not
-  be retrieved" (e.g. 32003L0088). The message shows which. In the second
-  case do not say the act is unamended; check with `eurlex_citations`.
+- **Before the act's first consolidation** there is an error naming its date:
+  use the OJ text, and say so.
+- **`upcoming_consolidation_date`** means that a later version is already
+  published. Mention it if the wording matters.
+- **"No consolidated version available"** does not show that the act is
+  unamended: check with `eurlex_citations`.
 - Report `consolidation_date` with every quotation. Consolidated text has no
   legal effect; where exact wording is decisive, check the OJ text too.
 
@@ -304,20 +247,14 @@ a field.
 
 ## When something is missing
 
-- **`total_chars: 0` or an error for a CELEX that should exist:** try
-  `format: "plain"` vs `"xhtml"`, another language (`FRA` is the working
-  language and most complete), and retry once after a short wait — Cellar
-  renders some documents on demand. Confirm the CELEX with `eurlex_case_law`
-  (`ecli`) or `eurlex_search` before concluding it is absent.
-- **"Document not found"** can mean that EUR-Lex has the document only as PDF,
-  or that the CELEX is wrong. Confirm the CELEX; if it exists, give the user
-  the EUR-Lex link.
+- **"Document not found":** check the CELEX with `eurlex_case_law` or
+  `eurlex_search`, and try another language (`FRA` is the most complete for case
+  law). If the document exists, perhaps only as PDF, give the user the EUR-Lex
+  link.
 - **A timeout is not a negative result.** Any tool that queries Cellar can
-  time out (after about 90 s), also on a good query; `eurlex_search` and
-  `eurlex_metadata` do so most. Retry the same call. If a search times out
-  again, reword it (drop a term, use the party name, add `resource_type` or
-  dates). Never report a source as absent, or a row as unverifiable, on the
-  strength of a timed-out call.
+  time out, also on a good query, `eurlex_search` most often. Retry the same
+  call; if a search fails again, reword it (drop a term, use the party name, add
+  `resource_type` or dates). Never report a source as absent because of a timeout.
 - **Truly absent from Cellar** (some early orders, unpublished AG opinions,
   material from before electronic publication): say so and give the
   InfoCuria search URL for the user to check manually:
