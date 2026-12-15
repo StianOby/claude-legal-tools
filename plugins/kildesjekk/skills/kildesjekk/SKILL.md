@@ -443,9 +443,9 @@ For case law not found in Zotero, use the skill for the court. (CJEU and General
 
 For every court:
 	- A case can have several decisions (jurisdiction or preliminary objections, provisional measures, merits, just satisfaction, Chamber and Grand Chamber). Check the one cited, by its date.
-	- Check quotations and pinpoints against the decision itself, not against a summary, press release or digest. If only a summary can be read, say so in the description.
+	- Check quotations and pinpoints against the decision itself, not against a summary, press release or digest. If only a summary can be read, the row is "source unavailable"; say so in the description.
 	- In a scanned decision, a mismatch that could be an OCR error is not a "Quotation not verbatim" finding until you have looked at the page.
-	- If the decision is the right one but its report reference (*I.C.J. Reports*, *ITLOS Reports*, *EFTA Ct. Rep.*, *ECHR*/*Reports*) cannot be confirmed, say so in the description instead of marking it as wrong.
+	- If the decision is the right one but its report reference (*I.C.J. Reports*, *ITLOS Reports*, *EFTA Ct. Rep.*, *ECHR*/*Reports*) cannot be confirmed, do not leave the row green: set discrepancy = yes, type "Assessment uncertain", severity low, and say in the description what was confirmed and what was not. If the source shows that the reference is wrong, it is an ordinary discrepancy.
 	- If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
 
 # 12) Check treaties
