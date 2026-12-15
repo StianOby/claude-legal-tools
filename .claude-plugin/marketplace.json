@@ -4,7 +4,7 @@
     "name": "Stian Øby Johansen",
     "url": "https://github.com/StianOby"
   },
-  "description": "Skills for retrieving and verifying legal sources: Lovdata, EUR-Lex, Consilium, HUDOC, ICJ, EFTA Court, EEA-Lex, UNTC, ETS, Norges traktater, Nasjonalbiblioteket.",
+  "description": "Skills for retrieving and verifying legal sources: Lovdata, EUR-Lex, Consilium, HUDOC, ICJ, ITLOS, EFTA Court, EEA-Lex, UNTC, ETS, Norges traktater, Nasjonalbiblioteket.",
   "plugins": [
     {
       "name": "eu-agreements-treaties",
@@ -97,6 +97,18 @@
         "icj",
         "pcij",
         "international-law",
+        "case-law"
+      ]
+    },
+    {
+      "name": "itlos",
+      "source": "./plugins/itlos",
+      "description": "ITLOS: case law of the International Tribunal for the Law of the Sea",
+      "category": "legal-research",
+      "keywords": [
+        "itlos",
+        "law-of-the-sea",
+        "unclos",
         "case-law"
       ]
     },

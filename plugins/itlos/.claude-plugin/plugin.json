@@ -1,0 +1,17 @@
+{
+  "name": "itlos",
+  "version": "0.1.0",
+  "description": "ITLOS: case law of the International Tribunal for the Law of the Sea",
+  "author": {
+    "name": "Stian Øby Johansen",
+    "url": "https://github.com/StianOby"
+  },
+  "homepage": "https://github.com/StianOby/claude-legal-tools/tree/main/plugins/itlos",
+  "repository": "https://github.com/StianOby/claude-legal-tools",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "legal",
+    "law",
+    "research"
+  ]
+}

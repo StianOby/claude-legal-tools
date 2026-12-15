@@ -1,0 +1,176 @@
+---
+name: itlos
+description: |
+  Use whenever the user needs case law of the International Tribunal for the
+  Law of the Sea (ITLOS, TIDM, Havrettsdomstolen) from itlos.org: judgments,
+  orders, provisional measures, prompt release, advisory opinions (also of the
+  Seabed Disputes Chamber), separate and dissenting opinions, pleadings,
+  verbatim records. Triggers: "ITLOS Case No. 25", "M/V Saiga", "Norstar",
+  "MOX Plant", "Arctic Sunrise", "Virginia G", "Bay of Bengal", the COSIS
+  climate opinion, the SRFC opinion; "ITLOS on due diligence / genuine link /
+  article 290", "what did para. 110 say", "pending ITLOS cases", "ITLOS Reports
+  2014, p. 4", "hva sa Havrettsdomstolen om …"; UNCLOS article 287 and 298
+  declarations; agreements conferring jurisdiction on the Tribunal. Full-text
+  search, the Registry's Digest of Jurisprudence by topic, paragraph and page
+  pinpoints. Prefer it over recall. Do NOT use for: ICJ cases, maritime ones
+  included (icj); Annex VII arbitration (PCA); UNCLOS text, parties and
+  official declarations (untc).
+---
+
+# ITLOS: International Tribunal for the Law of the Sea
+
+**First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`).
+
+One CLI, `scripts/itlos.py` (stdlib only), reads `www.itlos.org` live. The
+Tribunal has fewer than 40 cases, so the case list, the Registry's Digest and
+the full-text search together cover the case law well.
+
+**Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
+Use the printed path literally in later commands:
+```bash
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/itlos}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/itlos/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+```
+
+Run everything as `python3 {SKILL_DIR}/scripts/itlos.py <command>` in `Bash`
+(the cloud sandbox). If it prints `BLOCKED`, tell the user "This source is
+blocked from Anthropic's cloud" rather than retrying.
+
+## Recipes
+
+| User asks | Run |
+|---|---|
+| "The Norstar judgment" | `case Norstar`, then `get 25 --doc N` (it has two judgments) |
+| "Para. 110 of the 2011 advisory opinion" | `para 17 110` |
+| "What has ITLOS said about due diligence?" | `digest due diligence`, `digest --page 320`, then `para` for each decision you rely on |
+| "Which decisions mention genuine link?" | `search "genuine link" --excerpts` |
+| "Judge Wolfrum's opinion in MOX Plant" | `get 10 --type opinion --match Wolfrum` |
+| "What did Italy argue in Norstar?" | `case 25`, then `get 25 --doc N` for the pleading, or `search "…" --case 25 --all-docs --excerpts` |
+| "Later decisions on *SAIGA (No. 2)*" | `search "SAIGA" --since 2000 --excerpts` (see "Later decisions") |
+| "Pending cases" / "next hearing" | `cases --pending`, `hearings` |
+| "Norway's UNCLOS dispute settlement declarations" | `declarations 287 Norway`, `declarations 298 Norway` |
+| "Does the Fish Stocks Agreement give ITLOS jurisdiction?" | `agreements straddling` |
+
+## Commands
+
+- **`cases [words]`** `[--pending] [--advisory | --contentious]`: the list of
+  cases. Words match the title.
+- **`case <case>`** `[--overview] [--press] [--json]`: the case page's
+  documents, numbered, incidental proceedings included (provisional measures,
+  preliminary objections, counter-claims). A case is a number or words of its title; if
+  several match, the CLI lists them. `--overview` gives the Registry's account
+  of the proceedings, which some newer cases lack.
+- **`get <case>`** `[--doc N | --type T] [--match words]`: downloads the PDF,
+  writes a `.txt` beside it, and prints both paths, the official citation when
+  the PDF prints one, and the range of numbered paragraphs. Without a choice it
+  takes the judgment or advisory opinion, and lists the candidates if there are
+  several.
+- **`para <case> <55 | 55-58 | 55,60>`**, same options: prints the paragraphs
+  with their page in the PDF and the printed page.
+- **`search "<phrase>"`** `[--excerpts [N]] [--case C] [--type T] [--phase P]
+  [--since YEAR] [--until YEAR] [--all-docs] [--limit N]`: see below.
+- **`digest [words]`**, **`digest --page 320-321`**: see below.
+- **`declarations 287|298 [State]`**, **`agreements [words]`**, **`hearings`**.
+- **`status`**: the cache. Pages are kept a day; `--refresh` fetches again.
+
+`--lang fr` works with `cases`, `case`, `get`, `para`, `search` and `digest`. Both
+languages are official, and each decision says at its end which text is authoritative.
+
+## How search works
+
+It sends the query to the Tribunal's own document search, so the hits are the
+ones the user gets on itlos.org.
+
+- **The query is one unbroken string**, ignoring case and accents. There are no
+  operators, no quotation marks and no word forms: `warship` also finds
+  "warships", but `due diligence obligation` misses "obligation of due
+  diligence". For a topic, run two or three short phrases, not one long one.
+- **`'` and `’` are different characters to the site.** `_` stands for any one
+  character, so search `Tribunal_s`. The CLI reminds you.
+- **Decisions only by default:** judgments, advisory opinions, orders, and the
+  opinions and declarations attached to them. `--all-docs` adds pleadings and
+  verbatim records; those state a party's view, not the Tribunal's. When few or
+  no decisions match, say whether you searched them.
+- **Hits are newest first**, not by relevance. Read the judgments and advisory
+  opinions before the separate opinions.
+- `--excerpts` downloads the first 10 hits (or N) and shows where the phrase
+  stands. It takes about a second per document, so leave it out when a list is
+  enough.
+- **Limits to mention when they matter:** press releases and a few scanned
+  documents are not searchable, and a few new documents are on the case page
+  before they are in the search. "No hits" is not proof that the Tribunal never
+  said it: try another phrase and the Digest first.
+- `NOT THE CASE PAGE'S COPY` means that the search has another file than the
+  case page, for example the uncorrected climate opinion (No. 31). Quote from
+  the case page's file (`get`, `para`).
+
+## The Digest of Jurisprudence
+
+The Registry's Digest sorts excerpts from the decisions by topic, each with its
+*ITLOS Reports* page and paragraph. It is the best start for "what has the
+Tribunal said about X". `digest` lists the headings, `digest <words>` finds
+headings, keyword-index entries and pages, `digest --page` reads them.
+
+**Never quote or cite the Digest as authority.** It says itself that it is not
+authoritative. Find the paragraph there, then read and quote the decision
+with `para`. The Digest's foreword says up to which month it goes; for anything
+later, use `search --since`.
+
+## Later decisions that mention a case
+
+There is no citation index. Search the ship's or case's name as later decisions
+write it (`"SAIGA"`, `"Virginia G"`, `"Land Reclamation"`) with `--since` and
+`--excerpts`. Tell the user that this finds mentions by name: a passing mention
+counts, and "ibid." or a bare paragraph reference does not.
+
+## Quoting and citing
+
+1. Quote only from `para` or the `.txt`, never from memory, an excerpt or the
+   Digest. Give the paragraph number.
+2. The text keeps the PDF's lines. Join lines when you quote, and drop a hyphen
+   that only divides a word ("obliga-\ntion"). A `[PDF page N]` mark and the
+   running head after it are not part of the paragraph. PDF text has no italics.
+3. **Scanned volumes (cases up to about 2002) have OCR errors** ("Tiibunal",
+   "1.12." for 112). Check a quotation against the PDF, and correct plain OCR
+   errors. If the CLI says a paragraph number was not recognised, find the
+   paragraph in the text it prints. Some PDFs from 2012 write "fi" as "fĳi".
+4. **Citing:** *M/V "Norstar" (Panama v. Italy), Judgment, ITLOS Reports
+   2018–2019, p. 10, at p. 35, para. 84*. The first page comes from `Official
+   citation as printed`, the page for the pinpoint from `printed page`. In the
+   scanned volumes the printed citation is OCR too ("p. t7", "p.1.6"): confirm
+   the page in the Digest, whose excerpts cite the *Reports*.
+   Where the PDF is not yet the published one (no official citation; its printed
+   pages start at 1), cite the date and paragraph, and look in the Digest for a
+   *Reports* reference.
+5. `SCAN WITHOUT TEXT`: render the pages (`pdftoppm`) and read them as images,
+   or give the user the link. Do not paraphrase from memory.
+6. Say whether a passage is from the judgment, an order on provisional measures
+   or a separate opinion. Match the user's language, and mark your own
+   translations.
+
+## Jurisdiction pages
+
+- **Declarations:** the site's texts are courtesy copies. The UN
+  Secretary-General is the depositary, so for a question about the current
+  position, check the `untc` skill (MTDSG XXI-6). "No entry" means that the page
+  lists none, not that the State is not a party.
+- Under article 287, States that have not chosen the same forum, or have not
+  chosen one, go to Annex VII arbitration unless they agree otherwise. The
+  Tribunal still has compulsory jurisdiction over prompt release (article 292)
+  and, pending an Annex VII tribunal, provisional measures (article 290(5)).
+  Read the declarations in full before concluding that State A can bring State B
+  before the Tribunal.
+- **Agreements:** the Tribunal says that its list is not necessarily exhaustive.
+- **Hearings:** past sittings can stay on the page; compare the dates.
+
+## Many documents
+
+After 60 PDFs in an hour the CLI stops with `STOPPED`. Ask the user before
+going on, saying how many documents and why; then rerun with `--bulk`.
+Documents already in the cache do not count.
+
+## Not covered
+
+Annex VII arbitrations, even when the Tribunal ordered provisional measures in
+the same dispute (*Arctic Sunrise*, *Enrica Lexie*): those awards are at the
+PCA. Webcasts. Press releases are listed (`case N --press`, then `get N --doc M`)
+but not searched. There is no Zotero export yet.
