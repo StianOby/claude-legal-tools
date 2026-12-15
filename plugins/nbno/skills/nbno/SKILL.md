@@ -117,7 +117,8 @@ not one. So:
      handle it as in **OCR failed (exit 5)** under Step 4.
    - If the device drops mid-run ("not connected to the bridge"), wait for it to reconnect and re-run the same
      command: `<dir>` with the downloaded pages and `ocr_chunked.py`'s page cache survives, and the run resumes (2026-11-26).
-   - Copy the finished PDF (and RDF) to `<connected folder>/nbno/<id>/` and tell the user where it is. Keep
+   - Copy the finished PDF (and the RDF, if the user imports it by hand) to `<connected folder>/nbno/<id>/` and
+     tell the user where it is (Step 4, **Deliver**). Keep
      `<dir>` for further nb.no downloads in this conversation (`local-route.md` §2.4); when you are done with
      nb.no, `rm -rf <dir>`.
 
@@ -360,8 +361,11 @@ For reading pages visually, OCR and shrinking, read
 - **Deliver:** copy it to the outputs directory (`/mnt/user-data/outputs` in
   cloud Cowork) and share it with `SendUserFile` (tested to 250 MiB; for a
   larger file just say where the PDF is). Local-route results are
-  already in `<connected folder>/nbno/<id>/`; say where (send one only
-  after `device_stage_files` — see `local-route.md` §3).
+  already in `<connected folder>/nbno/<id>/` and the user sees nothing in
+  the chat, so **end your final answer with them**: the full path on the
+  user's computer (`get_device_info` → `connectedFolders`) of each file,
+  that they are there and not in the chat, and an offer to send them here
+  too (`device_stage_files` first, see `local-route.md` §3).
 - **Page size:** pages are scaled to A4 height (297 mm), with the width
   following the scan's proportions — the scan does not record the book's
   real size, so do not report it as the book's format.

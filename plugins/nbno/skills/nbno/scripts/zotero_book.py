@@ -142,7 +142,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.2.7"
+VERSION = "2.2.8"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -2179,13 +2179,13 @@ def main(argv: Optional[List[str]] = None) -> int:
               f"quality={args.shrink_quality}"
               + (f", max_width={args.shrink_max_width or 800}"
                  if args.shrink_mode == "jpeg" else ""))
-        print("[shrink] probing one middle page to estimate output size...")
+        print("[shrink] probing a few pages to estimate output size...")
         est = shrinkmod.estimate_output(
             pdf_path, args.shrink_quality, args.shrink_max_width,
             mode=args.shrink_mode,
         )
         if est["pages"]:
-            print(f"[shrink] probe: page {est['probe_page']}/{est['pages']} "
+            print(f"[shrink] probe: {len(est['probe_pages'])} of {est['pages']} pages "
                   f"-> {est['probe_bytes']/1e3:.0f} KB")
             print(f"[shrink] estimated output: "
                   f"~{est['estimated_total_bytes']/1e6:.0f} MB")

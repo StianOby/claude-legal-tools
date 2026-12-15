@@ -121,20 +121,22 @@ def _ensure_deps():
     return pikepdf, Image
 
 
+PROBE_PAGES = 8
+
+
 def estimate_output(in_pdf: Path, quality: int, max_width: int,
-                    sample_index: Optional[int] = None,
                     mode: str = "bitonal") -> dict:
-    """Probe one representative page; extrapolate to full PDF.
+    """Probe a few pages spread over the book; extrapolate to the full PDF.
 
     Halving dimensions and quality does *not* halve text-heavy book pages —
     high-frequency typographic detail is incompressible at any reasonable
-    JPEG quality. Predicting size from a heuristic burns time; probing one
-    page and multiplying converges to the target in one shot.
+    JPEG quality. Predicting size from a heuristic burns time, so pages are
+    recompressed and multiplied up. One page is not enough: a nearly blank
+    middle page gave ~1 MB for a book that came out at 10 MB (2026-12-15).
 
-    Returns a dict with: pages (int), probe_page (1-based index),
-    probe_bytes (size of the recompressed single-page PDF on disk),
-    estimated_total_bytes (probe_bytes * pages * 0.95, accounting for
-    shared resources amortising over the full PDF).
+    Returns a dict with: pages (int), probe_pages (1-based page numbers),
+    probe_bytes (size of the recompressed probe PDF on disk),
+    estimated_total_bytes (bytes per probed page * pages).
     """
     import tempfile
     pikepdf, _ = _ensure_deps()
@@ -150,14 +152,15 @@ def estimate_output(in_pdf: Path, quality: int, max_width: int,
         with pikepdf.Pdf.open(str(in_pdf)) as src:
             n_pages = len(src.pages)
             if n_pages == 0:
-                return {"pages": 0, "probe_page": 0, "probe_bytes": 0,
+                return {"pages": 0, "probe_pages": [], "probe_bytes": 0,
                         "estimated_total_bytes": 0}
-            # Middle page by default — covers and title pages are atypical
-            # and would skew the estimate.
-            idx = sample_index if sample_index is not None else n_pages // 2
-            idx = max(0, min(idx, n_pages - 1))
+            # The middle of each of PROBE_PAGES equal parts, which keeps
+            # clear of the covers in all but very short files.
+            k = min(PROBE_PAGES, n_pages)
+            idxs = [(2 * i + 1) * n_pages // (2 * k) for i in range(k)]
             probe = pikepdf.Pdf.new()
-            probe.pages.append(src.pages[idx])
+            for idx in idxs:
+                probe.pages.append(src.pages[idx])
             probe_src = _mkpath("shrink-probe-in-")
             probe.save(str(probe_src))
             probe.close()
@@ -165,10 +168,10 @@ def estimate_output(in_pdf: Path, quality: int, max_width: int,
         stats = recompress(probe_src, probe_out, quality=quality,
                            max_width=max_width, mode=mode)
         probe_bytes = stats["bytes_after"]
-        estimated = int(probe_bytes * n_pages * 0.95)
+        estimated = int(probe_bytes / len(idxs) * n_pages)
         return {
             "pages": n_pages,
-            "probe_page": idx + 1,
+            "probe_pages": [i + 1 for i in idxs],
             "probe_bytes": probe_bytes,
             "estimated_total_bytes": estimated,
         }
@@ -523,7 +526,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="jpeg mode only: resize images so width <= this "
                          "value (default: 800 px). 0 disables resizing.")
     ap.add_argument("--probe-only", action="store_true",
-                    help="Recompress one middle page, print the estimated "
+                    help="Recompress a few pages, print the estimated "
                          "total output size, exit without writing.")
     args = ap.parse_args(argv)
 
@@ -548,14 +551,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"[shrink] settings: mode={args.mode}, quality={args.quality}"
           + (f", max_width={args.max_width or 'none'}" if args.mode == "jpeg" else ""))
 
-    print("[shrink] probing one middle page to estimate output size...")
+    print("[shrink] probing a few pages to estimate output size...")
     est = estimate_output(in_pdf, args.quality, args.max_width, mode=args.mode)
     if est["pages"]:
-        print(f"[shrink] probe: page {est['probe_page']}/{est['pages']} "
-              f"recompresses to {est['probe_bytes']/1e3:.0f} KB")
+        print(f"[shrink] probe: {len(est['probe_pages'])} of {est['pages']} pages "
+              f"recompress to {est['probe_bytes']/1e3:.0f} KB")
         print(f"[shrink] estimated output: "
-              f"~{est['estimated_total_bytes']/1e6:.0f} MB "
-              f"(probe × pages × 0.95)")
+              f"~{est['estimated_total_bytes']/1e6:.0f} MB")
     if args.probe_only:
         return 0
 
