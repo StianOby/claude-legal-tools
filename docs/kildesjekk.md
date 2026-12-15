@@ -78,7 +78,7 @@ separate steps repeated each other, and 1.8.0's ITLOS text repeated the itlos
 skill, with one error (the Digest does not give first pages). What is special to
 a court belongs in its own skill; the table only notes what a source check can
 get wrong. CJEU cases stay in §9, since they use the same MCP as EU legislation.
-A report reference that cannot be confirmed
+A report reference (§11) or a Storting page (§7) that cannot be confirmed
 is at least yellow ("Assessment uncertain", low), never green (maintainer).
 A new court needs one row. Books are now §13, "not found" §14, the final
 verification §15; step numbers in older notes and commits are the old ones.
