@@ -150,7 +150,7 @@ These commands do not need `icj-cij.org`. If the other commands fail because the
 
 ```bash
 python3 {SKILL_DIR}/scripts/icj.py corpus list 70
-python3 {SKILL_DIR}/scripts/icj.py corpus fetch 070-19860627-JUD-01-00 --out /mnt/user-data/outputs
+python3 {SKILL_DIR}/scripts/icj.py corpus fetch 070-19860627-JUD-01-00 --out /tmp/icj
 ```
 
 - In an id, the last number is the document: `00` is the decision itself, `01`, `02` … the appended declarations and opinions. The list does not name their authors. To find out who wrote what, run `corpus fetch <id ending in 00> --opinions`: the `begins:` line for each one shows its heading.
@@ -160,7 +160,7 @@ python3 {SKILL_DIR}/scripts/icj.py corpus fetch 070-19860627-JUD-01-00 --out /mn
 - **Finding a passage:** lines are broken as printed and words can be hyphenated across them, so `grep` for a short phrase or a paragraph number (`grep -n "^ *176\."`).
 - **Page pinpoints:** use the page number in the header at the top of the page ("92 MILITARY AND PARAMILITARY ACTIVITIES (JUDGMENT)"), which is the page in the I.C.J. Reports. A bare number at the foot of a page ("82") is the separate print's own numbering, and the position in the file is neither; cite neither of them.
 - PCIJ texts hold the English pages only; the PDFs are bilingual. `--lang fr` gives the French text.
-- In the answer, cite the Court's decision and link to its PDF on `icj-cij.org` as usual, and say once that the text was read from CD-ICJ or CD-PCIJ (the `source:` line).
+- In the answer, cite the Court's decision and link to its PDF on `icj-cij.org` as usual, and say once that the text was read from CD-ICJ or CD-PCIJ (the `source:` line). If the site cannot be reached, so that `cases show` gives no PDF URL, link to the case page `https://www.icj-cij.org/case/<N>` for an ICJ case, and to the corpus's DOI for a PCIJ case; do not construct a PDF URL yourself.
 
 ### From the Court's site
 

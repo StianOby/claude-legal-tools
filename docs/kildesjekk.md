@@ -96,8 +96,9 @@ discrepancy statistics stay as they were.
 **Source:** the SRU search of the Norwegian academic libraries' union catalogue
 (`bibsys.alma.exlibrisgroup.com/view/sru/47BIBSYS_NETWORK`): open, no key, under
 2 s per search, with edition statements, editors and foreign books. nb.no's
-catalogue was not used because it mainly covers Norwegian books. Probed from a
-home connection; not yet from Cowork's cloud.
+catalogue was not used because it mainly covers Norwegian books. Works from a home
+connection and from Cowork's cloud (test 2026-12-15: six books in 2.7 s, all as
+expected).
 
 Found in the probes, and handled in `new_editions.py`:
 
