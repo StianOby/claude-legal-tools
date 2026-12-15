@@ -4,7 +4,7 @@
 
 Three things, all rooted at icj-cij.org:
 
-1. **Case law** — ICJ contentious + advisory cases (`/list-of-all-cases`, `/pending-cases`, `/case/<N>/<section>`, `/decisions`) and PCIJ Series A/B/A/B (judgments and advisory opinions, 1922-1940). Judgment PDFs are Cloudflare-protected; read them through the Claude Cowork internal browser (see `SKILL.md`).
+1. **Case law** — ICJ contentious + advisory cases (`/list-of-all-cases`, `/pending-cases`, `/case/<N>/<section>`, `/decisions`) and PCIJ Series A/B/A/B (judgments and advisory opinions, 1922-1940). Judgment PDFs are Cloudflare-protected; read them through the Claude Cowork internal browser or, when its Cloudflare check loops (a known Claude Desktop bug), download them in your own browser (see `SKILL.md`).
 2. **Jurisdiction** — the seven `/index.php/...` pages: states-entitled-to-appear, states-not-members, states-not-parties, basis-of-jurisdiction, treaties, organs-agencies-authorized, declarations.
 3. **Article 36(2) declarations** — the verbatim text of every state's optional-clause declaration, accessible by name or ISO-2 code; supports `compare` for side-by-side reading.
 
