@@ -95,8 +95,10 @@ INT_TO_ROMAN = {v: k for k, v in ROMAN_TO_INT.items()}
 
 
 def mtdsg_volume_for_chapter(chapter_int):
-    """Vol I covers chapters I-XII, Vol II covers chapters XIII-XXIX."""
-    return "I" if chapter_int <= 12 else "II"
+    """Vol I covers chapters I-XI, Vol II chapters XII-XXIX: the site serves
+    chapter XII (navigation) from Volume II (checked 2026-12-14; Volume I
+    answers 302 for XII-1)."""
+    return "I" if chapter_int <= 11 else "II"
 
 
 DEFAULT_CHAPTER_RANGE = range(1, 30)
@@ -1179,7 +1181,7 @@ def extract_text(pdf_path: Path, *, force=False) -> Path:
 # MTDSG status doc handling
 # ---------------------------------------------------------------------------
 
-_LABELS = ("ENTRY INTO FORCE:", "REGISTRATION:", "STATUS:", "TEXT:", "Note:",
+_LABELS = ("ENTRY INTO FORCE:", "NOT YET IN FORCE:", "REGISTRATION:", "STATUS:", "TEXT:", "Note:",
            "ENTRÉE EN VIGUEUR:", "ENREGISTREMENT:", "ÉTAT:", "TEXTE:", "Note :")
 # "16 December 1966", "16 décembre 1966", "1er juillet 1968"; a footnote
 # number is often glued to the year ("13 February 19461").
@@ -1201,12 +1203,26 @@ def parse_status_text(text):
         REGISTRATION: 23 March 1976, No. 14668.
         STATUS: Signatories: 74. Parties: 175.
         TEXT: United Nations, Treaty Series, vol. 999, p. 171 ...
-    Labels and values are located by segment, with whole-header regex
-    fallbacks for extractors that separate the label column.
+    Labels and values are located by segment, with header-wide regex
+    fallbacks for extractors that separate the label column (used only when
+    the label's own segment is missing or blank).
+
+    Nothing is ever read from the participant table or the notes after it:
+    the notes cite other instruments. I-3 has a TEXT line without a
+    citation, and its note 2 cites Japan's declaration accepting the Statute
+    ("Treaty Series, vol. 188, p. 137"), which a document-wide search once
+    took for the Statute's own. `unts_source` says where the volume came
+    from: "TEXT" (the TEXT:/TEXTE: line) or "header" (elsewhere in the
+    header, to be checked against the UNTS record before use).
     """
     out = {}
     head = text[:6000].replace(" ", " ").replace(" ", " ").replace("\xa0", " ")
     head = head.replace("\f", "\n")
+    part_pos = head.find("Participant")
+    notes_m = re.search(r"^\s*Notes\s*:", head, re.M)
+    header_end = min([p for p in (part_pos, notes_m.start() if notes_m else -1) if p > 0]
+                     or [len(head)])
+    head = head[:header_end]
     lines = [ln.rstrip() for ln in head.split("\n")]
 
     chap_m = re.search(r"CHAPTER\s+([IVXLC]+)\s*\n\s*([^\n]+)", head)
@@ -1246,46 +1262,47 @@ def parse_status_text(text):
         p = head.find(lab)
         if p >= 0:
             positions.append((p, lab))
-    part_pos = head.find("Participant")
-    if part_pos > 0:
-        positions.append((part_pos, "Participant"))
     positions.sort()
     for k, (p, lab) in enumerate(positions):
         end = positions[k + 1][0] if k + 1 < len(positions) else len(head)
         seg[lab] = head[p + len(lab):end]
 
+    def own(*labels):
+        """The first non-blank segment of these labels, else the header."""
+        return next((seg[lab] for lab in labels if _clean(seg.get(lab, ""))), head)
+
     eif = seg.get("ENTRY INTO FORCE:", "")
     if _clean(eif):
         out["entry_into_force"] = _clean(eif)
+    # Treaties not in force carry this label instead (III-11, IV-2-a): the
+    # one positive sign of it. Chapter I has neither label.
+    if "NOT YET IN FORCE:" in seg:
+        out["not_yet_in_force"] = _clean(seg["NOT YET IN FORCE:"])[:400]
 
-    reg_src = seg.get("REGISTRATION:", "") or head
-    reg_m = re.search(r"(" + _DATE + r")\s*,\s*No\.?\s*([\d]+)", reg_src)
-    if not reg_m:
-        reg_m = re.search(r"(" + _DATE + r")\s*,\s*No\.?\s*([\d]+)", head)
+    reg_m = re.search(r"(" + _DATE + r")\s*,\s*No\.?\s*([\d]+)", own("REGISTRATION:"))
     if reg_m:
         out["registration_date"] = reg_m.group(1)
         out["registration_number"] = reg_m.group(2)
 
-    stat_src = seg.get("STATUS:", "") or head
-    sig_m = re.search(r"Signatories:\s*(\d+)", stat_src) or re.search(r"Signatories:\s*(\d+)", head)
-    par_m = re.search(r"Parties:\s*(\d+)", stat_src) or re.search(r"Parties:\s*(\d+)", head)
+    stat_src = own("STATUS:")
+    sig_m = re.search(r"Signatories:\s*(\d+)", stat_src)
+    par_m = re.search(r"Parties:\s*(\d+)", stat_src)
     if sig_m:
         out["signatories"] = int(sig_m.group(1))
     if par_m:
         out["parties"] = int(par_m.group(1))
 
-    text_src = seg.get("TEXT:", "") or seg.get("TEXTE:", "") or head[:part_pos if part_pos > 0 else None]
+    text_src = own("TEXT:", "TEXTE:")
     vol_m = re.search(r"vol\.?\s*(\d{1,5})\s*,\s*p\.?\s*(\d{1,5})", text_src, re.I)
-    if not vol_m:
-        vol_m = re.search(r"vol\.?\s*(\d{1,5})\s*,\s*p\.?\s*(\d{1,5})", head, re.I)
+    # Recent treaties: "Treaty Series, vol. 3370." with no page yet.
+    vol_only = None if vol_m else re.search(r"Treaty\s+Series\s*,\s*vol\.?\s*(\d{1,5})", text_src, re.I)
     if vol_m:
         out["unts_volume"] = int(vol_m.group(1))
         out["unts_page"] = int(vol_m.group(2))
-    else:
-        # Recent treaties: "Treaty Series, vol. 3370." with no page yet.
-        vol_only = re.search(r"Treaty\s+Series\s*,\s*vol\.?\s*(\d{1,5})", text_src, re.I)
-        if vol_only:
-            out["unts_volume"] = int(vol_only.group(1))
+    elif vol_only:
+        out["unts_volume"] = int(vol_only.group(1))
+    if vol_m or vol_only:
+        out["unts_source"] = "header" if text_src is head else "TEXT"
     if _clean(seg.get("TEXT:", "")):
         out["text_note"] = _clean(seg["TEXT:"])[:400]
     return out
@@ -2152,6 +2169,17 @@ def fetch_text(ref=None, *, volume=None, reg_num=None, page=None, lang="en",
         if not meta_path.exists():
             fetch_status(ref, lang="en", force=False)
         meta = _read_json(meta_path)
+        # Parse the cached text again: a meta.json written before 1.6.14 can
+        # hold a citation taken from the notes (I-3: Japan's declaration).
+        txt = Path(meta.get("status_txt") or "")
+        if txt.is_file():
+            fresh = parse_status_text(txt.read_text(encoding="utf-8", errors="replace"))
+            for k in ("unts_volume", "unts_page", "registration_number", "unts_source"):
+                meta[k] = fresh.get(k)
+        if not volume and meta.get("unts_source") == "header":
+            print("WARNING: the status document's TEXT line has no UNTS citation; vol. %s "
+                  "comes from elsewhere in its header - check it against the treaty's UNTS "
+                  "record (`untc.py lookup`)" % meta.get("unts_volume"), file=sys.stderr)
         volume = volume or meta.get("unts_volume")
         reg_num = reg_num or meta.get("registration_number")
         page = page or meta.get("unts_page")
