@@ -21,8 +21,10 @@ user ticks it. This is a Desktop bug, not a fault in the skill:
 the PDF in their own browser. Claude in Chrome is not used,
 and neither is the Court's summary in place of the judgment.
 
-When the issues are closed, test the pane again and simplify "If the pane
-shows a Cloudflare check" in `SKILL.md` if the loop is gone.
+When the issues are closed, test the pane again. If the loop is gone, the
+browser can come before the user's download in "From the Court's site" in
+`SKILL.md`. (Up to 1.1.13 that section also described copying a PDF out of the
+pane in base64 pieces; removed in 1.2.0, since the pane no longer gets the PDF.)
 
 ## Judgments from CD-ICJ and CD-PCIJ (2026-12-15)
 
@@ -77,3 +79,10 @@ the cloud after about 5 s. Changed as a result: `corpus search` (case numbers
 without the Court's site), `--opinions` (authors of appended opinions, four
 requests at a time), no retry after a connection reset, which printed page
 number to cite, and what to do when the Cloudflare page shows no box.
+
+Second Cowork test, same day: all three questions answered, the 2024 order
+from the user's download. Then changed: `corpus search` takes country names,
+and for decisions after October 2023 the user's download comes first and the
+browser is only the alternative (the PDF was blocked there in both tests). Not done:
+authors in `corpus list`, since it would cost a request per opinion each time;
+`--opinions` took 14 s for seven.

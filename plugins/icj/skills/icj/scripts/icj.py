@@ -299,7 +299,7 @@ def _main(argv=None):
     col = corpus_sub.add_parser("list")
     col.add_argument("case", type=str, help="ICJ case number or PCIJ code: 70, A10, A/B53")
     cos = corpus_sub.add_parser("search")
-    cos.add_argument("query", type=str, help="words of the short case name, or party codes (NIC COL)")
+    cos.add_argument("query", type=str, help="words of the short case name, or parties (Nicaragua Colombia)")
     cos.add_argument("--json", action="store_true", help="emit JSON")
     cof = corpus_sub.add_parser("fetch")
     cof.add_argument("ids", type=str, nargs="+",

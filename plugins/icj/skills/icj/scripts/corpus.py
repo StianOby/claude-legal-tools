@@ -69,6 +69,33 @@ CORPORA = {
 TYPES = {"JUD": "Judgment", "ADV": "Advisory opinion", "ORD": "Order",
          "DEC": "Decision", "APP": "Application", "ANX": "Annex"}
 
+# Names for the state codes in the corpora's file names, for `search`.
+COUNTRIES = {
+    "ALB": "Albania", "ARE": "United Arab Emirates UAE", "ARG": "Argentina", "ARM": "Armenia",
+    "AUS": "Australia", "AZE": "Azerbaijan", "BDI": "Burundi", "BEL": "Belgium", "BEN": "Benin",
+    "BFA": "Burkina Faso", "BGR": "Bulgaria", "BHR": "Bahrain", "BIH": "Bosnia and Herzegovina",
+    "BLZ": "Belize", "BOL": "Bolivia", "BRA": "Brazil", "BWA": "Botswana", "CAN": "Canada",
+    "CHE": "Switzerland", "CHL": "Chile", "CHN": "China", "CMR": "Cameroon",
+    "COD": "Democratic Republic of the Congo Zaire", "COL": "Colombia", "CRI": "Costa Rica",
+    "CSK": "Czechoslovakia", "DEU": "Germany", "DJI": "Djibouti", "DMA": "Dominica", "DNK": "Denmark",
+    "ECU": "Ecuador", "EGY": "Egypt", "ESP": "Spain", "EST": "Estonia", "ETH": "Ethiopia", "FIN": "Finland",
+    "FRA": "France", "GAB": "Gabon", "GBR": "United Kingdom Great Britain", "GEO": "Georgia", "GIN": "Guinea",
+    "GMB": "Gambia", "GNB": "Guinea-Bissau", "GNQ": "Equatorial Guinea", "GRC": "Greece", "GTM": "Guatemala",
+    "GUY": "Guyana", "HND": "Honduras", "HRV": "Croatia", "HUN": "Hungary", "IDN": "Indonesia", "IND": "India",
+    "IRN": "Iran", "ISL": "Iceland", "ISR": "Israel", "ITA": "Italy", "JPN": "Japan", "KEN": "Kenya",
+    "KHM": "Cambodia", "LBN": "Lebanon", "LBR": "Liberia", "LBY": "Libya Libyan", "LIE": "Liechtenstein",
+    "LTU": "Lithuania", "MEX": "Mexico", "MHL": "Marshall Islands", "MKD": "North Macedonia", "MLI": "Mali",
+    "MLT": "Malta", "MMR": "Myanmar Burma", "MYS": "Malaysia", "NAM": "Namibia", "NER": "Niger",
+    "NGA": "Nigeria", "NIC": "Nicaragua", "NLD": "Netherlands", "NOR": "Norway", "NRU": "Nauru",
+    "NZL": "New Zealand", "PAK": "Pakistan", "PER": "Peru", "POL": "Poland", "PRT": "Portugal",
+    "PRY": "Paraguay", "PSE": "Palestine", "QAT": "Qatar", "ROU": "Romania", "RUS": "Russia Russian Federation",
+    "RWA": "Rwanda", "SAU": "Saudi Arabia", "SCG": "Serbia and Montenegro Yugoslavia", "SEN": "Senegal",
+    "SGP": "Singapore", "SLV": "El Salvador", "SOM": "Somalia", "SRB": "Serbia", "SUN": "Soviet Union USSR",
+    "SVK": "Slovakia", "SWE": "Sweden", "TCD": "Chad", "THA": "Thailand", "TLS": "Timor-Leste East Timor",
+    "TUN": "Tunisia", "TUR": "Turkey Türkiye", "UGA": "Uganda", "UKR": "Ukraine", "URY": "Uruguay",
+    "USA": "United States of America", "VEN": "Venezuela", "YUG": "Yugoslavia", "ZAF": "South Africa",
+}
+
 _NAME = re.compile(
     r"(?:ICJ_(?P<icj>\d+)|PCIJ_(?P<series>AB|A|B)_(?P<no>\d+))_(?P<name>[^_]+)_(?P<p1>[^_]+)_(?P<p2>[^_]+)"
     r"_(?P<date>\d{4}-\d\d-\d\d)_(?P<type>[A-Z]+)_(?P<serial>\d\d)_(?P<stage>[A-Z-]+)_(?P<op>\d\d|NA)"
@@ -216,10 +243,10 @@ def _documents(corpus: str, kind: str, lang: str) -> tuple[str, list[dict]]:
 
 
 def search(query: str) -> dict:
-    """Cases by the corpora's short names ("ConstructionWallOPT") and party
-    codes ("NIC", "COL"), or by the nicknames `cases search` knows. Needs no
+    """Cases by the corpora's short names ("ConstructionWallOPT") and parties
+    ("Nicaragua Colombia", "NIC COL"), or by the nicknames `cases search` knows. Needs no
     access to icj-cij.org, where the full titles are. Every word must start a
-    word of the name or be a party code."""
+    word of the name or of a party, or be a party's code."""
     words = _query_words(query)
     found = []
     nick = [f"{n:03d}" for n in NICKNAMES.get(" ".join(words), [])]
@@ -231,13 +258,15 @@ def search(query: str) -> dict:
             c["first"], c["last"] = min(c["first"], d["date"]), max(c["last"], d["date"])
         for c in cases.values():
             name = [_fold(w) for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", c["name"])]
-            codes = _fold("-".join(c["parties"])).split("-")
+            codes = "-".join(c["parties"]).split("-")
+            name += re.findall(r"\w+", _fold(" ".join(COUNTRIES.get(x, "") for x in codes)))
+            codes = [x.lower() for x in codes]
             if c["case"] in nick or (words and all(w in codes or any(n.startswith(w) for n in name)
                                                    for w in words)):
                 found.append(c)
     found.sort(key=lambda c: (c["case"] not in nick, c["case"]))
     return {"query": query, "cases": found,
-            "note": f"Searches short names only, and only ICJ cases with a decision by {ICJ_END}, and the PCIJ."}
+            "note": f"Searches short names and parties, not full titles, and only ICJ cases with a decision by {ICJ_END}, and the PCIJ."}
 
 
 def list_docs(case: str, *, lang: str = "en") -> dict:
