@@ -66,6 +66,16 @@ Rules:
   account 2026-12-04, see anthropics/claude-code#95456). CI (`validate.yml` →
   `.github/scripts/check-plugin-versions.sh`) fails a PR or push where a
   plugin changed without a version change.
+- **New skills and significant updates are tested in Desktop before they are
+  merged** (maintainer, 2026-12-15): others rely on these skills, and a merge
+  to `main` reaches them at once. The routine: open the PR; make a `.zip` of
+  `plugins/<name>/skills/<name>/` (the release layout, from the PR's commit)
+  for manual install; write a Cowork test prompt; the maintainer runs it in
+  Desktop; fix bugs and imperfections on the same branch, with a new `.zip`
+  when the skill changed; merge only when the maintainer says so. Small fixes
+  and docs do not need this. `git archive` makes the `.zip` without caches or
+  CRLF: `git -c core.autocrlf=false archive --format=zip -o <out>.zip
+  HEAD:plugins/<name>/skills/<name>`.
 - Browser helpers pasted into a tab (`scripts/browser/*.js`: hudoc, lovdata-pro,
   eu-agreements-treaties, nbno, norges-traktater) carry `const HELPER_VERSION = '<plugin
   version>'`. Re-pasting the same version is a no-op; a tab still holding an
@@ -308,6 +318,30 @@ the Cowork docs (claude.com/docs/cowork/guide/plugins) and test in Cowork.
   sandbox as well (it can differ from a residential IP). Consilium, ICJ
   PDFs and HUDOC (some of the time) challenge every UA, and lovdata.no
   blocks Anthropic's cloud by IP, so for those the browser route stays.
+
+- **PDF text in Cowork comes from poppler.** The cloud sandbox has poppler
+  24.02; the `pdftotext` on the maintainer's computer (Git for Windows) is Xpdf
+  4.06 and behaves differently, so test extraction with poppler
+  (github.com/oschwartz10612/poppler-windows has that version) before shipping.
+  Learned with itlos, 2026-12-15 (`docs/itlos.md`):
+  - Poppler's `-raw` drops spaces between words with some fonts, and its
+    default mode drops every hyphen at a line end, also in "non-profit".
+    `-layout` does neither, but indents and aligns with spaces. Measure all
+    three on a sample of the source's PDFs (glued words, line-end hyphens)
+    before choosing; for a new skill start with `-layout`.
+  - efta-court, eea-lex and nem-vedtak use `-raw`, and rightly so as far as
+    measured: no lost spaces in 18 EFTA Court judgments, 12 EEA texts and lists and 3
+    NEM decisions (2026-12-15).
+  - Match labels loosely: "ffi" and "fi" can come out as a ligature character
+    or as "fffĳi".
+  - Check for text page by page: a PDF can be part text, part scan.
+- **Where an installed skill lives.** Most users install from the marketplace:
+  `~/.claude/plugins/…/<name>/skills/<name>/`. An uploaded `.zip`, which is how
+  new versions are tested, sits at `~/.claude/skills/synced/<id>/<name>/`. The
+  "Skill directory" snippet should search for `*/<name>/SKILL.md`, which finds
+  both; the older `*/skills/<name>/SKILL.md` finds only the plugin. Use itlos's
+  snippet in new skills. In the older ones this is minor: correct it when the
+  skill is next changed, not as a round of its own.
 
 ## Lovdata Pro terms
 

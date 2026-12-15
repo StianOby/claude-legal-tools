@@ -28,7 +28,7 @@ SHARED = {
         "scripts/norwegian_bill.py",
     ),
     "shared/source-text/source_text.py": (
-        ["efta-court", "ets", "hudoc", "icj", "lovdata-api", "nem-vedtak", "regjeringen", "stortinget"],
+        ["efta-court", "ets", "hudoc", "icj", "itlos", "lovdata-api", "nem-vedtak", "regjeringen", "stortinget"],
         "scripts/source_text.py",
     ),
     "shared/browser-paste/paste.py": (

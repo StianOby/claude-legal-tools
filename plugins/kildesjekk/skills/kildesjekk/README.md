@@ -2,7 +2,7 @@
 
 A Claude skill that verifies every reference and quotation in an academic legal
 text against the original sources. The skill checks sources across Zotero,
-Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, EFTA Court, UNTC, ETS, Norges traktater, the
+Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, EFTA Court, UNTC, ETS, Norges traktater, the
 Council of the EU Treaties Office database, and Nasjonalbiblioteket, then
 produces an `.xlsx` worklist with per-reference status, severity-coded
 discrepancies, and a metadata sheet.
@@ -81,6 +81,7 @@ For the skill to work you need:
 | [`eurlex`](../eurlex/README.md) | Usage guide for the eurlex MCP (case numbers to CELEX, paragraph paging, consolidated versions) |
 | [`hudoc`](../hudoc/README.md) | ECtHR case law |
 | [`icj`](../icj/README.md) | ICJ and PCIJ case law |
+| [`itlos`](../itlos/README.md) | ITLOS case law |
 | [`lovdata-api`](../lovdata-api/README.md) | Norwegian statutes and regulations |
 | [`lovdata-pro`](../lovdata-pro/README.md) | Norwegian case law, and a law's list of preparatory works and older preparatory works |
 | [`nbno`](../nbno/README.md) | Norwegian books at Nasjonalbiblioteket |

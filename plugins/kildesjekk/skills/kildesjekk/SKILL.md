@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -20,7 +20,7 @@ You will look up each and every reference in the text, check/assess it, and docu
 10) Check EEA status and EEA texts
 11) Check decisions from the EFTA Court
 12) Check treaties
-13) Check ICJ case law
+13) Check ICJ and ITLOS case law
 14) Check ECtHR case law
 15) Check Norwegian books
 16) Sources not found with the tools
@@ -47,6 +47,7 @@ Verify that you have access to all the relevant tools:
 		- eurlex
 		- hudoc
 		- icj
+		- itlos
 		- lovdata-api
 		- lovdata-pro
 		- norges-traktater
@@ -56,7 +57,7 @@ Verify that you have access to all the relevant tools:
 		- stortinget-historisk
 		- untc
 	
-Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for reading ICJ judgment PDFs in §13, for the hudoc fallback in §14 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) and for nbno in §15 — and a manuscript without ICJ cases does not need /icj. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
+Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for reading ICJ judgment PDFs in §13, for the hudoc fallback in §14 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) and for nbno in §15 — and a manuscript without ICJ cases does not need /icj, nor one without ITLOS cases /itlos. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
 
 **Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§15) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: if `device_request_folder_access` can be called without a path and lets the user pick, do that; otherwise ask which folder first (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder"), then request exactly that one. Once the references are extracted (below), stop and explain if a missing tool is needed by a category that actually occurs — say which rows it affects — and suggest a solution (a way to get the missing tool, never a substitute source). If nothing in the manuscript needs the missing tool, note it in your reply and continue. All skills mentioned are available in this GitHub repo: https://github.com/StianOby/claude-legal-tools. The MCP servers can be found here: zoteus MCP: https://github.com/oscardvs/zoteus — eurlex MCP: https://github.com/Honeyfield-Org/eurlex-mcp-server
 
@@ -80,7 +81,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 |---|---|
 | `scripts/worklist.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
-| Source steps for EEA-Lex, HUDOC, ICJ, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
 | stortinget-historisk (§7, printed pages to 2005) | cloud sandbox (`Bash`) |
@@ -457,8 +458,16 @@ Check the text against the authentic language the manuscript quotes: a Norwegian
 
 Follow the skill's own rules when you read the Council database: empty cells in the ratification table inherit the agreement-level date (`*_inherited: true`) — report the inherited date as such, never as "not ratified"; the 7-digit ID does not encode the year, so never derive a year from it; and one record can bundle several instruments, so match against the manuscript by title, not by count.
 
-# 13) Check ICJ case law
-For ICJ (International Court of Justice) or PCIJ (Permanent Court of International Justice) case law, use the /icj skill. If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
+# 13) Check ICJ and ITLOS case law
+For ICJ (International Court of Justice) or PCIJ (Permanent Court of International Justice) case law, use the /icj skill.
+
+For ITLOS (International Tribunal for the Law of the Sea) case law not found in Zotero, use the /itlos skill:
+	- Check each pinpoint with `para <case no.> <paragraph>`, which also gives the printed *ITLOS Reports* page. Many cases have more than one decision (provisional measures, preliminary objections, merits): check the one cited, by its date.
+	- Quotations are checked against the decision itself, never against the Registry's Digest. The volumes up to about 2002 are scans: a mismatch that could be an OCR error is not a "Quotation not verbatim" finding until you have looked at the page in the PDF.
+	- Where the PDF prints no official citation, the *ITLOS Reports* year and first page can be checked in the Digest (`digest <case name>`, then `digest --page`). If neither has it, say so in the description instead of marking the citation as wrong.
+	- The awards of Annex VII tribunals (e.g. *Arctic Sunrise*, *Enrica Lexie*, *South China Sea*) are not ITLOS decisions, and the skill does not have them.
+
+If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
 
 # 14) Check ECtHR case law
 For ECtHR case law not found in Zotero, use the /hudoc skill. When its script reports a Cloudflare challenge, that is not a missing source: switch to the skill's built-in-browser fallback as its instructions describe, and never mark a row "source unavailable" because of a challenge. If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.

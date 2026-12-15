@@ -198,6 +198,7 @@ The rule: one worker per source route at a time, except Zotero.
 | §10 eea-lex, §11 efta-court, §12 ets and untc | `Bash` scripts | 1 per skill, the four side by side | Different hosts; one polite client per host |
 | §12 norges-traktater, eu-agreements-treaties | Browser pane | 1 | One pane |
 | §13 ICJ | Browser pane for the PDFs | 1 | One pane |
+| §13 ITLOS | `Bash` script | 1 | One polite client per host |
 | §14 HUDOC | Script, browser fallback | 1 | Challenges are per client; more requests make them worse |
 | §15 nbno | Local shell, OCR | 1 | About 2 vCPUs |
 
