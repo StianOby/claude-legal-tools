@@ -375,8 +375,11 @@ def textless_pages(pdf: Path, text: str) -> list[int]:
     bare = [i for i, p in enumerate(text.split("\f")[:-1], 1) if len("".join(p.split())) < 40]
     if bare and shutil.which("pdfimages"):
         r = subprocess.run(["pdfimages", "-list", str(pdf)], capture_output=True, check=False)
-        pics = {int(m.group(1)) for m in re.finditer(rb"(?m)^\s*(\d+)\s+\d+\s", r.stdout)}
-        bare = [i for i in bare if i in pics]
+        size: dict[int, float] = {}
+        for m in re.finditer(r"(?m)^\s*(\d+)\s+\d+\s.*\s([\d.]+)([BKM])\s+\S+\s*$", r.stdout.decode("ascii", "replace")):
+            size[int(m.group(1))] = (size.get(int(m.group(1)), 0)
+                                     + float(m.group(2)) * {"B": 1, "K": 1024, "M": 1024 ** 2}[m.group(3)])
+        bare = [i for i in bare if size.get(i, 0) > 2000]  # a blank page's scan is smaller
     return bare
 
 
@@ -388,16 +391,21 @@ def official_citation(text: str) -> str:
     return re.sub(r"\s+", " ", m.group(1)) if m else ""
 
 
-def citation_lines(case: dict, text: str) -> str:
+def citation_lines(case: dict, doc: dict, text: str) -> str:
     """The official citation with its caveat, or what to do without one."""
+    if doc["type"] not in DECISIONS:
+        return ("Not a decision: its page numbers are NOT those of the ITLOS Reports. Cite the pleading or record by "
+                "name, date and its own paragraph or page.")
     if cit := official_citation(text):
         scan = " (a scanned volume: check the page number, OCR misreads it)" if min(case["numbers"]) <= 10 else ""
         return f"Official citation as printed{scan}: {cit}"
     pages = printed_pages(text)
-    first = next(((i, n) for i, n in enumerate(pages, 1) if n), None)
-    if first and first[0] != first[1]:
-        return ("No official citation printed. The printed pages do not start at 1, so they are probably those of the "
-                "ITLOS Reports; take the Reports reference from a later decision that cites this one, or from the Digest.")
+    pdf_page, n = next(((i, n) for i, n in enumerate(pages, 1) if n), (0, 0))
+    start = n - pdf_page + 1
+    if start > 1:
+        whose = "This opinion" if doc["type"] == "opinion" else "The decision"
+        return (f"No official citation printed. {whose} starts on printed page {start}, probably its page in the ITLOS "
+                "Reports. Confirm it in a later decision: search for the case's name with --since and --excerpts.")
     return ("No official citation printed, and the page numbers are probably this file's own, not those of the ITLOS "
             "Reports: cite the date and paragraph.")
 
@@ -510,7 +518,8 @@ def pick(case: dict, a: argparse.Namespace) -> dict:
     raise SystemExit(f"\n{len(sel) or 'No'} documents match; choose one with --doc N.")
 
 
-def open_doc(a: argparse.Namespace) -> tuple[dict, Path, str]:
+def open_doc(a: argparse.Namespace) -> tuple[Path, str]:
+    """Choose, fetch and introduce a document."""
     cases = case_list(a.lang)
     case = load_case(resolve_case(a.case, cases), cases)
     d = pick(case, a)
@@ -523,7 +532,8 @@ def open_doc(a: argparse.Namespace) -> tuple[dict, Path, str]:
     elif bare := textless_pages(pdf, text):
         print(f"PAGES WITHOUT TEXT: PDF page {', '.join(map(str, bare))} (scanned pages or maps). Their content is missing "
               "below: look at them as images (pdftoppm -r 110 -png -f N -l N).")
-    return case, pdf, text
+    print(citation_lines(case, d, text))
+    return pdf, text
 
 
 # ---------------------------------------------------------------------------
@@ -600,13 +610,14 @@ def excerpts(text: str, query: str, most: int = 3) -> tuple[int, list[str]]:
     """(occurrences, the first passages with their place), one per paragraph."""
     t, pos = normed(text)
     hits = list(query_regex(query).finditer(t))
-    paras, printed, out, last = paragraphs(text), printed_pages(text), [], None
+    paras, printed, out, last = paragraphs(text), printed_pages(text), [], None  # last: the paragraph shown
     for m in hits:
         where = locate(text, pos[m.start()], paras, printed)
-        if where != last and len(out) < most:
+        unit = where.split(", PDF page")[0] if paras else where
+        if unit != last and len(out) < most:
             cut = text[pos[max(m.start() - 160, 0)]:pos[min(m.end() + 160, len(pos) - 1)]]
             out.append(f"{where}: ...{' '.join(cut.split())}...")
-        last = where
+        last = unit
     return len(hits), out
 
 
@@ -678,7 +689,7 @@ def cmd_search(a: argparse.Namespace) -> None:
         if h.get("n") == 0:
             print("  - not found in the extracted text (a page break inside the phrase, or an OCR error): try one word of it")
         elif h.get("n", 0) > len(h.get("excerpts", [])):
-            print(f"  ({h['n']} occurrences in all; --occurrences 0 shows every paragraph)")
+            print(f"  ({h['n']} occurrences in all" + ("; --occurrences 0 shows every paragraph)" if a.occurrences else ")"))
         if "error" in h:
             print(f"  - {h['error']}")
     if total > len(hits) and not done:
@@ -734,10 +745,9 @@ def cmd_case(a: argparse.Namespace) -> None:
 
 
 def cmd_get(a: argparse.Namespace) -> None:
-    case, pdf, text = open_doc(a)
+    pdf, text = open_doc(a)
     ps = paragraphs(text)
     print(f"PDF:  {pdf}\nText: {pdf.with_name(pdf.name[:-4] + '.txt')}  ({text.count(chr(12))} pages)")
-    print(citation_lines(case, text))
     if ps:
         miss = sorted(set(range(1, ps[-1][0])) - {n for n, _ in ps})
         print(f"Numbered paragraphs: 1-{ps[-1][0]}"
@@ -773,7 +783,10 @@ def para_text(text: str, lo: int, hi: int) -> str:
     if missing:
         out.append(f"[number not recognised: {', '.join(map(str, missing))}. The text below starts at the paragraph "
                    "before or runs on into the next; check the PDF]")
-    out.append(f"[{locate(text, start, ps, printed_pages(text))}]")
+    printed = printed_pages(text)
+    last = text.count("\f", 0, start) + text[start:after].rstrip().count("\f")
+    until = f" to {printed[last]}" if last > text.count("\f", 0, start) and printed[last] else ""
+    out.append(f"[{locate(text, start, ps, printed)}{until}]")
     out.append(show_pages(text[start:after], text.count("\f", 0, start) + 1))
     if after is None:
         out.append("[the last numbered paragraph: everything after it is shown, signatures included]")
@@ -782,8 +795,7 @@ def para_text(text: str, lo: int, hi: int) -> str:
 
 def cmd_para(a: argparse.Namespace) -> None:
     ranges = para_ranges(a.paras)
-    case, _, text = open_doc(a)
-    print(citation_lines(case, text))
+    _, text = open_doc(a)
     for lo, hi in ranges:
         print("\n" + para_text(text, lo, hi))
 

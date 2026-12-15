@@ -48,6 +48,8 @@ blocked from Anthropic's cloud" rather than retrying.
 | "Judge Wolfrum's opinion in MOX Plant" | `get 10 --type opinion --match Wolfrum` |
 | "What did Italy argue in Norstar?" | `case 25`, then `get 25 --doc N` for Italy's own pleadings, or `search "…" --case 25 --all-docs --excerpts` |
 | "Later judgments on *SAIGA (No. 2)*" | `search "SAIGA" --since 2000 --type judgment --limit 30 --excerpts 30 --occurrences 0` (see "Later decisions") |
+| "What did the Tribunal order?" | `case N`, `get N --doc M` (gives the last paragraph number), then `para N <last> --doc M` for the operative part |
+| "Which time limits were set?" | `case N`, then `get` every order in turn; read pages without text as images |
 | "Pending cases" / "next hearing" | `cases --pending`, `hearings` |
 | "Norway's UNCLOS dispute settlement declarations" | `declarations 287 Norway`, `declarations 298 Norway` |
 | "Does the Fish Stocks Agreement give ITLOS jurisdiction?" | `agreements straddling` |
@@ -126,8 +128,7 @@ Tribunal said about X". `digest` lists the headings, `digest <words>` finds
 headings, keyword-index entries and pages, `digest --page` reads them.
 
 **Never quote or cite the Digest as authority.** It says itself that it is not
-authoritative, and it has wrong page numbers in places (p. 320 puts para. 239 of
-the 2024 climate opinion on p. 86; it is on p. 91). Find the paragraph there, then
+authoritative, and some of its page numbers are wrong. Find the paragraph there, then
 read and quote the decision with `para`, whose page counts when the two differ.
 A topic is often spread over several headings, so follow the keyword index too. The Digest's foreword says up to which month it goes; for anything
 later, use `search --since`.
@@ -137,7 +138,10 @@ later, use `search --since`.
 There is no citation index. Search the ship's or case's name as later decisions
 write it (`"SAIGA"`, `"Virginia G"`, `"Land Reclamation"`) with `--since`,
 `--type judgment` (orders and opinions in a second search), `--excerpts` and
-`--occurrences 0`. Tell the user that this finds mentions by name: a passing mention
+`--occurrences 0`. A name can cover several decisions: "SAIGA" also finds the
+prompt release judgment (No. 1, *Reports* 1997) and the 1998 order, so sort the
+hits by the citation that follows the name. Mark paragraphs that only report a
+party's argument. `_` also matches inside words. Tell the user that this finds mentions by name: a passing mention
 counts, and "ibid." or a bare paragraph reference does not.
 
 ## Quoting and citing
@@ -146,13 +150,15 @@ counts, and "ibid." or a bare paragraph reference does not.
    Digest. Give the paragraph number.
 2. A judgment's summary of a party's arguments is the Tribunal's account of them.
    For what a party argued, read its pleadings, or say that you rely on the
-   judgment's summary.
+   judgment's summary. `para` works on pleadings too. They are cited by name,
+   date and paragraph, never with an *ITLOS Reports* page; in a published volume
+   the text can hold two page numbers, the volume's and the original's.
 3. The text keeps the PDF's lines. Join lines when you quote, and drop a hyphen
    that only divides a word ("obliga-\ntion"). `para` runs to the
    next numbered paragraph, so a section heading can stand at the end, and a
    `[PDF page N]` mark and running head in the middle: neither is part of the
    paragraph. PDF text has no italics.
-4. **Scanned volumes (cases up to about 2002) have OCR errors** ("Tiibunal",
+4. **Scanned volumes (cases up to about 2002, some later orders) have OCR errors** ("Tiibunal",
    "1.12." for 112). Check a quotation against the PDF, and correct plain OCR
    errors. If the CLI says a paragraph number was not recognised, find the
    paragraph in the text it prints. Scanned pleadings have such errors too. Some
@@ -162,11 +168,16 @@ counts, and "ibid." or a bare paragraph reference does not.
    2018–2019, p. 10, at p. 35, para. 84*. The first page comes from `Official
    citation as printed`, the page for the pinpoint from `printed page`. In the
    scanned volumes the printed citation is OCR too ("p. t7", "p.1.6"): confirm
-   the page in the Digest, whose excerpts cite the *Reports*.
-   When the PDF prints no citation, the CLI says whether its page numbers look
-   like those of the *Reports*. If they do, take the reference from a later
-   decision that cites this one (`search`), and say where you got it. If not, do
-   not give them as *Reports* pages: cite the date and paragraph.
+   the page in the Digest, whose excerpts cite the *Reports* (pinpoints, not
+   first pages).
+   When the PDF prints no citation, the CLI gives the probable first page, or
+   says that the page numbers are not those of the *Reports*. Confirm a probable
+   one in a later decision: search for the case's name, or for the volume
+   (`search "ITLOS Reports 2024" --excerpts --occurrences 0`; some volumes cover
+   two years, `"ITLOS Reports 2018_2019"`). Say where you got it. Otherwise cite the date and
+   paragraph.
+   Name the body if it was not the full Tribunal: the Seabed Disputes Chamber, a
+   special chamber, or the President (many procedural orders).
 6. `SCAN WITHOUT TEXT` or `PAGES WITHOUT TEXT`: render those pages (`pdftoppm`)
    and read them as images, or give the user the link. An order's time limit can
    stand on such a page. Do not paraphrase from memory.

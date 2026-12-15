@@ -198,10 +198,11 @@ print("citations, pages without text")
 check("ligature label", it.official_citation("Of\ufb01cial citation:\nX, p. 10\n----\n"), "X, p. 10")
 check("garbled label", it.official_citation("Offf\u0133icial citation:\nX, p. 332\n---Mode offf\u0133iciel"), "X, p. 332")
 pages = lambda first: "".join(f"HEAD {n}\ntext\n\f" for n in range(first, first + 6))
-C25, C2 = {"numbers": [25]}, {"numbers": [2]}
-check("slip version", "this file's own" in it.citation_lines(C25, pages(1)), True)
-check("Reports pages without a citation", "probably those of the ITLOS Reports" in it.citation_lines(C25, pages(4)), True)
-check("OCR warning only for scanned volumes", ["scanned volume" in it.citation_lines(c, JUDGMENT) for c in (C25, C2)], [False, True])
+C25, C2, J, WP = {"numbers": [25]}, {"numbers": [2]}, {"type": "judgment", "title": "Judgment of 1 May 2019"}, {"type": "written", "title": "Reply"}
+check("slip version", "this file's own" in it.citation_lines(C25, J, pages(1)), True)
+check("Reports pages without a citation", "starts on printed page 4" in it.citation_lines(C25, J, pages(4)), True)
+check("OCR warning only for scanned volumes", ["scanned volume" in it.citation_lines(c, J, JUDGMENT) for c in (C25, C2)], [False, True])
+check("no Reports pages for a pleading", it.citation_lines(C25, WP, pages(4)).startswith("Not a decision"), True)
 which, it.shutil.which = it.shutil.which, lambda name: None
 check("pages without text", it.textless_pages(Path("x"), "x" * 99 + "\f12\f" + "y" * 99 + "\f"), [2])
 it.shutil.which = which
@@ -212,7 +213,7 @@ check("numbers", [n for n, _ in ps], [1, 2, 3, 4, 6])
 check("para 1 is the body's, not the contents' or the quoted one", JUDGMENT[ps[0][1]:][:8], "1. By an")
 check("printed pages", it.printed_pages(JUDGMENT)[1:5], [11, 12, 13, 14])
 check("page break is marked", it.para_text(JUDGMENT, 2, 2),
-      "[para. 2, PDF page 3, printed page 12]\n2. The Tribunal’s view on the genuine\n\n[PDF page 4]\nNORSTAR (JUDGMENT) 13\nlink is this.")
+      "[para. 2, PDF page 3, printed page 12 to 13]\n2. The Tribunal’s view on the genuine\n\n[PDF page 4]\nNORSTAR (JUDGMENT) 13\nlink is this.")
 check("unrecognised number", it.para_text(JUDGMENT, 5, 5).startswith("[number not recognised: 5."), True)
 check("... shows the text before it", "4. Fourth" in it.para_text(JUDGMENT, 5, 5), True)
 check("past the end", it.para_text(JUDGMENT, 9, 9), "The last numbered paragraph is 6; there is no para. 9.")
@@ -260,6 +261,8 @@ check("apostrophes match either way locally", it.excerpts(JUDGMENT, "Tribunal's"
 check("_ is a wildcard", it.excerpts(JUDGMENT, "Tribunal_s")[0], 1)
 check("a word divided at the line end", it.excerpts(JUDGMENT, "instituted proceedings")[0], 1)
 check("a hyphenated word divided at its hyphen", it.excerpts("1. A\n2. the non-\nappearance of\n3. C\n", "non-appearance")[0], 1)
+check("a paragraph over two pages counts once", it.excerpts("1. A\n2. the link\n\fand the link\n3. C\n\f", "link")[1:],
+      (["para. 2, PDF page 1: ...1. A 2. the link and the link 3. C..."],))
 check("phrase across lines", it.excerpts(JUDGMENT, "due diligence")[0], 1)
 
 print("digest")

@@ -69,6 +69,11 @@ phrases in one paragraph, repair of OCR errors in citations (shown as printed,
 with a warning), and PCA case numbers (nothing in the skill could keep them
 right).
 
+Retest the same day (six tests, `.zip` before `-layout`): all answered
+correctly from the sources. Fixed after it: the *Reports* page hint appeared for
+pleadings, blank pages were reported as scans, the probable first page was not
+given, and a paragraph over two pages was listed twice.
+
 ## The Digest
 
 One bilingual PDF (2026 edition: 704 PDF pages, 8 MB), each printed page as a
