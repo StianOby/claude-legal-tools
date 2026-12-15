@@ -61,7 +61,7 @@ Report which of these are missing. Not every manuscript needs every tool, so do 
 
 Throughout these instructions, **`{SKILL_DIR}`** means this skill's directory — substitute it when you run one of this skill's scripts. Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it. Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/kildesjekk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/kildesjekk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/kildesjekk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/kildesjekk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 This skill ships one: `scripts/worklist.py`, the worklist validator used in §2 and §15. It needs `openpyxl`, which you will be installing anyway to write the worklist.
 
@@ -259,6 +259,7 @@ For references with a pinpoint (page, section, or paragraph), it is important th
 
 Where there is a direct quotation, you must:
 	- Check that the quotation is a *verbatim* restatement of what is stated in the source, on the exact page/paragraph/etc that is referred to. If there is a discrepancy, that is normally of "high severity". If the discrepancy consists only of different quotation marks being used for a quote-within-a-quote (e.g. "" instead of ''), it shall be classified as "low severity".
+	- If the quotation is verbatim but stands on another page/paragraph than the one cited, the type is "Wrong page/section/paragraph": normally "medium severity", "low severity" if it is the adjacent page or paragraph. Give the right pinpoint in the description.
 		- Bracketed insertions ([…]) and ellipses (… or […]) are scholarly conventions for clarifying or shortening a quotation and do not, in themselves, constitute a discrepancy. Verify that:
 			- the unbracketed text matches the source exactly,
 			- bracketed insertions accurately reflect what they replace or clarify (or are a faithful [sic]),
@@ -283,8 +284,8 @@ What is most important is that discrepancies (errors and inaccuracies) are flagg
 
 If a single reference contains more than one independent discrepancy, pick the most severe one for the type of discrepancy and severity columns and describe all of them in description.
 
-## How to run §§4–16
-Proceed in the order set out in §§4–16 of the workflow: the internal cross-references first (§4, no tool needed), then the sources, tool by tool.
+## How to run §§4–15
+Proceed in the order set out in §§4–15 of the workflow: the internal cross-references first (§4, no tool needed), then the sources, tool by tool.
 
 Run the steps one after another without asking the user between them; after each step, give a short progress note (rows checked, discrepancies found) and go straight on to the next. Stop only where these instructions say so.
 
@@ -438,11 +439,12 @@ For case law not found in Zotero, use the skill for the court. (CJEU and General
 |---|---|---|
 | EFTA Court | /efta-court | |
 | ECtHR | /hudoc | A Cloudflare challenge is not a missing source: switch to the skill's built-in-browser fallback, and never mark a row "source unavailable" because of a challenge |
-| ICJ and PCIJ | /icj | Judgment PDFs are read in the built-in browser |
+| ICJ and PCIJ | /icj | Judgment PDFs are read in the built-in browser. If the skill's script cannot reach icj-cij.org, open `https://www.icj-cij.org/case/<N>/judgments` there for the list of PDFs. If Cloudflare still blocks the PDFs after the user has ticked the box once, ask once, for all ICJ rows together, for the skill's "User download"; if the user declines, the rows are "source unavailable" |
 | ITLOS | /itlos | Awards of Annex VII tribunals (*Arctic Sunrise*, *South China Sea*) are not ITLOS decisions, and the skill does not have them |
 
 For every court:
 	- A case can have several decisions (jurisdiction or preliminary objections, provisional measures, merits, just satisfaction, Chamber and Grand Chamber). Check the one cited, by its date.
+	- A decision attributed to the wrong court or tribunal (an Annex VII award cited as an ITLOS decision) is "Wrong source", normally high, with checked = yes, when the named court's own list of decisions shows that it gave no such decision. Say in the description what that court did decide, which body gave the decision, and that the decision itself was not read.
 	- Check quotations and pinpoints against the decision itself, not against a summary, press release or digest. If only a summary can be read, the row is "source unavailable"; say so in the description.
 	- In a scanned decision, a mismatch that could be an OCR error is not a "Quotation not verbatim" finding until you have looked at the page.
 	- If the decision is the right one but its report reference (*I.C.J. Reports*, *ITLOS Reports*, *EFTA Ct. Rep.*, *ECHR*/*Reports*) cannot be confirmed, do not leave the row green: set discrepancy = yes, type "Assessment uncertain", severity low, and say in the description what was confirmed and what was not. If the source shows that the reference is wrong, it is an ordinary discrepancy.
