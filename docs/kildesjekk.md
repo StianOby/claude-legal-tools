@@ -81,7 +81,7 @@ get wrong. CJEU cases stay in §9, since they use the same MCP as EU legislation
 A report reference (§11) or a Storting page (§7) that cannot be confirmed
 is at least yellow ("Assessment uncertain", low), never green (maintainer).
 The Cowork test (8 references, 2026-12-15) found every planted error; it led to
-the rules for a decision attributed to the wrong court, for ICJ PDFs that
-Cloudflare keeps blocking, and for a verbatim quotation at the wrong pinpoint.
+the rules for a decision attributed to the wrong court, for asking for ICJ PDFs
+once (how to reach them is in the icj skill), and for a verbatim quotation at the wrong pinpoint.
 A new court needs one row. Books are now §13, "not found" §14, the final
 verification §15; step numbers in older notes and commits are the old ones.
