@@ -67,3 +67,13 @@ How it works:
   (1, 5, 26, 50, 64, 70, 91, 95, 116, 121, 131, 143, 166), all 83 PCIJ cases,
   and 21 of the 22 decisions from February to 16 October 2023 on `/decisions`.
   The one missing is the order of 16 October 2023 in case 178.
+
+Cowork test, 2026-12-15 (branch version, before the fixes below): the cloud
+reaches zenodo.org. File list 1.8–8.8 s, a document about 10 s, the
+*Nicaragua* and *Lotus* PDFs 20 s together. Two quotations were found and checked against the
+page images with no browser. The 2024 order in case 192 ended at the
+Cloudflare page, as expected. icj-cij.org itself resets every connection from
+the cloud after about 5 s. Changed as a result: `corpus search` (case numbers
+without the Court's site), `--opinions` (authors of appended opinions, four
+requests at a time), no retry after a connection reset, which printed page
+number to cite, and what to do when the Cloudflare page shows no box.

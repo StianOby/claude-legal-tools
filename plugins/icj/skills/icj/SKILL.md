@@ -91,8 +91,9 @@ PCIJ Series C (pleadings/oral arguments), Series D (organisational acts), Series
 
 ### `corpus` — judgment texts and PDFs (ICJ to 16 October 2023, PCIJ)
 
+- `corpus search "<words>"` — find a case number without the Court's site: words of the corpora's short case names (`"Corfu"`, `"Lotus"`), three-letter party codes (`"NIC COL"`), or the nicknames `cases search` knows (`"Israeli Wall"`).
 - `corpus list <case>` — the judgments, orders, advisory opinions and appended opinions of one case, with their ids. `<case>` is an ICJ case number (`70`) or a PCIJ code (`A10`, `A/B53`).
-- `corpus fetch <id or PDF URL> [...] [--pdf] [--lang fr] [--out <folder>]` — save documents as text, or with `--pdf` as the Court's own PDF. Takes the ids from `corpus list`, or the `icj-cij.org` PDF URLs that `cases show` prints.
+- `corpus fetch <id or PDF URL> [...] [--opinions] [--pdf] [--lang fr] [--out <folder>]` — save documents as text, or with `--pdf` as the Court's own PDF. Takes the ids from `corpus list`, or the `icj-cij.org` PDF URLs that `cases show` prints. `--opinions` also saves every declaration and opinion appended to the decision.
 
 See **Fetching judgments** for when and how to use it.
 
@@ -143,19 +144,21 @@ If `corpus` fails (a document is missing, or Zenodo cannot be reached after the 
 
 ### From the corpora
 
-The open research corpora CD-ICJ and CD-PCIJ (Seán Fobbe, on Zenodo, CC0) hold the Court's own documents. The script reads only the document asked for, not the whole archive; it normally takes a few seconds.
+The open research corpora CD-ICJ and CD-PCIJ (Seán Fobbe, on Zenodo, CC0) hold the Court's own documents. The script reads only the document asked for, not the whole archive; it takes from a few seconds to half a minute.
+
+These commands do not need `icj-cij.org`. If the other commands fail because the site resets connections, do not retry them: find the case with `corpus search`, and for a case that began later, open `https://www.icj-cij.org/pending-cases` or `/list-of-all-cases` in the internal browser. Do not take a case number from memory without checking it against one of these.
 
 ```bash
 python3 {SKILL_DIR}/scripts/icj.py corpus list 70
 python3 {SKILL_DIR}/scripts/icj.py corpus fetch 070-19860627-JUD-01-00 --out /mnt/user-data/outputs
 ```
 
-- In an id, the last number is the document: `00` is the decision itself, `01`, `02` … the appended declarations and opinions. The list does not name their authors; the first page of each does.
+- In an id, the last number is the document: `00` is the decision itself, `01`, `02` … the appended declarations and opinions. The list does not name their authors. To find out who wrote what, run `corpus fetch <id ending in 00> --opinions`: the `begins:` line for each one shows its heading.
 - A case often has several judgments and orders. Pick by date, and check it against what the user cites.
 - `corpus list` shows nothing after 16 October 2023. For a case still pending then, check `cases show` for later decisions before saying what the Court decided.
 - **The text** of scanned decisions (ICJ up to 2004, PCIJ) is machine-read: good, but single characters can be wrong, and it cannot show italics. Before giving a verbatim quotation from one, or calling a user's quotation wrong, check the passage in the PDF (`--pdf`; render the page with `pdftoppm -r 100 -png -f <p> -l <p>` and read the image). Emphasis can only be checked there too.
 - **Finding a passage:** lines are broken as printed and words can be hyphenated across them, so `grep` for a short phrase or a paragraph number (`grep -n "^ *176\."`).
-- **Page pinpoints:** use the page number printed in the text, not the position in the file.
+- **Page pinpoints:** use the page number in the header at the top of the page ("92 MILITARY AND PARAMILITARY ACTIVITIES (JUDGMENT)"), which is the page in the I.C.J. Reports. A bare number at the foot of a page ("82") is the separate print's own numbering, and the position in the file is neither; cite neither of them.
 - PCIJ texts hold the English pages only; the PDFs are bilingual. `--lang fr` gives the French text.
 - In the answer, cite the Court's decision and link to its PDF on `icj-cij.org` as usual, and say once that the text was read from CD-ICJ or CD-PCIJ (the `source:` line).
 
@@ -181,7 +184,9 @@ Direct HTTP requests to `icj-cij.org` PDF URLs — via `curl`, `urllib` or any s
 
 #### If the pane shows a Cloudflare check
 
-You cannot pass a "Verify you are human" check (Turnstile) yourself. `navigate` the pane to the PDF URL, ask the user to tick the box there **once** and say when it's done, then retry once. If the check comes back, or the fetch still answers `text/html`, do not ask for another tick: this is a known bug in Claude Desktop's built-in browser, where the check loops even when a person ticks it, while the user's ordinary browser normally passes. Tell the user so in one sentence and go on:
+The check can be a "Verify you are human" box (Turnstile) or only a page saying "Performing security verification", with status 403. If no box is shown, or the pane is hidden so that the user cannot see it, go straight to **User download** below.
+
+You cannot tick the box yourself. `navigate` the pane to the PDF URL, ask the user to tick it there **once** and say when it's done, then retry once. If the check comes back, or the fetch still answers `text/html`, do not ask for another tick: this is a known bug in Claude Desktop's built-in browser, where the check loops even when a person ticks it, while the user's ordinary browser normally passes. Tell the user so in one sentence and go on:
 
 - **User download** (the reliable way out): ask the user to open the PDF URL in their own browser and save it into the connected folder. Then copy it to the cloud side with `device_stage_files` (load it with ToolSearch `select:mcp__remote-devices__device_stage_files`); it appears read-only under `/mnt/user-data/uploads/<folder>/`, where `pdftotext` can read it.
 - Not possible → give the user the PDF URL and stop. Do not use the Court's summary or press release in place of the judgment.

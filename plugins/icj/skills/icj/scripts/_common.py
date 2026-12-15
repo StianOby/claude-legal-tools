@@ -83,6 +83,11 @@ def http_get(url: str, *, timeout: int = 30, retries: int = 2) -> Response:
                 break
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             last_exc = e
+            # The site resets every connection from some networks (the Cowork
+            # cloud, 2026-12-15), after ~5 s each: retrying only costs time.
+            if isinstance(getattr(e, "reason", e), ConnectionResetError):
+                raise RuntimeError(f"GET {url} failed: the site resets connections from here, do not "
+                                   "retry. The `corpus` commands work without it.") from e
         if attempt < retries:
             time.sleep(1.5 * (attempt + 1))
     raise RuntimeError(f"GET {url} failed: {last_exc}")

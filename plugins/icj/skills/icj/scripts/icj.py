@@ -5,7 +5,7 @@ icj — CLI for the icj skill.
 Subcommands:
   cases list|show|recent|search           ICJ contentious + advisory cases
   pcij  list|show                         Permanent Court of International Justice
-  corpus list|fetch                       Judgment texts and PDFs from the CD-ICJ/CD-PCIJ corpora
+  corpus search|list|fetch                Judgment texts and PDFs from the CD-ICJ/CD-PCIJ corpora
   jurisdiction states|non-un|non-parties|basis|treaties|organs
   declarations list|show|compare          Article 36(2) optional-clause declarations
   status                                  Show cache freshness (jurisdiction pages HEAD-checked)
@@ -163,6 +163,12 @@ def _print_corpus_list(payload):
     print(f"source: {payload['source']}")
 
 
+def _print_corpus_search(payload):
+    for c in payload["cases"]:
+        print(f"  {c['case']:<5} {c['name']}  [{' / '.join(c['parties'])}]  {c['first']} to {c['last']}")
+    print(f"{len(payload['cases'])} case(s). NOTE: {payload['note']}")
+
+
 def _print_corpus_fetch(payload):
     for f in payload["files"]:
         if "error" in f:
@@ -171,6 +177,8 @@ def _print_corpus_fetch(payload):
         pages = f", {f['pages']} pages" if "pages" in f else ""
         print(f"saved {f['path']}  ({f['bytes']:,} bytes{pages})")
         print(f"  {f['label']}, {f['date']}  ({f['case_name']})")
+        if f.get("begins"):
+            print(f"  begins: {f['begins']}")
     for src in sorted({f["source"] for f in payload["files"] if "source" in f}):
         print(f"source: {src}")
 
@@ -290,10 +298,15 @@ def _main(argv=None):
     corpus_sub = p_corpus.add_subparsers(dest="sub", required=True)
     col = corpus_sub.add_parser("list")
     col.add_argument("case", type=str, help="ICJ case number or PCIJ code: 70, A10, A/B53")
+    cos = corpus_sub.add_parser("search")
+    cos.add_argument("query", type=str, help="words of the short case name, or party codes (NIC COL)")
+    cos.add_argument("--json", action="store_true", help="emit JSON")
     cof = corpus_sub.add_parser("fetch")
     cof.add_argument("ids", type=str, nargs="+",
                      help="document ids from `corpus list`, or PDF URLs on icj-cij.org")
     cof.add_argument("--pdf", action="store_true", help="the Court's own PDF instead of the text")
+    cof.add_argument("--opinions", action="store_true",
+                     help="also the declarations and opinions appended to each decision")
     cof.add_argument("--out", default=".", help="folder to save in (default: current)")
     for sp in (col, cof):
         sp.add_argument("--lang", choices=["en", "fr"], default="en")
@@ -398,11 +411,15 @@ def _main(argv=None):
         return 0
 
     if args.cmd == "corpus":
+        if args.sub == "search":
+            emit(corpus_mod.search(args.query), as_json=args.json, human_fn=_print_corpus_search)
+            return 0
         if args.sub == "list":
             payload = corpus_mod.list_docs(args.case, lang=args.lang)
             emit(payload, as_json=args.json, human_fn=_print_corpus_list)
             return 1 if "error" in payload else 0
-        payload = corpus_mod.fetch(args.ids, lang=args.lang, pdf=args.pdf, out_dir=args.out)
+        payload = corpus_mod.fetch(args.ids, lang=args.lang, pdf=args.pdf, out_dir=args.out,
+                                   opinions=args.opinions)
         emit(payload, as_json=args.json, human_fn=_print_corpus_fetch)
         return 1 if any("error" in f for f in payload["files"]) else 0
 

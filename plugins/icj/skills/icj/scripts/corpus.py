@@ -38,10 +38,12 @@ import urllib.error
 import urllib.request
 import zipfile
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 
 from _common import CACHE_DIR, USER_AGENT
+from cases import NICKNAMES, _fold, _query_words
 from pcij import _normalise_code
 
 ICJ_END = "2023-10-16"  # last decision in CD-ICJ 2023-10-22
@@ -177,7 +179,8 @@ def _document(entry: dict) -> Optional[dict]:
         parts.append(m["op"])
         if m["op"] != "00":
             label += f": appended opinion or declaration {int(m['op'])}"
-    return {"id": "-".join(parts), "case": case, "case_name": m["name"], "date": m["date"],
+    return {"id": "-".join(parts), "case": case, "case_name": m["name"],
+            "parties": [p for p in (m["p1"], m["p2"]) if p != "NA"], "date": m["date"],
             "label": label, "lang": m["lang"].lower(), "bytes": entry["size"], "entry": entry}
 
 
@@ -212,6 +215,31 @@ def _documents(corpus: str, kind: str, lang: str) -> tuple[str, list[dict]]:
     return archive, [d for d in map(_document, entries) if d]
 
 
+def search(query: str) -> dict:
+    """Cases by the corpora's short names ("ConstructionWallOPT") and party
+    codes ("NIC", "COL"), or by the nicknames `cases search` knows. Needs no
+    access to icj-cij.org, where the full titles are. Every word must start a
+    word of the name or be a party code."""
+    words = _query_words(query)
+    found = []
+    nick = [f"{n:03d}" for n in NICKNAMES.get(" ".join(words), [])]
+    for corpus in CORPORA:
+        cases: dict[str, dict] = {}
+        for d in _documents(corpus, "text", "en")[1]:
+            c = cases.setdefault(d["case"], {"case": d["case"], "name": d["case_name"], "parties": d["parties"],
+                                             "first": d["date"], "last": d["date"]})
+            c["first"], c["last"] = min(c["first"], d["date"]), max(c["last"], d["date"])
+        for c in cases.values():
+            name = [_fold(w) for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", c["name"])]
+            codes = _fold("-".join(c["parties"])).split("-")
+            if c["case"] in nick or (words and all(w in codes or any(n.startswith(w) for n in name)
+                                                   for w in words)):
+                found.append(c)
+    found.sort(key=lambda c: (c["case"] not in nick, c["case"]))
+    return {"query": query, "cases": found,
+            "note": f"Searches short names only, and only ICJ cases with a decision by {ICJ_END}, and the PCIJ."}
+
+
 def list_docs(case: str, *, lang: str = "en") -> dict:
     """The documents of one case that the corpus has as text."""
     corpus, key = _case(case)
@@ -228,16 +256,43 @@ def list_docs(case: str, *, lang: str = "en") -> dict:
     return out
 
 
-def fetch(ids: list[str], *, lang: str = "en", pdf: bool = False, out_dir: str = ".") -> dict:
-    """Save documents as text, or as the Court's own PDF. One failure does not
+def fetch(ids: list[str], *, lang: str = "en", pdf: bool = False, out_dir: str = ".",
+          opinions: bool = False) -> dict:
+    """Save documents as text, or as the Court's own PDF; with `opinions`, the
+    declarations and opinions appended to each as well. One failure does not
     stop the rest."""
-    results = []
-    for given in ids:
+    def one(given: str) -> list[dict]:
         try:
-            results += _fetch_one(given, lang, pdf, Path(out_dir))
+            return _fetch_one(given, lang, pdf, Path(out_dir))
         except CorpusError as e:
-            results.append({"id": given, "error": str(e)})
+            return [{"id": given, "error": str(e)}]
+
+    if opinions:
+        ids = [x for given in ids for x in _with_opinions(given, lang, pdf)]
+    # The first on its own, so that the index is in the cache for the others;
+    # then four at a time (Zenodo can take 10 s per request).
+    results = one(ids[0])
+    with ThreadPoolExecutor(4) as pool:
+        for r in pool.map(one, ids[1:]):
+            results += r
     return {"files": results}
+
+
+def _with_opinions(given: str, lang: str, pdf: bool) -> list[str]:
+    try:
+        corpus, _, wanted = _parse_id(given)
+        _, docs = _documents(corpus, "pdf" if pdf else "text", lang)
+    except CorpusError:
+        return [given]  # fetched as it is, and reported there
+    stem = wanted.rsplit("-", 1)[0] + "-"
+    more = {d["id"] for d in docs if wanted.endswith("-00") and wanted.count("-") == 4 and d["id"].startswith(stem)}
+    return [given, *sorted(more - {wanted})]
+
+
+def _beginning(text: str) -> str:
+    """The first lines of an appended opinion, which name its author."""
+    lines = [" ".join(x.split()) for x in text[:3000].splitlines() if x.strip()]
+    return " / ".join(lines[:4])[:160]
 
 
 def _fetch_one(given: str, lang: str, pdf: bool, out_dir: Path) -> list[dict]:
@@ -262,5 +317,7 @@ def _fetch_one(given: str, lang: str, pdf: bool, out_dir: Path) -> list[dict]:
         # Only the OCRed texts have page breaks (ICJ to 2004, PCIJ).
         if not pdf and b"\f" in data:
             rec["pages"] = data.count(b"\f") + 1
+        if not pdf and "appended" in d["label"]:
+            rec["begins"] = _beginning(data.decode("utf-8", errors="replace"))
         saved.append(rec)
     return saved

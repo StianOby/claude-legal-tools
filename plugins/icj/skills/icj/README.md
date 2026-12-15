@@ -35,6 +35,7 @@ python scripts/icj.py --help
 python scripts/icj.py declarations compare no fi      # the worked example
 python scripts/icj.py cases search "nicaragua"
 python scripts/icj.py pcij show A10                   # Lotus
+python scripts/icj.py corpus search "corfu"           # case number, without icj-cij.org
 python scripts/icj.py corpus list 70                  # documents in the corpus
 python scripts/icj.py corpus fetch 070-19860627-JUD-01-00   # Nicaragua, merits (--pdf for the PDF)
 python scripts/icj.py status                          # cache freshness

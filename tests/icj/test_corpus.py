@@ -17,6 +17,7 @@ from pathlib import Path
 os.environ["ICJ_CACHE_DIR"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "icj" / "skills" / "icj" / "scripts"))
 
+import _common  # noqa: E402
 import corpus  # noqa: E402
 import icj  # noqa: E402
 
@@ -54,7 +55,7 @@ TEXT = "page one\fpage two, “inherent right”".encode()
 ICJ_ZIP = archive({
     "ICJ_131_ConstructionWallOPT_UNGA_NA_2004-07-09_ADV_01_NA_00_EN.txt": os.urandom(5000),
     NIC + "00_EN.txt": TEXT,
-    NIC + "01_EN.txt": b"opinion",
+    NIC + "01_EN.txt": b"\n 151\n\nSEPARATE OPINION OF\n  JUDGE A\n\nI agree",
     "ICJ_148_WhalingAntarctic_AUS_JPN_2014-03-31_JUD_01_ME_00_EN.txt": b"no page breaks",
 })
 PCIJ_ZIP = archive({
@@ -120,6 +121,29 @@ check("not in the corpus", "is not in" in res[1].get("error", ""), True)
 check("URL with a bare number", "corpus list" in res[2].get("error", ""), True)
 check("errors do not stop the rest", res[3]["bytes"], 5)
 
+f = corpus.fetch(["070-19860627-JUD-01-00"], opinions=True, out_dir=out)["files"]
+check("--opinions adds the appended ones", [x["id"] for x in f],
+      ["070-19860627-JUD-01-00", "070-19860627-JUD-01-01"])
+check("and shows how they begin", [x.get("begins") for x in f],
+      [None, "151 / SEPARATE OPINION OF / JUDGE A / I agree"])
+check("--opinions with a bad id still reports it",
+      "error" in corpus.fetch(["070-19990101-JUD-01-00"], opinions=True, out_dir=out)["files"][0], True)
+
+print("search")
+
+
+def found(q):
+    return [c["case"] for c in corpus.search(q)["cases"]]
+
+
+check("word of the short name", found("nicaragua"), ["070"])
+check("nickname", found("Israeli Wall"), ["131"])
+check("party codes", found("AUS JPN"), ["148"])
+check("PCIJ", found("Lotus case"), ["A10"])
+check("inside a run-together name", found("eastern greenland"), ["AB53"])
+check("abbreviation in a name", found("OPT construction"), ["131"])
+check("no hit", found("Colombia"), [])
+
 print("damage and network errors")
 entry = next(e for e in corpus._index("icj", "text", "en")[1] if e["name"] == NIC + "00_EN.txt")
 raw = bytearray(ICJ_ZIP[entry["offset"]:])
@@ -161,6 +185,22 @@ buf = io.StringIO()
 with redirect_stdout(buf):
     code = icj.main(["corpus", "fetch", "070-19860627-JUD-01-00", "--lang", "fr", "--out", out])
 check("CLI: one line and exit 1", (code, buf.getvalue().startswith("ERROR: 070-")), (1, True))
+
+calls.clear()
+
+
+def reset(req, timeout=None):
+    calls.append(1)
+    raise urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
+
+
+corpus.urllib.request.urlopen = reset
+try:
+    _common.http_get("https://www.icj-cij.org/decisions")
+    msg = ""
+except RuntimeError as e:
+    msg = str(e)
+check("the Court's site resets: one try, and a pointer to corpus", (len(calls), "`corpus`" in msg), (1, True))
 
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)
