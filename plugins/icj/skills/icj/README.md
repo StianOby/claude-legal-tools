@@ -4,7 +4,7 @@
 
 Three things, all rooted at icj-cij.org:
 
-1. **Case law** — ICJ contentious + advisory cases (`/list-of-all-cases`, `/pending-cases`, `/case/<N>/<section>`, `/decisions`) and PCIJ Series A/B/A/B (judgments and advisory opinions, 1922-1940). Judgment PDFs are Cloudflare-protected; read them through the Claude Cowork internal browser or, when its Cloudflare check loops (a known Claude Desktop bug), download them in your own browser (see `SKILL.md`).
+1. **Case law** — ICJ contentious + advisory cases (`/list-of-all-cases`, `/pending-cases`, `/case/<N>/<section>`, `/decisions`) and PCIJ Series A/B/A/B (judgments and advisory opinions, 1922-1940). Texts and PDFs of ICJ decisions up to 16 October 2023 and of all PCIJ decisions come from Seán Fobbe's open corpora [CD-ICJ](https://doi.org/10.5281/zenodo.10030647) and [CD-PCIJ](https://doi.org/10.5281/zenodo.7051934) (CC0); only the document asked for is downloaded. Later judgment PDFs are Cloudflare-protected; read them through the Claude Cowork internal browser or, when its Cloudflare check loops (a known Claude Desktop bug), download them in your own browser (see `SKILL.md`).
 2. **Jurisdiction** — the seven `/index.php/...` pages: states-entitled-to-appear, states-not-members, states-not-parties, basis-of-jurisdiction, treaties, organs-agencies-authorized, declarations.
 3. **Article 36(2) declarations** — the verbatim text of every state's optional-clause declaration, accessible by name or ISO-2 code; supports `compare` for side-by-side reading.
 
@@ -35,6 +35,8 @@ python scripts/icj.py --help
 python scripts/icj.py declarations compare no fi      # the worked example
 python scripts/icj.py cases search "nicaragua"
 python scripts/icj.py pcij show A10                   # Lotus
+python scripts/icj.py corpus list 70                  # documents in the corpus
+python scripts/icj.py corpus fetch 070-19860627-JUD-01-00   # Nicaragua, merits (--pdf for the PDF)
 python scripts/icj.py status                          # cache freshness
 python scripts/icj.py refresh                         # update changed pages
 ```
@@ -49,6 +51,7 @@ the body. Nothing is written inside the skill folder.
 `status` does HEAD requests against the cached jurisdiction and declaration
 pages to flag changes; `refresh` re-downloads the changed ones (`--all`
 re-downloads every cached page). Jurisdiction and declaration pages are
-cached for 14 days; case lists and case pages for one day.
+cached for 14 days; case lists and case pages for one day. The corpora's
+file indexes never change and are kept.
 
 Tests (offline) live in the repository, not the plugin: `python tests/icj/test_icj.py`.

@@ -41,7 +41,8 @@ Pleadings, written observations, and verbatim records of hearings are deliberate
 |---|---|
 | Cases, PCIJ, jurisdiction pages, declaration texts (`scripts/icj.py`) | cloud sandbox (`Bash`) |
 | Reading the extracted text, quoting | cloud sandbox (`Bash`) |
-| Judgment/opinion PDFs (Cloudflare blocks every script) | browser pane (see **Fetching PDF text**) |
+| Judgment/opinion texts and PDFs up to 16 October 2023, all PCIJ (`corpus`) | cloud sandbox (`Bash`) |
+| Later judgment/opinion PDFs (Cloudflare blocks every script) | browser pane or the user's download (see **Fetching judgments**) |
 
 Cowork runs in the cloud: `Bash` has Anthropic's IP, not the user's; only the browser pane is
 sure to have the user's IP and logins. `icj-cij.org` has worked from the cloud so far; if
@@ -72,7 +73,7 @@ When the user asks a question that hinges on the *current* state of jurisdiction
 
 ## Subcommands
 
-The CLI groups functionality by data type. Each subcommand prints either machine-friendly JSON (with `--json`) or a short human-readable summary. PDFs are referenced by URL. Direct HTTP download of icj-cij.org PDFs is blocked by Cloudflare — see **Fetching PDF text** below for how to read them anyway.
+The CLI groups functionality by data type. Each subcommand prints either machine-friendly JSON (with `--json`) or a short human-readable summary. PDFs are referenced by URL. Direct HTTP download of icj-cij.org PDFs is blocked by Cloudflare — see **Fetching judgments** below for how to read them anyway.
 
 ### `cases` — ICJ contentious + advisory cases
 
@@ -87,6 +88,13 @@ The CLI groups functionality by data type. Each subcommand prints either machine
 - `pcij show <code>` — show a PCIJ case (e.g. `A10` for Lotus, `B04` for Nationality Decrees in Tunis and Morocco, `A/B53` for Eastern Greenland). Lists judgment, dissenting opinions, declarations, orders, annexes — each with its PDF URL.
 
 PCIJ Series C (pleadings/oral arguments), Series D (organisational acts), Series E (annual reports) and Series F (indexes) are listed in `references/pcij-series.md` for completeness but are not exposed as commands — the same hearing-documents-out-of-scope rule applies.
+
+### `corpus` — judgment texts and PDFs (ICJ to 16 October 2023, PCIJ)
+
+- `corpus list <case>` — the judgments, orders, advisory opinions and appended opinions of one case, with their ids. `<case>` is an ICJ case number (`70`) or a PCIJ code (`A10`, `A/B53`).
+- `corpus fetch <id or PDF URL> [...] [--pdf] [--lang fr] [--out <folder>]` — save documents as text, or with `--pdf` as the Court's own PDF. Takes the ids from `corpus list`, or the `icj-cij.org` PDF URLs that `cases show` prints.
+
+See **Fetching judgments** for when and how to use it.
 
 ### `jurisdiction` — the seven jurisdictional pages
 
@@ -120,11 +128,38 @@ Always quote the relevant reservation language verbatim from the declaration tex
 
 When answering substantive questions:
 
-- For **case law**, link to the official PDF on `icj-cij.org` (the URLs returned by `cases show` / `pcij show` are the canonical ones). If the user wants the text of a judgment, direct HTTP download is blocked by Cloudflare — read it through the Claude Cowork internal browser as described in **Fetching PDF text** below.
+- For **case law**, link to the official PDF on `icj-cij.org` (the URLs returned by `cases show` / `pcij show` are the canonical ones). To read or quote a judgment, follow **Fetching judgments** below.
 - For **jurisdictional facts**, cite the page name (e.g. "States entitled to appear before the Court") and the date the cache was last refreshed. Always check `status` first if the user's question is about the current legal position.
 - For **declarations**, quote the deposit date and the relevant clause exactly as it appears in the cached text. The skill stores the canonical English version published by the Court.
 
-## Fetching PDF text
+## Fetching judgments
+
+Which route depends on the decision's date:
+
+- **ICJ decisions up to 16 October 2023, and all PCIJ decisions:** the `corpus` commands. No browser and no user action needed.
+- **Later ICJ decisions:** **From the Court's site** below. Do not look for third-party copies.
+
+If `corpus` fails (a document is missing, or Zenodo cannot be reached after the script's own retries), use **From the Court's site** for that decision too.
+
+### From the corpora
+
+The open research corpora CD-ICJ and CD-PCIJ (Seán Fobbe, on Zenodo, CC0) hold the Court's own documents. The script reads only the document asked for, not the whole archive; it normally takes a few seconds.
+
+```bash
+python3 {SKILL_DIR}/scripts/icj.py corpus list 70
+python3 {SKILL_DIR}/scripts/icj.py corpus fetch 070-19860627-JUD-01-00 --out /mnt/user-data/outputs
+```
+
+- In an id, the last number is the document: `00` is the decision itself, `01`, `02` … the appended declarations and opinions. The list does not name their authors; the first page of each does.
+- A case often has several judgments and orders. Pick by date, and check it against what the user cites.
+- `corpus list` shows nothing after 16 October 2023. For a case still pending then, check `cases show` for later decisions before saying what the Court decided.
+- **The text** of scanned decisions (ICJ up to 2004, PCIJ) is machine-read: good, but single characters can be wrong, and it cannot show italics. Before giving a verbatim quotation from one, or calling a user's quotation wrong, check the passage in the PDF (`--pdf`; render the page with `pdftoppm -r 100 -png -f <p> -l <p>` and read the image). Emphasis can only be checked there too.
+- **Finding a passage:** lines are broken as printed and words can be hyphenated across them, so `grep` for a short phrase or a paragraph number (`grep -n "^ *176\."`).
+- **Page pinpoints:** use the page number printed in the text, not the position in the file.
+- PCIJ texts hold the English pages only; the PDFs are bilingual. `--lang fr` gives the French text.
+- In the answer, cite the Court's decision and link to its PDF on `icj-cij.org` as usual, and say once that the text was read from CD-ICJ or CD-PCIJ (the `source:` line).
+
+### From the Court's site
 
 Direct HTTP requests to `icj-cij.org` PDF URLs — via `curl`, `urllib` or any script, whatever the User-Agent — are answered by Cloudflare with a 403 challenge page instead of the PDF (verified September 2026). The HTML pages the CLI uses are normally not affected. To read a judgment, use the **Claude Cowork internal browser**. It may open the PDF directly, but Cloudflare can also stop it with a check that often cannot be passed there, even by the user; see **If the pane shows a Cloudflare check** below:
 
@@ -144,7 +179,7 @@ Direct HTTP requests to `icj-cij.org` PDF URLs — via `curl`, `urllib` or any s
 
    Tell the user up front how many calls it takes; for reading and quoting, the PDF viewer (step 2) is much quicker.
 
-### If the pane shows a Cloudflare check
+#### If the pane shows a Cloudflare check
 
 You cannot pass a "Verify you are human" check (Turnstile) yourself. `navigate` the pane to the PDF URL, ask the user to tick the box there **once** and say when it's done, then retry once. If the check comes back, or the fetch still answers `text/html`, do not ask for another tick: this is a known bug in Claude Desktop's built-in browser, where the check loops even when a person ticks it, while the user's ordinary browser normally passes. Tell the user so in one sentence and go on:
 
@@ -153,7 +188,7 @@ You cannot pass a "Verify you are human" check (Turnstile) yourself. `navigate` 
 
 Do not try to change the pane's user agent or otherwise disguise the browser. Screenshots of the pane time out while the pane is hidden, so do not rely on them to see the check.
 
-### Without a browser tool
+#### Without a browser tool
 
 If no browser tool is available in the session, give the user the PDF URL and say that you could not read the judgment; do not use the Court's summary in its place or reconstruct judgment text from memory.
 
@@ -162,7 +197,7 @@ If no browser tool is available in the session, give the user the PDF URL and sa
 This skill does not expose:
 
 - **Pleadings, written observations, counter-memorials, or verbatim records of oral hearings.** Even when present in a case page, they are filtered out of `cases show` output. A separate skill will handle hearing documents.
-- **PDF text extraction via simple HTTP.** Direct download from icj-cij.org is blocked by Cloudflare; read PDFs through the Claude Cowork internal browser as described in **Fetching PDF text** above.
+- **PDF download from icj-cij.org via simple HTTP.** It is blocked by Cloudflare; see **Fetching judgments** above.
 - **Translation.** Documents are surfaced in English by default. French URLs are noted when present but not parsed.
 - **Live-scraping every request.** Jurisdiction data is cached for 14 days, case lists and case pages for one day. The user-facing freshness contract is described above.
 
@@ -178,7 +213,8 @@ icj/
 │   ├── jurisdiction.py   # the 7 /index.php/... pages
 │   ├── declarations.py   # /declarations and /declarations/<cc>
 │   ├── cases.py          # /list-of-all-cases, /pending-cases, /case/<N>/<section>, /decisions
-│   └── pcij.py           # /pcij-series-{a,b,ab}
+│   ├── pcij.py           # /pcij-series-{a,b,ab}
+│   └── corpus.py         # judgment texts and PDFs from CD-ICJ / CD-PCIJ on Zenodo
 ├── references/
 │   ├── url-patterns.md       # all URLs, PDF naming, doc-type codes
 │   ├── jurisdiction-overview.md  # Statute Articles 34-36, optional clause, reciprocity
