@@ -22,7 +22,8 @@ You will look up each and every reference in the text, check/assess it, and docu
 12) Check treaties
 13) Check Norwegian books
 14) Sources not found with the tools
-15) Final verification
+15) New editions of books in the bibliography
+16) Final verification
 
 The work may be extensive and may run over several sessions. Use the .xlsx file as a worklist along the way, by using the "checked" column to keep track of status. Remember to update the "checked" column after each session, so that the next round can pick up the thread without starting over. Save the .xlsx file after every 10 newly-checked references and at the end of each step.
 
@@ -63,7 +64,7 @@ Throughout these instructions, **`{SKILL_DIR}`** means this skill's directory �
 ```bash
 for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/kildesjekk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/kildesjekk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
-This skill ships one: `scripts/worklist.py`, the worklist validator used in §2 and §15. It needs `openpyxl`, which you will be installing anyway to write the worklist.
+This skill ships two: `scripts/worklist.py`, the worklist validator used in §2 and §16 (it needs `openpyxl`, which you will be installing anyway to write the worklist), and `scripts/new_editions.py`, used in §15.
 
 **Browser tools.** The built-in browser's tool prefix differs by environment (`mcp__Claude_Browser__…` in local
 Cowork, `mcp__remote-devices__Claude_Browser__…` in cloud Cowork). They are often deferred: run one ToolSearch with
@@ -77,7 +78,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 
 | Step | Runs in |
 |---|---|
-| `scripts/worklist.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
+| `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
 | Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
@@ -146,7 +147,7 @@ Row colours (to be set after checking a reference):
 
 ## Row invariants
 
-These hold for every row, at every save — not only at the final verification in §15. A row that breaks one of them is a bug in the worklist, not a finding about the manuscript.
+These hold for every row, at every save — not only at the final verification in §16. A row that breaks one of them is a bug in the worklist, not a finding about the manuscript.
 
 You do not have to check them by eye. **After every save, run the validator:**
 
@@ -284,8 +285,8 @@ What is most important is that discrepancies (errors and inaccuracies) are flagg
 
 If a single reference contains more than one independent discrepancy, pick the most severe one for the type of discrepancy and severity columns and describe all of them in description.
 
-## How to run §§4–15
-Proceed in the order set out in §§4–15 of the workflow: the internal cross-references first (§4, no tool needed), then the sources, tool by tool.
+## How to run §§4–16
+Proceed in the order set out in §§4–16 of the workflow: the internal cross-references first (§4, no tool needed), then the sources, tool by tool.
 
 Run the steps one after another without asking the user between them; after each step, give a short progress note (rows checked, discrepancies found) and go straight on to the next. Stop only where these instructions say so.
 
@@ -490,7 +491,24 @@ If you are unable to find a source after having gone through all the steps above
 
 **Optional niche skills.** The same repo has skills for niche sources that are not part of kildesjekk and not required for it — currently /nem-vedtak (decisions of NEM, Den nasjonale forskningsetiske komité for medisin og helsefag). If "source unavailable" rows cite such a source, end the chat report with a short "Other tools" note: which rows, which skill, and that it can check them on request if installed (it is less tested with kildesjekk). Use it only when the user explicitly asks.
 
-# 15) Final verification
+# 15) New editions of books in the bibliography
+A brief check once all the rows are done: are any of the books in the bibliography out in a newer edition? Run it once for the whole bibliography (without one, for the books cited in the notes). It covers monographs and edited books; for a chapter, look up the book it is in, under an editor's name. Leave out journal articles, theses and reports, and list each book once, whether or not its row could be checked:
+
+```bash
+python {SKILL_DIR}/scripts/new_editions.py - <<'END'
+Craig | The Evolution of EU Law | 2011
+Skoghøy | Tvisteløsning | 2017
+END
+```
+
+One book per line: surname of one author or editor, title, year of the edition cited. The script searches the joint catalogue of the Norwegian academic libraries, which also holds foreign books.
+- `NEWER`: later editions, newest first. Check that the title is the same work. A year in the future means a forthcoming edition. Report a line marked as a possible reprint or reissue as uncertain.
+- `NOT FOUND`: check the spelling, and try once more with another author or editor, or the main title only. If it is still not found, report the book as not checked, never as having no newer edition.
+- `ERROR`: correct the line, or run it once more. If the catalogue cannot be reached, say that this check was not done.
+
+Report the books with a newer edition in the chat (edition cited → newest edition, year), and name those not found. If there are any newer editions, add them to the .xlsx as a third sheet, "New editions", with the columns: book as cited, newest edition, year, ISBN. Do not change the worklist's rows or statistics: citing an older edition can be deliberate, so this is information, not a discrepancy. Say that the catalogue can miss an edition that is very recent, or that changed its title or authors. Do not look up whether the new edition still supports the text unless the user asks.
+
+# 16) Final verification
 Verify that no row has checked = "no". For any that remain, attempt one final lookup using the appropriate tool from §§5–13. If the source still cannot be retrieved, set checked = "source unavailable" and explain in description which tools were tried.
 
 At the very end, run the validator in its end-of-job mode:

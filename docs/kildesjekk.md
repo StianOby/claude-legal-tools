@@ -85,3 +85,30 @@ the rules for a decision attributed to the wrong court, for asking for ICJ PDFs
 once (how to reach them is in the icj skill), and for a verbatim quotation at the wrong pinpoint.
 A new court needs one row. Books are now §13, "not found" §14, the final
 verification §15; step numbers in older notes and commits are the old ones.
+
+## New editions of books (2026-12-15, 1.10.0, issue #34)
+
+The maintainer wanted a brief check of the bibliography at the very end, not a
+check per reference. So §15 runs once, just before the final verification (now §16), and its
+result is a separate sheet: an older edition can be cited on purpose, and the
+discrepancy statistics stay as they were.
+
+**Source:** the SRU search of the Norwegian academic libraries' union catalogue
+(`bibsys.alma.exlibrisgroup.com/view/sru/47BIBSYS_NETWORK`): open, no key, under
+2 s per search, with edition statements, editors and foreign books. nb.no's
+catalogue was not used because it mainly covers Norwegian books. Probed from a
+home connection; not yet from Cowork's cloud.
+
+Found in the probes, and handled in `new_editions.py`:
+
+- `alma.title="…"` matches a phrase; `alma.title all "…"` matches the words.
+- `alma.creator` covers editors as well as authors.
+- E-book records often carry their own edition count (Graver's *Alminnelig
+  forvaltningsrett*: an e-book from 2023 marked "1. utgave", the print book's
+  5th being from 2019). A later record counts only if its number is above those
+  already out in the cited year, and e-books are used only when there is no
+  later print record.
+- A title can take up the author's name (*Brownlie's Principles …*).
+
+Known gaps: an edition with a new title, or one that no longer names the person
+searched for.

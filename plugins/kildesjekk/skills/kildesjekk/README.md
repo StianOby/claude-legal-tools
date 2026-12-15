@@ -24,6 +24,9 @@ manuscript, or thesis (Norwegian or English text).
    *Claim not supported*).
 6. Colour-codes rows (green / yellow / orange / red / grey) and produces summary
    statistics in the Metadata sheet.
+7. Lists the books in the bibliography (edited books too) that are out
+   in a newer edition, from the joint catalogue of the Norwegian academic
+   libraries. This is for information and does not count as a discrepancy.
 
 The workflow is resumable: if a worklist file for the document already exists,
 the skill picks up where it left off rather than starting over.
@@ -39,13 +42,15 @@ kildesjekk/
 │   └── zoteus-prepworks.md           # Zoteus lookup recipes for preparatory works
 └── scripts/
     ├── worklist.py                   # Checks that the .xlsx worklist is well formed
+    ├── new_editions.py               # Looks for newer editions of the books cited
     ├── requirements.in               # Its direct dependency (openpyxl)
     └── requirements.txt              # The pinned lock
 ```
 
-One script, `scripts/worklist.py`, checks the worklist's shape: permitted
+`scripts/worklist.py` checks the worklist's shape: permitted
 values, row invariants, colours and Metadata counts. It cannot tell whether a
-source was really consulted. Everything else is orchestration: kildesjekk
+source was really consulted. `scripts/new_editions.py` looks books up in the
+library catalogue. Everything else is orchestration: kildesjekk
 delegates the source checks to the skills and MCP servers listed below.
 
 ## Dependencies
