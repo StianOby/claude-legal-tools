@@ -311,9 +311,7 @@ Data quirks found during the build:
 - The 1990s joined cases (E-8/94 and E-9/94) carry the same PDF on the
   joined record and on each component.
 
-Still to do: step 1 (cloud probe), and the Cowork run of evals 1–6
-(4–6 are new: full-text search, cited-by + observations, Rules of
-Procedure).
+Step 1 (the cloud probe) and the Cowork test were done in run 14, below.
 
 Not in scope: Zotero-ready items. 1.x had none, and `docs/zotero-ready.md`
 has international cases blocked on how they are entered in Zotero. The API's
