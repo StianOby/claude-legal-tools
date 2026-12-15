@@ -142,6 +142,8 @@ check("party codes", found("AUS JPN"), ["148"])
 check("PCIJ", found("Lotus case"), ["A10"])
 check("inside a run-together name", found("eastern greenland"), ["AB53"])
 check("abbreviation in a name", found("OPT construction"), ["131"])
+check("country names", (found("Nicaragua v. USA"), found("Australia Japan"), found("Norway")),
+      (["070"], ["148"], ["AB53"]))
 check("no hit", found("Colombia"), [])
 
 print("damage and network errors")

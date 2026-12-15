@@ -42,11 +42,12 @@ Pleadings, written observations, and verbatim records of hearings are deliberate
 | Cases, PCIJ, jurisdiction pages, declaration texts (`scripts/icj.py`) | cloud sandbox (`Bash`) |
 | Reading the extracted text, quoting | cloud sandbox (`Bash`) |
 | Judgment/opinion texts and PDFs up to 16 October 2023, all PCIJ (`corpus`) | cloud sandbox (`Bash`) |
-| Later judgment/opinion PDFs (Cloudflare blocks every script) | browser pane or the user's download (see **Fetching judgments**) |
+| Later judgment/opinion PDFs (Cloudflare blocks every script) | the user's download (see **Fetching judgments**) |
 
 Cowork runs in the cloud: `Bash` has Anthropic's IP, not the user's; only the browser pane is
-sure to have the user's IP and logins. `icj-cij.org` has worked from the cloud so far; if
-it answers 403/405 from `Bash`, tell the user "This source is blocked from Anthropic's cloud" rather than retrying.
+sure to have the user's IP and logins. `icj-cij.org` often
+resets connections from the cloud: do not retry, use the `corpus` commands or the browser pane (see **Fetching judgments**).
+If a page is needed that neither has, tell the user "This source is blocked from Anthropic's cloud".
 
 ## Setup
 
@@ -91,7 +92,7 @@ PCIJ Series C (pleadings/oral arguments), Series D (organisational acts), Series
 
 ### `corpus` — judgment texts and PDFs (ICJ to 16 October 2023, PCIJ)
 
-- `corpus search "<words>"` — find a case number without the Court's site: words of the corpora's short case names (`"Corfu"`, `"Lotus"`), three-letter party codes (`"NIC COL"`), or the nicknames `cases search` knows (`"Israeli Wall"`).
+- `corpus search "<words>"` — find a case number without the Court's site: the parties (`"Nicaragua Colombia"`), words of the corpora's short case names (`"Corfu"`, `"Lotus"`; not the full titles), or the nicknames `cases search` knows (`"Israeli Wall"`).
 - `corpus list <case>` — the judgments, orders, advisory opinions and appended opinions of one case, with their ids. `<case>` is an ICJ case number (`70`) or a PCIJ code (`A10`, `A/B53`).
 - `corpus fetch <id or PDF URL> [...] [--opinions] [--pdf] [--lang fr] [--out <folder>]` — save documents as text, or with `--pdf` as the Court's own PDF. Takes the ids from `corpus list`, or the `icj-cij.org` PDF URLs that `cases show` prints. `--opinions` also saves every declaration and opinion appended to the decision.
 
@@ -158,44 +159,28 @@ python3 {SKILL_DIR}/scripts/icj.py corpus fetch 070-19860627-JUD-01-00 --out /tm
 - `corpus list` shows nothing after 16 October 2023. For a case still pending then, check `cases show` for later decisions before saying what the Court decided.
 - **The text** of scanned decisions (ICJ up to 2004, PCIJ) is machine-read: good, but single characters can be wrong, and it cannot show italics. Before giving a verbatim quotation from one, or calling a user's quotation wrong, check the passage in the PDF (`--pdf`; render the page with `pdftoppm -r 100 -png -f <p> -l <p>` and read the image). Emphasis can only be checked there too.
 - **Finding a passage:** lines are broken as printed and words can be hyphenated across them, so `grep` for a short phrase or a paragraph number (`grep -n "^ *176\."`).
-- **Page pinpoints:** use the page number in the header at the top of the page ("92 MILITARY AND PARAMILITARY ACTIVITIES (JUDGMENT)"), which is the page in the I.C.J. Reports. A bare number at the foot of a page ("82") is the separate print's own numbering, and the position in the file is neither; cite neither of them.
+- **Page pinpoints:** use the page number in the header at the top of the page ("92 MILITARY AND PARAMILITARY ACTIVITIES (JUDGMENT)"; in later ones in lower case, "674 territorial and maritime dispute (judgment)"), which is the page in the I.C.J. Reports. A bare number at the foot of a page ("82") is the separate print's own numbering, and the position in the file is neither; cite neither of them. To list the headers: `grep -niE "\((judgment|order|advisory opinion|[a-z]+\. op\.|decl\.)[^)]*\)" <file>`.
 - PCIJ texts hold the English pages only; the PDFs are bilingual. `--lang fr` gives the French text.
 - In the answer, cite the Court's decision and link to its PDF on `icj-cij.org` as usual, and say once that the text was read from CD-ICJ or CD-PCIJ (the `source:` line). If the site cannot be reached, so that `cases show` gives no PDF URL, link to the case page `https://www.icj-cij.org/case/<N>` for an ICJ case, and to the corpus's DOI for a PCIJ case; do not construct a PDF URL yourself.
 
 ### From the Court's site
 
-Direct HTTP requests to `icj-cij.org` PDF URLs — via `curl`, `urllib` or any script, whatever the User-Agent — are answered by Cloudflare with a 403 challenge page instead of the PDF (verified September 2026). The HTML pages the CLI uses are normally not affected. To read a judgment, use the **Claude Cowork internal browser**. It may open the PDF directly, but Cloudflare can also stop it with a check that often cannot be passed there, even by the user; see **If the pane shows a Cloudflare check** below:
+Cloudflare answers every script that asks `icj-cij.org` for a PDF with a 403 challenge page, whatever the User-Agent, and normally stops the internal browser too. The HTML pages are not affected in the browser. So the normal route is that the **user downloads the PDF** in their own browser, which passes the check:
 
-1. Get the PDF URL from `cases show <N>` or `pcij show <code>`. If the CLI cannot reach the site at all (connection reset or timeout, seen from the cloud sandbox 2026-12-15), do not keep retrying: open `https://www.icj-cij.org/case/<N>/judgments` in the internal browser (or `/orders`, `/advisory-opinions`) and take the PDF links from that page.
-2. In the internal browser, first open the HTML case page (e.g. `https://www.icj-cij.org/case/82`) so the Cloudflare cookies are set, then open the PDF URL in the same browser session. The built-in PDF viewer renders the text; read and quote from it there, with the paragraph numbers.
-3. If the user needs the file itself, save it from the browser (download). Where the browser tool can only run page scripts, copy it across in pieces — one reply from the browser tool holds only about 45,000 characters, and a judgment PDF is typically 0.5–5 MB (0.7–7 MB as base64):
-   - From the case page, load the PDF into the tab and report its size:
-     ```javascript
-     const r = await fetch(pdfUrl, { credentials: 'include' });
-     const blob = await r.blob();
-     window.__pdf = await new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.readAsDataURL(blob); });
-     ({ status: r.status, type: blob.type, bytes: blob.size, chunks: Math.ceil(window.__pdf.length / 40000) })
-     ```
-     `type` must be `application/pdf`; `text/html` means Cloudflare answered instead — open the case page first and try once more, then follow **If the pane shows a Cloudflare check**.
-   - For `i` = 0 … `chunks`−1, get `window.__pdf.slice(i * 40000, (i + 1) * 40000)` and append it to `outputs/<name>.b64` (outputs = `/mnt/user-data/outputs` in cloud Cowork) with bash (`printf '%s' '<chunk>' >> …`).
-   - Then `base64 -d outputs/<name>.b64 > outputs/<name>.pdf` and check the page count with a PDF tool.
+1. **Get the PDF URL** from `cases show <N>`. If the CLI cannot reach the site (normal from the cloud sandbox), open `https://www.icj-cij.org/case/<N>/judgments` in the internal browser (or `/orders`, `/advisory-opinions`) and read the links with page JavaScript:
+   ```javascript
+   [...document.querySelectorAll('main a[href$=".pdf"]')].map(a => a.textContent.trim() + ' | ' + a.href)
+   ```
+   The same works for case numbers on `/pending-cases`, with `main a[href*="/case/"]`.
+2. **Look in the connected folder first:** the file may already be there, under the name in the URL (`192-20240126-ord-01-00-en.pdf`).
+3. **Ask the user** to open the PDF URL in their own browser and save it into the connected folder. Give the link, and say in one sentence why: the Court's site blocks automated downloads. If several documents are needed, ask for all of them at once.
+4. Copy the file to the cloud side with `device_stage_files` (load it with ToolSearch `select:mcp__remote-devices__device_stage_files`); it appears read-only under `/mnt/user-data/uploads/<folder>/`. Read it with `pdftotext -layout`.
 
-   Tell the user up front how many calls it takes; for reading and quoting, the PDF viewer (step 2) is much quicker.
+**Pinpoints in recent decisions:** cite the paragraph. Until a decision is printed in the I.C.J. Reports, the page numbers in the Court's PDF are those of the separate print, not of the Reports; do not give them as Reports pages.
 
-#### If the pane shows a Cloudflare check
+**If the user cannot download it,** try the internal browser once: open the case page, then the PDF URL. If the PDF opens, read and quote from it there. If a "Verify you are human" box appears, ask the user to tick it **once**; the check often comes back however many times they tick it, a known bug in Claude Desktop's browser. If it does, or the page only says "Performing security verification", give the user the PDF URL and stop.
 
-The check can be a "Verify you are human" box (Turnstile) or only a page saying "Performing security verification", with status 403. If no box is shown, or the pane is hidden so that the user cannot see it, go straight to **User download** below.
-
-You cannot tick the box yourself. `navigate` the pane to the PDF URL, ask the user to tick it there **once** and say when it's done, then retry once. If the check comes back, or the fetch still answers `text/html`, do not ask for another tick: this is a known bug in Claude Desktop's built-in browser, where the check loops even when a person ticks it, while the user's ordinary browser normally passes. Tell the user so in one sentence and go on:
-
-- **User download** (the reliable way out): ask the user to open the PDF URL in their own browser and save it into the connected folder. Then copy it to the cloud side with `device_stage_files` (load it with ToolSearch `select:mcp__remote-devices__device_stage_files`); it appears read-only under `/mnt/user-data/uploads/<folder>/`, where `pdftotext` can read it.
-- Not possible → give the user the PDF URL and stop. Do not use the Court's summary or press release in place of the judgment.
-
-Do not try to change the pane's user agent or otherwise disguise the browser. Screenshots of the pane time out while the pane is hidden, so do not rely on them to see the check.
-
-#### Without a browser tool
-
-If no browser tool is available in the session, give the user the PDF URL and say that you could not read the judgment; do not use the Court's summary in its place or reconstruct judgment text from memory.
+Do not use the Court's summary or press release in place of the judgment, or reconstruct its text from memory. Do not change the pane's user agent or otherwise disguise the browser.
 
 ## Out of scope (deliberately)
 

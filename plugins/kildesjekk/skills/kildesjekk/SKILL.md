@@ -441,7 +441,7 @@ For case law not found in Zotero, use the skill for the court. (CJEU and General
 |---|---|---|
 | EFTA Court | /efta-court | |
 | ECtHR | /hudoc | A Cloudflare challenge is not a missing source: switch to the skill's built-in-browser fallback, and never mark a row "source unavailable" because of a challenge |
-| ICJ and PCIJ | /icj | The skill fetches decisions up to 16 October 2023, and all PCIJ decisions, without a browser; later ones are read in the built-in browser. If the skill ends up needing the user to download PDFs, ask once, for all ICJ rows together |
+| ICJ and PCIJ | /icj | The skill fetches decisions up to 16 October 2023, and all PCIJ decisions, without a browser; for later ones the user has to download the PDFs. Ask once, for all ICJ rows together |
 | ITLOS | /itlos | Awards of Annex VII tribunals (*Arctic Sunrise*, *South China Sea*) are not ITLOS decisions, and the skill does not have them |
 
 For every court:
