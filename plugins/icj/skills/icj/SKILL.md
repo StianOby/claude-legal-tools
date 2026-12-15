@@ -148,15 +148,14 @@ Direct HTTP requests to `icj-cij.org` PDF URLs — via `curl`, `urllib` or any s
 
 You cannot pass a "Verify you are human" check (Turnstile) yourself. `navigate` the pane to the PDF URL, ask the user to tick the box there **once** and say when it's done, then retry once. If the check comes back, or the fetch still answers `text/html`, do not ask for another tick: this is a known bug in Claude Desktop's built-in browser, where the check loops even when a person ticks it, while the user's ordinary browser normally passes. Tell the user so in one sentence and go on:
 
-- **Summary instead:** `cases show` lists it under the `Summaries` (and `Press releases`) section with the judgment's date; if the question can be answered from it (e.g. the operative clause, which the summary quotes), try that URL in the pane and say you used the summary. It is often behind the same check; if so, do not ask for a tick, go to the next point.
 - **User download** (the reliable way out): ask the user to open the PDF URL in their own browser and save it into the connected folder. Then copy it to the cloud side with `device_stage_files` (load it with ToolSearch `select:mcp__remote-devices__device_stage_files`); it appears read-only under `/mnt/user-data/uploads/<folder>/`, where `pdftotext` can read it.
-- Neither possible → give the user the PDF URL and stop.
+- Not possible → give the user the PDF URL and stop. Do not use the Court's summary or press release in place of the judgment.
 
 Do not try to change the pane's user agent or otherwise disguise the browser. Screenshots of the pane time out while the pane is hidden, so do not rely on them to see the check.
 
 ### Without a browser tool
 
-If no browser tool is available in the session, give the user the PDF URL and quote only what `cases show` / the summaries page provides; do not reconstruct judgment text from memory.
+If no browser tool is available in the session, give the user the PDF URL and say that you could not read the judgment; do not use the Court's summary in its place or reconstruct judgment text from memory.
 
 ## Out of scope (deliberately)
 

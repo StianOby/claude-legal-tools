@@ -18,7 +18,8 @@ user ticks it. This is a Desktop bug, not a fault in the skill:
   browser is ruled out by the User-Agent rule in `CLAUDE.md`.
 
 **Decision (maintainer, 2026-12-15):** the fallback is the user downloading
-the PDF in their own browser. Claude in Chrome is not used.
+the PDF in their own browser. Claude in Chrome is not used,
+and neither is the Court's summary in place of the judgment.
 
 When the issues are closed, test the pane again and simplify "If the pane
 shows a Cloudflare check" in `SKILL.md` if the loop is gone.
