@@ -121,7 +121,9 @@ or partial run then reports 0. If you must pipe, read `${PIPESTATUS[0]}`.
 merged PDF is ~100 MB for 400 pages. Run this in its own bash call:
 `python {SKILL_DIR}/scripts/shrink_pdf.py --pdf "$PDF" --in-place` (add
 `--mode grey` if the user wants grey tones kept). It takes about 15 s per
-100 pages. `--in-place` keeps the filename the Zotero RDF points at.
+100 pages. `--in-place` keeps the filename the Zotero RDF points at. The
+script finds the packages in `_pylib/` beside the PDF by itself, on both
+routes: set no `PYTHONPATH`.
 
 Leave `--jobs` at its default (the usable CPUs less one, at most 6: 1 on
 a 2-vCPU sandbox, 3 on the 4-CPU local VM). Each worker runs Ghostscript
@@ -201,8 +203,8 @@ skipped, so running it twice leaves bitonal pages alone. It takes about
 15 s per 100 pages.
 
 **Probe-and-extrapolate.** Before each run, `shrink_pdf.py` recompresses
-one middle page and prints the estimated total output size
-(`page × n_pages × 0.95`). The "halve dimensions, halve size" heuristic
+eight pages spread over the book and prints the estimated total output
+size. The "halve dimensions, halve size" heuristic
 falls apart for typographic detail, so always trust the probe rather
 than a guess. Pass `--probe-only` to print just the estimate and exit
 without writing.

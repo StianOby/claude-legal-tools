@@ -100,10 +100,11 @@ loan (`--loan-confirmed`, `auth.md`).
      `--output-type pdf` (a plain PDF; ocrmypdf's default PDF/A needs
      Ghostscript and extra pikepdf modules, and re-encodes the pages).
    - Pass `--no-ocr` to skip. This **also skips the shrink** unless you add
-     `--shrink`: bitonal pages OCR worse than the downloaded ones. A
-     book of more than about 30 pages will not OCR within one Cowork bash
-     call (Tesseract does about 13–15 pages a minute, and calls die at about
-     178 s). For those, download with `--no-ocr`, run
+     `--shrink`: bitonal pages OCR worse than the downloaded ones. Calls
+     die at about 178 s, so a book that needs Tesseract does not fit one
+     call when it has more than about 30 pages in the cloud sandbox (~13
+     pages a minute) or about 80 in the local shell (~48 a minute). For
+     those, download with `--no-ocr`, run
      `scripts/ocr_chunked.py` (one call per chunk), then
      `shrink_pdf.py --in-place`. The quality is the same, and the per-page
      cache makes it resumable.
@@ -297,8 +298,10 @@ always say this when you hand them over, in these words:
 > imports the book without its PDF.
 
 For a local-route book the two files are already together in
-`<connected folder>/nbno/<id>/`. Say instead: "Drag the `.rdf` into Zotero
-from `<that folder>`; the PDF next to it is attached automatically." If the
+`<connected folder>/nbno/<id>/` and do not appear in the chat. Say instead,
+in your final answer (SKILL.md Step 4, **Deliver**): "The files are on your
+computer, not in this chat. Drag `<full path of the .rdf>` into Zotero; the
+PDF next to it is attached automatically." If the
 user would rather skip that step and the Zoteus tools are available, offer
 the direct import below.
 
@@ -380,7 +383,8 @@ A local-route book is already in the connected folder
 (`$HOME/mnt/<folder>/nbno/<id>/` in the local shell): skip steps 2–5 and
 attach it with `path` = the same file under the folder's real path from
 `get_device_info` (`<folder>\nbno\<id>\<file>`). No size limit
-applies to it.
+applies to it. Copy only the PDF there, not the `.rdf`: the item is already
+in Zotero, and importing the `.rdf` later would make a duplicate.
 
 ## When the PDF is not attached
 
@@ -393,7 +397,8 @@ themselves. This applies when:
 - the `.rdf` reaches the user without its `.pdf` next to it, for example
   because a PDF over 250 MiB was not sent, or the PDF went to a
   different folder from the RDF. If the user says the item came in without
-  its PDF, the usual cause is a `.rdf` opened straight from the chat.
+  its PDF, the usual cause is a `.rdf` opened straight from the chat, or a
+  PDF whose name changed on download (`…_1.pdf`).
 
 Say it in the reply, not only in the log: which item, where the PDF is (the
 outputs folder, `<connected folder>/nbno/<id>/`, or "not sent: too large"),

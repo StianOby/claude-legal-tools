@@ -127,9 +127,11 @@ always open Zotero on request.
 - **eea-lex** (Norwegian text in EØS-tillegget): built 2026-12-03, live
   check against the library's five EØS-tillegget items (identical apart
   from the CELEX line, the full title and the short title, all as decided,
-  see Mappings); not yet tested in Cowork.
+  see Mappings). Live-tested 2026-12-15 (492/2011 in Nynorsk through Zoteus,
+  the GDPR by RDF): every field as expected, PDFs attached.
 - **nbno**: done and live-tested 2026-10-21; theses and `nb-NO`/`nn-NO`
-  added 2026-12-03 (not yet tested in Cowork). Tested: the RDF import, the
+  added 2026-12-03, live-tested 2026-12-15 (a Nynorsk hovedoppgave and an
+  excerpt of a ph.d. through Zoteus, a dr. juris by RDF). Tested: the RDF import, the
   Zoteus route (the Web Link as a `linked_url` child, PDF attachment, and on
   a duplicate, an offer to add the PDF to the existing item) and the
   local-route folder choice.

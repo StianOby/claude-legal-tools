@@ -137,6 +137,19 @@ check("paper comes out white (bottom margin)", bool(a[-150:-60, 200:2000].all())
 check("text comes out black", 0.02 < 1 - a[240:3000, 180:2000].mean() < 0.5, True)
 check("smaller than the source", out.stat().st_size < src.stat().st_size, True)
 
+print("size estimate")
+blank = Image.new("RGB", (1100, 1700), (222, 214, 190))
+for name, book in (("blank middle page", [text] * 8 + [blank] + [text] * 8),
+                   ("fewer pages than probes", [text, blank, text])):
+    f = tmp / "estimate.pdf"
+    make_pdf(book, f)
+    with redirect_stdout(io.StringIO()):
+        est = sp.estimate_output(f, 60, 800)
+        real = sp.recompress(f, tmp / "estimate_out.pdf", mode="bitonal")["bytes_after"]
+    check(f"{name}: within 25 % of the result", abs(est["estimated_total_bytes"] / real - 1) < 0.25, True)
+    check(f"{name}: distinct, valid pages",
+          len(set(est["probe_pages"])) == min(8, len(book)) and max(est["probe_pages"]) <= len(book), True)
+
 print("bitonal: idempotent")
 again = tmp / "again.pdf"
 with redirect_stdout(io.StringIO()):
