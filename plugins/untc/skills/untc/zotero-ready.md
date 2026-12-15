@@ -48,6 +48,16 @@ Zoteus, skip this section.
    number is too short to search on: use the short title or a distinctive
    title word instead. Confirm a hit by its UNTS volume and page before
    calling it a duplicate.
+   **No registration number** (the status document has no REGISTRATION line:
+   the Charter, the ICJ Statute, treaties not in force): search
+   `zotero_search_items` with `q` = a distinctive phrase of the title
+   (`International Court of Justice`, not `Statute`), `itemType:
+   "statute"`, `qmode: "fields"`. Libraries often hold **combined items**
+   ("Charter of the United Nations and Statute of the International Court
+   of Justice"): a hit whose title contains this treaty's title alongside
+   another instrument is a related item, not a duplicate. Show it to the
+   user as such, and ask whether to make a separate item or keep the
+   combined one; do not treat it as a match in step 5.
 4. **No match:** make the item (below) and go on with the chosen route.
 5. **A match:** show it to the user (its title) and library, and check
    what it lacks: an attached PDF (`zotero_get_item` with
@@ -98,17 +108,23 @@ What the item holds:
 |---|---|---|
 | Name of Act | the title as the MTDSG index or the UNTS gives it (not the capitals of the status document) | Vienna Convention on the Law of Treaties |
 | Code / Code Number / Pages | `UNTS` / volume / first page; `LNTS` / volume for League of Nations treaties (no page in the UN's records) | UNTS / 1155 / 331 |
-| Date Enacted | entry into force (the definitive one); **empty when not in force** or only applied provisionally | 1980-01-27 |
+| Date Enacted | entry into force (the definitive one); **empty when not in force**, only applied provisionally, or not given by the source (then a `NOTE:` says so) | 1980-01-27 |
 | Short Title | only a well-known abbreviation (ICCPR, VCLT, UNCLOS, NPT …) | VCLT |
 | History | protocols, amendments, annexes and regulations: `Parent treaty: <title> (MTDSG IV-9)` | — |
 | URL | the treaty's page on treaties.un.org | MTDSG details page |
 | Language | English | English |
-| Extra | `type: treaty`, `available-date: <conclusion>`, `provisional application: <date>`, `status: …` when not (definitively) in force, `MTDSG: <ref>`, `depositary: …`, `UN registration no.: I-18232` (series I, II, or A for an entry recorded under its parent; League treaties: `League of Nations registration no.`) | type: treaty / available-date: 1969-05-23 / MTDSG: XXIII-1 / depositary: Secretary-General of the United Nations / UN registration no.: I-18232 |
+| Extra | `type: treaty`, `available-date: <conclusion>`, `provisional application: <date>`, `status: …` when the source says the treaty is not (definitively) in force (never inferred from a missing line), `MTDSG: <ref>`, `depositary: …`, `UN registration no.: I-18232` (series I, II, or A for an entry recorded under its parent; League treaties: `League of Nations registration no.`) | type: treaty / available-date: 1969-05-23 / MTDSG: XXIII-1 / depositary: Secretary-General of the United Nations / UN registration no.: I-18232 |
 
 What to say when you deliver it:
 
 - **Not in force** (or only provisionally applied): the status line is dated
   and goes stale when the treaty enters into force.
+- **No UNTS citation** (a `NOTE:` says so): some treaties in force were never
+  published in the UNTS, such as the UN Charter (MTDSG I-1) and the ICJ
+  Statute (I-3). Their item gets the UN's certified true copy of the
+  Charter, with the Statute annexed, as its PDF; say that the PDF holds both.
+- **A `NOTE:` on entry into force or on the date**: the status document did
+  not settle it; pass the note on with the link it gives.
 - **No UNTS page yet** (recent volumes, e.g. the TPNW in vol. 3370): the
   citation lacks the page until the volume is printed.
 - **League of Nations treaties**: the LNTS page must be added by hand if the
@@ -218,8 +234,8 @@ made in the cloud sandbox gets there through the connected folder (verified
 
 The user must always learn that an item has no PDF, so they can add it
 themselves. This applies when the script prints a line starting
-`PDF NOT ATTACHED:` (its reason says why: not registered yet, volume not
-published, League of Nations treaty …), when `zotero_attach_file` fails or
+`PDF NOT ATTACHED:` (its reason says why: no UNTS registration found, volume
+not published, League of Nations treaty …), when `zotero_attach_file` fails or
 is skipped, and when the `.rdf` reaches the user without the `.pdf` beside
 it. If the user says the item came in without its PDF, the usual cause is a
 `.rdf` opened straight from the chat.

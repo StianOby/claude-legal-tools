@@ -28,7 +28,8 @@ eksempler":
                          amendments, annexes and regulations
     url                  the treaty's page on treaties.un.org
     extra                type: treaty / available-date: <conclusion> /
-                         provisional application / status / MTDSG / depositary /
+                         provisional application / status (only when the source
+                         says the treaty is not in force) / MTDSG / depositary /
                          UN registration no. (with its series: I-, II-, A-, LoN-)
 
 A missing PDF is reported with a line starting "PDF NOT ATTACHED:"; a field
@@ -84,6 +85,25 @@ SHORT_TITLES = {
 }
 UNTS_SHORT_TITLES = {"I-10485": "NPT"}
 
+# Chapter I status documents lack the usual header: I-3 has no ENTRY INTO
+# FORCE line, and its date line ("San Francisco, 24 October 1945") is the
+# Charter's entry into force, not the date of signature. Neither instrument
+# is registered in the UNTS. Checked 2026-12-14 against the UN's certified
+# true copy (UN_CHARTER_PDF): "the Charter of the United Nations, with the
+# Statute of the International Court of Justice annexed thereto, signed in
+# San Francisco, California, on June 26, 1945"; the Charter entered into
+# force on 24 October 1945 (I-1's status document, under its article 110),
+# and the Statute with it (Charter art. 92: "an integral part").
+UN_CHARTER_PDF = "https://treaties.un.org/doc/publication/ctc/uncharter.pdf"
+_CHARTER_COPY = ("the PDF is the UN's certified true copy of the whole Charter, with the "
+                 "Statute of the International Court of Justice annexed")
+CHAPTER_I = {
+    "I-1": {"conclusion": "1945-06-26", "entry_into_force": "24 October 1945",
+            "pdf": UN_CHARTER_PDF, "pdf_note": _CHARTER_COPY},
+    "I-3": {"conclusion": "1945-06-26", "entry_into_force": "24 October 1945",
+            "pdf": UN_CHARTER_PDF, "pdf_note": _CHARTER_COPY},
+}
+
 SG = "Secretary-General of the United Nations"
 _DATE = r"\d{1,2} [A-Z][a-z]+ \d{4}"
 _DEPOSITED = re.compile(r"\s*\(deposited in the archives of the (Government of [^)]+)\)\s*$")
@@ -121,6 +141,18 @@ def parse_eif(text: Optional[str]) -> dict:
     if lead:
         return {"date": iso(lead.group(1)), "provisional": "", "readable": True}
     return {"date": "", "provisional": "", "readable": False}
+
+
+def not_in_force_shown(meta: dict) -> bool:
+    """True only when the status document says the treaty is not in force:
+    a NOT YET IN FORCE line (III-11, IV-2-a), or an entry-into-force line
+    that opens by saying so (not one quoting an article on it: X-7-a's
+    quotes "if by that date the Protocol itself is not yet in force").
+    Missing fields prove nothing: the Charter and the ICJ Statute have no
+    such line and are not registered, yet are in force."""
+    if meta.get("not_yet_in_force"):
+        return True
+    return bool(re.match(r"\W*not\s+(?:yet\s+)?in\s+force\b", meta.get("entry_into_force") or "", re.I))
 
 
 def clean_title(title: str) -> tuple:
@@ -165,10 +197,12 @@ def _lnts_volume(pdfs) -> Optional[int]:
     return None
 
 
-def unts_record(title: str, reg: Optional[str]) -> Optional[dict]:
+def unts_record(title: str, reg: Optional[str], concluded: str = "") -> Optional[dict]:
     """The UNTS Online row for an MTDSG treaty: the registration number with
     its series ("I-18232", "LoN-11", "A-4789") and the objid. Matched on the
-    number when the status document gives one, else on the exact title."""
+    number when the status document gives one, else on the exact title and,
+    when both are known, the date of conclusion: the 1962 AETR (XI-B-18, not
+    in force) shares its title with the 1970 AETR (I-14533)."""
     try:
         _, _, rows = untc.unts_find(title, limit=10)
     except Exception as e:   # the site being down must not stop the item
@@ -177,15 +211,25 @@ def unts_record(title: str, reg: Optional[str]) -> Optional[dict]:
     key = untc._title_key(html.unescape(title))
     for r in rows:
         num = r["reg"].split("-")[-1]
-        if (reg and num == str(reg)) or (not reg and untc._title_key(html.unescape(r["title"])) == key):
+        if reg:
+            if num == str(reg):
+                return r
+            continue
+        row_date = iso(r.get("concluded") or "")
+        if (untc._title_key(html.unescape(r["title"])) == key
+                and not (concluded and row_date and row_date != concluded)):
             return r
     return None
 
 
 def build_item(*, title, conclusion, eif_text, registered, reg_full, depositary,
                volume, page, lnts_volume, url, ref=None, parent=None,
-               short_title=None, today="") -> tuple:
-    """The Zotero item, plus the NOTE lines for fields the sources lacked."""
+               short_title=None, today="", not_in_force=False) -> tuple:
+    """The Zotero item, plus the NOTE lines for fields the sources lacked.
+
+    `not_in_force`: the source says so in as many words (not_in_force_shown).
+    "status: not in force" is written only then, never inferred from a
+    missing entry-into-force line or registration."""
     today = today or _dt.date.today().isoformat()
     notes = []
     eif = parse_eif(eif_text)
@@ -197,6 +241,8 @@ def build_item(*, title, conclusion, eif_text, registered, reg_full, depositary,
     if not eif["date"]:
         if eif["provisional"]:
             extra.append(f"status: provisionally applied, not definitively in force (as of {today})")
+        elif not_in_force and not registered:
+            extra.append(f"status: not in force (as of {today})")
         elif not eif["readable"]:
             notes.append("the entry-into-force date could not be read from the source; "
                          f"check {url} and add it by hand")
@@ -204,7 +250,8 @@ def build_item(*, title, conclusion, eif_text, registered, reg_full, depositary,
             # Registered (so in force) but no date given, e.g. the annexes of III-2.
             notes.append(f"no entry-into-force date in the source; check {url}")
         else:
-            extra.append(f"status: not in force (as of {today})")
+            notes.append("entry into force could not be determined from the status document; "
+                         f"check {url}")
     if ref:
         extra.append(f"MTDSG: {ref}")
     if depositary:
@@ -230,6 +277,10 @@ def build_item(*, title, conclusion, eif_text, registered, reg_full, depositary,
                      "add it by hand if you cite the page")
     elif registered or reg_full:
         notes.append("no UNTS volume/page for this treaty yet")
+    elif not not_in_force:
+        notes.append("no UNTS citation on the status document's TEXT line and no UNTS registration "
+                     "found: the treaty may not be published in the UNTS; the item has no "
+                     "Code/Code Number/Pages")
     if eif["date"]:
         item["dateEnacted"] = eif["date"]
     if short_title:
@@ -249,29 +300,65 @@ def item_for_ref(ref_slug: str, today: str = "") -> tuple:
     index = {e["ref"]: e for e in untc.load_index()["treaties"]}
     entry = index.get(ref.slug, {})
     title, depositary = clean_title(entry.get("title") or meta.get("title") or "")
-    concluded = iso(meta.get("date") or "")
+    fixed = CHAPTER_I.get(ref.slug, {})
+    url = meta.get("details_url")
+    pre_notes = []
+    concluded = fixed.get("conclusion") or iso(meta.get("date") or "")
     if not concluded:   # the vehicle regulations' status documents have no date
         dm = re.search(rf"{_DATE}$", entry.get("place_date") or "")
         concluded = iso(dm.group()) if dm else ""
     reg = meta.get("registration_number")
-    row = unts_record(title, reg)
+    not_in_force = not_in_force_shown(meta)
+    if (concluded and not fixed and not reg and not not_in_force
+            and not meta.get("entry_into_force")):
+        # Without the usual header the date line need not be the conclusion
+        # (I-3's is the Charter's entry into force).
+        pre_notes.append(f"the status document has no ENTRY INTO FORCE line, so its date "
+                         f"({concluded}, given as available-date) may not be the date of "
+                         f"conclusion; check {url}")
+    row = unts_record(title, reg, concluded)
     reg_full = row["reg"] if row and row["reg"] != "N/A" else (reg and str(reg))
+    volume, page = meta.get("unts_volume"), meta.get("unts_page")
+    if volume and meta.get("unts_source") != "TEXT":
+        volume, page = _check_citation(volume, page, row, url, pre_notes)
     lnts, lnts_pdf = None, None
-    if row and row["reg"].startswith("LoN-") and not meta.get("unts_volume"):
+    if row and row["reg"].startswith("LoN-") and not volume:
         pdfs = untc.unts_details(row["objid"]).get("text_pdfs")
         lnts = _lnts_volume(pdfs)
         lnts_pdf = next((x for x in pdfs or [] if "/LON/" in x), None)
     p = parent_ref(ref.slug, index)
     item, notes = build_item(
-        title=title, conclusion=concluded, eif_text=meta.get("entry_into_force"),
+        title=title, conclusion=concluded,
+        eif_text=meta.get("entry_into_force") or fixed.get("entry_into_force"),
         registered=bool(reg), reg_full=reg_full, depositary=depositary,
-        volume=meta.get("unts_volume"), page=meta.get("unts_page"), lnts_volume=lnts,
-        url=meta.get("details_url"), ref=ref.slug,
+        volume=volume, page=page, lnts_volume=lnts,
+        url=url, ref=ref.slug,
         parent=(p, " ".join(index[p]["title"].split())) if p else None,
-        short_title=SHORT_TITLES.get(ref.slug), today=today)
-    return item, notes, {"ref": ref, "row": row if row and row["reg"] != "N/A" else None,
-                         "registered": bool(reg), "lnts_pdf": lnts_pdf,
-                         "details_url": meta.get("details_url")}
+        short_title=SHORT_TITLES.get(ref.slug), today=today, not_in_force=not_in_force)
+    return item, pre_notes + notes, {
+        "ref": ref, "row": row if row and row["reg"] != "N/A" else None,
+        "registered": bool(reg), "lnts_pdf": lnts_pdf, "details_url": url,
+        "fallback_pdf": fixed.get("pdf"), "fallback_pdf_note": fixed.get("pdf_note")}
+
+
+def _check_citation(volume, page, row, url, notes) -> tuple:
+    """A citation found outside the status document's TEXT line is used only
+    when the treaty's own UNTS record (matched by registration number or exact
+    title) gives the same volume and page; else it is dropped. (volume, page)."""
+    cite = f"vol. {volume}" + (f", p. {page}" if page else "")
+    d = None
+    if row:
+        try:
+            d = untc.unts_details(row["objid"])
+        except Exception as e:   # the site being down must not stop the item
+            notes.append(f"UNTS record lookup failed ({e})")
+    if d and d.get("unts_volume") == volume and (not page or d.get("unts_page") == page):
+        notes.append(f"the UNTS citation ({cite}) is not on the status document's TEXT line; "
+                     f"it matches the UNTS record {row['reg']}")
+        return volume, page
+    notes.append(f"left out UNTS {cite}: it is not on the status document's TEXT line and "
+                 f"does not match a UNTS record of this treaty; check {url}")
+    return None, None
 
 
 def item_for_objid(objid: str, today: str = "") -> tuple:
@@ -320,8 +407,16 @@ def fetch_pdf(source: dict, item: dict, dest: Path) -> tuple:
                 return None, ("League of Nations treaties have no UNTS text; the League of Nations "
                               f"Treaty Series volume is at {source['lnts_pdf']}")
             if not source.get("registered"):
-                return None, ("the treaty is not registered in the UNTS yet (that happens once it is "
-                              f"in force); the certified true copy is linked from {where}")
+                if source.get("fallback_pdf"):
+                    try:
+                        untc.download_pdf(source["fallback_pdf"], dest)
+                        print(f"NOTE: {source.get('fallback_pdf_note') or 'the PDF is a certified true copy'} "
+                              f"({source['fallback_pdf']})")
+                        return source["fallback_pdf"], None
+                    except Exception:
+                        pass
+                return None, ("no UNTS registration found; the text is not in the UNTS or could "
+                              f"not be located; look for the certified true copy at {where}")
             try:
                 info = untc.fetch_text(source["ref"])
             except SystemExit:

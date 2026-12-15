@@ -79,9 +79,15 @@ check("no notes", notes, [])
 print("the variants")
 nif, notes = zt.build_item(title="X", conclusion="2025-12-15", eif_text=None, registered=False,
                            reg_full=None, depositary=zt.SG, volume=None, page=None,
-                           lnts_volume=None, url="u", today=TODAY)
+                           lnts_volume=None, url="u", today=TODAY, not_in_force=True)
 check("not in force: no date, status line", ("dateEnacted" in nif, nif["extra"].split("\n")[-2]),
       (False, "status: not in force (as of 2026-10-21)"))
+unk, notes = zt.build_item(title="X", conclusion="2025-12-15", eif_text=None, registered=False,
+                           reg_full=None, depositary=zt.SG, volume=None, page=None,
+                           lnts_volume=None, url="u", today=TODAY)
+check("no EIF line and not registered: no status, a NOTE instead",
+      ("status:" in unk["extra"], any("entry into force could not be determined" in n for n in notes)),
+      (False, True))
 prov, _ = zt.build_item(title="X", conclusion="2000-01-01",
                         eif_text="provisionally on 1 October 2001, in accordance with article 45",
                         registered=True, reg_full="I-1", depositary=zt.SG, volume=1, page=1,
