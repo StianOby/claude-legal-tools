@@ -126,7 +126,7 @@ When answering substantive questions:
 
 ## Fetching PDF text
 
-Direct HTTP requests to `icj-cij.org` PDF URLs — via `curl`, `urllib` or any script, whatever the User-Agent — are answered by Cloudflare with a 403 challenge page instead of the PDF (verified September 2026). The HTML pages the CLI uses are normally not affected. To read a judgment, use the **Claude Cowork internal browser**, which passes the challenge like an ordinary browser:
+Direct HTTP requests to `icj-cij.org` PDF URLs — via `curl`, `urllib` or any script, whatever the User-Agent — are answered by Cloudflare with a 403 challenge page instead of the PDF (verified September 2026). The HTML pages the CLI uses are normally not affected. To read a judgment, use the **Claude Cowork internal browser**. It may open the PDF directly, but Cloudflare can also stop it with a check that often cannot be passed there, even by the user; see **If the pane shows a Cloudflare check** below:
 
 1. Get the PDF URL from `cases show <N>` or `pcij show <code>`. If the CLI cannot reach the site at all (connection reset or timeout, seen from the cloud sandbox 2026-12-15), do not keep retrying: open `https://www.icj-cij.org/case/<N>/judgments` in the internal browser (or `/orders`, `/advisory-opinions`) and take the PDF links from that page.
 2. In the internal browser, first open the HTML case page (e.g. `https://www.icj-cij.org/case/82`) so the Cloudflare cookies are set, then open the PDF URL in the same browser session. The built-in PDF viewer renders the text; read and quote from it there, with the paragraph numbers.
@@ -138,17 +138,23 @@ Direct HTTP requests to `icj-cij.org` PDF URLs — via `curl`, `urllib` or any s
      window.__pdf = await new Promise((ok) => { const f = new FileReader(); f.onload = () => ok(f.result.split(',')[1]); f.readAsDataURL(blob); });
      ({ status: r.status, type: blob.type, bytes: blob.size, chunks: Math.ceil(window.__pdf.length / 40000) })
      ```
-     `type` must be `application/pdf`; `text/html` means Cloudflare answered instead — open the case page first and try again.
-   - If the pane shows a Cloudflare "Verify you are human" check (Turnstile), you cannot pass it yourself: `navigate` the pane to the PDF URL, ask the user to tick the box in the browser pane and say when it's done, then retry once. If it still answers `text/html`, do not stop yet:
-     The check can loop in the pane while an ordinary browser passes it (run 12, 2026-10-21), so do not keep retrying — one tick, then:
-     - **Summary instead:** `cases show` lists it under the `Summaries` (and `Press releases`) section with the judgment's date; if the question can be answered from it (e.g. the operative clause, which the summary quotes), try that URL the same way and say you used the summary. It is often behind the same check.
-     - **User download** (the reliable way out): ask the user to open the PDF URL in their own browser and save it into the connected folder. Then copy it to the cloud side with `device_stage_files` (load it with ToolSearch `select:mcp__remote-devices__device_stage_files`); it appears read-only under `/mnt/user-data/uploads/<folder>/`, where `pdftotext` can read it.
-     - Neither possible → give the user the PDF URL and stop.
-     Screenshots of the pane time out while the pane is hidden, so do not rely on them to see the check.
+     `type` must be `application/pdf`; `text/html` means Cloudflare answered instead — open the case page first and try once more, then follow **If the pane shows a Cloudflare check**.
    - For `i` = 0 … `chunks`−1, get `window.__pdf.slice(i * 40000, (i + 1) * 40000)` and append it to `outputs/<name>.b64` (outputs = `/mnt/user-data/outputs` in cloud Cowork) with bash (`printf '%s' '<chunk>' >> …`).
    - Then `base64 -d outputs/<name>.b64 > outputs/<name>.pdf` and check the page count with a PDF tool.
 
    Tell the user up front how many calls it takes; for reading and quoting, the PDF viewer (step 2) is much quicker.
+
+### If the pane shows a Cloudflare check
+
+You cannot pass a "Verify you are human" check (Turnstile) yourself. `navigate` the pane to the PDF URL, ask the user to tick the box there **once** and say when it's done, then retry once. If the check comes back, or the fetch still answers `text/html`, do not ask for another tick: this is a known bug in Claude Desktop's built-in browser, where the check loops even when a person ticks it, while the user's ordinary browser normally passes. Tell the user so in one sentence and go on:
+
+- **Summary instead:** `cases show` lists it under the `Summaries` (and `Press releases`) section with the judgment's date; if the question can be answered from it (e.g. the operative clause, which the summary quotes), try that URL in the pane and say you used the summary. It is often behind the same check; if so, do not ask for a tick, go to the next point.
+- **User download** (the reliable way out): ask the user to open the PDF URL in their own browser and save it into the connected folder. Then copy it to the cloud side with `device_stage_files` (load it with ToolSearch `select:mcp__remote-devices__device_stage_files`); it appears read-only under `/mnt/user-data/uploads/<folder>/`, where `pdftotext` can read it.
+- Neither possible → give the user the PDF URL and stop.
+
+Do not try to change the pane's user agent or otherwise disguise the browser. Screenshots of the pane time out while the pane is hidden, so do not rely on them to see the check.
+
+### Without a browser tool
 
 If no browser tool is available in the session, give the user the PDF URL and quote only what `cases show` / the summaries page provides; do not reconstruct judgment text from memory.
 
