@@ -94,4 +94,4 @@ common words, and reads the topics from the table of contents (pp. 2-5).
   downloaded and every citation form recognised). Left out: webcasts, Annex VII
   arbitrations. Zotero waits for the open question on international cases in
   `docs/zotero-ready.md`.
-- kildesjekk uses the skill in its step 13.
+- kildesjekk uses the skill in its step 11 (international courts).

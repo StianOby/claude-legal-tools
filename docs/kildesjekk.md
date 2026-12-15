@@ -69,3 +69,19 @@ government-document rows (Prop., Ot.prp., St.prp., St.meld., NOU, rundskriv)
 are checked in lovdata-pro, as when regjeringen is not installed, and the
 reply says the text is Lovdata's. Meld. St. (not in the lovdata-pro skill)
 stays "source unavailable". Statutes and Bokhylla books keep the strict rule.
+
+## One step for international courts (2026-12-15, 1.9.0)
+
+The steps for the EFTA Court (11), the ICJ and ITLOS (13) and the ECtHR (14)
+are one step 11: a table of courts with their skills, and common rules. The
+separate steps repeated each other, and 1.8.0's ITLOS text repeated the itlos
+skill, with one error (the Digest does not give first pages). What is special to
+a court belongs in its own skill; the table only notes what a source check can
+get wrong. CJEU cases stay in §9, since they use the same MCP as EU legislation.
+A report reference (§11) or a Storting page (§7) that cannot be confirmed
+is at least yellow ("Assessment uncertain", low), never green (maintainer).
+The Cowork test (8 references, 2026-12-15) found every planted error; it led to
+the rules for a decision attributed to the wrong court, for asking for ICJ PDFs
+once (how to reach them is in the icj skill), and for a verbatim quotation at the wrong pinpoint.
+A new court needs one row. Books are now §13, "not found" §14, the final
+verification §15; step numbers in older notes and commits are the old ones.

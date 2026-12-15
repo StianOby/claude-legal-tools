@@ -54,7 +54,7 @@ All scripts live in `scripts/`. They are plain Python 3 (3.9+) using only the st
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/icj}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/icj/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/icj}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/icj/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 
 The CLI entry point is `scripts/icj.py`. Run `python3 scripts/icj.py --help` for the subcommand list. Cached data lives in `~/.cache/icj/` (override with `$ICJ_CACHE_DIR`) and is created on first use; the cache is never written inside the skill folder.
@@ -126,9 +126,9 @@ When answering substantive questions:
 
 ## Fetching PDF text
 
-Direct HTTP requests to `icj-cij.org` PDF URLs — via `curl`, `urllib` or any script, whatever the User-Agent — are answered by Cloudflare with a 403 challenge page instead of the PDF (verified September 2026). The HTML pages the CLI uses are not affected. To read a judgment, use the **Claude Cowork internal browser**, which passes the challenge like an ordinary browser:
+Direct HTTP requests to `icj-cij.org` PDF URLs — via `curl`, `urllib` or any script, whatever the User-Agent — are answered by Cloudflare with a 403 challenge page instead of the PDF (verified September 2026). The HTML pages the CLI uses are normally not affected. To read a judgment, use the **Claude Cowork internal browser**, which passes the challenge like an ordinary browser:
 
-1. Get the PDF URL from `cases show <N>` or `pcij show <code>`.
+1. Get the PDF URL from `cases show <N>` or `pcij show <code>`. If the CLI cannot reach the site at all (connection reset or timeout, seen from the cloud sandbox 2026-12-15), do not keep retrying: open `https://www.icj-cij.org/case/<N>/judgments` in the internal browser (or `/orders`, `/advisory-opinions`) and take the PDF links from that page.
 2. In the internal browser, first open the HTML case page (e.g. `https://www.icj-cij.org/case/82`) so the Cloudflare cookies are set, then open the PDF URL in the same browser session. The built-in PDF viewer renders the text; read and quote from it there, with the paragraph numbers.
 3. If the user needs the file itself, save it from the browser (download). Where the browser tool can only run page scripts, copy it across in pieces — one reply from the browser tool holds only about 45,000 characters, and a judgment PDF is typically 0.5–5 MB (0.7–7 MB as base64):
    - From the case page, load the PDF into the tab and report its size:
