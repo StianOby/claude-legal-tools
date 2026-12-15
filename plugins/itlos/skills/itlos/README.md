@@ -12,7 +12,9 @@ for the Law of the Sea (ITLOS), live from [itlos.org](https://www.itlos.org):
 - the Registry's *Digest of Jurisprudence* by topic, as a way into the case law,
 - pending cases and the schedule of hearings,
 - declarations under UNCLOS articles 287 and 298, and the agreements that
-  confer jurisdiction on the Tribunal.
+  confer jurisdiction on the Tribunal,
+- "could State A bring State B before the Tribunal?": both States' declarations side by
+  side, and a step-by-step analysis of jurisdiction, exclusions and other routes.
 
 Quick test:
 
@@ -21,6 +23,7 @@ python3 scripts/itlos.py cases --pending
 python3 scripts/itlos.py para 17 110
 python3 scripts/itlos.py search "genuine link" --excerpts 3
 python3 scripts/itlos.py digest due diligence
+python3 scripts/itlos.py jurisdiction Norway Iceland
 ```
 
 ## Good to know
@@ -31,6 +34,10 @@ python3 scripts/itlos.py digest due diligence
   quotations from them need a check against the PDF.
 - There is no citation index. Claude can search for later decisions that
   mention a case by name.
+- The analysis of whether one State could sue another is Claude's assessment, to be checked
+  like any other. The answer keeps the sources, the suggested interpretation and what is
+  uncertain apart. It is best with the
+  `untc` skill installed, which checks parties and withdrawn declarations with the UN.
 - Annex VII arbitrations (at the Permanent Court of Arbitration), webcasts and
   Zotero export are not covered.
 - itlos.org allows downloads for personal, non-commercial use such as academic

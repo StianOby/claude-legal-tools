@@ -305,6 +305,32 @@ PAGES[it.AGREEMENTS] = wrap("<h2>(A) Multilateral</h2>" + card("Fish Stocks Agre
 check("groups", [c[0] for c in it.parse_cards(PAGES[it.AGREEMENTS])], ["(A) Multilateral", "(B) Bilateral"])
 check("falls back to the text", "No title matches. These have the words in their text:\n(B) Bilateral\n  - Norfra" in run("agreements", "Belgium"), True)
 
+
+print("could A sue B")
+PAGES[it.DECLARATIONS.format(287)] = wrap("".join(card(n, f"<p>{t}</p>") for n, t in (
+    ("Cabo Verde", "CV287"), ("Congo", "CG287"), ("Democratic Republic of the Congo", "CD287"), ("Guinea-Bissau", "GW287"),
+    ("Nigeria", "NG287"), ("Norway", "NO287"), ("Russian Federation", "RU287"), ("Saint Vincent and the Grenadines", "VC287"),
+    ("United Kingdom of Great Britain and Northern Ireland", "GB287"), ("United Republic of Tanzania", "TZ287"))))
+PAGES[it.DECLARATIONS.format(298)] = wrap(card("Equatorial Guinea", "<p>GQ298</p>") + card("Norway", "<p>NO298</p>"))
+PAGES[it.AGREEMENTS] = wrap("<h2>(A) Multilateral</h2>" + card("Fish Stocks Agreement", "<p>Norway and Nigeria</p>")
+                            + "<h2>(B) Bilateral</h2>" + card("Treaty between the Republic of Cape Verde and Senegal", "<p>CVSN</p>")
+                            + card("Agreement between Norway and Belgium", "<p>NOBE</p>"))
+cards = it.declaration_cards("287")
+for q, want in (("Congo", ["Congo"]), ("DRC", ["Democratic Republic of the Congo"]), ("UK", ["United Kingdom of Great Britain and Northern Ireland"]),
+                ("Russia", ["Russian Federation"]), ("St. Vincent", ["Saint Vincent and the Grenadines"]), ("Cape Verde", ["Cabo Verde"]),
+                ("Guinea", []), ("Niger", []), ("Ireland", []), ("United", ["United Kingdom of Great Britain and Northern Ireland",
+                                                                        "United Republic of Tanzania"])):
+    check(f"State {q!r}", [c[1] for c in it.find_state(q, cards)], want)
+out = run("jurisdiction", "Cape Verde", "Senegal")
+check("both roles, agreement under the old name", ("# Cabo Verde (applicant)" in out, "CV287" in out, "# Senegal (respondent)" in out, "CVSN" in out, "NOBE" in out),
+      (True, True, True, True, False))
+check("no declaration: Annex VII, and a warning about the name", ("deemed to have accepted Annex VII" in out, "CAUTION: 'Senegal'" in out, "CAUTION: 'Cape" in out),
+      (True, True, False))
+out = run("jurisdiction", "Norway", "Russia")
+check("all texts, no shared agreement", [x in out for x in ("NO287", "NO298", "RU287", "None on the list has both", "1 multilateral")], [True] * 5)
+check("says what is not checked", "NOT CHECKED HERE" in out, True)
+check("ambiguous name stops", "matches several States" in stops(lambda: it.main(["jurisdiction", "Norway", "United"])), True)
+
 print("download brake")
 it._write(it.cache_dir() / "downloads.log", "\n".join([f"{it.time.time():.0f}"] * it.BULK_LIMIT).encode())
 check("stops at the limit", stops(lambda: it.download_brake(False)).startswith("STOPPED"), True)
