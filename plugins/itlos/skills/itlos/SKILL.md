@@ -28,8 +28,9 @@ the full-text search together cover the case law well.
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/itlos}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/itlos/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/itlos}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/itlos/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
+If it prints "SKILL.md not found", use the base directory given with this skill, provided that `ls <it>/scripts/itlos.py` works in `Bash`.
 
 Run everything as `python3 {SKILL_DIR}/scripts/itlos.py <command>` in `Bash`
 (the cloud sandbox). If it prints `BLOCKED`, tell the user "This source is
@@ -40,12 +41,13 @@ blocked from Anthropic's cloud" rather than retrying.
 | User asks | Run |
 |---|---|
 | "The Norstar judgment" | `case Norstar`, then `get 25 --doc N` (it has two judgments) |
+| "The preliminary objections in Norstar" | `get 25 --type judgment --match preliminary` |
 | "Para. 110 of the 2011 advisory opinion" | `para 17 110` |
-| "What has ITLOS said about due diligence?" | `digest due diligence`, `digest --page 320`, then `para` for each decision you rely on |
+| "What has ITLOS said about due diligence?" | `digest due diligence`, `digest --page 320`, the pages its keyword index lists, then `para` for each decision you rely on |
 | "Which decisions mention genuine link?" | `search "genuine link" --excerpts` |
 | "Judge Wolfrum's opinion in MOX Plant" | `get 10 --type opinion --match Wolfrum` |
-| "What did Italy argue in Norstar?" | `case 25`, then `get 25 --doc N` for the pleading, or `search "…" --case 25 --all-docs --excerpts` |
-| "Later decisions on *SAIGA (No. 2)*" | `search "SAIGA" --since 2000 --excerpts` (see "Later decisions") |
+| "What did Italy argue in Norstar?" | `case 25`, then `get 25 --doc N` for Italy's own pleadings, or `search "…" --case 25 --all-docs --excerpts` |
+| "Later judgments on *SAIGA (No. 2)*" | `search "SAIGA" --since 2000 --type judgment --limit 30 --excerpts 30 --occurrences 0` (see "Later decisions") |
 | "Pending cases" / "next hearing" | `cases --pending`, `hearings` |
 | "Norway's UNCLOS dispute settlement declarations" | `declarations 287 Norway`, `declarations 298 Norway` |
 | "Does the Fish Stocks Agreement give ITLOS jurisdiction?" | `agreements straddling` |
@@ -53,21 +55,33 @@ blocked from Anthropic's cloud" rather than retrying.
 ## Commands
 
 - **`cases [words]`** `[--pending] [--advisory | --contentious]`: the list of
-  cases. Words match the title.
+  cases. Words match the title, in English or French. A request for provisional
+  measures pending an Annex VII tribunal is not on the docket once the order is
+  given, so `--pending` leaves such a case out.
 - **`case <case>`** `[--overview] [--press] [--json]`: the case page's
   documents, numbered, incidental proceedings included (provisional measures,
   preliminary objections, counter-claims). A case is a number or words of its title; if
   several match, the CLI lists them. `--overview` gives the Registry's account
-  of the proceedings, which some newer cases lack.
+  of the proceedings, which some newer cases lack; `--press` lists the press
+  releases instead.
 - **`get <case>`** `[--doc N | --type T] [--match words]`: downloads the PDF,
   writes a `.txt` beside it, and prints both paths, the official citation when
   the PDF prints one, and the range of numbered paragraphs. Without a choice it
   takes the judgment or advisory opinion, and lists the candidates if there are
-  several.
+  several. Cases that ended in an order (most provisional measures cases) need
+  `--doc`. Types: `judgment`, `advisory-opinion`, `order`, `opinion` (separate
+  opinions and declarations), `written`, `oral`, `submissions`,
+  `special-agreement`, `report`, `press`.
 - **`para <case> <55 | 55-58 | 55,60>`**, same options: prints the paragraphs
   with their page in the PDF and the printed page.
-- **`search "<phrase>"`** `[--excerpts [N]] [--case C] [--type T] [--phase P]
-  [--since YEAR] [--until YEAR] [--all-docs] [--limit N]`: see below.
+- **`search "<phrase>"`** `[--excerpts [N]] [--occurrences N] [--case C]
+  [--type T] [--phase P] [--since YEAR] [--until YEAR] [--all-docs]
+  [--limit N]`: see below. `--type` and `--phase` can be repeated. Types:
+  `judgment`, `advisory-opinion`, `order`, `opinion`, `written`, `oral`,
+  `submissions`, `application`, `institution`, `report`, `special-agreement`,
+  `request-advisory-opinion`, `request-provisional-measures`. Phases:
+  `advisory`, `contentious`, `preliminary-objections`, `provisional-measures`,
+  `prompt-release`, `counter-claims`, `intervention`, `discontinuance`.
 - **`digest [words]`**, **`digest --page 320-321`**: see below.
 - **`declarations 287|298 [State]`**, **`agreements [words]`**, **`hearings`**.
 - **`status`**: the cache. Pages are kept a day; `--refresh` fetches again.
@@ -93,8 +107,9 @@ ones the user gets on itlos.org.
 - **Hits are newest first**, not by relevance. Read the judgments and advisory
   opinions before the separate opinions.
 - `--excerpts` downloads the first 10 hits (or N) and shows where the phrase
-  stands. It takes about a second per document, so leave it out when a list is
-  enough.
+  stands, three paragraphs per document (`--occurrences 0` for all). It takes
+  about a second per document, so leave it out when a list is enough. A hit
+  without excerpts was not opened; it does contain the phrase.
 - **Limits to mention when they matter:** press releases and a few scanned
   documents are not searchable, and a few new documents are on the case page
   before they are in the search. "No hits" is not proof that the Tribunal never
@@ -111,39 +126,51 @@ Tribunal said about X". `digest` lists the headings, `digest <words>` finds
 headings, keyword-index entries and pages, `digest --page` reads them.
 
 **Never quote or cite the Digest as authority.** It says itself that it is not
-authoritative. Find the paragraph there, then read and quote the decision
-with `para`. The Digest's foreword says up to which month it goes; for anything
+authoritative, and it has wrong page numbers in places (p. 320 puts para. 239 of
+the 2024 climate opinion on p. 86; it is on p. 91). Find the paragraph there, then
+read and quote the decision with `para`, whose page counts when the two differ.
+A topic is often spread over several headings, so follow the keyword index too. The Digest's foreword says up to which month it goes; for anything
 later, use `search --since`.
 
 ## Later decisions that mention a case
 
 There is no citation index. Search the ship's or case's name as later decisions
-write it (`"SAIGA"`, `"Virginia G"`, `"Land Reclamation"`) with `--since` and
-`--excerpts`. Tell the user that this finds mentions by name: a passing mention
+write it (`"SAIGA"`, `"Virginia G"`, `"Land Reclamation"`) with `--since`,
+`--type judgment` (orders and opinions in a second search), `--excerpts` and
+`--occurrences 0`. Tell the user that this finds mentions by name: a passing mention
 counts, and "ibid." or a bare paragraph reference does not.
 
 ## Quoting and citing
 
 1. Quote only from `para` or the `.txt`, never from memory, an excerpt or the
    Digest. Give the paragraph number.
-2. The text keeps the PDF's lines. Join lines when you quote, and drop a hyphen
-   that only divides a word ("obliga-\ntion"). A `[PDF page N]` mark and the
-   running head after it are not part of the paragraph. PDF text has no italics.
-3. **Scanned volumes (cases up to about 2002) have OCR errors** ("Tiibunal",
+2. A judgment's summary of a party's arguments is the Tribunal's account of them.
+   For what a party argued, read its pleadings, or say that you rely on the
+   judgment's summary.
+3. The text keeps the PDF's lines. Join lines when you quote, and drop a hyphen
+   that only divides a word ("obliga-\ntion"). `para` runs to the
+   next numbered paragraph, so a section heading can stand at the end, and a
+   `[PDF page N]` mark and running head in the middle: neither is part of the
+   paragraph. PDF text has no italics.
+4. **Scanned volumes (cases up to about 2002) have OCR errors** ("Tiibunal",
    "1.12." for 112). Check a quotation against the PDF, and correct plain OCR
    errors. If the CLI says a paragraph number was not recognised, find the
-   paragraph in the text it prints. Some PDFs from 2012 write "fi" as "fĳi".
-4. **Citing:** *M/V "Norstar" (Panama v. Italy), Judgment, ITLOS Reports
+   paragraph in the text it prints. Scanned pleadings have such errors too. Some
+   fonts give "fĳi", "fff" or "ﬁ" for "fi", "ff" and "fi" ("defĳinitively",
+   "afffects"): write the plain letters.
+5. **Citing:** *M/V "Norstar" (Panama v. Italy), Judgment, ITLOS Reports
    2018–2019, p. 10, at p. 35, para. 84*. The first page comes from `Official
    citation as printed`, the page for the pinpoint from `printed page`. In the
    scanned volumes the printed citation is OCR too ("p. t7", "p.1.6"): confirm
    the page in the Digest, whose excerpts cite the *Reports*.
-   Where the PDF is not yet the published one (no official citation; its printed
-   pages start at 1), cite the date and paragraph, and look in the Digest for a
-   *Reports* reference.
-5. `SCAN WITHOUT TEXT`: render the pages (`pdftoppm`) and read them as images,
-   or give the user the link. Do not paraphrase from memory.
-6. Say whether a passage is from the judgment, an order on provisional measures
+   When the PDF prints no citation, the CLI says whether its page numbers look
+   like those of the *Reports*. If they do, take the reference from a later
+   decision that cites this one (`search`), and say where you got it. If not, do
+   not give them as *Reports* pages: cite the date and paragraph.
+6. `SCAN WITHOUT TEXT` or `PAGES WITHOUT TEXT`: render those pages (`pdftoppm`)
+   and read them as images, or give the user the link. An order's time limit can
+   stand on such a page. Do not paraphrase from memory.
+7. Say whether a passage is from the judgment, an order on provisional measures
    or a separate opinion. Match the user's language, and mark your own
    translations.
 
@@ -171,6 +198,7 @@ Documents already in the cache do not count.
 ## Not covered
 
 Annex VII arbitrations, even when the Tribunal ordered provisional measures in
-the same dispute (*Arctic Sunrise*, *Enrica Lexie*): those awards are at the
-PCA. Webcasts. Press releases are listed (`case N --press`, then `get N --doc M`)
+the same dispute (*ARA Libertad*, *Arctic Sunrise*, *Enrica Lexie*): those
+proceedings are at the PCA (pca-cpa.org). Look them up there rather than giving
+case numbers or dates from memory. Webcasts. Press releases are listed (`case N --press`, then `get N --doc M`)
 but not searched. There is no Zotero export yet.

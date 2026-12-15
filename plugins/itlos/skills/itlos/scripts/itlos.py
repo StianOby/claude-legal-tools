@@ -47,6 +47,8 @@ AGREEMENTS = "/en/main/jurisdiction/international-agreements-conferring-jurisdic
 DECLARATIONS = ("/en/main/jurisdiction/declarations-of-states-parties/"
                 "declarations-made-by-states-parties-under-article-{}/")
 
+MTDSG = "https://treaties.un.org/Pages/ViewDetailsIII.aspx?src=TREATY&mtdsg_no=XXI-6&chapter=21&Temp=mtdsg3&clang=_en"
+
 # The search form's own filter values, the same on the English and French site.
 TYPES = {"judgment": "20", "advisory-opinion": "92", "order": "19", "opinion": "21", "written": "16",
          "oral": "17", "submissions": "18", "application": "6", "institution": "100", "report": "98",
@@ -265,6 +267,8 @@ def parse_case_page(s: str, own_url: str = "") -> tuple[str, list[dict], list[tu
         href, text = html.unescape(m.group(3)), inline(m.group(4))
         path = urllib.parse.urlsplit(href).path
         if path.lower().endswith(".pdf"):
+            if path in seen and docs and docs[-1]["url"] == path and docs[-1]["title"].endswith("-"):
+                docs[-1]["title"] += " " + text  # one title in two links
             if path in seen or not text:
                 continue
             seen.add(path)
@@ -288,6 +292,7 @@ def load_case(c: dict, cases: list[dict]) -> dict:
             continue
         have = {d["url"] for d in docs}
         docs += [d | {"phase": text} for d in parse_case_page(page(path), path)[1] if d["url"] not in have]
+    docs.sort(key=lambda d: d["type"] == "press")  # last, so that the numbers shown without --press have no gaps
     for i, d in enumerate(docs, 1):
         d["n"] = i
     return c | {"overview": overview, "docs": docs}
@@ -327,10 +332,10 @@ def download_brake(bulk: bool) -> None:
 
 
 def extract(pdf: Path) -> str:
-    """The text, each page ending in a form feed. -raw follows the reading
-    order and keeps lines and hyphens as printed."""
+    """The text, each page ending in a form feed. Not -raw: poppler (which
+    Cowork has) then drops the spaces between words in many of these PDFs."""
     if shutil.which("pdftotext"):
-        r = subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, check=False)
+        r = subprocess.run(["pdftotext", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, check=False)
         return r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").translate(SPACES)
     try:
         from pypdf import PdfReader  # type: ignore
@@ -360,10 +365,38 @@ def is_scan(text: str) -> bool:
     return len(text.strip()) < 100 * max(text.count("\f"), 1)
 
 
+def textless_pages(pdf: Path, text: str) -> list[int]:
+    """Pages that hold an image but next to no text: a scan inside an
+    otherwise readable PDF, or a map. Blank pages are left out if pdfimages
+    can tell."""
+    bare = [i for i, p in enumerate(text.split("\f")[:-1], 1) if len("".join(p.split())) < 40]
+    if bare and shutil.which("pdfimages"):
+        r = subprocess.run(["pdfimages", "-list", str(pdf)], capture_output=True, check=False)
+        pics = {int(m.group(1)) for m in re.finditer(rb"(?m)^\s*(\d+)\s+\d+\s", r.stdout)}
+        bare = [i for i in bare if i in pics]
+    return bare
+
+
 def official_citation(text: str) -> str:
-    m = re.search(r"Official citation\s*:?\s*(.+?)\s*(?:-{3,}|Mode officiel)", "".join(text.split("\f")[:6]),
-                  re.S | re.I)
+    """As printed. The fonts of some PDFs turn "ffi" into a ligature or into
+    "fff\N{LATIN SMALL LIGATURE IJ}i", so the label is matched loosely."""
+    m = re.search(r"O[^\s:]{1,6}cial\s+citation\s*:?\s*(.+?)\s*(?:-{3,}|Mode\s+o\S{1,6}ciel)",
+                  "".join(text.split("\f")[:6]), re.S | re.I)
     return re.sub(r"\s+", " ", m.group(1)) if m else ""
+
+
+def citation_lines(case: dict, text: str) -> str:
+    """The official citation with its caveat, or what to do without one."""
+    if cit := official_citation(text):
+        scan = " (a scanned volume: check the page number, OCR misreads it)" if min(case["numbers"]) <= 10 else ""
+        return f"Official citation as printed{scan}: {cit}"
+    pages = printed_pages(text)
+    first = next(((i, n) for i, n in enumerate(pages, 1) if n), None)
+    if first and first[0] != first[1]:
+        return ("No official citation printed. The printed pages do not start at 1, so they are probably those of the "
+                "ITLOS Reports; take the Reports reference from a later decision that cites this one, or from the Digest.")
+    return ("No official citation printed, and the page numbers are probably this file's own, not those of the ITLOS "
+            "Reports: cite the date and paragraph.")
 
 
 def printed_pages(text: str) -> list[int | None]:
@@ -464,13 +497,17 @@ def pick(case: dict, a: argparse.Namespace) -> dict:
                and all(w in norm(d.get("phase", "") + " " + d["title"]) for w in words)]
     else:
         sel = [d for d in docs if d["type"] in ("judgment", "advisory-opinion")]
+        if not sel:
+            sel = [d for d in docs if d["type"] == "order"]
+            print(f"{label(case)} has no judgment or advisory opinion, only orders. The main one is usually the one with "
+                  "opinions attached.")
     if len(sel) == 1:
         return sel[0]
     print_docs(sel or [d for d in docs if d["type"] != "press"])
     raise SystemExit(f"\n{len(sel) or 'No'} documents match; choose one with --doc N.")
 
 
-def open_doc(a: argparse.Namespace) -> tuple[Path, str]:
+def open_doc(a: argparse.Namespace) -> tuple[dict, Path, str]:
     cases = case_list(a.lang)
     case = load_case(resolve_case(a.case, cases), cases)
     d = pick(case, a)
@@ -480,7 +517,10 @@ def open_doc(a: argparse.Namespace) -> tuple[Path, str]:
     print(f"URL: {absolute(d['url'])}")
     if is_scan(text):
         print("SCAN WITHOUT TEXT: this PDF has no usable text layer. Read its pages as images, or give the user the link.")
-    return pdf, text
+    elif bare := textless_pages(pdf, text):
+        print(f"PAGES WITHOUT TEXT: PDF page {', '.join(map(str, bare))} (scanned pages or maps). Their content is missing "
+              "below: look at them as images (pdftoppm -r 110 -png -f N -l N).")
+    return case, pdf, text
 
 
 # ---------------------------------------------------------------------------
@@ -575,7 +615,7 @@ def add_excerpts(hits: list[dict], query: str, a: argparse.Namespace) -> None:
     for h in hits:  # one by one, for the download brake
         h["listed"] = h["url"] in current
         try:
-            h["n"], h["excerpts"] = excerpts(fetch(h["url"], a.bulk)[1], query)
+            h["n"], h["excerpts"] = excerpts(fetch(h["url"], a.bulk)[1], query, a.occurrences or 10 ** 6)
         except SystemExit as e:
             if str(e).startswith(("STOPPED", "BLOCKED")):
                 note(str(e))
@@ -595,18 +635,23 @@ def cmd_search(a: argparse.Namespace) -> None:
         case_ids = sorted({ids[n] for n in c["numbers"] if n in ids})
         if not case_ids:
             raise SystemExit(f"{label(c)} is not among the search form's cases yet; see `case {c['numbers'][0]}`.")
-    total, hits, pg = 0, [], 0
+    total, hits, pg, done = 0, [], 0, False
     while len(hits) < a.limit:
         s = request(action, form_data(query, types, a.phase or [], case_ids, str(a.since or 1996),
                                       str(a.until or last_year), pg)).decode("utf-8", "replace")
+        done = False
         total, got = parse_hits(s)
         have = {h["url"] for h in hits}
         new = [h for h in got if h["url"] not in have]
         hits += new
         pg += 1
         if not new or len(hits) >= total:
+            done = True
             break
+    done = done and len(hits) <= a.limit
     hits = hits[:a.limit]
+    if done and len(hits) < total:
+        note(f"the site counts {total} but lists only {len(hits)}; these are all of them.")
     print(f'{total} documents contain "{query}" ({", ".join(types) or "all document types"}; '
           f'{"French" if a.lang == "fr" else "English"} documents); showing {len(hits)}, newest first')
     if "'" in query or APOSTROPHE in query:
@@ -617,7 +662,9 @@ def cmd_search(a: argparse.Namespace) -> None:
              + ("." if a.all_docs or a.type else ", or --all-docs."))
     if a.excerpts and hits:
         add_excerpts(hits[:a.excerpts], query, a)
-    for h in hits:
+    for i, h in enumerate(hits):
+        if a.excerpts and i == a.excerpts:
+            print(f"\n--- no excerpts below: only the first {a.excerpts} documents were opened (--excerpts N) ---")
         print(f"\n{h['case']} | {h['date']} | {h['type']} | {h['title']}\n  {absolute(h['url'])}")
         if h.get("listed") is False:
             print("  NOT THE CASE PAGE'S COPY: the case page links another file for this document, or none. "
@@ -627,10 +674,10 @@ def cmd_search(a: argparse.Namespace) -> None:
         if h.get("n") == 0:
             print("  - not found in the extracted text (a page break inside the phrase, or an OCR error): try one word of it")
         elif h.get("n", 0) > len(h.get("excerpts", [])):
-            print(f"  ({h['n']} occurrences in all)")
+            print(f"  ({h['n']} occurrences in all; --occurrences 0 shows every paragraph)")
         if "error" in h:
             print(f"  - {h['error']}")
-    if total > len(hits):
+    if total > len(hits) and not done:
         print(f"\n{total - len(hits)} more: raise --limit (about 1.5 s per 10).")
 
 
@@ -646,11 +693,17 @@ def cmd_cases(a: argparse.Namespace) -> None:
 
     if a.pending:
         cases = [c for c in cases if on("docket", c)]
-        print(f"Pending, from the Tribunal's docket ({absolute(PAGES['en']['docket'])}):")
+        print(f"Pending, from the Tribunal's docket ({absolute(PAGES['en']['docket'])}). A request for provisional measures "
+              "pending an Annex VII tribunal leaves it once the order is given:")
     if a.advisory or a.contentious:
         cases = [c for c in cases if on("advisory", c) == a.advisory]
     words = norm(" ".join(a.words)).split()
-    cases = [c for c in cases if all(w in norm(c["title"]) for w in words)]
+    hits = [c for c in cases if all(w in norm(c["title"]) for w in words)]
+    if not hits and words:  # the words may be in the other language's title
+        other = case_list("en" if a.lang == "fr" else "fr")
+        nums = {n for c in other if all(w in norm(c["title"]) for w in words) for n in c["numbers"]}
+        hits = [c for c in cases if nums & set(c["numbers"])]
+    cases = hits
     for c in cases:
         print(f"{label(c):<12} {c['title']}")
     print(f"{len(cases)} entries")
@@ -659,7 +712,7 @@ def cmd_cases(a: argparse.Namespace) -> None:
 def cmd_case(a: argparse.Namespace) -> None:
     cases = case_list(a.lang)
     c = load_case(resolve_case(a.case, cases), cases)
-    docs = [d for d in c["docs"] if d["type"] != "press" or a.press]
+    docs = [d for d in c["docs"] if (d["type"] == "press") == a.press]
     if a.json:
         print(json.dumps(c | {"url": absolute(c["url"]), "docs": docs}, ensure_ascii=False, indent=1))
         return
@@ -668,7 +721,7 @@ def cmd_case(a: argparse.Namespace) -> None:
         print("\n" + (c["overview"] or "(The case page has no overview.)"))
         return
     print_docs(docs)
-    press = len(c["docs"]) - len(docs)
+    press = 0 if a.press else len(c["docs"]) - len(docs)
     print()
     if c["overview"]:
         print("The Registry's account of the proceedings: --overview")
@@ -677,15 +730,15 @@ def cmd_case(a: argparse.Namespace) -> None:
 
 
 def cmd_get(a: argparse.Namespace) -> None:
-    pdf, text = open_doc(a)
+    case, pdf, text = open_doc(a)
     ps = paragraphs(text)
     print(f"PDF:  {pdf}\nText: {pdf.with_name(pdf.name[:-4] + '.txt')}  ({text.count(chr(12))} pages)")
-    if cit := official_citation(text):
-        print(f"Official citation as printed (volumes to 2001 are OCR: check the page number): {cit}")
+    print(citation_lines(case, text))
     if ps:
         miss = sorted(set(range(1, ps[-1][0])) - {n for n, _ in ps})
         print(f"Numbered paragraphs: 1-{ps[-1][0]}"
-              + (f"; number not recognised: {', '.join(map(str, miss))}" if miss else ""))
+              + (f"; number not recognised (the text is there, after the paragraph before it): {', '.join(map(str, miss))}"
+                 if miss else ""))
 
 
 def para_ranges(spec: str) -> list[tuple[int, int]]:
@@ -725,9 +778,8 @@ def para_text(text: str, lo: int, hi: int) -> str:
 
 def cmd_para(a: argparse.Namespace) -> None:
     ranges = para_ranges(a.paras)
-    _, text = open_doc(a)
-    if cit := official_citation(text):
-        print(f"Official citation as printed: {cit}")
+    case, _, text = open_doc(a)
+    print(citation_lines(case, text))
     for lo, hi in ranges:
         print("\n" + para_text(text, lo, hi))
 
@@ -788,15 +840,10 @@ def cmd_digest(a: argparse.Namespace) -> None:
     q = norm(" ".join(a.words))
     part2 = next((n for n, t in toc if re.match(r"(?i)(second part|deuxi)", t)), 0)
     index = next((n for n, t in toc if t.startswith("Index")), max(pages, default=0) + 1)
-    print("Headings:")
-    for n, t in toc:
-        if q in norm(t):
-            print(f"  p. {n:<4} {t}")
-    print("Keyword index:")
-    for n in sorted(pages):
-        for line in pages[n].split("\n") if n >= index else ():
-            if q in norm(line):
-                print(f"  {line.strip()}")
+    for name, found in (("Headings", [f"p. {n:<4} {t}" for n, t in toc if q in norm(t)]),
+                        ("Keyword index", [line.strip() for n in sorted(pages) if n >= index
+                                           for line in pages[n].split("\n") if q in norm(line)])):
+        print(f"{name}:" + ("".join(f"\n  {x}" for x in found) or " none"))
     count = {n: norm(p).count(q) for n, p in sorted(pages.items()) if part2 <= n < index}
     print(f"Excerpt pages with the words (pp. {part2}-{index - 1}): "
           + (", ".join(f"{n} ({k})" for n, k in count.items() if k) or "none"))
@@ -824,7 +871,7 @@ def cmd_declarations(a: argparse.Namespace) -> None:
     if not cards:
         raise SystemExit(f"No declarations found on {absolute(path)}: has the page changed?")
     print(f"Declarations under article {a.article} UNCLOS, {absolute(path)}\nA courtesy copy. The UN Secretary-General "
-          "is the depositary: check the untc skill (MTDSG XXI-6) before relying on it.\n")
+          f"is the depositary: check there (untc skill, MTDSG XXI-6, {MTDSG}) before relying on it.\n")
     want = norm(" ".join(a.state))
     sel = [c for c in cards if want in norm(c[1])]
     if not want:
@@ -899,7 +946,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("case", cmd_case, "one case and its documents")
     p.add_argument("case")
     p.add_argument("--overview", action="store_true", help="the Registry's account of the proceedings")
-    p.add_argument("--press", action="store_true", help="list press releases too")
+    p.add_argument("--press", action="store_true", help="list the press releases instead")
     p.add_argument("--json", action="store_true")
 
     p = add("get", cmd_get, "download a document and its text", doc)
@@ -919,6 +966,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, default=20)
     p.add_argument("--excerpts", type=int, nargs="?", const=10, default=0, metavar="N",
                    help="passages with paragraph numbers from the first N hits (default 10)")
+
+    p.add_argument("--occurrences", type=int, default=3, metavar="N", help="paragraphs shown per document (0 = all)")
 
     p = add("digest", cmd_digest, "the Registry's Digest of Jurisprudence, by topic")
     p.add_argument("words", nargs="*")

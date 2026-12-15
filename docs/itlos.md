@@ -31,6 +31,8 @@ How itlos.org behaves (probed 2026-12-15) and what was decided for the skill.
   searches"); the CLI only suggests `_` for an apostrophe.
 - Recall, checked against the text of all 18 judgments and 3 advisory opinions
   with 13 phrases: every decision with the phrase was found.
+- Its count can be higher than what it lists ("due diligence" in decisions: 18
+  counted, 16 listed).
 - Index on that day: 954 English and 946 French documents. 13 English ones have
   no text (5 orders, 3 pleadings, 5 hearing documents).
 - It and the case pages differ: 27 documents linked on the case pages were not
@@ -41,12 +43,28 @@ How itlos.org behaves (probed 2026-12-15) and what was decided for the skill.
 
 ## Text
 
-- `pdftotext -raw`. The published PDFs carry the *ITLOS Reports* page in the
+- `pdftotext` in its default mode. With `-raw`, the poppler of the Cowork
+  sandbox (24.02) drops spaces between words in many of these PDFs (181 glued
+  words over 20 letters in the *Louisa* judgment, none in default mode). Xpdf's
+  `pdftotext`, which Git for Windows has, does not, so it did not show locally.
+- A PDF can be part text, part scan (Order 2026/6 in No. 34: page 1 has text,
+  the time limits are on scanned pages), hence `PAGES WITHOUT TEXT`.
+- The published PDFs carry the *ITLOS Reports* page in the
   running head; newer ones are slip versions with their own numbering.
 - Paragraph numbers: `paragraphs()` takes the longest rising run of numbers at
   line starts. Checked on the 21 decisions: complete from 2004 on (one number
   missing in No. 32, para. 535); in the scans 1 to 8 numbers per judgment are
   unreadable and reported (*SAIGA (No. 2)*: 5 of 183).
+
+## Cowork test of 0.1.0 (2026-12-15, uploaded .zip)
+
+Nine tests, all answered from the decisions themselves; the skill also triggered
+without being named. The fixes are in the same PR: the folder finder, `-raw`,
+the citation label in ligature fonts, partly scanned PDFs, `--limit` and
+`--occurrences`, gaps in document numbers. Not taken up: a filter for two
+phrases in one paragraph, repair of OCR errors in citations (shown as printed,
+with a warning), and PCA case numbers (nothing in the skill could keep them
+right).
 
 ## The Digest
 

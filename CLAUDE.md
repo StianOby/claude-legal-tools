@@ -319,6 +319,26 @@ the Cowork docs (claude.com/docs/cowork/guide/plugins) and test in Cowork.
   PDFs and HUDOC (some of the time) challenge every UA, and lovdata.no
   blocks Anthropic's cloud by IP, so for those the browser route stays.
 
+- **PDF text in Cowork comes from poppler.** The cloud sandbox has poppler
+  24.02; the `pdftotext` on the maintainer's computer (Git for Windows) is Xpdf
+  4.06 and behaves differently, so test extraction with poppler
+  (github.com/oschwartz10612/poppler-windows has that version) before shipping.
+  Learned with itlos, 2026-12-15 (`docs/itlos.md`):
+  - Use the default mode, not `-raw`, unless a parser needs the raw order:
+    poppler's `-raw` drops spaces between words with some fonts. efta-court,
+    eea-lex and nem-vedtak use `-raw`; five EFTA Court judgments showed no
+    such loss, the other two are not checked. Measure before changing either.
+  - Match labels loosely: "ffi" and "fi" can come out as a ligature character
+    or as "fffĳi".
+  - Check for text page by page: a PDF can be part text, part scan.
+- **Where an installed skill lives.** Most users install from the marketplace:
+  `~/.claude/plugins/…/<name>/skills/<name>/`. An uploaded `.zip`, which is how
+  new versions are tested, sits at `~/.claude/skills/synced/<id>/<name>/`. The
+  "Skill directory" snippet should search for `*/<name>/SKILL.md`, which finds
+  both; the older `*/skills/<name>/SKILL.md` finds only the plugin. Use itlos's
+  snippet in new skills. In the older ones this is minor: correct it when the
+  skill is next changed, not as a round of its own.
+
 ## Lovdata Pro terms
 
 lovdata-pro works under Lovdata's brukervilkår § 2.2, quoted in its README.

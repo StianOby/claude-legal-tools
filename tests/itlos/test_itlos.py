@@ -76,7 +76,7 @@ CASE25 = wrap(f"""<h1><i>The M/V "Norstar" Case (Panama v. Italy)</i></h1>
 <h2>Judgment</h2><ul><li><a href="{DOCS}25/j.pdf">Judgment of 10 April 2019</a><ul>
 <li><a href="{DOCS}25/d.pdf">Declaration of Judge Jesus</a></li>
 <li><a href="{DOCS}25/j.pdf">D</a><a href="{DOCS}25/do.pdf">issenting opinion of Judge X</a></li></ul></li></ul>
-<h2>Press Releases</h2><ul><li><a href="/fileadmin/p.pdf">ITLOS/Press 236: Norstar</a></li></ul>""")
+<h2>Press Releases</h2><ul><li><a href="/fileadmin/p.pdf">ITLOS/Press 236 - </a><a href="https://www.itlos.org/fileadmin/p.pdf">Norstar</a></li></ul>""")
 SUB25 = wrap(f"""<h1>Norstar, Preliminary Objections</h1><h2>Orders</h2><ul><li><a href="{DOCS}25/po_o.pdf">Order 2016/2 of 15 March 2016</a></li></ul>
 <h2>Judgment</h2><ul><li><a href="{DOCS}25/po_j.pdf">Judgment of 4 November 2016</a></li></ul>""")
 FORM = wrap("""<form action="/en/main/advanced-search/?tx_fsadvancedsearch_search%5Baction%5D=list&amp;cHash=abc" method="post">
@@ -139,6 +139,10 @@ check("resolve '3 & 4'", it.resolve_case("Nos 3 & 4", cases)["numbers"], [3, 4])
 check("ambiguous name lists both", stops(lambda: it.resolve_case("SAIGA", cases)).count("SAIGA"), 2)
 check("unknown number", "goes to No. 25" in stops(lambda: it.resolve_case("99", cases)), True)
 
+PAGES = {it.PAGES["en"]["list"]: LIST, it.PAGES["fr"]["list"]: wrap(entry("Affaires Nos 3 &amp; 4", "Thon \u00e0 nageoire bleue", "/fr/x/"))}
+it.page = lambda path: PAGES[path]
+check("title words in the other language", "Southern Bluefin" in run("cases", "thon"), True)
+
 print("case page")
 overview, docs, subs = it.parse_case_page(CASE25, BASE + "case-no-25/")
 check("overview keeps emphasis", "judge *ad hoc*." in overview, True)
@@ -146,7 +150,7 @@ check("documents", [(d["type"], d["title"]) for d in docs], [
     ("written", "Application submitted by the Republic of Panama"),
     ("oral", "ITLOS/PV.18/C25/1/Rev.1 - 10 September 2018 a.m."),
     ("judgment", "Judgment of 10 April 2019"), ("opinion", "Declaration of Judge Jesus"),
-    ("opinion", "Dissenting opinion of Judge X"), ("press", "ITLOS/Press 236: Norstar")])
+    ("opinion", "Dissenting opinion of Judge X"), ("press", "ITLOS/Press 236 - Norstar")])
 check("only the sub-page is followed", subs, [("Preliminary Objections", BASE + "case-no-25/case-no-25-preliminary-objections/")])
 for section, title, want in (
         ("Advisory Opinion", "Advisory Opinion of 21 May 2024", "advisory-opinion"),
@@ -180,13 +184,27 @@ def fake_fetch(url, bulk=False):
 
 it.request, it.fetch = fake_request, fake_fetch
 out = run("case", "25")
-check("sub-page documents carry the phase", "Preliminary Objections / Judgment\n  [8] (judgment) Judgment of 4 November 2016" in out, True)
+check("sub-page documents carry the phase", "Preliminary Objections / Judgment\n  [7] (judgment) Judgment of 4 November 2016" in out, True)
 check("press releases are counted, not listed", ("ITLOS/Press" in out, "1 press releases" in out), (False, True))
+out = run("case", "25", "--press")
+check("--press lists only press releases, numbered last", ("[8] (press)" in out, "(judgment)" in out), (True, False))
 check("pending comes from the docket", "No. 2 " in run("cases", "--pending") and "Norstar" not in run("cases", "--pending"), True)
 check("two judgments: asks", "2 documents match" in stops(lambda: it.main(["get", "25"])), True)
 out = run("get", "25", "--match", "preliminary", "--type", "judgment")
 check("--match narrows by phase", fetched[-1], DOCS + "25/po_j.pdf")
-check("get: citation and paragraphs", ("ITLOS Reports 2018–2019, p. 10" in out, "1-6; number not recognised: 5" in out), (True, True))
+check("get: citation and paragraphs", ("ITLOS Reports 2018–2019, p. 10" in out, "1-6; number not recognised (the text is there, after the paragraph before it): 5" in out), (True, True))
+
+print("citations, pages without text")
+check("ligature label", it.official_citation("Of\ufb01cial citation:\nX, p. 10\n----\n"), "X, p. 10")
+check("garbled label", it.official_citation("Offf\u0133icial citation:\nX, p. 332\n---Mode offf\u0133iciel"), "X, p. 332")
+pages = lambda first: "".join(f"HEAD {n}\ntext\n\f" for n in range(first, first + 6))
+C25, C2 = {"numbers": [25]}, {"numbers": [2]}
+check("slip version", "this file's own" in it.citation_lines(C25, pages(1)), True)
+check("Reports pages without a citation", "probably those of the ITLOS Reports" in it.citation_lines(C25, pages(4)), True)
+check("OCR warning only for scanned volumes", ["scanned volume" in it.citation_lines(c, JUDGMENT) for c in (C25, C2)], [False, True])
+which, it.shutil.which = it.shutil.which, lambda name: None
+check("pages without text", it.textless_pages(Path("x"), "x" * 99 + "\f12\f" + "y" * 99 + "\f"), [2])
+it.shutil.which = which
 
 print("paragraphs")
 ps = it.paragraphs(JUDGMENT)
@@ -222,13 +240,21 @@ check("query, one space", (f"{P}[fs_search_string]", "genuine link") in form, Tr
 check("decisions only by default", [v for k, v in form if "type_filter" in k], ["20", "92", "19", "21"])
 check("case filter", [v for k, v in form if "case_filter" in k], ["fs_case_filter_on", "46"])
 check("a paragraph is shown once, all hits counted",
-      (out.count("- para. 4-5 (number unclear, check the PDF), PDF page 5, printed page 14: ..."), out.count("(2 occurrences in all)")), (2, 2))
+      (out.count("- para. 4-5 (number unclear, check the PDF), PDF page 5, printed page 14: ..."), out.count("(2 occurrences in all;")), (2, 2))
 check("a file the case page does not link is marked once", out.count("NOT THE CASE PAGE'S COPY"), 1)
 n = len(fetched)
 out = run("search", "Tribunal's", "--all-docs", "--since", "2010")
 check("no excerpts, no downloads", len(fetched), n)
 check("--all-docs sends no type filter", [v for k, v in sent[-1] if "type_filter" in k], [])
 check("--since", (f"{P}[fs_year_from]", "2010") in sent[-1], True)
+check("--occurrences 0 shows all", run("search", "i", "--excerpts", "1", "--occurrences", "0").count("\n  - ") > 3, True)
+check("says where the excerpts stop", "only the first 1 documents were opened" in run("search", "link", "--excerpts", "1"), True)
+real, HITS3 = it.parse_hits, (5, it.parse_hits(HITS)[1])
+it.parse_hits = lambda s: HITS3
+out = run("search", "x")
+check("count higher than the list", ("counts 5 but lists only 2" in out, "raise --limit" in out), (True, False))
+it.parse_hits = real
+out = run("search", "Tribunal's", "--all-docs", "--since", "2010")
 check("apostrophe hint", 'Rerun as "Tribunal_s"' in out, True)
 check("apostrophes match either way locally", it.excerpts(JUDGMENT, "Tribunal's")[0], 1)
 check("_ is a wildcard", it.excerpts(JUDGMENT, "Tribunal_s")[0], 1)
