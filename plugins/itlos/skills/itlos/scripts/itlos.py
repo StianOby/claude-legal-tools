@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.itlos.org"
-USER_AGENT = "itlos-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "itlos-skill/0.2.0 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 PAGES = {
     "en": {"list": "/en/main/cases/list-of-cases/", "docket": "/en/main/cases/docket/",
@@ -887,21 +887,107 @@ def parse_cards(s: str) -> list[tuple[str, str, str]]:
     return out
 
 
-def cmd_declarations(a: argparse.Namespace) -> None:
-    path = DECLARATIONS.format(a.article)
+# Names people type -> the name on the page. A name that is only part of another State's
+# (Guinea, Niger, Ireland, Dominica) must not match it, so nothing matches by substring.
+STATE_NAMES = {
+    "uk": "united kingdom", "great britain": "united kingdom", "britain": "united kingdom", "russia": "russian federation",
+    "south korea": "republic of korea", "korea": "republic of korea", "tanzania": "united republic of tanzania",
+    "drc": "democratic republic of the congo", "dr congo": "democratic republic of the congo",
+    "republic of the congo": "congo", "cape verde": "cabo verde", "east timor": "timor-leste",
+    "kingdom of the netherlands": "netherlands",
+}
+
+
+def state_name(query: str) -> str:
+    q = re.sub(r"^the ", "", norm(query))
+    q = re.sub(r"^st\.? ", "saint ", q)
+    return STATE_NAMES.get(q, q)
+
+
+def find_state(query: str, cards: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """The cards of one State: its exact name, else names that begin with the whole words typed."""
+    q = state_name(query)
+    return ([c for c in cards if norm(c[1]) == q]
+            or [c for c in cards if re.match(re.escape(q) + r"(?![\w-])", norm(c[1]))])
+
+
+def declaration_cards(article: str) -> list[tuple[str, str, str]]:
+    path = DECLARATIONS.format(article)
     cards = parse_cards(page(path))
     if not cards:
         raise SystemExit(f"No declarations found on {absolute(path)}: has the page changed?")
-    print(f"Declarations under article {a.article} UNCLOS, {absolute(path)}\nA courtesy copy. The UN Secretary-General "
-          f"is the depositary: check there (untc skill, MTDSG XXI-6, {MTDSG}) before relying on it.\n")
-    want = norm(" ".join(a.state))
-    sel = [c for c in cards if want in norm(c[1])]
-    if not want:
-        print("; ".join(c[1] for c in cards) + f"\n{len(cards)} entries")
-    elif not sel:
-        print(f"No entry for {' '.join(a.state)!r} among the {len(cards)} on this page.")
-    else:
+    return cards
+
+
+def cmd_declarations(a: argparse.Namespace) -> None:
+    cards = declaration_cards(a.article)
+    print(f"Declarations under article {a.article} UNCLOS, {absolute(DECLARATIONS.format(a.article))}\nA courtesy copy. "
+          f"The UN Secretary-General is the depositary: check there (untc skill, MTDSG XXI-6, {MTDSG}) before relying "
+          "on it.\n")
+    want = " ".join(a.state)
+    sel = find_state(want, cards) if want else []
+    if sel:
         print("\n\n".join(f"# {name}\n{text}" for _, name, text in sel))
+        return
+    if want:
+        print(f"No entry for {want!r} among the {len(cards)} on this page (English names, as the UN writes them):")
+    print("; ".join(c[1] for c in cards) + f"\n{len(cards)} entries")
+
+
+NO_ENTRY = {
+    "287": "No declaration on the Tribunal's page. A State Party without a declaration in force that covers the dispute is "
+           "deemed to have accepted Annex VII arbitration (article 287(3)).",
+    "298": "No declaration on the Tribunal's page, so no optional exceptions. Article 297 still applies.",
+}
+
+
+def cmd_jurisdiction(a: argparse.Namespace) -> None:
+    """The texts needed for "could A bring B before the Tribunal?". No verdict: the declarations are too
+    varied to classify (one dispute only, one kind of dispute, one procedure only, conditions)."""
+    cards = {art: declaration_cards(art) for art in ("287", "298")}
+    found = {}
+    for q in (a.applicant, a.respondent):
+        found[q] = {art: find_state(q, cs) for art, cs in cards.items()}
+        names = {c[1] for sel in found[q].values() for c in sel}
+        if len(names) > 1:
+            raise SystemExit(f"{q!r} matches several States: {'; '.join(sorted(names))}. Give the full name.")
+    print("Declarations under articles 287 and 298 UNCLOS, from the Tribunal's pages:")
+    for art in cards:
+        print(f"  {absolute(DECLARATIONS.format(art))}")
+    print("Courtesy copies, without dates of deposit. NOT CHECKED HERE: whether both States are parties to UNCLOS, and "
+          f"whether a declaration has been withdrawn or replaced. Check the depositary (untc skill, MTDSG XXI-6, {MTDSG}).")
+    missing = False
+    for role, q in (("applicant", a.applicant), ("respondent", a.respondent)):
+        name = next((c[1] for sel in found[q].values() for c in sel), q)
+        print(f"\n# {name} ({role})")
+        for art, sel in found[q].items():
+            print(f"\n## Article {art}\n" + ("\n\n".join(c[2] for c in sel) or NO_ENTRY[art]))
+        if not any(found[q].values()):
+            missing = True
+            print(f"\nCAUTION: {q!r} is on neither page. Make sure that it is the State's English name as the UN writes it.")
+    if missing:
+        print("\nStates on the pages: " + "; ".join(sorted({c[1] for cs in cards.values() for c in cs})))
+
+    def names(q: str) -> list[str]:
+        on_page = {norm(c[1]) for sel in found[q].values() for c in sel}
+        return [n for n in {norm(q), state_name(q), *on_page,
+                            *(k for k, v in STATE_NAMES.items() if v == state_name(q))} if n]
+
+    def mentions(q: str, title: str) -> bool:
+        return any(re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", norm(title)) for n in names(q))
+
+    agreements = parse_cards(page(AGREEMENTS))
+    if not agreements:
+        raise SystemExit(f"No agreements found on {absolute(AGREEMENTS)}: has the page changed?")
+    both = [c for c in agreements if mentions(a.applicant, c[1]) and mentions(a.respondent, c[1])]
+    multi = sum(c[0].startswith("(A)") for c in agreements)
+    print(f"\n# Agreements conferring jurisdiction on the Tribunal\n{absolute(AGREEMENTS)}")
+    for _, name, text in both:
+        print(f"\n## {name}\n{text}")
+    if not both:
+        print("None on the list has both States in its title. The list is not necessarily exhaustive.")
+    print(f"\nThe list also has {multi} multilateral agreements (`agreements`), which can give jurisdiction when both States "
+          "are parties and the dispute concerns that agreement.")
 
 
 def cmd_agreements(a: argparse.Namespace) -> None:
@@ -997,6 +1083,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("declarations", cmd_declarations, "declarations under UNCLOS article 287 or 298")
     p.add_argument("article", choices=("287", "298"))
     p.add_argument("state", nargs="*")
+    p = add("jurisdiction", cmd_jurisdiction, "the texts for: could State A bring State B before the Tribunal?")
+    p.add_argument("applicant")
+    p.add_argument("respondent")
     p = add("agreements", cmd_agreements, "agreements conferring jurisdiction on the Tribunal")
     p.add_argument("words", nargs="*")
     add("hearings", cmd_hearings, "the schedule of hearings")

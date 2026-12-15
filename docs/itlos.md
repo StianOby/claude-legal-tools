@@ -81,14 +81,36 @@ French and then an English PDF page. Its link is read from the Digest page, so
 a new edition is picked up. The script tells the languages apart by counting
 common words, and reads the topics from the table of contents (pp. 2-5).
 
+## "Could A sue B?" (0.2.0)
+
+`jurisdiction A B` prints the texts; `references/could-a-sue-b.md` has the legal steps.
+
+- **No verdict in code.** The declarations (58 under article 287, 45 under 298) are too
+  varied to classify: one dispute only, prompt release only, refusals, rankings,
+  conditions, exclusion of one procedure only.
+- **Fact and interpretation apart.** The answer has three parts (sources, suggested
+  interpretation, uncertain or not checked), and **[Reading]** marks the reference file's
+  own interpretations.
+- **The Tribunal's pages against the depositary** (MTDSG XXI-6 of 14 December 2026): no
+  declaration was missing. The State entries that mention articles 287 and 298 and are
+  not on the Tribunal's pages only reserve the right to make declarations (Brazil, India, Morocco,
+  Pakistan, South Africa). Only which States have entries was compared, not every text.
+- **Withdrawals** stand in the status document's endnotes (Argentina in part, Cambodia in
+  part, Ghana, Malaysia, Myanmar). The script does not read that document: the `untc`
+  skill does, and a plugin cannot use another's files.
+- **State names** match exactly, by a short alias list, or as the first whole words.
+  Substrings gave the wrong State: "Ireland" the United Kingdom, "Guinea"
+  Guinea-Bissau, "Niger" Nigeria.
+- The paragraphs cited in the reference file were read in the decisions with poppler
+  24.02, except where it names a decision without a paragraph.
+
 ## Decisions (maintainer, 2026-12-15)
 
 - Pleadings and verbatim records are in scope, but the search covers decisions
   and opinions unless `--all-docs` is given.
 - Excerpts are opt-in, 10 documents by default.
 - The Digest is a finding aid, never a source to quote.
-- Declarations and agreements: texts only. A "could A sue B?" workflow, like
-  the one in icj, is left for later.
+- Declarations and agreements: texts only. The "could A sue B?" workflow came in 0.2.0, see below.
 - English by default, French with `--lang fr`.
 - Deferred: a citation index (it needs the ~350 decisions and opinions
   downloaded and every citation form recognised). Left out: webcasts, Annex VII

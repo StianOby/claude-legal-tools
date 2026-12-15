@@ -9,8 +9,8 @@ description: |
   "MOX Plant", "Arctic Sunrise", "Virginia G", "Bay of Bengal", the COSIS
   climate opinion, the SRFC opinion; "ITLOS on due diligence / genuine link /
   article 290", "what did para. 110 say", "pending ITLOS cases", "ITLOS Reports
-  2014, p. 4", "hva sa Havrettsdomstolen om …"; UNCLOS article 287 and 298
-  declarations; agreements conferring jurisdiction on the Tribunal. Full-text
+  2014, p. 4", "hva sa Havrettsdomstolen om …", "could State A sue B before ITLOS";
+  UNCLOS article 287 and 298 declarations; agreements on jurisdiction. Full-text
   search, the Registry's Digest of Jurisprudence by topic, paragraph and page
   pinpoints. Prefer it over recall. Do NOT use for: ICJ cases, maritime ones
   included (icj); Annex VII arbitration (PCA); UNCLOS text, parties and
@@ -51,6 +51,7 @@ blocked from Anthropic's cloud" rather than retrying.
 | "What did the Tribunal order?" | `case N`, `get N --doc M` (gives the last paragraph number), then `para N <last> --doc M` for the operative part |
 | "Which time limits were set?" | `case N`, then `get` every order in turn; read pages without text as images |
 | "Pending cases" / "next hearing" | `cases --pending`, `hearings` |
+| "Could Norway sue Iceland before ITLOS?" | `jurisdiction Norway Iceland`, then follow `references/could-a-sue-b.md` |
 | "Norway's UNCLOS dispute settlement declarations" | `declarations 287 Norway`, `declarations 298 Norway` |
 | "Does the Fish Stocks Agreement give ITLOS jurisdiction?" | `agreements straddling` |
 
@@ -85,6 +86,8 @@ blocked from Anthropic's cloud" rather than retrying.
   `advisory`, `contentious`, `preliminary-objections`, `provisional-measures`,
   `prompt-release`, `counter-claims`, `intervention`, `discontinuance`.
 - **`digest [words]`**, **`digest --page 320-321`**: see below.
+- **`jurisdiction <applicant> <respondent>`**: the article 287 and 298 declarations of both States and
+  the listed agreements that name both. Texts only, no verdict.
 - **`declarations 287|298 [State]`**, **`agreements [words]`**, **`hearings`**.
 - **`status`**: the cache. Pages are kept a day; `--refresh` fetches again.
 
@@ -185,19 +188,31 @@ counts, and "ibid." or a bare paragraph reference does not.
    or a separate opinion. Match the user's language, and mark your own
    translations.
 
+## Could State A bring State B before the Tribunal?
+
+Read `{SKILL_DIR}/references/could-a-sue-b.md` before answering, also when the
+question is only whether a State has accepted the Tribunal for some dispute. It takes
+you through the parties, the declarations, the exclusions and the routes that need no
+declaration. Keep three things apart in the answer: what the sources say, your suggested
+interpretation, and what is uncertain or not checked. The most common mistakes:
+
+- Answering from one State's declaration. Both must have accepted the Tribunal for this
+  dispute, and some declarations cover a single dispute or one kind of dispute.
+- Stopping at "no declaration". The applicant can deposit one just before it files,
+  and prompt release and provisional measures need none.
+- Reading every article 298 declaration as closing the Tribunal. Some exclude only
+  arbitration.
+- Relying on the Tribunal's copy alone. Withdrawals stand in the endnotes of the
+  depositary's status document (`untc` skill, `status XXI-6`).
+
 ## Jurisdiction pages
 
 - **Declarations:** the site's texts are courtesy copies. The UN
   Secretary-General is the depositary, so for a question about the current
   position, check the `untc` skill (MTDSG XXI-6). "No entry" means that the page
-  lists none, not that the State is not a party.
-- Under article 287, States that have not chosen the same forum, or have not
-  chosen one, go to Annex VII arbitration unless they agree otherwise. The
-  Tribunal still has compulsory jurisdiction over prompt release (article 292)
-  and, pending an Annex VII tribunal, provisional measures (article 290(5)).
-  Read the declarations in full before concluding that State A can bring State B
-  before the Tribunal.
-- **Agreements:** the Tribunal says that its list is not necessarily exhaustive.
+  lists none, not that the State is not a party. Use the English name as the UN writes it.
+- **Agreements:** the Tribunal says that its list is not necessarily exhaustive, and
+  not every listed clause lets one State file alone.
 - **Hearings:** past sittings can stay on the page; compare the dates.
 
 ## Many documents
