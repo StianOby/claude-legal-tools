@@ -18,13 +18,11 @@ You will look up each and every reference in the text, check/assess it, and docu
 8) Check Norwegian case law
 9) Check EU legal sources
 10) Check EEA status and EEA texts
-11) Check decisions from the EFTA Court
+11) Check case law from international courts
 12) Check treaties
-13) Check ICJ and ITLOS case law
-14) Check ECtHR case law
-15) Check Norwegian books
-16) Sources not found with the tools
-17) Final verification
+13) Check Norwegian books
+14) Sources not found with the tools
+15) Final verification
 
 The work may be extensive and may run over several sessions. Use the .xlsx file as a worklist along the way, by using the "checked" column to keep track of status. Remember to update the "checked" column after each session, so that the next round can pick up the thread without starting over. Save the .xlsx file after every 10 newly-checked references and at the end of each step.
 
@@ -57,15 +55,15 @@ Verify that you have access to all the relevant tools:
 		- stortinget-historisk
 		- untc
 	
-Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for reading ICJ judgment PDFs in §13, for the hudoc fallback in §14 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) and for nbno in §15 — and a manuscript without ICJ cases does not need /icj, nor one without ITLOS cases /itlos. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
+Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for reading ICJ judgment PDFs and for the hudoc fallback in §11 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) and for nbno in §13 — and a manuscript without ICJ cases does not need /icj, nor one without ITLOS cases /itlos. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
 
-**Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§15) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: if `device_request_folder_access` can be called without a path and lets the user pick, do that; otherwise ask which folder first (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder"), then request exactly that one. Once the references are extracted (below), stop and explain if a missing tool is needed by a category that actually occurs — say which rows it affects — and suggest a solution (a way to get the missing tool, never a substitute source). If nothing in the manuscript needs the missing tool, note it in your reply and continue. All skills mentioned are available in this GitHub repo: https://github.com/StianOby/claude-legal-tools. The MCP servers can be found here: zoteus MCP: https://github.com/oscardvs/zoteus — eurlex MCP: https://github.com/Honeyfield-Org/eurlex-mcp-server
+**Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§13) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: if `device_request_folder_access` can be called without a path and lets the user pick, do that; otherwise ask which folder first (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder"), then request exactly that one. Once the references are extracted (below), stop and explain if a missing tool is needed by a category that actually occurs — say which rows it affects — and suggest a solution (a way to get the missing tool, never a substitute source). If nothing in the manuscript needs the missing tool, note it in your reply and continue. All skills mentioned are available in this GitHub repo: https://github.com/StianOby/claude-legal-tools. The MCP servers can be found here: zoteus MCP: https://github.com/oscardvs/zoteus — eurlex MCP: https://github.com/Honeyfield-Org/eurlex-mcp-server
 
 Throughout these instructions, **`{SKILL_DIR}`** means this skill's directory — substitute it when you run one of this skill's scripts. Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it. Use the printed path literally in later commands:
 ```bash
 for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/kildesjekk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/kildesjekk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
-This skill ships one: `scripts/worklist.py`, the worklist validator used in §2 and §17. It needs `openpyxl`, which you will be installing anyway to write the worklist.
+This skill ships one: `scripts/worklist.py`, the worklist validator used in §2 and §15. It needs `openpyxl`, which you will be installing anyway to write the worklist.
 
 **Browser tools.** The built-in browser's tool prefix differs by environment (`mcp__Claude_Browser__…` in local
 Cowork, `mcp__remote-devices__Claude_Browser__…` in cloud Cowork). They are often deferred: run one ToolSearch with
@@ -88,7 +86,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 | lovdata-pro, eu-agreements-treaties, browser fallbacks | browser pane |
 | lovdata-api (§6) | the **local shell** (lovdata-api's local route) |
 | norges-traktater (§12) | the **browser pane** (its `__nt` helper) |
-| nbno (§15) | open items in `Bash`; Bokhylla/`NB` items the **local shell** (nbno's Routing) |
+| nbno (§13) | open items in `Bash`; Bokhylla/`NB` items the **local shell** (nbno's Routing) |
 
 Cowork runs in the cloud: `Bash` has Anthropic's IP, not the user's; only the browser pane is
 sure to have the user's IP and logins.
@@ -148,7 +146,7 @@ Row colours (to be set after checking a reference):
 
 ## Row invariants
 
-These hold for every row, at every save — not only at the final verification in §17. A row that breaks one of them is a bug in the worklist, not a finding about the manuscript.
+These hold for every row, at every save — not only at the final verification in §15. A row that breaks one of them is a bug in the worklist, not a finding about the manuscript.
 
 You do not have to check them by eye. **After every save, run the validator:**
 
@@ -341,7 +339,7 @@ Page numbers: unless that optional parser is installed (or `precise_pages`/`page
 PDFs larger than about 20 MB are served from Zotero's stored index rather than re-extracted; the response says so in `notice`. `page_range` and `query` still work, but `precise_pages` is skipped and `zotero_pdf_images` refuses the file, so there is no page image to look at. Scanned books are often this large. For them:
 - Settle the printed page from the running headers of the neighbouring pages (e.g. headers 21, 22, ?, 24 around the quotation put it on 23). A page number in the OCR text can itself be misread.
 - A difference the OCR cannot show, such as en dash against em dash or a lost diacritic, is not a "Quotation not verbatim" finding. Say in the description that it could not be checked.
-- If the page image matters and the book is on nb.no, fetch that one page through §15. Otherwise ask the user to look at the page in Zotero.
+- If the page image matters and the book is on nb.no, fetch that one page through §13. Otherwise ask the user to look at the page in Zotero.
 
 Note that a single Zotero item may contain multiple attachments (e.g. PDFs). `zotero_get_fulltext` selects one attachment automatically; if it does not contain what you are looking for, take the other attachment keys from the `zotero_get_item` children list and call `zotero_get_fulltext` with that attachment key as `item_key`.
 
@@ -433,8 +431,22 @@ Use the /eea-lex skill only for what EUR-Lex does not hold; the text of EU acts,
 
 Which source counts for each is in the eea-lex skill ("Checking a claim or quotation"). In the description column, name the EFTA source and its date (factsheet accessed, JCD list report date, annex version date, Art. 103 report date, translation copy). A `BLOCKED` challenge is not a missing source: use the skill's browser route. If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
 
-# 11) Check decisions from the EFTA Court
-For EFTA Court case law not found in Zotero, use the /efta-court skill. If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
+# 11) Check case law from international courts
+For case law not found in Zotero, use the skill for the court. (CJEU and General Court cases are in §9.)
+
+| Court | Skill | Note |
+|---|---|---|
+| EFTA Court | /efta-court | |
+| ECtHR | /hudoc | A Cloudflare challenge is not a missing source: switch to the skill's built-in-browser fallback, and never mark a row "source unavailable" because of a challenge |
+| ICJ and PCIJ | /icj | Judgment PDFs are read in the built-in browser |
+| ITLOS | /itlos | Awards of Annex VII tribunals (*Arctic Sunrise*, *South China Sea*) are not ITLOS decisions, and the skill does not have them |
+
+For every court:
+	- A case can have several decisions (jurisdiction or preliminary objections, provisional measures, merits, just satisfaction, Chamber and Grand Chamber). Check the one cited, by its date.
+	- Check quotations and pinpoints against the decision itself, not against a summary, press release or digest. If only a summary can be read, say so in the description.
+	- In a scanned decision, a mismatch that could be an OCR error is not a "Quotation not verbatim" finding until you have looked at the page.
+	- If the decision is the right one but its report reference (*I.C.J. Reports*, *ITLOS Reports*, *EFTA Ct. Rep.*, *ECHR*/*Reports*) cannot be confirmed, say so in the description instead of marking it as wrong.
+	- If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
 
 # 12) Check treaties
 Treaties found in Zotero (`statute` items, see §5) were handled there. For the rest, pick the appropriate tool from the list below — do not run them in a fixed order:
@@ -458,21 +470,7 @@ Check the text against the authentic language the manuscript quotes: a Norwegian
 
 Follow the skill's own rules when you read the Council database: empty cells in the ratification table inherit the agreement-level date (`*_inherited: true`) — report the inherited date as such, never as "not ratified"; the 7-digit ID does not encode the year, so never derive a year from it; and one record can bundle several instruments, so match against the manuscript by title, not by count.
 
-# 13) Check ICJ and ITLOS case law
-For ICJ (International Court of Justice) or PCIJ (Permanent Court of International Justice) case law, use the /icj skill.
-
-For ITLOS (International Tribunal for the Law of the Sea) case law not found in Zotero, use the /itlos skill:
-	- Check each pinpoint with `para <case no.> <paragraph>`, which also gives the printed *ITLOS Reports* page. Many cases have more than one decision (provisional measures, preliminary objections, merits): check the one cited, by its date.
-	- Quotations are checked against the decision itself, never against the Registry's Digest. The volumes up to about 2002 are scans: a mismatch that could be an OCR error is not a "Quotation not verbatim" finding until you have looked at the page in the PDF.
-	- Where the PDF prints no official citation, the *ITLOS Reports* year and first page can be checked in the Digest (`digest <case name>`, then `digest --page`). If neither has it, say so in the description instead of marking the citation as wrong.
-	- The awards of Annex VII tribunals (e.g. *Arctic Sunrise*, *Enrica Lexie*, *South China Sea*) are not ITLOS decisions, and the skill does not have them.
-
-If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
-
-# 14) Check ECtHR case law
-For ECtHR case law not found in Zotero, use the /hudoc skill. When its script reports a Cloudflare challenge, that is not a missing source: switch to the skill's built-in-browser fallback as its instructions describe, and never mark a row "source unavailable" because of a challenge. If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
-
-# 15) Check Norwegian books
+# 13) Check Norwegian books
 For Norwegian books not found in Zotero, use the /nbno skill to look for them at Nasjonalbiblioteket. In short:
 1. Find the item from the reference with nbno's `scripts/nb_search.py "<surname> <title word>" --year <year>` (open catalogue, no login). These are the *nbno* skill's scripts, not this one's: run them from nbno's own base directory, as that skill's instructions spell out (resolve it as the nbno skill describes) — a bare `scripts/…` path resolves against the working directory and will not be found. Take the hit whose year matches the reference — same title with other years are other editions, and a title beginning "Utdrag av …" is an excerpt. Never check against another edition than the one cited.
 2. Read the access class the search prints. `EVERYWHERE` is free; `NORWAY` (Bokhylla) needs a Norwegian IP — run nbno's `scripts/geo_check.py` if in doubt (its `route:` line sends Bokhylla/`NB` items through nbno's local route — that is the normal path, not a blocked source); `NB` (legal deposit) needs a FEIDE loan taken by the user in the built-in browser, as described in the nbno skill. If the item cannot be read with the access you have, tell the user what it would take before marking the row "source unavailable".
@@ -485,13 +483,13 @@ For Norwegian books not found in Zotero, use the /nbno skill to look for them at
 
 If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
 
-# 16) Sources not found with the tools
+# 14) Sources not found with the tools
 If you are unable to find a source after having gone through all the steps above (and used all the tools), enter "source unavailable" in the "checked" column. This applies in particular to non-Norwegian books, journal articles, working papers, and other literature where Zotero is the only available tool: if the item is not in Zotero, mark it "source unavailable". **Do not be afraid to do this – it is *very important* that you only check against *original sources* using *only* the tools defined above.**
 
 **Optional niche skills.** The same repo has skills for niche sources that are not part of kildesjekk and not required for it — currently /nem-vedtak (decisions of NEM, Den nasjonale forskningsetiske komité for medisin og helsefag). If "source unavailable" rows cite such a source, end the chat report with a short "Other tools" note: which rows, which skill, and that it can check them on request if installed (it is less tested with kildesjekk). Use it only when the user explicitly asks.
 
-# 17) Final verification
-Verify that no row has checked = "no". For any that remain, attempt one final lookup using the appropriate tool from §§5–15. If the source still cannot be retrieved, set checked = "source unavailable" and explain in description which tools were tried.
+# 15) Final verification
+Verify that no row has checked = "no". For any that remain, attempt one final lookup using the appropriate tool from §§5–13. If the source still cannot be retrieved, set checked = "source unavailable" and explain in description which tools were tried.
 
 At the very end, run the validator in its end-of-job mode:
 
