@@ -259,6 +259,7 @@ check("apostrophe hint", 'Rerun as "Tribunal_s"' in out, True)
 check("apostrophes match either way locally", it.excerpts(JUDGMENT, "Tribunal's")[0], 1)
 check("_ is a wildcard", it.excerpts(JUDGMENT, "Tribunal_s")[0], 1)
 check("a word divided at the line end", it.excerpts(JUDGMENT, "instituted proceedings")[0], 1)
+check("a hyphenated word divided at its hyphen", it.excerpts("1. A\n2. the non-\nappearance of\n3. C\n", "non-appearance")[0], 1)
 check("phrase across lines", it.excerpts(JUDGMENT, "due diligence")[0], 1)
 
 print("digest")
@@ -277,6 +278,8 @@ check("contents", it.digest_toc(en), [
     (6, "First Part – Summary of the Cases"), (7, "Case No. 1: M/V “SAIGA” (Saint Vincent and the Grenadines v. Guinea)"),
     (8, "Second Part – Excerpts of Jurisprudence"),
     (8, "2. Provisional measures of the Tribunal (article 290, paragraph 5, of the Convention)"), (9, "Index of Keywords")])
+check("a heading that runs on below its page number", it.digest_toc({5: "23. Good faith\n329\n(article 300)\n30. Legal effect of\n340\nresolutions\n\nIndex of Keywords 341\n"}),
+      [(329, "23. Good faith (article 300)"), (340, "30. Legal effect of resolutions"), (341, "Index of Keywords")])
 PAGES[it.DIGEST] = wrap('<p>The <a href="/fileadmin/digest.pdf">Digest</a></p>')
 it.fetch = lambda url, bulk=False: (Path("d.pdf"), DIGEST)
 out = run("digest", "due", "diligence")

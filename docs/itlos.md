@@ -43,10 +43,13 @@ How itlos.org behaves (probed 2026-12-15) and what was decided for the skill.
 
 ## Text
 
-- `pdftotext` in its default mode. With `-raw`, the poppler of the Cowork
-  sandbox (24.02) drops spaces between words in many of these PDFs (181 glued
-  words over 20 letters in the *Louisa* judgment, none in default mode). Xpdf's
-  `pdftotext`, which Git for Windows has, does not, so it did not show locally.
+- `pdftotext -layout`, with the alignment spaces removed. In the poppler of the
+  Cowork sandbox (24.02), `-raw` drops spaces between words in many of these
+  PDFs (181 glued words over 20 letters in the *Louisa* judgment), and the
+  default mode drops every hyphen at a line end, also in "non-appearance" (829
+  line-end hyphens in No. 23, none left). `-layout` does neither. Xpdf's
+  `pdftotext`, which Git for Windows has, behaves differently, so neither showed
+  locally.
 - A PDF can be part text, part scan (Order 2026/6 in No. 34: page 1 has text,
   the time limits are on scanned pages), hence `PAGES WITHOUT TEXT`.
 - The published PDFs carry the *ITLOS Reports* page in the

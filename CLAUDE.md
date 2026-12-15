@@ -324,10 +324,14 @@ the Cowork docs (claude.com/docs/cowork/guide/plugins) and test in Cowork.
   4.06 and behaves differently, so test extraction with poppler
   (github.com/oschwartz10612/poppler-windows has that version) before shipping.
   Learned with itlos, 2026-12-15 (`docs/itlos.md`):
-  - Use the default mode, not `-raw`, unless a parser needs the raw order:
-    poppler's `-raw` drops spaces between words with some fonts. efta-court,
-    eea-lex and nem-vedtak use `-raw`; five EFTA Court judgments showed no
-    such loss, the other two are not checked. Measure before changing either.
+  - Poppler's `-raw` drops spaces between words with some fonts, and its
+    default mode drops every hyphen at a line end, also in "non-profit".
+    `-layout` does neither, but indents and aligns with spaces. Measure all
+    three on a sample of the source's PDFs (glued words, line-end hyphens)
+    before choosing; for a new skill start with `-layout`.
+  - efta-court, eea-lex and nem-vedtak use `-raw`, and rightly so as far as
+    measured: no lost spaces in 18 EFTA Court judgments, 12 EEA texts and lists and 3
+    NEM decisions (2026-12-15).
   - Match labels loosely: "ffi" and "fi" can come out as a ligature character
     or as "fffĳi".
   - Check for text page by page: a PDF can be part text, part scan.

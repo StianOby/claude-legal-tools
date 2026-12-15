@@ -332,11 +332,14 @@ def download_brake(bulk: bool) -> None:
 
 
 def extract(pdf: Path) -> str:
-    """The text, each page ending in a form feed. Not -raw: poppler (which
-    Cowork has) then drops the spaces between words in many of these PDFs."""
+    """The text, each page ending in a form feed. With poppler (which Cowork
+    has) only -layout is faithful: -raw drops spaces between words in many of
+    these PDFs, and the default mode drops every hyphen at a line end, also in
+    "non-appearance". The spaces -layout indents and aligns with go."""
     if shutil.which("pdftotext"):
-        r = subprocess.run(["pdftotext", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, check=False)
-        return r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").translate(SPACES)
+        r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, check=False)
+        text = r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").translate(SPACES)
+        return re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)(?:^|(?<=\f)) +| +$", "", re.sub(r" {2,}", " ", text)))
     try:
         from pypdf import PdfReader  # type: ignore
     except ModuleNotFoundError:
@@ -566,8 +569,9 @@ _WILD = {"_": ".", "%": ".{0,200}?"}
 
 
 def query_regex(query: str) -> re.Pattern:
-    """The site's LIKE pattern, over norm()ed text."""
-    return re.compile("".join(_WILD.get(c, re.escape(c)) for c in norm(query)))
+    """The site's LIKE pattern, over normed() text, where a hyphen at a line
+    end is gone."""
+    return re.compile("".join("-?" if c == "-" else _WILD.get(c, re.escape(c)) for c in norm(query)))
 
 
 def normed(text: str) -> tuple[str, list[int]]:
@@ -803,12 +807,18 @@ def split_digest(text: str, lang: str) -> dict[int, str]:
     return out
 
 
+_HEADING = re.compile(r"(?i)(?:\d{1,2}|[IVX]+|[A-Z])\. |(?:cases?|affaires?) no|first |second |premi|deuxi|index")
+
+
 def digest_toc(pages: dict[int, str]) -> list[tuple[int, str]]:
     """[(printed page, heading)] from the table of contents (pages 2-5)."""
     out, buf = [], ""
     for line in "\n".join(pages.get(n, "") for n in range(2, 6)).split("\n"):
         line = line.strip()
         if not line or re.match(r"(?i)table (of|des) |page$", line):
+            continue
+        if not buf and out and not _HEADING.match(line):  # a long heading runs on below its page number
+            out[-1] = (out[-1][0], f"{out[-1][1]} {line}")
             continue
         buf = f"{buf} {line}".strip()
         m = re.fullmatch(r"(.*\S) (\d{1,3})", buf)
