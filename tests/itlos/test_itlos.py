@@ -201,6 +201,7 @@ check("past the end", it.para_text(JUDGMENT, 9, 9), "The last numbered paragraph
 check("OCR digits", [n for n, _ in it.paragraphs("l. A\n2. B\n3. C\n4. D\n5. E\n6. F\n7. G\n8. H\n9. I\n10. J\n1,1,. K\n1.2. L\n13. M\n")],
       list(range(1, 14)))
 check("no-break and tab separators", [n for n, _ in it.paragraphs("1. A\n2.\t\x07\nB\n3. C\n")], [1, 2, 3])
+check("French body marker", it.paragraphs("1. Obligation 5\n2. Autre 6\nrend l\u2019avis consultatif ci-apr\u00e8s :\n1. Par lettre\n2. B\n3. C\n")[0][1] > 40, True)
 check("unnumbered text", it.paragraphs("First.\nSecond.\n"), [])
 check("ranges", it.para_ranges("55, 57-58"), [(55, 55), (57, 58)])
 check("bad range", stops(lambda: it.para_ranges("x")) is not None, True)

@@ -66,6 +66,16 @@ Rules:
   account 2026-12-04, see anthropics/claude-code#95456). CI (`validate.yml` →
   `.github/scripts/check-plugin-versions.sh`) fails a PR or push where a
   plugin changed without a version change.
+- **New skills and significant updates are tested in Desktop before they are
+  merged** (maintainer, 2026-12-15): others rely on these skills, and a merge
+  to `main` reaches them at once. The routine: open the PR; make a `.zip` of
+  `plugins/<name>/skills/<name>/` (the release layout, from the PR's commit)
+  for manual install; write a Cowork test prompt; the maintainer runs it in
+  Desktop; fix bugs and imperfections on the same branch, with a new `.zip`
+  when the skill changed; merge only when the maintainer says so. Small fixes
+  and docs do not need this. `git archive` makes the `.zip` without caches or
+  CRLF: `git -c core.autocrlf=false archive --format=zip -o <out>.zip
+  HEAD:plugins/<name>/skills/<name>`.
 - Browser helpers pasted into a tab (`scripts/browser/*.js`: hudoc, lovdata-pro,
   eu-agreements-treaties, nbno, norges-traktater) carry `const HELPER_VERSION = '<plugin
   version>'`. Re-pasting the same version is a no-op; a tab still holding an

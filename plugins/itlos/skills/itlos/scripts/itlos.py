@@ -392,7 +392,7 @@ def printed_pages(text: str) -> list[int | None]:
 _OCR = str.maketrans("lIitL|OoSZB", "11111100528")
 _PARA = re.compile(r"^\s*([0-9lIitL|OoSZB]{1,3}|[0-9] [0-9]{1,2}|(?:1[.,] ?){1,2}[0-9]{1,2})[^\S\n]*[.,](?!\d)", re.M)
 _SKIP_COST = 0.15
-_BODY = re.compile(r"(?i)\b(?:the\s+following\s+(?:judgment|order|advisory)|(?:l.arr\S+t|l.ordonnance|l.avis\s+consultatif)\s+suivante?)\b[^.]{0,12}:")
+_BODY = re.compile(r"(?i)\b(?:the\s+following\s+(?:judgment|order|advisory)|(?:l.a\S{2,3}t|l.ordonnance|l.avis\s+consultatif)\s+(?:suivante?|ci-après))\b[^.]{0,12}:")
 
 
 def paragraphs(text: str) -> list[tuple[int, int]]:
