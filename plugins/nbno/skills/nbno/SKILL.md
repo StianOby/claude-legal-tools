@@ -170,15 +170,20 @@ app's requests **after the paste**, so **work on the item page**, not
    (`auth.md`, Fallback 3); `EVERYWHERE` items need no browser at all.
 3. **Session.** `await __nb.status()`. `loggedIn: true` → logged in.
    `loggedIn: null` means no signed request from the app since the paste,
-   **not** "logged out": follow its `note` (ask the user to search or open
-   the item in the app without reloading; turning pages does not help) and
-   call it again; still `null` → ask the user to log in.
+   **not** "logged out": reopen the item by an **in-app search**
+   and call it again; still `null` → ask the user to log in. (If the user
+   has already said they are logged out, ask for the login at once.)
+   **In-app search — do it yourself:** type the title and author in the
+   site's own search field, press Enter, click the hit that is the item.
+   Never `navigate` or reload: that wipes the helper. Opening the item takes
+   no loan; leave the loan dialog alone. Ask the user to do the search only
+   if you cannot.
    Not logged in → *"Logg inn på nb.no i browser-panelet (Feide). Si fra
    når du er inne."*, and in the same message: *"Ser du ikke panelet, trykk
    Ctrl+Shift+B (Mac: Cmd+Shift+B) i skrivebordsappen."* Block on this only
    for `NB` items. **Never type credentials or ask for them.** After the
    Feide login nb.no lands on its search page, not the item: paste the
-   helper there and ask the user to open the item from a search.
+   helper there, then open the item by an in-app search.
 4. **Classify.** `await __nb.access("<id>")` → classify on
    **`accessAllowedFrom` only** (`EVERYWHERE` open · `NORWAY` Bokhylla ·
    `NB` legal deposit: the user's loan). `viewability` and
@@ -192,8 +197,9 @@ app's requests **after the paste**, so **work on the item page**, not
    or click OK yourself** — the box is the user's declaration of research or
    documentation use, and OK takes one of the item's four licences in the
    user's name. `verified: false` (the app has
-   not read the item since the paste) → ask the user whether they hold the
-   loan, and take their word. Either way the download then gets
+   not read the item since the paste) → reopen it by an in-app search and
+   check again; still `false` → ask the user whether they hold the loan,
+   and take their word. Either way the download then gets
    `--loan-confirmed`.
 
 ---

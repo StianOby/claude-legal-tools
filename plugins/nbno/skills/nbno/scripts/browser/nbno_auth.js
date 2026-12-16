@@ -36,7 +36,7 @@
 // version already in the tab — pasted before a skill update — is replaced,
 // dropping its cache; the same version is left alone.
 (() => {
-  const HELPER_VERSION = '2.3.1';
+  const HELPER_VERSION = '2.3.2';
   if (window.__nb && window.__nb.VERSION === HELPER_VERSION) return;
 
   const ME = 'https://api.nb.no/me/v1';
@@ -186,10 +186,10 @@
       ['/items/', '/search', '/nbweb/'].some((p) => location.pathname.indexOf(p) === 0);
 
     const NOTHING_SEEN = 'No signed request from the app since the paste; not "logged out". ' +
-      'Ask the user to search or open the item in the app without reloading, then call ' +
-      'again. Still null: ask them to log in.';
+      'Open the item from a search in the site\'s own search field (no navigate or reload), ' +
+      'then call again. Still null: ask the user to log in.';
     const NOT_APP = 'Not on an nb.no item or search page: go to the item page, paste the ' +
-      'helper again, ask the user to do something in the app, then call again.';
+      'helper again, open the item from a search in the app, then call again.';
 
     // --- fetch -------------------------------------------------------------
 
@@ -282,8 +282,9 @@
         isPublicDomain: !!ai.isPublicDomain,
       };
       if (fromApp) out.seenMinutesAgo = minutesAgo(records[id].at);
-      else out.note = 'The app has not read this item since the paste. Ask the user whether ' +
-        'they hold the loan, or to reopen the item from the search results (no reload).';
+      else out.note = 'The app has not read this item since the paste. Reopen it from a ' +
+        'search in the app (no reload) and call again. If that fails, ask the user whether ' +
+        'they hold the loan.';
       return out;
     }
 
