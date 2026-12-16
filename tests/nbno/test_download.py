@@ -364,7 +364,24 @@ try:
 except ValueError as e:
     check("past the end names the canvas", "_0045" in str(e), True)
 
+print("printed pages by nb.no's labels")
+LABELS = ["-", "-", "-", "I", "II", "1", "2", "-", "3", "3", "4"]
+check("labels give the pages", zb.canvas_range_for_labels(LABELS, 1, 4), (6, 11))
+check("a page without a label is not guessed", zb.canvas_range_for_labels(LABELS, 1, 9), None)
+check("nor is a repeated one", zb.canvas_range_for_labels(LABELS, 3, 4), None)
+MANIFEST = {"sequences": [{"canvases": [{"@id": f"c{n}"} for n in range(1, 8)]}],
+            "structures": [{"label": "Framside", "canvases": ["c1"]}, {"label": "Tittelside", "canvases": ["c5"]}]}
+check("title page and its verso", zb.title_page_range(MANIFEST), (5, 6))
+check("no title page marked", zb.title_page_range({"sequences": MANIFEST["sequences"]}), None)
+TSV = "level\tpage\tblock\tpar\tline\tword\tleft\ttop\twidth\theight\tconf\ttext\n"
+check("only confident words count", zb.confident_words(
+    TSV + "".join("5\t1\t1\t1\t1\t1\t0\t0\t9\t9\t%s\t%s\n" % w
+                  for w in [("91.5", "folkerett"), ("12", "mønster"), ("95", "1"), ("-1", ""), ("80", "ære")])), 2)
+
 print("check_printed_pages: the [pages] line")
+real_has_text = zb.has_text
+text_on = {"a": True, "b": True}
+zb.has_text = lambda image, timeout=60.0: text_on[image]
 real_pn = zb.printed_numbers
 reads = {}
 zb.printed_numbers = lambda image, timeout=60.0: reads[image]
@@ -373,6 +390,13 @@ buf = io.StringIO()
 with redirect_stdout(buf):
     r = zb.check_printed_pages("a", "b", 27, 76)
 check("both found", (r["first"], r["last"], "checked:" in buf.getvalue()), (True, True, True))
+text_on["a"] = False
+buf = io.StringIO()
+with redirect_stdout(buf):
+    r = zb.check_printed_pages("a", "b", 27, 76)
+check("a number on a page without text does not count", (r["first"], "almost no readable text" in buf.getvalue(),
+                                                         "checked:" in buf.getvalue()), (False, True, False))
+text_on["a"] = True
 reads.update({"a": [2, 31], "b": [80]})
 buf = io.StringIO()
 with redirect_stdout(buf):
@@ -386,6 +410,7 @@ with redirect_stdout(buf):
     r = zb.check_printed_pages("a", "b", 27, 76)
 check("no tesseract: says so", (r["first"], "no tesseract" in buf.getvalue()), (None, True))
 zb.printed_numbers = real_pn
+zb.has_text = real_has_text
 real_which = zb.shutil.which
 zb.shutil.which = lambda name: None
 check("printed_numbers without tesseract", zb.printed_numbers("x.jpg"), None)

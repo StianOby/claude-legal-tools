@@ -72,7 +72,7 @@ python scripts/nb_search.py "Eckhoff Rettskildelære" --year 2001
 OUT=$(mktemp -d)   # scratch dir; copy the finished PDF to outputs afterwards
 python scripts/nb_download.py --id "digibok_2008051600041" --out "$OUT"
 
-# printed pages 5-6 (numbered canvases carry the page numbers; the download checks the first and last)
+# printed pages 5-6 (the download checks the first and last)
 python scripts/nb_download.py --id "digibok_2008051600041" --out "$OUT" --pages 5-6
 
 # specific canvas range (1-based manifest positions, covers included)
@@ -89,7 +89,8 @@ python scripts/nb_download.py --id "digibok_2014050705024" --out "$OUT" --loan-c
 | `--id <ID>` | Canonical nb.no ID or full URN (required) |
 | `--out <dir>` | Output directory for the PDF (required) |
 | `--loan-confirmed` | Legal-deposit items: you hold the digital loan |
-| `--pages A-B` [`--page-offset K`] | Printed pages, where canvas `_0027` is p. 27 (+ K); the file gets a `_p<A>-<B>` suffix |
+| `--pages A-B` | Printed pages, by the page numbers in nb.no's manifest; the file gets a `_p<A>-<B>` suffix. `--page-offset K` overrides them: canvas number = page + K |
+| `--title-page` | The title page and the page after it |
 | `--start N` / `--stop N` | Canvas range (1-based, inclusive); the file gets a `_c<N>-<M>` suffix |
 | `--size half\|full` | Half size (default, ~145 dpi on a book page) or the scan's own size |
 | `--keep-images` | Also keep the page images in `<out>/<basename>_images/` |
@@ -163,9 +164,8 @@ The key may itself contain underscores — newspaper issues are
 ## Page range and performance notes
 
 `--start`/`--stop` refer to positions in the item's IIIF manifest (1-based,
-covers included), not printed page numbers. On a first run, download
-canvases 1–7 and inspect the page footer to determine the offset between
-canvas numbers and printed pages.
+covers included), not printed page numbers. For printed pages use `--pages`,
+which goes by the page numbers in the manifest.
 
 In a Cowork bash session the bash timeout defaults to 120 s. Pass an
 explicit long timeout, but expect a call to be cut off at about 170 s

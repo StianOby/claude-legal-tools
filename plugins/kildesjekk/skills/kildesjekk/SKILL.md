@@ -35,7 +35,7 @@ Each step of the workflow is explained in detail below.
 
 Verify that you have access to all the relevant tools:
 	- MCP servers:
-		- zoteus MCP (Zotero; tools named `zotero_*`). Call `zotero_whoami` and confirm it reports the Zotero desktop app as reachable — reading PDFs depends on it. The tools are often deferred: load them all at once with one ToolSearch, query `zotero` and `max_results` 64, and go by the parameter names in the schemas that come back.
+		- zoteus MCP (Zotero; tools named `zotero_*`). Call `zotero_whoami` and confirm `localApi: true` (the Zotero desktop app answers) — reading PDFs depends on it. The tools are often deferred: load them all at once with one ToolSearch, query `zotero` and `max_results` 64, and go by the parameter names in the schemas that come back.
 		- eurlex MCP
 		- Claude Desktop's built-in browser (its tools are found with ToolSearch `Claude_Browser`; see **Browser tools** below).
 	- Skills:
@@ -58,7 +58,9 @@ Verify that you have access to all the relevant tools:
 	
 Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 and for the hudoc fallback in §11 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) and for nbno in §13 — and a manuscript without ICJ cases does not need /icj, nor one without ITLOS cases /itlos. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
 
-**Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§13) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: call `device_request_folder_access` with no path first, so that they can pick it themselves. Only if that call fails, ask which folder (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder") and request exactly that one. Once the references are extracted (below), stop and explain if a missing tool is needed by a category that actually occurs — say which rows it affects — and suggest a solution (a way to get the missing tool, never a substitute source). If nothing in the manuscript needs the missing tool, note it in your reply and continue. All skills mentioned are available in this GitHub repo: https://github.com/StianOby/claude-legal-tools. The MCP servers can be found here: zoteus MCP: https://github.com/oscardvs/zoteus — eurlex MCP: https://github.com/Honeyfield-Org/eurlex-mcp-server
+**Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§13) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: call `device_request_folder_access` with no path first, so that they can pick it themselves. Only if that call fails, ask which folder (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder") and request exactly that one.
+
+Once the references are extracted (below), stop and explain if a missing tool is needed by a category that actually occurs — say which rows it affects — and suggest a solution (a way to get the missing tool, never a substitute source). If nothing in the manuscript needs the missing tool, note it in your reply and continue. All skills mentioned are available in this GitHub repo: https://github.com/StianOby/claude-legal-tools. The MCP servers can be found here: zoteus MCP: https://github.com/oscardvs/zoteus — eurlex MCP: https://github.com/Honeyfield-Org/eurlex-mcp-server
 
 Throughout these instructions, **`{SKILL_DIR}`** means this skill's directory — substitute it when you run one of this skill's scripts. Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it. Use the printed path literally in later commands:
 ```bash
@@ -134,11 +136,11 @@ For the purposes of this source check, a "reference" is any pointer in the text 
 
 **Provisions in the main text.** Every mention of a numbered provision of a statute, treaty or other instrument in the running text ("VCLT artikkel 31(3)(b)", or "artikkel 31(1)" where the instrument is clear from the context) is a reference with its own row, also when the same provision is mentioned again later. Many of these rows can be checked together: see "Rows with the same check" in §3. A case, book or instrument that the text only names, and whose reference stands in the note, gets no second row.
 
-**Several references in one note.** Each source gets its own row; several numbers or reports of one decision are one reference. Copy each reference as printed, DOI included.
+**Several references in one note.** Each source gets its own row; several numbers or reports of one decision are one reference. Copy each reference as printed, DOI included, and add nothing to it (no Zotero key, no summary of the claim): keys belong in the source column. The exceptions are the full form after ` | ` for a chain reference, and, for a main-text row, a few words of the claim in brackets when the same provision has several rows in one section. Leave `[fn N]` markers out of quoted text.
 
 **Commentary in notes.** A sentence that points to no source gets no row. A sentence about the source cited beside it ("Setningen er siden gjentatt i en rekke dommer") is part of what that source must support: check it on that source's row. "Se punkt 2 ovenfor" is a cross-reference and gets a row (§4). A note with no reference at all gets no row; list the numbers of those notes when you report the totals, so that the user can see that they were read and not missed.
 
-**Which row a quotation goes on.** Every real quotation goes on a row, also when more words, or another sentence, stand between it and the note. Titles, and terms merely set in quotation marks, are not quotations.
+**Which row a quotation goes on.** Every real quotation goes on a row, also when more words, or another sentence, stand between it and the note. Titles, and terms merely set in quotation marks, are not quotations. A term that the text says a source uses ("i norsk juridisk litteratur også omtalt som «alminnelige rettsgrunnsetninger»") is one: check that the source uses it.
 	1. If the text or the note shows which source is quoted, put it on that row.
 	2. If a note with several references does not show it, put it on the first one.
 	3. If it is not in that source, check the other sources in the same note before you report anything. If it is in one of them, move it to that row (`worklist.py move-quote`, §2), and check both rows. If it is in none of them, report the discrepancy on the first one; if one of them could not be read, say so in the description.
@@ -155,9 +157,14 @@ Short forms are often used in the notes, particularly for literature references.
 For chain references (ibid./op.cit./same work p. X), follow the chain back to the full reference in order to identify the source you are to look up. Write both what is actually stated in the reference (e.g. ibid.) and the full reference (e.g. Smith 1962 p. 149) in the "reference" column, separated by |. If the chain cannot be resolved unambiguously (e.g. multiple preceding references could be the antecedent of ibid.), record both candidates in the reference column separated by |, set discrepancy = yes, use the "Ambiguous reference" label, and flag this in the description column.
 
 # 2) Worklist and output initialization
-Create an .xlsx file, and save it in the working directory. File name: Kildesjekk_<documentname>.xlsx The <documentname> placeholder in the file name must match the Document name value in the Metadata sheet.
+Write the extracted references to a JSON file, in the order of the rows, and let the bundled script make the worklist in the working directory (`pip install -c {SKILL_DIR}/scripts/requirements.txt openpyxl` first if the sandbox lacks it: the pinned version). The <documentname> in the file name is the manuscript's file name without its extension.
 
-Write the file with Python and `openpyxl` (`pip install -c {SKILL_DIR}/scripts/requirements.txt openpyxl` if the sandbox lacks it: the pinned version); set row colours with `PatternFill(fill_type="solid", start_color=...)` on every cell of the row. Always write to a temporary file and rename it over the worklist, so a failed save never destroys the previous state.
+```bash
+python {SKILL_DIR}/scripts/worklist.py init Kildesjekk_<documentname>.xlsx --from rows.json --document "<manuscript file name>"
+python {SKILL_DIR}/scripts/worklist.py add Kildesjekk_<documentname>.xlsx --from late.json --after 12b
+```
+
+`rows.json` is `[{"key": "12a", "reference": "…", "quoted": "«…»"}, …]` (`quoted` only where there is a quotation; see the columns below). `init` also makes the Metadata sheet with its counts, and refuses repeated keys. `add` inserts references you find later and corrects the counts.
 
 **Fill in results only with the bundled script,** never with code of your own that writes to column numbers: that has overwritten references and quotations without any error.
 
@@ -167,7 +174,7 @@ python {SKILL_DIR}/scripts/worklist.py update Kildesjekk_<documentname>.xlsx --f
 python {SKILL_DIR}/scripts/worklist.py move-quote Kildesjekk_<documentname>.xlsx 38a 38b --text "«as a whole»"
 ```
 
-`update` writes the whole result of a check (`--checked`, `--discrepancy`, `--type`, `--severity`, `--description`, `--source`; what you leave out becomes empty), colours the row, saves, and validates the file. It cannot change the reference or the quoted text. For several results, or text with quotation marks in it, write a JSON file: `[{"key": "12a", "checked": "yes", "discrepancy": "no", "source": "…"}, {"keys": ["19b", "20"], …}]`. If anything is wrong with one result, nothing is saved, and the message says why. `move-quote` sets both rows back to checked = no.
+`update` writes the whole result of a check (`--checked`, `--discrepancy`, `--type`, `--severity`, `--description`, `--source`; what you leave out becomes empty), colours the row, saves, and validates the file. It cannot change the reference or the quoted text. For several results, or text with quotation marks in it, write a JSON file: `[{"key": "12a", "checked": "yes", "discrepancy": "no", "source": "…"}, {"keys": ["19b", "20"], …}]`. A result that breaks a rule is refused and its rows are left as they were; the others are saved. Read the `REFUSED` lines, correct those results and send them again. `move-quote` sets both rows back to checked = no.
 
 This .xlsx file will serve as both your final output and your worklist. Include the following columns in the .xlsx file:
 
@@ -235,7 +242,17 @@ In addition to the main worksheet, create a second worksheet named "Metadata" in
 - `Footnote references` | the count of references found in footnotes
 - `Main-text references` | the count of references found in the main text, bibliography entries included
 
-Fill in the Metadata sheet immediately after extracting all references from the text, before you start populating rows in the main worksheet. Report the totals to the user, then go straight on to the source check (steps 3 onwards) without waiting for a reply.
+`worklist.py init` fills in the Metadata sheet. Report the totals to the user, and then go through "Ask for everything at once" below before you start on §4.
+
+## Ask for everything at once
+A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide:
+	1. **Connected folder:** needed if there are rows for Norwegian statutes, government documents or Norwegian books (**Local shell**, §1).
+	2. **Quick lookup in Zotero** (§5, "Finding the item"), only for the Norwegian books and the ICJ decisions after 16 October 2023: is the item there, with a PDF? Do not read or check anything yet.
+	3. **Books that are not there:** look them up with nbno's `nb_search.py` (§13), and note those that need a loan (`NB`).
+	4. **ICJ decisions that are not there:** find the links to download (§11).
+	5. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
+
+Ask for all of it in one message, with the rows each item concerns; if nothing is needed, go straight on. A loan is short, so ask the user when it suits them to take it, and do those books first in §13, rather than having them take it now. Wait for the answer about the folder. For the rest, go on at once with every row that does not depend on the answer. A need can still turn up later (a Zotero PDF that proves to be only an excerpt): finish the steps that can be done without the user, then ask.
 
 ## The "footnote no./location in text" column
 **This column is the row's unique key.** Every row must have a different value, and you will use that value to find the row again when you fill in a result. If two rows share a location string, an update meant for one of them will silently land on the other — or on neither — so a duplicate is never acceptable, however natural it looks to describe seven references with the same words.
@@ -323,11 +340,11 @@ For all references without a direct quote, you must:
 		- "Uncertain": The source is difficult to interpret, or requires academic judgement. -> Usually medium severity. If you are in doubt about severity in cases of "uncertain", write "assessment uncertain" explicitly in the "description" column.
 
 For references without a pinpoint (page, section, or paragraph), you must:
-	- Check that the cited work exists, is correctly identified (author, title, year, edition), and is broadly relevant to the surrounding claim.
+	- Check that the cited work exists, is correctly identified (author, title, year, edition), and is broadly relevant to the surrounding claim. This takes the work itself: its title page, and enough of its text (contents, introduction, or the part that deals with the point) to judge relevance. If you only have a catalogue record, a publisher's web page or a chapter that does not bear on the claim, the row is "source unavailable"; say in the description what the record confirmed.
 	- If the surrounding claim is sharp enough that pinpoint support would normally be expected, set discrepancy = yes with type "Weak support" or "Wrong source" depending on the case, and explain in the description.
 
 ## Rows with the same check
-Many rows repeat a check already done. When source, pinpoint, quotation **and** the claim to be supported are all the same, check once and give every such row the result in one command (`update FILE 19b 20 …`). Look for them before you start on a source, and take all rows that cite the same source together, so that it is opened once. If the source and pinpoint are the same but the claim or the quotation differs, you need not open the source again, but judge each row on its own and write its own result.
+Many rows repeat a check already done. When source, pinpoint, quotation **and** the claim to be supported are all the same, check once and give every such row the result in one command (`update FILE 19b 20 …`). Look for them before you start on a source, and take all rows that cite the same source together, so that it is opened once. If the source and pinpoint are the same but the claim or the quotation differs, you need not open the source again, but judge each row on its own and write its own result, with a description that speaks to that row's claim. "The provision exists and says what the text describes" on seven different claims is not a check of any of them: the question is whether the provision supports what *this* sentence says about it (that it states "én sammenhengende regel", that it is not exhaustive). The validator prints a note when one description stands on several different references.
 
 ## Flagging
 Identify all errors or inaccuracies. Feel free to mark uncertain assessments explicitly, so that the user can see the difference between, for example, "this is an obvious discrepancy" and "I think the support is weak here, but you should read it yourself".
@@ -363,7 +380,7 @@ All tools are called against the personal library; do not pass `library_type` or
 ## Finding the item
 **When the manuscript gives the key** (a `zotero: KEY` line, §1), call `zotero_get_item` on it directly instead of searching, and compare the item with the note as printed. If the key is not in the library (a co-author's, or `(group N)`), search as below.
 
-Otherwise search with `zotero_search_items`, **one call at a time, never several in parallel**: parallel searches on the desktop app slow each other down until they time out (a Cowork test, 2026-12-02: four parallel searches timed out at 25 s, each answered when rerun alone). Put the most distinctive part of the reference in `q` (author surname plus a title word, a case number, a citation number). Every space-separated word in `q` must match. The default `qmode` matches title, creators and year; when that finds nothing, Zoteus automatically retries in `fields` mode (every field, tag and note, no PDF text) and then, if still empty, in `everything` mode (also the PDF text), and marks the response `broadened: true`. For an identifier (a case number, a bill's number and session) pin `qmode: "fields"`: it takes under a second, also on a miss, where `everything` takes seconds and can time out. Use `everything` only to search the PDF text on purpose. Narrow with `itemType` when the category is known (e.g. `case`, `book`, `journalArticle`, `bookSection`) and use `response_format: "detailed"` when you need to disambiguate between similar hits.
+Otherwise search with `zotero_search_items`, **one call at a time when the search reaches PDF text** (`qmode: "everything"`, or the default mode, which falls back to it on a miss): such searches in parallel slow each other down until they time out. Searches pinned to `qmode: "fields"` and `zotero_get_fulltext` calls can run in parallel, a few at a time. Put the most distinctive part of the reference in `q` (author surname plus a title word, a case number, a citation number). Every space-separated word in `q` must match. The default `qmode` matches title, creators and year; when that finds nothing, Zoteus automatically retries in `fields` mode (every field, tag and note, no PDF text) and then, if still empty, in `everything` mode (also the PDF text), and marks the response `broadened: true`. For an identifier (a case number, a bill's number and session) pin `qmode: "fields"`: it takes under a second, also on a miss, where `everything` takes seconds and can time out. Use `everything` only to search the PDF text on purpose. Narrow with `itemType` when the category is known (e.g. `case`, `book`, `journalArticle`, `bookSection`) and use `response_format: "detailed"` when you need to disambiguate between similar hits.
 
 Two things to know about the `itemType` filter:
 - Matches inside the PDF text are returned as the *attachment* item, not its parent. An `itemType` filter therefore hides them. When you need a hit from inside the text, search without `itemType`, then call `zotero_get_item` on the attachment key and follow its `parentItem` to the record.
@@ -375,7 +392,9 @@ For case law, the default quick search matches only the "Case name" field. The c
 
 Item types used in the library: judgments are `case`; Norwegian preparatory works are `bill` (preferred) or `report` depending on how they were entered (see §7); treaties are `statute` with "type: treaty" in the Extra field; literature is `book`, `bookSection`, `journalArticle` or `thesis`. Treaty numbers sit in `publicLawNumber` ("ETS No. 5"), in `code`/`codeNumber` ("UNTS" 1833) or, for agreements published in the Official Journal, in `code`/`codeNumber`/`pages` ("OJ 2001 L" 93 "40-47"): search them with `qmode: "fields"`.
 
-Confirm every hit with `zotero_get_item` (`item_key`, `include_children: true`). This returns the full record (all bibliographic fields) plus the child attachments and notes. Check author, title, year and edition against the reference before reading, and note the attachment keys.
+Confirm every hit with `zotero_get_item` (`item_key`, `include_children: true`). This returns the full record (all bibliographic fields) plus the child attachments and notes. Check author, title, year and edition against the reference before reading, and note the attachment keys. The answer is long: to check the bibliographic details of many items (a whole bibliography, or all `zotero:` keys), call `zotero_export` once with `format: "csv"` and the list in `item_keys`, and use `zotero_get_item` only where you need the attachments.
+
+Check too that the attachment is the document the record describes, from its first page: a record for a judgment can hold only a separate opinion, and a record for a book only one chapter.
 
 ## Reading the source
 Read the text with `zotero_get_fulltext`. Passing the parent `item_key` resolves the item's best PDF (or EPUB) automatically. Useful parameters:
@@ -393,9 +412,12 @@ Page numbers: unless that optional parser is installed (or `precise_pages`/`page
 - To verify a quotation: `query` with a distinctive phrase, note `pageApprox`, read a `page_range` around it, confirm the text verbatim, and take the printed page number from the header.
 
 PDFs larger than about 20 MB are served from Zotero's stored index rather than re-extracted; the response says so in `notice`. `page_range` and `query` still work, but `precise_pages` is skipped and `zotero_pdf_images` refuses the file, so there is no page image to look at. Scanned books are often this large. For them:
+- `page_range` is approximate here too: what comes back can be several pages off. Ask for a wider span at once (the expected page ± 4) instead of stepping one page at a time.
 - Settle the printed page from the running headers of the neighbouring pages (e.g. headers 21, 22, ?, 24 around the quotation put it on 23). A page number in the OCR text can itself be misread.
 - A difference the OCR cannot show, such as en dash against em dash or a lost diacritic, is not a "Quotation not verbatim" finding. Say in the description that it could not be checked.
 - If the page image matters and the book is on nb.no, fetch that one page through §13. Otherwise ask the user to look at the page in Zotero.
+
+If the printed page cannot be established from the copy at all, do not leave the row green: "Assessment uncertain", low, unless there is a more serious discrepancy.
 
 Note that a single Zotero item may contain multiple attachments (e.g. PDFs). `zotero_get_fulltext` selects one attachment automatically; if it does not contain what you are looking for, take the other attachment keys from the `zotero_get_item` children list and call `zotero_get_fulltext` with that attachment key as `item_key`.
 
@@ -405,7 +427,7 @@ Certain Zotero items, notably some monographs, will only have a single PDF attac
 
 ## Semantic search (secondary)
 `zotero_semantic_search` searches by meaning and, if the user has built a full-text index, also inside PDF bodies. Not every user has built this index, so:
-- Always call it with `auto_build: false`. If it reports an empty or missing index, skip it — do not start an index build.
+- If it reports an empty or missing index, skip it — do not start an index build (`zotero_index`).
 - Use it only after the metadata search in "Finding the item" has been tried: to find a quotation whose reference appears to be wrong (candidate for "Wrong source" or "Wrong page/section/paragraph"), or when a work you would expect to be in the library did not surface by title/creator.
 - Hits may come with only a key, snippet and score. Identify each hit with `zotero_get_item` before doing anything else with it.
 - A semantic hit is a lead, never a verification. Always open the record with `zotero_get_item` and read the passage with `zotero_get_fulltext` before filling in the worklist.
@@ -531,8 +553,8 @@ Follow the skill's own rules when you read the Council database: empty cells in 
 For Norwegian books not found in Zotero, use the /nbno skill to look for them at Nasjonalbiblioteket. In short:
 1. Find the item from the reference with nbno's `scripts/nb_search.py "<surname> <title word>" --year <year>` (open catalogue, no login). These are the *nbno* skill's scripts, not this one's: run them from nbno's own base directory, as that skill's instructions spell out (resolve it as the nbno skill describes) — a bare `scripts/…` path resolves against the working directory and will not be found. Take the hit whose year matches the reference — same title with other years are other editions, and a title beginning "Utdrag av …" is an excerpt. Never check against another edition than the one cited.
 2. Read the access class the search prints. `EVERYWHERE` is free; `NORWAY` (Bokhylla) needs a Norwegian IP — run nbno's `scripts/geo_check.py` if in doubt (its `route:` line sends Bokhylla/`NB` items through nbno's local route — that is the normal path, not a blocked source); `NB` (legal deposit) needs a FEIDE loan taken by the user in the built-in browser, as described in the nbno skill. If the item cannot be read with the access you have, tell the user what it would take before marking the row "source unavailable".
-3. Fetch only the pages you need with `--start`/`--stop` (canvas numbers, which are not printed page numbers: download a few canvases first to find the offset), then read them as described in nbno's `reading-ocr.md`. Use the printed pagination in the worklist.
-4. **Local route:** the PDF is made on the user's computer and lands in `<connected folder>/nbno/<id>/`; the cloud side sees it only after `device_stage_files`, so read it where it is. Make it with a text layer (`zotero_book.py --start N --stop M`, which OCRs with Tesseract) and read the text in the same local shell, printing it page by page:
+3. Fetch only the pages you need: `--pages A-B` for the cited printed pages, and `--title-page` for the title page and its verso when the edition, year or publisher has to be checked. Both go by nb.no's own page numbers, so there is no offset to find first; heed the `[pages]` line. Then read them as described in nbno's `reading-ocr.md`. Use the printed pagination in the worklist.
+4. **Local route:** the PDF is made on the user's computer and lands in `<connected folder>/nbno/<id>/`; the cloud side sees it only after `device_stage_files`, so read it where it is. Make it with a text layer (`zotero_book.py --pages A-B`, which OCRs with Tesseract) and read the text in the same local shell, printing it page by page:
    ```bash
    test -f <dir>/.ready || exit 4; PY=$(bash <dir>/scripts/local_python.sh <dir> || command -v python3); "$PY" -m pip install --quiet --no-cache-dir --target <dir>/pylib -c <dir>/scripts/requirements.txt pypdf && PYTHONPATH=<dir>/pylib "$PY" -c "import sys, pypdf; [print('--- PDF page', i + 1, chr(10) + (pg.extract_text() or '')) for i, pg in enumerate(pypdf.PdfReader(sys.argv[1]).pages)]" "<pdf>"
    ```
@@ -577,8 +599,10 @@ Then check by hand the two things no script can see:
 	- That every non-blank quoted text was really compared verbatim against the source — not merely that the column is filled in.
 	- That every "checked = yes" rests on a source you actually opened, never on a citation of it in another work (§3).
 
-Correct any errors and shortcomings found by the checks above. Report in the chat what was corrected, and provide the following statistics both in the chat and as new rows in the Metadata sheet (the validator prints the first three; take them from its output rather than counting by hand):
-	- total references
-	- number of checked = yes and number of checked = source unavailable (the no count must be 0)
-	- total discrepancies, broken down by severity (high / medium / low)
-	- total discrepancies, broken down by type (using the labels in §2)
+Correct any errors and shortcomings found by the checks above, and report in the chat what was corrected. Then close the worklist:
+
+```
+python {SKILL_DIR}/scripts/worklist.py finish Kildesjekk_<documentname>.xlsx
+```
+
+It validates once more, writes the statistics to the Metadata sheet and prints them. Give them in the chat as well: total references, checked = yes, source unavailable, and discrepancies by severity and by type.
