@@ -35,7 +35,7 @@ Each step of the workflow is explained in detail below.
 
 Verify that you have access to all the relevant tools:
 	- MCP servers:
-		- zoteus MCP (Zotero; tools named `zotero_*`). Call `zotero_whoami` and confirm it reports the Zotero desktop app as reachable — reading PDFs depends on it.
+		- zoteus MCP (Zotero; tools named `zotero_*`). Call `zotero_whoami` and confirm it reports the Zotero desktop app as reachable — reading PDFs depends on it. The tools are often deferred: load them all at once with one ToolSearch, query `zotero` and `max_results` 64, and go by the parameter names in the schemas that come back.
 		- eurlex MCP
 		- Claude Desktop's built-in browser (its tools are found with ToolSearch `Claude_Browser`; see **Browser tools** below).
 	- Skills:
@@ -58,13 +58,13 @@ Verify that you have access to all the relevant tools:
 	
 Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 and for the hudoc fallback in §11 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) and for nbno in §13 — and a manuscript without ICJ cases does not need /icj, nor one without ITLOS cases /itlos. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
 
-**Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§13) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: if `device_request_folder_access` can be called without a path and lets the user pick, do that; otherwise ask which folder first (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder"), then request exactly that one. Once the references are extracted (below), stop and explain if a missing tool is needed by a category that actually occurs — say which rows it affects — and suggest a solution (a way to get the missing tool, never a substitute source). If nothing in the manuscript needs the missing tool, note it in your reply and continue. All skills mentioned are available in this GitHub repo: https://github.com/StianOby/claude-legal-tools. The MCP servers can be found here: zoteus MCP: https://github.com/oscardvs/zoteus — eurlex MCP: https://github.com/Honeyfield-Org/eurlex-mcp-server
+**Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§13) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: call `device_request_folder_access` with no path first, so that they can pick it themselves. Only if that call fails, ask which folder (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder") and request exactly that one. Once the references are extracted (below), stop and explain if a missing tool is needed by a category that actually occurs — say which rows it affects — and suggest a solution (a way to get the missing tool, never a substitute source). If nothing in the manuscript needs the missing tool, note it in your reply and continue. All skills mentioned are available in this GitHub repo: https://github.com/StianOby/claude-legal-tools. The MCP servers can be found here: zoteus MCP: https://github.com/oscardvs/zoteus — eurlex MCP: https://github.com/Honeyfield-Org/eurlex-mcp-server
 
 Throughout these instructions, **`{SKILL_DIR}`** means this skill's directory — substitute it when you run one of this skill's scripts. Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it. Use the printed path literally in later commands:
 ```bash
 for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/kildesjekk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/kildesjekk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
-This skill ships two: `scripts/worklist.py`, the worklist validator used in §2 and §16 (it needs `openpyxl`, which you will be installing anyway to write the worklist), and `scripts/new_editions.py`, used in §15.
+This skill ships three: `scripts/word_manuscript.py`, which reads a Word manuscript (below); `scripts/worklist.py`, which fills in and validates the worklist (§2, §16; it needs `openpyxl`, which you will be installing anyway); and `scripts/new_editions.py`, used in §15.
 
 **Browser tools.** The built-in browser's tool prefix differs by environment (`mcp__Claude_Browser__…` in local
 Cowork, `mcp__remote-devices__Claude_Browser__…` in cloud Cowork). They are often deferred: run one ToolSearch with
@@ -78,7 +78,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 
 | Step | Runs in |
 |---|---|
-| `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
+| `scripts/word_manuscript.py`, `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
 | Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
@@ -95,21 +95,60 @@ sure to have the user's IP and logins.
 expected, not a missing source: each skill then switches route by itself (table above). Never mark a row "source
 unavailable" because of a 405 or a geo 403; only if the skill's own route also fails (no local shell or no connected
 folder — tell the user what it would take).
-Save the finished worklist in the outputs directory (`/mnt/user-data/outputs`) and give it to the user with `SendUserFile`. Never suggest a VPN.
+Never suggest a VPN.
+
+**Where the worklist lives.** The working copy is in the cloud sandbox, in `/mnt/user-data/outputs` (the "working directory" below), where the scripts run. Make every change there, never in a copy on the user's computer. The sandbox is gone when the session ends, so hand over a copy at the end of every step and whenever you stop:
+	- manuscript in a connected folder: copy the worklist to the same folder with `device_commit_files` (ToolSearch `select:mcp__remote-devices__device_commit_files,mcp__remote-devices__device_stage_files`). If that fails because the file is open in Excel, ask the user to close it;
+	- otherwise, and always when the check is finished: `SendUserFile`.
+
+A manuscript or worklist that the user says is on their computer is in the connected folder: look there first, not in the sandbox, and bring it over with `device_stage_files`.
 
 Ask for the manuscript if not already provided. Any format you can read will do: PDF, DOCX, ODT, Markdown, Typst, LaTeX, plain text. A source file (Markdown, Typst, LaTeX) needs two things the compiled document would give:
 	- footnotes carry no printed number: number them in order of appearance, the way the compiled document does (watch for numbering restarted per chapter);
 	- citations by key resolve only through the bibliography file (`.bib`, `.yml`) and the citation style: ask for the bibliography file. If the user has the compiled PDF, ask for that too and take footnote numbers, pages and the printed form of each reference from it.
 
-If a worklist file (Kildesjekk_<documentname>.xlsx) already exists in the working directory, open the existing file and resume from it; do not overwrite. Before resuming, report current status counts (yes / no / source unavailable) and the next step that has un-checked rows, and confirm with the user before continuing. Derive <documentname> from the filename of the document you have just been given (without the extension) before checking for an existing worklist.
+If a worklist file (Kildesjekk_<documentname>.xlsx) already exists in the working directory, in the manuscript's folder or among the user's uploads, copy it to the working directory, and resume from it; do not start a new one. Before resuming, report current status counts (yes / no / source unavailable) and the next step that has un-checked rows, and confirm with the user before continuing. Derive <documentname> from the filename of the document you have just been given (without the extension) before checking for an existing worklist.
 
 Open the manuscript and extract all references from the text. Most references are in footnotes, but some references may appear in the main text. There will likely be references to not only literature, but also to legal sources such as cases, legislation, preparatory works, treaties, and so on.
+
+## Reading a Word manuscript (.docx)
+
+Use the bundled script rather than pandoc, which loses the heading numbers Word draws:
+
+```bash
+python {SKILL_DIR}/scripts/word_manuscript.py text <manuscript.docx> -o manuscript.md
+python {SKILL_DIR}/scripts/word_manuscript.py quotes <manuscript.docx>
+```
+
+`text` gives headings and lists with their numbers, italics and bold as `*…*` and `**…**`, and each footnote right below its paragraph as `[fn N]`, N as printed (`[en N]` for an endnote). Block quotations start with `> `. `quotes` lists every passage in quotation marks and every block quotation, with the note that follows. Pass on to the user any `NOTE:` that affects the check. Two kinds of line are not in the manuscript's text; they come from Word's hidden fields:
+	- `zotero: KEY | author, title (year) | page N`: the citation was inserted with Zotero, and KEY is the item's key. Use it in §5. It shows what the author meant to cite, not that the printed note is right: the note may have been edited by hand.
+	- `cross-reference: "2.3" -> 2.3. Heading`: where a Word cross-reference points. Use it in §4.
+
+Read the whole text yourself and split it into references as you read. Do not split notes with a script of your own (on `;`, "Se også", "og"): that breaks lists of numbers belonging to one source (`WT/DS8/AB/R; WT/DS10/AB/R`) and author pairs, and misses new phrasings.
+
+## What gets a row
 
 Some references are accompanied by quotations. There will often be many quotations, and they may be found either in the main text or in the footnotes. Quotations may be as short as one or two words, but they may also consist of full sentences.
 
 For the purposes of this source check, a "reference" is any pointer in the text to an external source (a published work, court decision, statute, regulation, treaty, preparatory work, or similar) that can in principle be looked up. A "reference" may also be a cross-reference to another part of the same manuscript (e.g. "see footnote 3 above", "see chapter 2", "see section 4.3"). A pointer to an external source without any pinpoint (e.g. "see also Smith (1962)" with no page) is still a reference and should be extracted.
 
+**Provisions in the main text.** Every mention of a numbered provision of a statute, treaty or other instrument in the running text ("VCLT artikkel 31(3)(b)", or "artikkel 31(1)" where the instrument is clear from the context) is a reference with its own row, also when the same provision is mentioned again later. Many of these rows can be checked together: see "Rows with the same check" in §3. A case, book or instrument that the text only names, and whose reference stands in the note, gets no second row.
+
+**Several references in one note.** Each source gets its own row; several numbers or reports of one decision are one reference. Copy each reference as printed, DOI included.
+
+**Commentary in notes.** A sentence that points to no source gets no row. A sentence about the source cited beside it ("Setningen er siden gjentatt i en rekke dommer") is part of what that source must support: check it on that source's row. "Se punkt 2 ovenfor" is a cross-reference and gets a row (§4). A note with no reference at all gets no row; list the numbers of those notes when you report the totals, so that the user can see that they were read and not missed.
+
+**Which row a quotation goes on.** Every real quotation goes on a row, also when more words, or another sentence, stand between it and the note. Titles, and terms merely set in quotation marks, are not quotations.
+	1. If the text or the note shows which source is quoted, put it on that row.
+	2. If a note with several references does not show it, put it on the first one.
+	3. If it is not in that source, check the other sources in the same note before you report anything. If it is in one of them, move it to that row (`worklist.py move-quote`, §2), and check both rows. If it is in none of them, report the discrepancy on the first one; if one of them could not be read, say so in the description.
+	4. If no note gives the source, put it on the row of the main-text reference it comes from ("etter VCLT artikkel 31 skal en traktat tolkes «in good faith»").
+
+If no source is given anywhere for a real quotation, give it a row keyed to its place in the main text, with "(no source given)" as the reference, and treat it as checked = yes, "Ambiguous reference", with "Manuscript" as the source consulted. Separate several quotations on one row with ` | `.
+
 Short forms are often used in the notes, particularly for literature references. They may e.g. look like this: Smith (1962). For such short references, cross-check against the bibliography at the end of the text to find the full bibliographic information for all literature references. If the short form is ambiguous against the bibliography, set discrepancy = yes, use the label "Ambiguous reference" in the type-of-discrepancy column, and explain in the description column rather than guessing.
+
+**No bibliography** (common for a book chapter): resolve a short form from the full citation where the work is first cited in the notes, then from a `zotero:` line on the same note, then by searching Zotero for author and year. Say in the description how it was resolved if it was not from the notes. Do not use the labels "Missing from bibliography" and "Uncited entry" at all; a short form that is never cited in full in the manuscript is mentioned once in the chat, not flagged row by row, unless it cannot be resolved ("Ambiguous reference"). If the chapter belongs to a book with a joint bibliography, ask the user for it.
 
 **Every bibliography entry gets a row of its own**, keyed by the page it is on (`text p. 31a`, `text p. 31b` … under the letter rule in §2; by section for a manuscript without pages), even when it only serves to resolve short forms. For these rows, look the work up like any other literature reference and check the bibliographic details against the source itself: the title page and its verso, not only the Zotero record. Check author, title, edition, year, publisher, and for articles the journal, volume and page span. A mismatch is a "Citation format error". A scanned copy that is a later reprint of the cited edition is not a mismatch. Also flag, as "Uncited entry", any entry that no note or passage in the text cites, and any work cited in short form that is missing from the bibliography, as "Missing from bibliography" on the note's row.
 
@@ -120,7 +159,15 @@ Create an .xlsx file, and save it in the working directory. File name: Kildesjek
 
 Write the file with Python and `openpyxl` (`pip install -c {SKILL_DIR}/scripts/requirements.txt openpyxl` if the sandbox lacks it: the pinned version); set row colours with `PatternFill(fill_type="solid", start_color=...)` on every cell of the row. Always write to a temporary file and rename it over the worklist, so a failed save never destroys the previous state.
 
-If you write a helper script that fills in results by looking rows up on the location column, build the lookup as location → **list** of row numbers and apply the update to every row in the list, or refuse to run when a location occurs twice. A plain `{location: row}` dict keeps only the last row with a given key, so updates for the others vanish without an error. After every save, re-read the file and confirm that the number of rows you meant to update actually changed, and that the row invariants below still hold.
+**Fill in results only with the bundled script,** never with code of your own that writes to column numbers: that has overwritten references and quotations without any error.
+
+```bash
+python {SKILL_DIR}/scripts/worklist.py update Kildesjekk_<documentname>.xlsx 12a --checked yes --discrepancy no --source "Zotero ABCD1234, para. 41"
+python {SKILL_DIR}/scripts/worklist.py update Kildesjekk_<documentname>.xlsx --from results.json
+python {SKILL_DIR}/scripts/worklist.py move-quote Kildesjekk_<documentname>.xlsx 38a 38b --text "«as a whole»"
+```
+
+`update` writes the whole result of a check (`--checked`, `--discrepancy`, `--type`, `--severity`, `--description`, `--source`; what you leave out becomes empty), colours the row, saves, and validates the file. It cannot change the reference or the quoted text. For several results, or text with quotation marks in it, write a JSON file: `[{"key": "12a", "checked": "yes", "discrepancy": "no", "source": "…"}, {"keys": ["19b", "20"], …}]`. If anything is wrong with one result, nothing is saved, and the message says why. `move-quote` sets both rows back to checked = no.
 
 This .xlsx file will serve as both your final output and your worklist. Include the following columns in the .xlsx file:
 
@@ -149,7 +196,7 @@ Row colours (to be set after checking a reference):
 
 These hold for every row, at every save — not only at the final verification in §16. A row that breaks one of them is a bug in the worklist, not a finding about the manuscript.
 
-You do not have to check them by eye. **After every save, run the validator:**
+You do not have to check them by eye. `update` validates after every save; after any other change to the file, **run the validator:**
 
 ```
 python {SKILL_DIR}/scripts/worklist.py validate Kildesjekk_<documentname>.xlsx
@@ -169,6 +216,7 @@ Read what a clean report means and what it does not. It says the worklist is *we
 | 6 | `quoted text` is non-empty whenever `type of discrepancy = "Quotation not verbatim"`. |
 | 7 | If `checked = yes`: the "link/reference to the source you have consulted" column names the source you opened. A checked row without it cannot be audited by the user. |
 | 8 | If `checked = source unavailable`: `description` says which tools were tried (§2, "description" column). |
+| 9 | `reference` is never empty, and neither `reference` nor `quoted text` holds a result (`yes`, `no`, a severity, a discrepancy label). If one does, restore it from the manuscript. |
 
 Invariant 3 is the one most often broken, because "source unavailable" is a plausible-looking value for a column it does not belong in. Written out, a correct pair of rows looks like this:
 
@@ -196,7 +244,7 @@ List all footnotes containing references in numerical order (1, 2, 3 …). If a 
 
 If the manuscript uses chapter-restarted footnote numbering, prefix the footnote number with the chapter number separated by a dot (e.g. 2.21b for chapter 2, footnote 21, second reference). Use a single sequence (no chapter prefix) only if the manuscript itself does so.
 
-After all references found in footnotes, you shall list references found in the main text (e.g. as "text p. 14") in ascending order by page number. **The letter rule applies here too**: where a page holds more than one reference, suffix them in the order they appear on the page — `text p. 22a`, `text p. 22b`, `text p. 22c` … A bibliography, a reading list or a table of instruments produces a run of references on one page, and each of them needs its own key. Any further description of the position (a section number, a heading) may follow the key, but the key itself must already be unique without it. A manuscript with no pages to read (a Markdown, Typst or LaTeX source, plain text) and no compiled PDF beside it is keyed by section instead, in document order: `text sec. 3.2a`, `text sec. 3.2b` …; bibliography entries likewise (`text sec. Bibliography a`, `b` …).
+After all references found in footnotes, you shall list references found in the main text (e.g. as "text p. 14") in ascending order by page number. **The letter rule applies here too**: where a page holds more than one reference, suffix them in the order they appear on the page — `text p. 22a`, `text p. 22b`, `text p. 22c` … A bibliography, a reading list or a table of instruments produces a run of references on one page, and each of them needs its own key. Any further description of the position (a section number, a heading) may follow the key, but the key itself must already be unique without it. A manuscript with no pages to read (a Word file, a Markdown, Typst or LaTeX source, plain text) and no PDF beside it is keyed by section instead, in document order: `text sec. 3.2a`, `text sec. 3.2b` … (by a short form of the heading if the headings have no numbers); bibliography entries likewise (`text sec. Bibliography a`, `b` …).
 
 Once written, a row's key is fixed. If you discover a reference you missed, give it the next free suffix rather than renumbering the rows around it.
 
@@ -278,6 +326,9 @@ For references without a pinpoint (page, section, or paragraph), you must:
 	- Check that the cited work exists, is correctly identified (author, title, year, edition), and is broadly relevant to the surrounding claim.
 	- If the surrounding claim is sharp enough that pinpoint support would normally be expected, set discrepancy = yes with type "Weak support" or "Wrong source" depending on the case, and explain in the description.
 
+## Rows with the same check
+Many rows repeat a check already done. When source, pinpoint, quotation **and** the claim to be supported are all the same, check once and give every such row the result in one command (`update FILE 19b 20 …`). Look for them before you start on a source, and take all rows that cite the same source together, so that it is opened once. If the source and pinpoint are the same but the claim or the quotation differs, you need not open the source again, but judge each row on its own and write its own result.
+
 ## Flagging
 Identify all errors or inaccuracies. Feel free to mark uncertain assessments explicitly, so that the user can see the difference between, for example, "this is an obvious discrepancy" and "I think the support is weak here, but you should read it yourself".
 
@@ -298,7 +349,7 @@ At each of the following steps, look only at references whose checked value is s
 Cross-references to another part of the same manuscript ("see footnote 3 above", "see chapter 2", "see section 4.3") are checked against the manuscript itself; no tool is involved. Do them first, so that every later step only handles rows that point to an external source.
 
 For each internal cross-reference, you must:
-	- look up the relevant footnote/page/section in the manuscript
+	- look up the relevant footnote/page/section in the manuscript. For a .docx, the `cross-reference:` lines (§1) give the target. `DIFFERS` means that the printed number and the field's target do not agree: read both places, find out which one the author means, and flag it, since the printed number changes to the target's when Word updates its fields. `TARGET MISSING` means that the next update prints an error message instead of the number: flag that too, even if the printed number is right. Cross-references typed by hand have no such line
 	- assess whether the cross-reference seems useful or reasonable — that the target exists, says what the citing passage implies, and is the passage the author most plausibly meant
 	- mark checked = yes (or yes with a discrepancy and description as appropriate; a target that does not exist or does not say what is claimed is a "Wrong page/section/paragraph" or "Claim not supported" case).
 
@@ -310,7 +361,9 @@ The Zotero library (zoteus MCP) may contain all types of sources, such as judgme
 All tools are called against the personal library; do not pass `library_type` or `library_id`.
 
 ## Finding the item
-Search with `zotero_search_items`, **one call at a time, never several in parallel**: parallel searches on the desktop app slow each other down until they time out (a Cowork test, 2026-12-02: four parallel searches timed out at 25 s, each answered when rerun alone). Put the most distinctive part of the reference in `q` (author surname plus a title word, a case number, a citation number). Every space-separated word in `q` must match. The default `qmode` matches title, creators and year; when that finds nothing, Zoteus automatically retries in `fields` mode (every field, tag and note, no PDF text) and then, if still empty, in `everything` mode (also the PDF text), and marks the response `broadened: true`. For an identifier (a case number, a bill's number and session) pin `qmode: "fields"`: it takes under a second, also on a miss, where `everything` takes seconds and can time out. Use `everything` only to search the PDF text on purpose. Narrow with `itemType` when the category is known (e.g. `case`, `book`, `journalArticle`, `bookSection`) and use `response_format: "detailed"` when you need to disambiguate between similar hits.
+**When the manuscript gives the key** (a `zotero: KEY` line, §1), call `zotero_get_item` on it directly instead of searching, and compare the item with the note as printed. If the key is not in the library (a co-author's, or `(group N)`), search as below.
+
+Otherwise search with `zotero_search_items`, **one call at a time, never several in parallel**: parallel searches on the desktop app slow each other down until they time out (a Cowork test, 2026-12-02: four parallel searches timed out at 25 s, each answered when rerun alone). Put the most distinctive part of the reference in `q` (author surname plus a title word, a case number, a citation number). Every space-separated word in `q` must match. The default `qmode` matches title, creators and year; when that finds nothing, Zoteus automatically retries in `fields` mode (every field, tag and note, no PDF text) and then, if still empty, in `everything` mode (also the PDF text), and marks the response `broadened: true`. For an identifier (a case number, a bill's number and session) pin `qmode: "fields"`: it takes under a second, also on a miss, where `everything` takes seconds and can time out. Use `everything` only to search the PDF text on purpose. Narrow with `itemType` when the category is known (e.g. `case`, `book`, `journalArticle`, `bookSection`) and use `response_format: "detailed"` when you need to disambiguate between similar hits.
 
 Two things to know about the `itemType` filter:
 - Matches inside the PDF text are returned as the *attachment* item, not its parent. An `itemType` filter therefore hides them. When you need a hit from inside the text, search without `itemType`, then call `zotero_get_item` on the attachment key and follow its `parentItem` to the record.
@@ -328,10 +381,10 @@ Confirm every hit with `zotero_get_item` (`item_key`, `include_children: true`).
 Read the text with `zotero_get_fulltext`. Passing the parent `item_key` resolves the item's best PDF (or EPUB) automatically. Useful parameters:
 - `query` — returns the passages most relevant to a phrase, each with an approximate page. This is the fastest way to locate a quotation: pass a distinctive phrase of 5–8 consecutive words from it.
 - `page_range` (e.g. `"41-43"`, 1-based PDF pages) — reads a span in full. Use it to verify a quotation verbatim in context and to read the running header.
-- `max_chars` — the default cap is 12 000 characters (maximum 100 000). Raise it when you need to read a quotation in context.
+- `max_chars` — the default cap is 12 000 characters (maximum 100 000), which is far more than a quotation check needs. With `query`, pass `max_passages: 2` and `max_chars: 2500`; raise them only when you need more context to judge a claim.
 - `precise_pages: true` — with `query`, re-extracts the PDF so each passage carries an exact `page` instead of `pageApprox`. Try it first; the response's `pageSource` says whether you got `"exact"` pages or an estimate.
 - `outline: true` returns the PDF's table of contents only when Zoteus has its optional PDF parser installed. If it errors, skip it.
-- `zotero_pdf_images` (same `item_key`, a page span) renders pages as images. Use it for a scanned PDF whose text layer is missing or garbled — old Norwegian books typically — so the quotation can still be read off the page instead of the row being marked unavailable. It refuses PDFs over about 20 MB (see below).
+- `zotero_pdf_images` (same `item_key`, a page span) renders pages as images. Use it for a scanned PDF whose text layer is missing or garbled — old Norwegian books typically — so the quotation can still be read off the page instead of the row being marked unavailable. It is also the quickest way to settle a printed page number the text layer does not show: one page at about 70 dpi is enough for that and cheap; use a higher resolution only to read the text. The span goes in `pages`, not `page_range`. It refuses PDFs over about 20 MB (see below).
 
 Page numbers: unless that optional parser is installed (or `precise_pages`/`page_range` re-extracted the file — `pageSource: "exact"`), every page number Zoteus reports is an estimate (`pageApprox`) derived from character counts, and the estimate drifts through a document — in testing the gap between PDF page and printed page was 5 at PDF page 30 and 3 at page 60 of the same book. Therefore:
 - Never convert an estimated page to a printed page with a fixed offset for the whole item.

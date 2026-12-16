@@ -1,9 +1,20 @@
 #!/usr/bin/env python3
-"""worklist.py - check that a kildesjekk worklist is well formed.
+"""worklist.py - fill in a kildesjekk worklist and check that it is well formed.
 
-    python worklist.py validate Kildesjekk_<documentname>.xlsx [--final] [--json]
+    python worklist.py validate   WORKLIST.xlsx [--final] [--json]
+    python worklist.py update     WORKLIST.xlsx KEY [KEY ...] --checked yes ...
+    python worklist.py update     WORKLIST.xlsx --from results.json
+    python worklist.py move-quote WORKLIST.xlsx FROM TO [--text "..."]
 
-This reads the worklist and reports every row that breaks one of the
+`update` writes the result of a check on the rows with the given location
+keys: it finds the columns by their headers, replaces the whole result
+(checked, discrepancy, type, severity, description, source), sets the row
+colour, and never touches the reference or the quoted text. `move-quote`
+moves a quotation to the row of the reference it turned out to come from.
+Both refuse an unknown or repeated key and a result that breaks a row
+invariant, and then change nothing at all.
+
+`validate` reads the worklist and reports every row that breaks one of the
 invariants in SKILL.md ("Row invariants"), plus the status counts that its
 "Final verification" step asks for. It never writes to the file.
 
@@ -14,12 +25,14 @@ that the Metadata counts add up. It cannot tell you whether a source was
 really consulted or a quotation really compared. A clean report means the
 worklist is well formed, not that the source check is correct.
 
-Exit status: 0 when no violations were found, 1 when there were, 2 when the
-file could not be read as a worklist at all.
+Exit status: 0 when no violations were found (or the update was saved), 1 when
+there were (or the update was refused), 2 when the file could not be read as a
+worklist at all.
 """
 
 import argparse
 import json
+import os
 import re
 import sys
 from collections import Counter, defaultdict
@@ -27,6 +40,7 @@ from pathlib import Path
 
 try:
     from openpyxl import load_workbook
+    from openpyxl.styles import PatternFill
 except ImportError:  # pragma: no cover - environment-dependent
     sys.exit("worklist.py needs openpyxl: pip install -c "
              f"{Path(__file__).resolve().parent / 'requirements.txt'} openpyxl")
@@ -39,6 +53,18 @@ if hasattr(sys.stdout, "reconfigure"):
 
 CHECKED_VALUES = ("yes", "no", "source unavailable")
 SEVERITIES = ("high", "medium", "low")
+
+# The columns a check fills in. Location, reference and quoted text come from
+# the manuscript and are never written by `update`.
+RESULT_FIELDS = ("checked", "discrepancy", "type", "severity", "description", "source")
+
+# Values that belong in the result columns. Found alone in the reference or
+# quoted text column, they mean a result was written into the wrong column.
+RESULT_WORDS = set(CHECKED_VALUES) | set(SEVERITIES) | {
+    "quotation not verbatim", "wrong page/section/paragraph", "claim not supported",
+    "weak support", "assessment uncertain", "outdated/superseded source",
+    "ambiguous reference", "wrong source", "citation format error",
+    "uncited entry", "missing from bibliography"}
 
 # Each column is found by its header: the exact one first, then by keyword,
 # so that a reworded header still matches. "discrepancy" and "type of
@@ -177,6 +203,16 @@ def check_rows(rows, report):
             report.bad("key", r, "no value in the location column")
         else:
             seen[v["location"]].append(r)
+
+        # 1b. the manuscript's columns hold the manuscript's text
+        if not v["reference"]:
+            report.bad("reference", r, "the reference column is empty")
+        for col, name in (("reference", "reference"), ("quoted", "quoted text")):
+            if v[col].lower() in RESULT_WORDS:
+                report.bad("reference", r,
+                           "the %s column holds %r, which is a result: it was probably "
+                           "written into the wrong column. Restore the %s from the "
+                           "manuscript" % (name, v[col], name))
 
         # 2. checked is one of the three permitted values
         if checked not in CHECKED_VALUES:
@@ -337,6 +373,143 @@ def validate(path, *, final=False):
     return report, rows
 
 
+class UpdateRefused(Exception):
+    pass
+
+
+def open_rows(path):
+    """The workbook, its main sheet, the columns, and location -> row."""
+    try:
+        book = load_workbook(path)
+    except Exception as e:  # noqa: BLE001 - any openpyxl failure is fatal here
+        print("cannot read %s: %s" % (path, e), file=sys.stderr)
+        raise SystemExit(2)
+    sheet = book[book.sheetnames[0]]
+    report = Report()
+    cols = find_columns(sheet, report)
+    if len(cols) < len(COLUMNS):
+        raise UpdateRefused(report.violations[0]["message"])
+    at = defaultdict(list)
+    for entry in read_rows(sheet, cols):
+        at[entry["values"]["location"]].append(entry["row"])
+    return book, sheet, cols, at
+
+
+def find_row(at, key):
+    rows = at.get(key, [])
+    if not rows:
+        raise UpdateRefused("no row has the location %r" % key)
+    if len(rows) > 1:
+        raise UpdateRefused("%d rows have the location %r (rows %s); give each its own key first"
+                            % (len(rows), key, ", ".join(map(str, rows))))
+    return rows[0]
+
+
+def save(book, path):
+    """Write to a temporary file and rename it over the worklist."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        book.save(tmp)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+def finish_row(sheet, cols, row):
+    """Colour a row by its state, and refuse it if it breaks an invariant."""
+    values = {name: _cell(sheet.cell(row=row, column=idx).value) for name, idx in cols.items()}
+    want = expected_fill(values)
+    fill = PatternFill(fill_type="solid", start_color=want) if want else PatternFill()
+    for idx in cols.values():
+        sheet.cell(row=row, column=idx).fill = fill
+    report = Report()
+    check_rows([{"row": row, "values": values, "fills": {want} if want else set()}], report)
+    if report.violations:
+        raise UpdateRefused("%s: %s" % (values["location"],
+                                        "; ".join(v["message"] for v in report.violations)))
+
+
+def set_text(cell, text):
+    """Write text as text: a description starting with "=" is not a formula."""
+    cell.value = text or None
+    if text:
+        cell.data_type = "s"
+
+
+def update(path, results):
+    """Apply results, each {"keys": [...], "checked": ..., ...}. All or none."""
+    book, sheet, cols, at = open_rows(path)
+    done = {}
+    for result in results:
+        if not isinstance(result, dict):
+            raise UpdateRefused("each result must be an object with a key and its fields")
+        result = dict(result)
+        keys = result.pop("keys", None) or result.pop("key", None)
+        keys = [keys] if isinstance(keys, str) else [str(k) for k in keys or []]
+        if not keys:
+            raise UpdateRefused("a result has no key")
+        unknown = set(result) - set(RESULT_FIELDS)
+        if unknown:
+            raise UpdateRefused("%s: cannot set %s; an update sets only %s"
+                                % (keys[0], ", ".join(sorted(unknown)), ", ".join(RESULT_FIELDS)))
+        rows = [find_row(at, key) for key in keys]
+        quoted = {_cell(sheet.cell(row=r, column=cols["quoted"]).value) for r in rows}
+        if len(quoted) > 1:
+            raise UpdateRefused("%s have different quoted texts, so one check does not cover them all"
+                                % ", ".join(keys))
+        for key, row in zip(keys, rows):
+            if key in done:
+                raise UpdateRefused("%s is given two results" % key)
+            done[key] = row
+            for name in RESULT_FIELDS:
+                value = _cell(result.get(name))
+                if name in ("checked", "discrepancy", "severity"):
+                    value = value.lower()
+                set_text(sheet.cell(row=row, column=cols[name]), value)
+            finish_row(sheet, cols, row)
+    save(book, path)
+    return list(done)
+
+
+def move_quote(path, source, target, text=None):
+    """Move a quotation (all of the cell, or `text`) to another row. Both rows
+    go back to checked = no: neither has been compared as it now stands."""
+    book, sheet, cols, at = open_rows(path)
+    if source == target:
+        raise UpdateRefused("the two keys are the same")
+    rows = [find_row(at, source), find_row(at, target)]
+    cells = [sheet.cell(row=r, column=cols["quoted"]) for r in rows]
+    old, there = _cell(cells[0].value), _cell(cells[1].value)
+    if not old:
+        raise UpdateRefused("%s has no quoted text" % source)
+    parts = old.split(" | ")
+    if text is None:
+        moved, left = parts, []
+    elif text.strip() in parts:
+        moved, left = [text.strip()], list(parts)
+        left.remove(text.strip())
+    else:
+        raise UpdateRefused("%s does not have that quotation; it has: %s" % (source, old))
+    set_text(cells[0], " | ".join(left))
+    set_text(cells[1], " | ".join(([there] if there else []) + moved))
+    for row in rows:
+        for name in RESULT_FIELDS:
+            set_text(sheet.cell(row=row, column=cols[name]), "no" if name == "checked" else "")
+        finish_row(sheet, cols, row)
+    save(book, path)
+
+
+def load_results(name):
+    try:
+        raw = sys.stdin.buffer.read() if name == "-" else Path(name).read_bytes()
+        data = json.loads(raw.decode("utf-8-sig"))
+    except (OSError, ValueError) as e:
+        raise UpdateRefused("cannot read the results in %s: %s" % (name, e))
+    return data if isinstance(data, list) else [data]
+
+
 def print_report(path, report):
     stats = report.stats
     print("%s - %d rows" % (Path(path).name, stats.get("rows", 0)))
@@ -369,16 +542,56 @@ def main(argv=None):
                    help="also apply the end-of-job rules of the final verification step (no row may be "
                         "left unchecked)")
     v.add_argument("--json", action="store_true", help="machine-readable output")
+    u = sub.add_parser("update", help="write the result of a check on one or more rows")
+    u.add_argument("path")
+    u.add_argument("keys", nargs="*", metavar="KEY",
+                   help="the row's location; several only for rows with the same source, "
+                        "pinpoint, claim and quotation")
+    u.add_argument("--from", dest="results", metavar="FILE",
+                   help='many results at once, as JSON: [{"key": "12a", "checked": "yes", '
+                        '"discrepancy": "no", "source": "..."}, {"keys": ["19b", "20"], ...}]; - for stdin')
+    u.add_argument("--checked", choices=CHECKED_VALUES)
+    u.add_argument("--discrepancy", choices=("yes", "no"))
+    u.add_argument("--type")
+    u.add_argument("--severity", choices=SEVERITIES)
+    u.add_argument("--description")
+    u.add_argument("--source", help="link/reference to the source consulted")
+    q = sub.add_parser("move-quote", help="move a quotation to the row it belongs to")
+    q.add_argument("path")
+    q.add_argument("source", metavar="FROM")
+    q.add_argument("target", metavar="TO")
+    q.add_argument("--text", help="which quotation, when the row has several (separated by ' | ')")
     args = parser.parse_args(argv)
 
-    report, _ = validate(args.path, final=args.final)
-    if args.json:
+    if args.command in ("update", "move-quote"):
+        try:
+            if args.command == "move-quote":
+                move_quote(args.path, args.source, args.target, args.text)
+                print("moved the quotation from %s to %s; both rows are now checked = no"
+                      % (args.source, args.target))
+            else:
+                given = {f: getattr(args, f) for f in RESULT_FIELDS if getattr(args, f) is not None}
+                if bool(args.results) == bool(args.keys) or (args.results and given):
+                    u.error("give either keys with --checked ..., or --from FILE")
+                if args.keys and not args.checked:
+                    u.error("--checked is required")
+                results = load_results(args.results) if args.results else [dict(given, keys=args.keys)]
+                done = update(args.path, results)
+                print("updated %d row(s): %s" % (len(done), ", ".join(done)))
+        except UpdateRefused as e:
+            print("REFUSED, nothing was changed: %s" % e, file=sys.stderr)
+            return 1
+        # fall through: every save is followed by a validation of the whole file
+
+    report, _ = validate(args.path, final=getattr(args, "final", False))
+    if getattr(args, "json", False):
         print(json.dumps({"file": args.path, "stats": report.stats,
                           "violations": report.violations,
                           "notes": report.notes}, indent=2, ensure_ascii=False))
     else:
         print_report(args.path, report)
-    return 1 if report.violations else 0
+    # A saved update succeeded, whatever the report says about other rows.
+    return 1 if report.violations and args.command == "validate" else 0
 
 
 if __name__ == "__main__":
