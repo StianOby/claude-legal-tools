@@ -206,11 +206,21 @@ Never shuttle page images through the browser.
      when it starts, before any paste.
    - `loggedIn: null` → no signed request seen since the paste. **This is
      not "logged out"**: turning pages does not make the app ask (page
-     images carry no login). Ask the user to do something in the app
-     *without reloading*, such as a search in the site's search field or
-     opening the item from the results, then call `status()` again. Still
-     `null` after that → the user is most likely not logged in: ask them
-     to log in. `loggedIn` is never `false`.
+     images carry no login). Reopen the item by an in-app search (below),
+     then call `status()` again. Still `null` after that → the user is
+     most likely not logged in: ask them to log in. `loggedIn` is never
+     `false`. If the user has already said they are logged out, skip the
+     search and ask for the login.
+   - **In-app search — do it yourself, not the user.** With the pane's
+     click and type tools, type the title and author in the site's own
+     search field, press Enter, and click the hit that is the item (check
+     year and edition; `loanStatus("<id>")` with `source: "app"` confirms
+     it was the right one). Never `navigate` to a search or item URL, and
+     never reload: both wipe the helper, and the app sends its signed
+     requests while the page loads, before you can paste again. Searching
+     and opening an item take no loan; if the loan dialog appears, leave it
+     to the user (step 6). Ask the user to do the search only if the
+     clicks fail or are refused.
    - Not logged in, and the item needs it (the loan) → *"Logg inn på nb.no
      i browser-panelet (Feide). Si fra når du er inne."* In the same
      message, tell the user how to show the pane if it is hidden:
@@ -220,9 +230,7 @@ Never shuttle page images through the browser.
      to you.**
    - Block on this only for `NB` items. After the Feide login nb.no
      lands on its search page (`www.nb.no/search…`), not the item: paste
-     the helper there and ask the user to open the item from a search (an
-     in-app navigation keeps the helper and lets it see the app's
-     answers).
+     the helper there, then open the item by an in-app search.
 4. **Classify the item.** `await __nb.access("<id>")` → `accessInfo`:
 
    | `accessAllowedFrom` | class | what to do |
@@ -250,8 +258,9 @@ Never shuttle page images through the browser.
      poll again; the app reads the item again when the loan is taken.
      **Never tick the box or click OK yourself.**
    - `verified: false` → the app has not read the item since the paste.
-     Ask the user whether they hold the loan (they see the dialog, or the
-     book opens in the viewer), and take their word.
+     Reopen it by an in-app search (step 3) and check again. Still
+     `false` → ask the user whether they hold the loan (they see the
+     dialog, or the book opens in the viewer), and take their word.
    Then pass `--loan-confirmed` to the download.
 
 Resolving an `items/<hash>` URL is a separate small file,

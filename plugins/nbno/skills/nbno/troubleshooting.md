@@ -96,9 +96,9 @@ at the end of `SKILL.md`.
   The helper sees only the app's signed requests after the paste
   (Keycloak, December 2026; no token or cookie is readable). Turning pages
   does not help: page images carry no login. Make sure the helper was
-  pasted after the last navigation, then ask the user to do something in
-  the app without reloading (a search, or opening the item from the
-  results) and call `status()` again. It never answers `false`; if it stays
+  pasted after the last navigation, then reopen the item by an in-app
+  search (`auth.md`, Fallback 1 step 3; no reload) and call `status()`
+  again. It never answers `false`; if it stays
   `null`, ask the user whether they are logged in rather than telling them
   they are not.
 - *Empty PDF / no images downloaded.* For `digibok` / Bokhylla content this

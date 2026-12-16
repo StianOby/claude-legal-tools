@@ -13,6 +13,7 @@ const vm = require('vm');
 
 const SRC = path.join(__dirname, '..', '..', 'plugins', 'nbno', 'skills', 'nbno', 'scripts', 'browser', 'nbno_auth.js');
 const RESOLVE = path.join(path.dirname(SRC), 'nbno_resolve.js');
+// The hash URLs below are not this item's real ones; the pairing is made up.
 const ID = 'digibok_2026030948010';
 const ITEM_URL = 'https://api.nb.no/catalog/v1/items/URN:NBN:no-nb_' + ID;
 
@@ -186,7 +187,7 @@ const APP = { headers: { Authorization: 'DPoP x', DPoP: 'proof' } };
     const l = await ctx.__nb.loanStatus(ID, { waitMs: 0 });
     check('verified false', l.verified, false);
     check('no loan visible', l.legalDepositReservationStatus, null);
-    check('note', /Ask the user/.test(l.note), true);
+    check('note', /ask the user/.test(l.note), true);
   }
 
   console.log('loanStatus(): the helper\'s own request shows the loan -> verified');
