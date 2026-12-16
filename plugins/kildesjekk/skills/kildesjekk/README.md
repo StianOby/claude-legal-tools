@@ -41,13 +41,18 @@ kildesjekk/
 │   ├── zoteus-caselaw.md             # Zoteus lookup recipes for Norwegian case law
 │   └── zoteus-prepworks.md           # Zoteus lookup recipes for preparatory works
 └── scripts/
-    ├── worklist.py                   # Checks that the .xlsx worklist is well formed
+    ├── word_manuscript.py            # Reads a Word manuscript: text, notes, quotations
+    ├── source_text.py                # Shared text rules, used by word_manuscript.py
+    ├── worklist.py                   # Fills in the .xlsx worklist and checks that it is well formed
     ├── new_editions.py               # Looks for newer editions of the books cited
     ├── requirements.in               # Its direct dependency (openpyxl)
     └── requirements.txt              # The pinned lock
 ```
 
-`scripts/worklist.py` checks the worklist's shape: permitted
+`scripts/word_manuscript.py` turns a `.docx` into text with printed heading and
+footnote numbers, the Zotero item behind each citation and the target of each
+cross-reference. Claude, not the script, decides what is a reference.
+`scripts/worklist.py` writes results to the right row and columns, and checks the worklist's shape: permitted
 values, row invariants, colours and Metadata counts. It cannot tell whether a
 source was really consulted. `scripts/new_editions.py` looks books up in the
 library catalogue. Everything else is orchestration: kildesjekk

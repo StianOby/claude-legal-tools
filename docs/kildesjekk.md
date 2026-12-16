@@ -113,3 +113,34 @@ Found in the probes, and handled in `new_editions.py`:
 
 Known gaps: an edition with a new title, or one that no longer names the person
 searched for.
+
+## Extraction and worklist script (2026-12-16, 1.11.0)
+
+From a live setup on a 97-note Word chapter without a bibliography. The maintainer's
+decisions:
+
+- **Every mention** of a numbered provision in the main text gets a row (one row
+  per provision per section was offered as the cheaper alternative). The cost is
+  kept down by checking identical rows once.
+- **Quotations** go on the source the text points to, else on the first
+  reference in the note, and move if they turn out to come from another one there.
+- **`word_manuscript.py` extracts and does not split.** The session's own splitter (on
+  `;`, "Se også", "og") cut a list of WT/DS numbers in three and a pair of
+  references in the wrong place, and needed a hard-coded list of phrases and
+  skipped notes. Its quotation search took only passages with the note marker
+  right after them: 22 of 65.
+
+What a .docx holds beyond its text, and the script writes out: Zotero citation
+fields carry the item key (38 citations in that chapter), and `REF` fields carry
+the target of a cross-reference. One of the chapter's fields printed another number than its
+target's. Heading numbers are computed from `numbering.xml`, as pandoc drops them.
+Pages are not in the file (only Word's last layout), so rows are keyed by section.
+
+Emphasis set by a paragraph style is not marked: it is the layout of a whole
+paragraph (a block quotation in italics), not the author's emphasis.
+
+`worklist.py update` exists because a helper script wrote results to the wrong
+columns and overwrote the reference and quotation on 16 rows without an error.
+The working copy stays in the cloud, where the validator runs; the folder on the
+user's computer gets copies. Running the validator in the local shell was the
+alternative, but needs the local route's packing and a pip install there.

@@ -177,6 +177,82 @@ with tempfile.TemporaryDirectory() as tmp:
     check("exit 0 for a clean file", worklist.main(["validate", str(good)]), 0)
     check("exit 1 for a broken one", worklist.main(["validate", str(bad)]), 1)
 
+    print("results written into the wrong columns (live run, December 2026)")
+    shifted = Path(tmp) / "Kildesjekk_Shifted.xlsx"
+    write_book(shifted, [
+        (["1", "yes", "no", "", "", "", "", "Verbatim.", "Zotero A"], None),
+        (["2", "yes", "Smith (1962)", "Quotation not verbatim", "no", "", "", "", "Zotero B"], GREEN),
+        (["3", "no", "", "", "", "", "", "", ""], None),
+    ], [("Document name", "Shifted.docx"), ("Date of source check", "2026-12-16"),
+        ("Total references identified", 3), ("Footnote references", 3), ("Main-text references", 0)])
+    report, _ = worklist.validate(str(shifted))
+    check("a status word as reference, a label as quotation, and an empty reference are caught",
+          [v["row"] for v in report.violations if v["rule"] == "reference"], [2, 3, 4])
+
+    print("update")
+    work = Path(tmp) / "Kildesjekk_Work.xlsx"
+    WORK = [
+        (["1", "no", "Hart (1961) p. 3", "", "", "", "", "", ""], None),
+        (["2a", "no", "Golder, para 30", "«a single combined operation» | «as a whole»", "", "", "", "", ""], None),
+        (["2b", "no", "Somalia v Kenya, para 64", "", "", "", "", "", ""], None),
+        (["3", "no", "Ibid. | Hart (1961) p. 3", "", "", "", "", "", ""], None),
+    ]
+
+    def fresh():
+        write_book(work, WORK, [("Document name", "Work.docx"), ("Date of source check", "2026-12-16"),
+                                ("Total references identified", 4), ("Footnote references", 4),
+                                ("Main-text references", 0)])
+
+    def cells():
+        sheet = worklist.load_workbook(work).worksheets[0]
+        return {row[0].value: [c.value or "" for c in row] for row in sheet.iter_rows(min_row=2)}
+
+    fresh()
+    check("one check covers two identical rows", worklist.main(
+        ["update", str(work), "1", "3", "--checked", "yes", "--discrepancy", "no", "--source", "Zotero A"]), 0)
+    check("the result lands in the right columns", cells()["1"],
+          ["1", "yes", "Hart (1961) p. 3", "", "no", "", "", "", "Zotero A"])
+    check("the other row keeps its own reference", cells()["3"][2], "Ibid. | Hart (1961) p. 3")
+    report, _ = worklist.validate(str(work))
+    check("the rows are coloured and the file is well formed", report.violations, [])
+    worklist.main(["update", str(work), "1", "--checked", "source unavailable", "--description", "Not in Zotero."])
+    check("a new result replaces the whole old one", cells()["1"],
+          ["1", "source unavailable", "Hart (1961) p. 3", "", "", "", "", "Not in Zotero.", ""])
+    report, _ = worklist.validate(str(work))
+    check("and recolours the row", report.violations, [])
+
+    before = cells()
+    for name, argv in [
+        ("an unknown key", ["99", "--checked", "no"]),
+        ("a finding without severity", ["1", "--checked", "yes", "--discrepancy", "yes", "--type", "Weak support",
+                                        "--description", "x", "--source", "y"]),
+        ("a check without a source", ["1", "--checked", "yes", "--discrepancy", "no"]),
+        ("rows with different quotations", ["1", "2a", "--checked", "yes", "--discrepancy", "no", "--source", "y"]),
+    ]:
+        check("%s is refused" % name, worklist.main(["update", str(work)] + argv), 1)
+    batch = Path(tmp) / "results.json"
+    batch.write_text('[{"key": "2b", "checked": "yes", "discrepancy": "no", "source": "Z"},'
+                     ' {"key": "3", "reference": "overwritten"}]', encoding="utf-8")
+    check("a batch that sets the reference is refused", worklist.main(["update", str(work), "--from", str(batch)]), 1)
+    check("and nothing at all was changed", cells(), before)
+    batch.write_text('[{"key": "2b", "checked": "yes", "discrepancy": "no", "source": "Müller", '
+                     '"description": "=not a formula"}, {"keys": ["1", "3"], "checked": "no"}]', encoding="utf-8")
+    check("a good batch is saved", worklist.main(["update", str(work), "--from", str(batch)]), 0)
+    check("with its text as text", cells()["2b"][7:], ["=not a formula", "Müller"])
+    write_book(bad, bad_rows, [("Document name", "Bad.docx")])
+    check("a repeated key is refused", worklist.main(
+        ["update", str(bad), "text p.22 (§7, Recommended reading)", "--checked", "no"]), 1)
+
+    print("move-quote")
+    fresh()
+    check("one of two quotations moves", worklist.main(
+        ["move-quote", str(work), "2a", "2b", "--text", "«as a whole»"]), 0)
+    check("from the one row to the other", (cells()["2a"][3], cells()["2b"][3]),
+          ("«a single combined operation»", "«as a whole»"))
+    check("a row without a quotation is refused", worklist.main(["move-quote", str(work), "1", "2b"]), 1)
+    worklist.main(["move-quote", str(work), "2a", "2b"])
+    check("a second one joins it", cells()["2b"][3], "«as a whole» | «a single combined operation»")
+
     print("a workbook that is not a worklist")
     other = Path(tmp) / "Notes.xlsx"
     book = Workbook()
