@@ -159,7 +159,9 @@ app's requests **after the paste**, so **work on the item page**, not
    {SKILL_DIR}/scripts/browser/nbno_auth.js` in Bash; it writes a stripped
    copy and prints its path. Read that file and send all of it via
    `javascript_tool` → `window.__nb` (if `paste.py` fails, paste
-   `nbno_auth.js` itself; never trim it). **Navigating the tab wipes it:
+   `nbno_auth.js` itself). It holds only what the login and loan
+   checks need, so send it whole every time: no dropped functions, no
+   shortened messages. **Navigating the tab wipes it:
    paste it again after every `navigate`/`preview_start` and after the
    login redirect** (same version = no-op; `__nb.VERSION` is the plugin
    version of the last change to the helper, so it can be lower than the
@@ -205,7 +207,9 @@ nbno needs an ID of the form `<type>_<key>`, e.g. `digibok_2008051600041`
    either form.
 2. **`nb.no/items/<hash>` URL** — the hash is **not** the ID and cannot be
    converted. With the browser tools: navigate the pane to the URL, paste
-   the helper again (same file), then `await __nb.resolveUrn()` → `{id, urn, via}`. On
+   the helper again (same file), then `scripts/browser/nbno_resolve.js` the
+   same way (through `paste.py`), and run `await __nbresolve()` →
+   `{id, urn, via}`. On
    `{error: "ambiguous"}` (item pages embed other editions' ids) ask the user
    for the URN; do not pick a candidate. Otherwise ask the user to click
    "Referere/Sitere" and paste the URN. Check that `__nb.access(id).title`

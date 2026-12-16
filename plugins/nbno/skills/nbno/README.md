@@ -44,7 +44,8 @@ nbno/
 │   ├── ocr_chunked.py         # resumable, sandbox-friendly OCR
 │   ├── shrink_pdf.py          # recompress an OCRed PDF (bitonal G4 / grey / JPEG)
 │   └── browser/
-│       └── nbno_auth.js       # in-page helper for the built-in browser
+│       ├── nbno_auth.js       # in-page helper for the built-in browser
+│       └── nbno_resolve.js    # add-on: nb.no/items/<hash> link to ID
 ```
 
 Offline tests live in the repository at `tests/nbno/`, not in the plugin (they do not ship to users): `python tests/nbno/test_*.py` (needs Pillow; pypdf for the page-size test; pikepdf and numpy for the shrink tests).
