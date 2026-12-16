@@ -260,17 +260,18 @@ as permission. The user's own loan is required.
 book. Page numbers the user gives ("sidene 27–76", "pp. 45–60") are printed
 pages unless they say otherwise.
 
-**Printed pages: `--pages A-B`.** Most books' numbered canvases (`_0001`,
-`_0002` …, after covers `_C1`, `_I1`) are scan numbers that often equal the
-printed page numbers (canvas `_0399` = p. 399 in *Juridisk metode og
-tenkemåte*, 2019; `_0027` = p. 27 in *Praktisk rettskildelære*, 1992). The
-manifest cannot tell whether they do, so the download checks: it reads the
-head and foot strips of the first and last page with Tesseract and prints a
-`[pages]` line.
+**Printed pages: `--pages A-B`.** nb.no's manifest gives the printed page
+number of each canvas, and the script goes by that (the log says `by nb.no's
+page numbers`), so no offset has to be found first. Where the manifest has no
+such number, it goes by the canvas numbers (`_0027` for p. 27), which can be
+off. Either way it checks the first and last page with Tesseract and prints
+a `[pages]` line:
 - `[pages] checked: …` → the range is right; deliver.
 - `[pages] WARNING: printed p. 45 was not read …` with a `--page-offset`
   hint → the numbers are off: re-run with that offset (other canvases are
   fetched; the cache does not mix them up).
+- `… almost no readable text` → probably a cover, an endpaper or a picture:
+  look at the page as below.
 - A warning without a hint (a chapter's first page often has no number),
   or `no tesseract here` → look at the page yourself before delivering. On
   the cloud route, add `--keep-images` and look at the image. On the local
@@ -280,9 +281,11 @@ head and foot strips of the first and last page with Tesseract and prints a
 - Covers and inserts between the pages (`_I2` …) are included; the files
   get a `_p<A>-<B>` suffix.
 
-Fetch front matter before printed p. 1 only if asked (`--start`/`--stop`:
-1-based **canvas** positions in the manifest, covers included), and name
-both the printed pages and the canvases when you deliver.
+**Title page: `--title-page`** fetches the title page and the page after it
+(edition, year, ISBN), as nb.no has marked them. Fetch other front matter
+before printed p. 1 only if asked (`--start`/`--stop`: 1-based **canvas**
+positions in the manifest, covers included), and name both the printed pages
+and the canvases when you deliver.
 Use **one `--out` for every call in a task**, the probes and the final
 download, so Pillow and img2pdf install into `<out>/_pylib` only once.
 
@@ -297,12 +300,13 @@ between Bash calls.
 
 ```bash
 python {SKILL_DIR}/scripts/nb_download.py --id "digibok_2008051600041" --out /tmp/tmp.Ab12Cd \
-  [--pages 27-76 | --start 1 --stop 7] [--loan-confirmed] [--size full] [--keep-images]
+  [--pages 27-76 | --title-page | --start 1 --stop 7] [--loan-confirmed] [--size full] [--keep-images]
 ```
 
 | flag | purpose |
 | --- | --- |
-| `--pages A-B` [`--page-offset K`] | printed pages, where the numbered canvases carry the page number (+ K); the file gets a `_p<A>-<B>` suffix |
+| `--pages A-B` | printed pages, by nb.no's page numbers; the file gets a `_p<A>-<B>` suffix. `--page-offset K` overrides them: canvas number = page + K |
+| `--title-page` | the title page and the page after it; the file gets a `_c<N>-<M>` suffix |
 | `--start N` / `--stop N` | canvas range (1-based manifest positions, covers included); the file gets a `_c<N>-<M>` suffix |
 | `--loan-confirmed` | `NB` items only: the user holds the loan (Step 0.6) |
 | `--size full` | the scan's own size (default half, ~145 dpi on a book page); only when the user asks for full resolution, e.g. maps |

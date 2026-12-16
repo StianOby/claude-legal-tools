@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
 """worklist.py - fill in a kildesjekk worklist and check that it is well formed.
 
+    python worklist.py init       WORKLIST.xlsx --from rows.json --document NAME
+    python worklist.py add        WORKLIST.xlsx --from rows.json [--after KEY]
     python worklist.py validate   WORKLIST.xlsx [--final] [--json]
     python worklist.py update     WORKLIST.xlsx KEY [KEY ...] --checked yes ...
     python worklist.py update     WORKLIST.xlsx --from results.json
     python worklist.py move-quote WORKLIST.xlsx FROM TO [--text "..."]
+    python worklist.py finish     WORKLIST.xlsx
+
+`init` makes the worklist from the extracted references, a JSON list of
+{"key": "12a", "reference": "...", "quoted": "..."}, with the Metadata sheet.
+`add` inserts references found later, and corrects the Metadata counts.
+`finish` runs `validate --final` and, when it is clean, writes the closing
+statistics to the Metadata sheet.
 
 `update` writes the result of a check on the rows with the given location
 keys: it finds the columns by their headers, replaces the whole result
@@ -12,7 +21,8 @@ keys: it finds the columns by their headers, replaces the whole result
 colour, and never touches the reference or the quoted text. `move-quote`
 moves a quotation to the row of the reference it turned out to come from.
 Both refuse an unknown or repeated key and a result that breaks a row
-invariant, and then change nothing at all.
+invariant. In a batch, `update` saves the good results and lists the refused
+ones; the rows of a refused result are left as they were.
 
 `validate` reads the worklist and reports every row that breaks one of the
 invariants in SKILL.md ("Row invariants"), plus the status counts that its
@@ -25,12 +35,14 @@ that the Metadata counts add up. It cannot tell you whether a source was
 really consulted or a quotation really compared. A clean report means the
 worklist is well formed, not that the source check is correct.
 
-Exit status: 0 when no violations were found (or the update was saved), 1 when
-there were (or the update was refused), 2 when the file could not be read as a
+Exit status: 0 when no violations were found (or everything asked for was
+saved), 1 when there were (or something was refused), 2 when the file could not be read as a
 worklist at all.
 """
 
 import argparse
+import copy
+import datetime
 import json
 import os
 import re
@@ -39,8 +51,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 try:
-    from openpyxl import load_workbook
-    from openpyxl.styles import PatternFill
+    from openpyxl import Workbook, load_workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
 except ImportError:  # pragma: no cover - environment-dependent
     sys.exit("worklist.py needs openpyxl: pip install -c "
              f"{Path(__file__).resolve().parent / 'requirements.txt'} openpyxl")
@@ -346,7 +358,21 @@ def summarise(rows, report, final):
         "checked": {k: checked.get(k, 0) for k in CHECKED_VALUES},
         "discrepancies": sum(severity.values()),
         "by_severity": {k: severity.get(k, 0) for k in SEVERITIES},
+        "by_type": dict(Counter(r["values"]["type"] for r in rows
+                                if r["values"]["discrepancy"].lower() == "yes").most_common()),
     }
+    # One description on rows that say different things is a sign that they
+    # were judged as a group and not one by one.
+    same = defaultdict(list)
+    for r in rows:
+        v = r["values"]
+        if v["checked"].lower() == "yes" and len(v["description"]) > 40:
+            same[v["description"]].append(v)
+    for text, group in same.items():
+        if len({(_norm(v["reference"]), v["quoted"]) for v in group}) > 2:
+            report.note("the same description stands on %d rows with different references (%s): %.60s... "
+                        "Check that each was judged on its own claim"
+                        % (len(group), ", ".join(v["location"] for v in group), text))
     if checked.get("no"):
         message = ("%d row(s) still have checked = no" % checked["no"])
         if final:
@@ -438,39 +464,166 @@ def set_text(cell, text):
         cell.data_type = "s"
 
 
-def update(path, results):
-    """Apply results, each {"keys": [...], "checked": ..., ...}. All or none."""
-    book, sheet, cols, at = open_rows(path)
-    done = {}
-    for result in results:
-        if not isinstance(result, dict):
-            raise UpdateRefused("each result must be an object with a key and its fields")
-        result = dict(result)
-        keys = result.pop("keys", None) or result.pop("key", None)
-        keys = [keys] if isinstance(keys, str) else [str(k) for k in keys or []]
-        if not keys:
-            raise UpdateRefused("a result has no key")
-        unknown = set(result) - set(RESULT_FIELDS)
-        if unknown:
-            raise UpdateRefused("%s: cannot set %s; an update sets only %s"
-                                % (keys[0], ", ".join(sorted(unknown)), ", ".join(RESULT_FIELDS)))
-        rows = [find_row(at, key) for key in keys]
-        quoted = {_cell(sheet.cell(row=r, column=cols["quoted"]).value) for r in rows}
-        if len(quoted) > 1:
-            raise UpdateRefused("%s have different quoted texts, so one check does not cover them all"
-                                % ", ".join(keys))
-        for key, row in zip(keys, rows):
-            if key in done:
-                raise UpdateRefused("%s is given two results" % key)
-            done[key] = row
+def apply_result(sheet, cols, at, done, result):
+    """Write one result on its rows, or raise UpdateRefused."""
+    if not isinstance(result, dict):
+        raise UpdateRefused("each result must be an object with a key and its fields")
+    result = dict(result)
+    keys = result.pop("keys", None) or result.pop("key", None)
+    keys = [keys] if isinstance(keys, str) else [str(k) for k in keys or []]
+    if not keys:
+        raise UpdateRefused("a result has no key")
+    unknown = set(result) - set(RESULT_FIELDS)
+    if unknown:
+        raise UpdateRefused("%s: cannot set %s; an update sets only %s"
+                            % (", ".join(keys), ", ".join(sorted(unknown)), ", ".join(RESULT_FIELDS)))
+    rows = [find_row(at, key) for key in keys]
+    twice = [k for k in keys if k in done or keys.count(k) > 1]
+    if twice:
+        raise UpdateRefused("%s: given more than one result" % ", ".join(sorted(set(twice))))
+    quoted = {_cell(sheet.cell(row=r, column=cols["quoted"]).value) for r in rows}
+    if len(quoted) > 1:
+        raise UpdateRefused("%s have different quoted texts, so one check does not cover them all"
+                            % ", ".join(keys))
+    cells = [sheet.cell(row=r, column=idx) for r in rows for idx in cols.values()]
+    before = [(cell, cell.value, cell.data_type, copy.copy(cell.fill)) for cell in cells]
+    try:
+        for row in rows:
             for name in RESULT_FIELDS:
                 value = _cell(result.get(name))
                 if name in ("checked", "discrepancy", "severity"):
                     value = value.lower()
                 set_text(sheet.cell(row=row, column=cols[name]), value)
             finish_row(sheet, cols, row)
+    except UpdateRefused:
+        for cell, value, data_type, fill in before:
+            cell.value, cell.fill = value, fill
+            cell.data_type = data_type
+        raise
+    done.extend(keys)
+
+
+def update(path, results):
+    """Apply results, each {"keys": [...], "checked": ..., ...}. Returns the
+    keys updated and the reasons for the results refused."""
+    book, sheet, cols, at = open_rows(path)
+    done, refused = [], []
+    for result in results:
+        try:
+            apply_result(sheet, cols, at, done, result)
+        except UpdateRefused as e:
+            refused.append(str(e))
+    if done:
+        save(book, path)
+    return done, refused
+
+
+ROW_FIELDS = {"key", "reference", "quoted"}
+WIDTHS = {"location": 22, "checked": 12, "reference": 60, "quoted": 50, "discrepancy": 12, "type": 24,
+          "severity": 10, "description": 60, "source": 40}
+
+
+def check_new_rows(rows, taken=()):
+    """The extracted references as (key, reference, quoted), or UpdateRefused
+    with everything that is wrong with them."""
+    problems, out, seen = [], [], {_norm(k) for k in taken}
+    for n, row in enumerate(rows, start=1):
+        if not isinstance(row, dict) or set(row) - ROW_FIELDS:
+            problems.append("entry %d: must be an object with key, reference and quoted only" % n)
+            continue
+        key, reference, quoted = (_cell(row.get(f)) for f in ("key", "reference", "quoted"))
+        if not key or not reference:
+            problems.append("entry %d (%s): needs both a key and a reference" % (n, key or reference or "empty"))
+        elif _norm(key) in seen:
+            problems.append("entry %d: the key %r is already used" % (n, key))
+        elif reference.lower() in RESULT_WORDS or quoted.lower() in RESULT_WORDS:
+            problems.append("entry %d (%s): the reference or quotation is a result word" % (n, key))
+        seen.add(_norm(key))
+        out.append((key, reference, quoted))
+    if not rows:
+        problems.append("there are no rows")
+    if problems:
+        raise UpdateRefused("; ".join(problems))
+    return out
+
+
+def write_row(sheet, cols, row, values):
+    for name, idx in cols.items():
+        set_text(sheet.cell(row=row, column=idx), values.get(name, ""))
+        sheet.cell(row=row, column=idx).alignment = Alignment(wrap_text=True, vertical="top")
+
+
+def set_meta(sheet, key, value):
+    """Set a Metadata row, adding it at the end if it is not there."""
+    for r in range(1, sheet.max_row + 1):
+        if _norm(sheet.cell(row=r, column=1).value) == _norm(key):
+            sheet.cell(row=r, column=2).value = value
+            return
+    sheet.append([key, value])
+
+
+def set_counts(book, sheet, cols):
+    keys = [e["values"]["location"] for e in read_rows(sheet, cols)]
+    text = sum(k.lower().startswith("text") for k in keys)
+    meta = book["Metadata"]
+    set_meta(meta, "Total references identified", len(keys))
+    set_meta(meta, "Footnote references", len(keys) - text)
+    set_meta(meta, "Main-text references", text)
+    return len(keys), len(keys) - text, text
+
+
+def init(path, rows, document):
+    if Path(path).exists():
+        raise UpdateRefused("%s already exists; resume from it, or rename it first" % path)
+    rows = check_new_rows(rows)
+    book = Workbook()
+    sheet = book.active
+    sheet.title = "Kildesjekk"
+    cols = {name: i for i, name in enumerate(COLUMNS, start=1)}
+    for name, idx in cols.items():
+        cell = sheet.cell(row=1, column=idx, value=COLUMNS[name][0])
+        cell.font = Font(bold=True)
+        sheet.column_dimensions[cell.column_letter].width = WIDTHS[name]
+    sheet.freeze_panes = "B2"
+    for r, (key, reference, quoted) in enumerate(rows, start=2):
+        write_row(sheet, cols, r, {"location": key, "checked": "no", "reference": reference, "quoted": quoted})
+    meta = book.create_sheet("Metadata")
+    meta.append(["Document name", document])
+    meta.append(["Date of source check", datetime.date.today().isoformat()])
+    meta.column_dimensions["A"].width, meta.column_dimensions["B"].width = 36, 40
+    counts = set_counts(book, sheet, cols)
     save(book, path)
-    return list(done)
+    return counts
+
+
+def add(path, rows, after=None):
+    """Insert references found later: after the row `after`, else at the end."""
+    book, sheet, cols, at = open_rows(path)
+    if "Metadata" not in book.sheetnames:
+        raise UpdateRefused("the workbook has no Metadata sheet")
+    rows = check_new_rows(rows, taken=at)
+    start = find_row(at, after) + 1 if after else max((r for rs in at.values() for r in rs), default=1) + 1
+    if after:
+        sheet.insert_rows(start, len(rows))
+    for r, (key, reference, quoted) in enumerate(rows, start=start):
+        write_row(sheet, cols, r, {"location": key, "checked": "no", "reference": reference, "quoted": quoted})
+    counts = set_counts(book, sheet, cols)
+    save(book, path)
+    return counts
+
+
+def write_stats(path, report):
+    """The closing statistics, as rows in the Metadata sheet."""
+    book, sheet, cols, _ = open_rows(path)
+    meta, stats = book["Metadata"], report.stats
+    set_meta(meta, "Checked", stats["checked"]["yes"])
+    set_meta(meta, "Source unavailable", stats["checked"]["source unavailable"])
+    set_meta(meta, "Discrepancies", stats["discrepancies"])
+    for name in SEVERITIES:
+        set_meta(meta, "Discrepancies, %s severity" % name, stats["by_severity"][name])
+    for label, n in stats["by_type"].items():
+        set_meta(meta, "Discrepancies, type: %s" % label, n)
+    save(book, path)
 
 
 def move_quote(path, source, target, text=None):
@@ -520,6 +673,8 @@ def print_report(path, report):
         s = stats["by_severity"]
         print("  discrepancies: %d (high %d | medium %d | low %d)"
               % (stats["discrepancies"], s["high"], s["medium"], s["low"]))
+        if stats["by_type"]:
+            print("  by type:       " + " | ".join("%s %d" % x for x in stats["by_type"].items()))
     for n in report.notes:
         print("  note: %s" % n)
     if not report.violations:
@@ -556,6 +711,16 @@ def main(argv=None):
     u.add_argument("--severity", choices=SEVERITIES)
     u.add_argument("--description")
     u.add_argument("--source", help="link/reference to the source consulted")
+    n = sub.add_parser("init", help="make the worklist from the extracted references")
+    a = sub.add_parser("add", help="add references found later")
+    for x in (n, a):
+        x.add_argument("path")
+        x.add_argument("--from", dest="results", metavar="FILE", required=True,
+                       help='JSON: [{"key": "12a", "reference": "...", "quoted": "..."}, ...]; - for stdin')
+    n.add_argument("--document", required=True, help="the manuscript's file name")
+    a.add_argument("--after", metavar="KEY", help="insert after this row (default: at the end)")
+    f = sub.add_parser("finish", help="validate --final, then write the statistics to the Metadata sheet")
+    f.add_argument("path")
     q = sub.add_parser("move-quote", help="move a quotation to the row it belongs to")
     q.add_argument("path")
     q.add_argument("source", metavar="FROM")
@@ -563,9 +728,15 @@ def main(argv=None):
     q.add_argument("--text", help="which quotation, when the row has several (separated by ' | ')")
     args = parser.parse_args(argv)
 
-    if args.command in ("update", "move-quote"):
+    refused = []
+    if args.command in ("init", "add", "update", "move-quote"):
         try:
-            if args.command == "move-quote":
+            if args.command in ("init", "add"):
+                rows = load_results(args.results)
+                counts = init(args.path, rows, args.document) if args.command == "init" \
+                    else add(args.path, rows, args.after)
+                print("%d references: %d in notes, %d in the main text" % counts)
+            elif args.command == "move-quote":
                 move_quote(args.path, args.source, args.target, args.text)
                 print("moved the quotation from %s to %s; both rows are now checked = no"
                       % (args.source, args.target))
@@ -576,22 +747,34 @@ def main(argv=None):
                 if args.keys and not args.checked:
                     u.error("--checked is required")
                 results = load_results(args.results) if args.results else [dict(given, keys=args.keys)]
-                done = update(args.path, results)
-                print("updated %d row(s): %s" % (len(done), ", ".join(done)))
+                done, refused = update(args.path, results)
+                print("updated %d row(s): %s" % (len(done), ", ".join(done) or "none"))
+                for reason in refused:
+                    print("REFUSED, not saved: %s" % reason)
+                if not done:
+                    return 1
         except UpdateRefused as e:
             print("REFUSED, nothing was changed: %s" % e, file=sys.stderr)
             return 1
         # fall through: every save is followed by a validation of the whole file
 
-    report, _ = validate(args.path, final=getattr(args, "final", False))
+    report, _ = validate(args.path, final=getattr(args, "final", args.command == "finish"))
     if getattr(args, "json", False):
         print(json.dumps({"file": args.path, "stats": report.stats,
                           "violations": report.violations,
                           "notes": report.notes}, indent=2, ensure_ascii=False))
     else:
         print_report(args.path, report)
-    # A saved update succeeded, whatever the report says about other rows.
-    return 1 if report.violations and args.command == "validate" else 0
+    if args.command == "finish":
+        if report.violations:
+            print("  statistics not written: fix the violations first")
+            return 1
+        write_stats(args.path, report)
+        print("  statistics written to the Metadata sheet")
+    if args.command == "validate":
+        return 1 if report.violations else 0
+    # What was asked for is saved, whatever the report says about other rows.
+    return 1 if refused else 0
 
 
 if __name__ == "__main__":

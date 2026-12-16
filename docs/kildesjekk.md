@@ -144,3 +144,24 @@ columns and overwrote the reference and quotation on 16 rows without an error.
 The working copy stays in the cloud, where the validator runs; the folder on the
 user's computer gets copies. Running the validator in the local shell was the
 alternative, but needs the local route's packing and a pip install there.
+
+## Findings from the first full run on 1.11 (2026-12-16, 1.12.0)
+
+174 rows, 30 discrepancies, 9 sources unavailable. `word_manuscript.py` missed no
+quotation: every passage that stood on no row was a term or a title.
+
+- **nbno guessed printed pages from file names**, though nb.no's manifest gives
+  them as canvas labels and marks the title page ("Tittelside"). For all three
+  books in the run the labels agree with the offsets found by trial. `--pages` now
+  goes by the labels, and `--title-page` is new (nbno 2.3.0). The page check had also
+  passed a marbled endpaper as p. 1: Tesseract reads stray digits in it. A
+  number now counts only on a page with readable words.
+- **One description on seven different claims.** Two groups of provision rows in the
+  main text got the same "provision exists and says what the text describes".
+  The validator prints a note for this.
+- `worklist.py` got `init`, `add` and `finish`, since the first sheet was still
+  written by hand and the closing statistics never reached the Metadata sheet.
+  A batch `update` saves the good results and lists the refused ones; it was
+  all or nothing in 1.11, and one bad entry sent 40 results back.
+- **Not done:** a smaller nbno helper for pasting again after the login
+  redirect. The run trimmed it by hand to save tokens, and it worked.

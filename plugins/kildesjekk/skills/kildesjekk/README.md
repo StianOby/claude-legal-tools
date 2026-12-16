@@ -43,7 +43,7 @@ kildesjekk/
 └── scripts/
     ├── word_manuscript.py            # Reads a Word manuscript: text, notes, quotations
     ├── source_text.py                # Shared text rules, used by word_manuscript.py
-    ├── worklist.py                   # Fills in the .xlsx worklist and checks that it is well formed
+    ├── worklist.py                   # Makes and fills in the .xlsx worklist, checks that it is well formed
     ├── new_editions.py               # Looks for newer editions of the books cited
     ├── requirements.in               # Its direct dependency (openpyxl)
     └── requirements.txt              # The pinned lock

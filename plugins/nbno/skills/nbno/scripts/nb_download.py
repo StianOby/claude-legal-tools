@@ -9,9 +9,10 @@ and file name (AUTHOR_TITLE_(YEAR).pdf), without OCR, shrink or Zotero RDF.
     python nb_download.py --id <URN or id> --out <dir>
         [--start N --stop M]          canvas range (1-based manifest
                                       positions, covers included)
-        [--pages A-B [--page-offset K]]   printed pages, where the numbered
-                                      canvases carry the page numbers
-                                      (SKILL.md Step 3)
+        [--pages A-B]                 printed pages, by nb.no's own page
+                                      numbers ([--page-offset K]: canvas
+                                      number = page + K; SKILL.md Step 3)
+        [--title-page]                the title page and the page after it
         [--loan-confirmed]            legal-deposit (NB) items: the
                                       user's own loan (auth.md)
         [--size half|full]            half (default) or the scan's own size

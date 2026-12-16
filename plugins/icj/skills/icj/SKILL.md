@@ -145,7 +145,7 @@ If `corpus` fails (a document is missing, or Zenodo cannot be reached after the 
 
 ### From the corpora
 
-The open research corpora CD-ICJ and CD-PCIJ (Seán Fobbe, on Zenodo, CC0) hold the Court's own documents. The script reads only the document asked for, not the whole archive; it takes from a few seconds to half a minute.
+The open research corpora CD-ICJ and CD-PCIJ (Seán Fobbe, on Zenodo, CC0) hold the Court's own documents. The script reads only the document asked for, not the whole archive; it takes from a few seconds to half a minute. The first command of a session also reads the corpus index from Zenodo, which can take several minutes when Zenodo is slow: give it a long timeout (170 s), and if it is cut off, run the same command again before turning to another route.
 
 These commands do not need `icj-cij.org`. If the other commands fail because the site resets connections, do not retry them: find the case with `corpus search`, and for a case that began later, open `https://www.icj-cij.org/pending-cases` or `/list-of-all-cases` in the internal browser. Do not take a case number from memory without checking it against one of these.
 

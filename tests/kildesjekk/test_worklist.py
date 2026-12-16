@@ -8,6 +8,7 @@ about them.
 Run with `python tests/kildesjekk/test_worklist.py`.
 """
 
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -233,8 +234,15 @@ with tempfile.TemporaryDirectory() as tmp:
     batch = Path(tmp) / "results.json"
     batch.write_text('[{"key": "2b", "checked": "yes", "discrepancy": "no", "source": "Z"},'
                      ' {"key": "3", "reference": "overwritten"}]', encoding="utf-8")
-    check("a batch that sets the reference is refused", worklist.main(["update", str(work), "--from", str(batch)]), 1)
-    check("and nothing at all was changed", cells(), before)
+    check("refused updates changed nothing", cells(), before)
+    check("a batch with one bad result reports it", worklist.main(["update", str(work), "--from", str(batch)]), 1)
+    check("saves the good one", cells()["2b"][1], "yes")
+    check("and leaves the bad one's row as it was", cells()["3"], before["3"])
+    batch.write_text('[{"keys": ["1", "3"], "checked": "yes", "discrepancy": "yes", "source": "x"}]', encoding="utf-8")
+    worklist.main(["update", str(work), "--from", str(batch)])
+    check("a refused group is undone on every row", (cells()["1"], cells()["3"]), (before["1"], before["3"]))
+    report, _ = worklist.validate(str(work))
+    check("its colours too", report.violations, [])
     batch.write_text('[{"key": "2b", "checked": "yes", "discrepancy": "no", "source": "Müller", '
                      '"description": "=not a formula"}, {"keys": ["1", "3"], "checked": "no"}]', encoding="utf-8")
     check("a good batch is saved", worklist.main(["update", str(work), "--from", str(batch)]), 0)
@@ -242,6 +250,45 @@ with tempfile.TemporaryDirectory() as tmp:
     write_book(bad, bad_rows, [("Document name", "Bad.docx")])
     check("a repeated key is refused", worklist.main(
         ["update", str(bad), "text p.22 (§7, Recommended reading)", "--checked", "no"]), 1)
+
+    print("init, add, finish")
+    new = Path(tmp) / "Kildesjekk_New.xlsx"
+    rows = Path(tmp) / "rows.json"
+
+    def run(command, data, *more):
+        rows.write_text(json.dumps(data), encoding="utf-8")
+        return worklist.main([command, str(new), "--from", str(rows), *more])
+
+    check("repeated keys and empty references are refused", run("init", [
+        {"key": "1", "reference": "A"}, {"key": "1", "reference": "B"}, {"key": "2", "reference": ""}],
+        "--document", "New.docx"), 1)
+    check("and no file is made", new.exists(), False)
+    check("init", run("init", [{"key": "1", "reference": "=A", "quoted": "«q»"}, {"key": "2", "reference": "B"},
+                               {"key": "text sec. 1a", "reference": "VCLT art. 31"}], "--document", "New.docx"), 0)
+    report, _ = worklist.validate(str(new))
+    check("gives a well-formed worklist", (report.violations, report.stats["checked"]["no"]), ([], 3))
+    check("an existing worklist is never overwritten",
+          run("init", [{"key": "1", "reference": "A"}], "--document", "New.docx"), 1)
+    worklist.main(["update", str(new), "2", "--checked", "yes", "--discrepancy", "no", "--source", "Z"])
+    check("add after a row", run("add", [{"key": "1b", "reference": "C"}], "--after", "1"), 0)
+    sheet = worklist.load_workbook(new).worksheets[0]
+    check("puts it there", [r[0].value for r in sheet.iter_rows(min_row=2)], ["1", "1b", "2", "text sec. 1a"])
+    report, _ = worklist.validate(str(new))
+    check("with colours and counts right", report.violations, [])
+    check("an unfinished worklist cannot be finished", worklist.main(["finish", str(new)]), 1)
+    worklist.main(["update", str(new), "1", "--checked", "source unavailable", "--description", "Not found."])
+    worklist.main(["update", str(new), "1b", "text sec. 1a", "--checked", "yes", "--discrepancy", "yes", "--type",
+                   "Weak support", "--severity", "low", "--description", "d", "--source", "Z"])
+    check("a finished one is", worklist.main(["finish", str(new)]), 0)
+    meta = {r[0]: r[1] for r in worklist.load_workbook(new)["Metadata"].iter_rows(values_only=True)}
+    check("and has its statistics", (meta["Checked"], meta["Source unavailable"],
+                                     meta["Discrepancies, type: Weak support"]), (3, 1, 2))
+    long = "The provision exists and says what the text describes, more or less."
+    write_book(work, [([k, "yes", "Art. " + k, "", "no", "", "", long, "Z"], GREEN) for k in "123"],
+               [("Document name", "Work.docx"), ("Date of source check", "2026-12-16"),
+                ("Total references identified", 3), ("Footnote references", 3), ("Main-text references", 0)])
+    report, _ = worklist.validate(str(work))
+    check("one description on different references is noted", any("judged on its own" in n for n in report.notes), True)
 
     print("move-quote")
     fresh()

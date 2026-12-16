@@ -142,7 +142,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.2.8"
+VERSION = "2.3.0"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -1785,16 +1785,53 @@ def printed_numbers(image: str, timeout: float = 60.0) -> Optional[List[int]]:
     return sorted(set(found))
 
 
+MIN_PAGE_WORDS = 10
+
+
+def has_text(image: str, timeout: float = 60.0) -> Optional[bool]:
+    """Whether Tesseract reads real words on the page: at least MIN_PAGE_WORDS
+    words of three letters or more, read with confidence. A marbled endpaper
+    gives stray digits that pass for a low page number (Castberg 1948, asked
+    for p. 1: kildesjekk run, 2026-12-16), but no words."""
+    exe = shutil.which("tesseract")
+    if not exe:
+        return None
+    try:
+        tsv = subprocess.run([exe, str(image), "stdout", "--psm", "3", "tsv"], capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=timeout).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return confident_words(tsv) >= MIN_PAGE_WORDS
+
+
+def confident_words(tsv: str) -> int:
+    count = 0
+    for line in tsv.splitlines()[1:]:
+        cells = line.split("\t")
+        try:
+            sure = len(cells) >= 12 and float(cells[10]) >= 60
+        except ValueError:
+            continue
+        if sure and re.search(r"[^\W\d_]{3}", cells[11]):
+            count += 1
+    return count
+
+
 def check_printed_pages(first_image: str, last_image: str, first: int,
                         last: int, offset: int = 0) -> Dict[str, Any]:
     """Log whether the first and last downloaded pages show printed pages
     `first` and `last`. Returns {"first": bool|None, "last": bool|None}
     (None: not readable here) plus "read" (the numbers seen)."""
     out: Dict[str, Any] = {"read": {}}
+    blank: List[str] = []
     for key, image, want in (("first", first_image, first), ("last", last_image, last)):
         nums = printed_numbers(image)
         out["read"][key] = nums
         out[key] = None if nums is None else want in nums
+        # A number found on a page without text is noise, not a page number.
+        if out[key] and has_text(image) is False:
+            out[key] = False
+            blank.append(key)
     if out["first"] is None:
         print("[pages] no tesseract here, so the printed page numbers were not "
               f"checked: look at the first and last page (pp. {first} and {last}).")
@@ -1804,6 +1841,11 @@ def check_printed_pages(first_image: str, last_image: str, first: int,
     else:
         for key, want in (("first", first), ("last", last)):
             if out[key]:
+                continue
+            if key in blank:
+                print(f"[pages] WARNING: the {key} page has almost no readable text, so "
+                      f"it was not confirmed as printed p. {want}. It can be a cover, an "
+                      "endpaper or a picture: look at the page before trusting the range.")
                 continue
             nums = out["read"][key] or []
             near = [n for n in nums if 0 < abs(n - want) <= 50]
@@ -1853,6 +1895,32 @@ def canvas_range_for_pages(names: List[str], first: int, last: int,
     return pos[lo], pos[hi]
 
 
+def canvas_range_for_labels(labels: List[str], first: int,
+                            last: int) -> Optional[Tuple[int, int]]:
+    """1-based manifest positions of printed pages first..last by the canvas
+    labels, where nb.no gives the printed page number ("-" for a cover, "IV"
+    in the front matter, "1" …). None when they do not settle it: a page
+    number that is missing or stands on several canvases."""
+    at = [[i for i, label in enumerate(labels, start=1) if label == str(n)]
+          for n in (first, last)]
+    if any(len(a) != 1 for a in at) or at[0][0] > at[1][0]:
+        return None
+    return at[0][0], at[1][0]
+
+
+def title_page_range(manifest: dict) -> Optional[Tuple[int, int]]:
+    """Manifest positions of the title page, which nb.no marks "Tittelside"
+    in the manifest's structures, and the page after it (its verso, with the
+    edition, year and ISBN). None when none is marked."""
+    ids = [c["@id"] for c in manifest["sequences"][0]["canvases"]]
+    for part in manifest.get("structures") or []:
+        if str(part.get("label", "")).strip().lower() == "tittelside":
+            pos = [ids.index(c) + 1 for c in part.get("canvases") or [] if c in ids]
+            if pos:
+                return min(pos), min(max(pos) + 1, len(ids))
+    return None
+
+
 def probe_page_image(canonical_id: str, timeout: float = 20.0) -> Optional[int]:
     """geo_check.probe_tile (a 1024 px tile of three pages deep in the book,
     the same requests the download makes next) as an HTTP status: 200 when
@@ -1886,13 +1954,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="Last canvas to include (inclusive; clamped to the "
                          "book's length).")
     ap.add_argument("--pages", default=None, metavar="A-B",
-                    help="Printed pages A to B (or one page A), for books whose "
-                         "numbered canvases (_0001, _0002 …) are the printed "
-                         "page numbers, or are off by --page-offset. Check one "
-                         "page first (SKILL.md Step 3). Not with --start/--stop.")
-    ap.add_argument("--page-offset", type=int, default=0,
-                    help="With --pages: canvas number = printed page + this "
-                         "(default 0).")
+                    help="Printed pages A to B (or one page A), by the page "
+                         "numbers in nb.no's manifest, else by the canvas "
+                         "numbers (_0001, _0002 …). Not with --start/--stop.")
+    ap.add_argument("--page-offset", type=int, default=None,
+                    help="With --pages: ignore the manifest's page numbers and "
+                         "take canvas number = printed page + this.")
+    ap.add_argument("--title-page", action="store_true",
+                    help="Only the title page and the page after it (edition, "
+                         "year, ISBN). Not with --pages or --start/--stop.")
     ap.add_argument("--size", choices=sorted(SIZES), default="half",
                     help="IIIF page size. half (default): ~1100 px wide, "
                          "~145 dpi — enough for OCR and for the bitonal "
@@ -1981,6 +2051,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.error("--stop must be at least --start")
     if args.pages and (args.start or args.stop):
         ap.error("--pages cannot be combined with --start/--stop")
+    if args.title_page and (args.pages or args.start or args.stop):
+        ap.error("--title-page cannot be combined with --pages or --start/--stop")
     page_range = None
     if args.pages:
         try:
@@ -2095,19 +2167,36 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if page_range:
         first, last = page_range
-        names = [c["@id"].split("/")[-1] for c in
-                 _fetch_manifest(canonical, {})["sequences"][0]["canvases"]]
-        try:
-            args.start, args.stop = canvas_range_for_pages(
-                names, first, last, args.page_offset)
-        except ValueError as e:
-            raise SystemExit(f"ERROR: {e}")
+        canvases = _fetch_manifest(canonical, {})["sequences"][0]["canvases"]
+        names = [c["@id"].split("/")[-1] for c in canvases]
+        # nb.no's own page numbers first; an explicit offset overrides them.
+        by_label = None if args.page_offset is not None else canvas_range_for_labels(
+            [str(c.get("label", "")).strip() for c in canvases], first, last)
+        offset = args.page_offset or 0
+        if by_label:
+            args.start, args.stop = by_label
+            number = names[args.start - 1].rsplit("_", 1)[-1]
+            offset = int(number) - first if number.isdigit() else 0
+        else:
+            try:
+                args.start, args.stop = canvas_range_for_pages(names, first, last, offset)
+            except ValueError as e:
+                raise SystemExit(f"ERROR: {e}")
+        args.page_offset = offset
         print(f"[pages] printed pp. {first}-{last} = canvases "
               f"{names[args.start - 1].rsplit('_', 1)[-1]}-"
               f"{names[args.stop - 1].rsplit('_', 1)[-1]} "
-              f"(manifest positions {args.start}-{args.stop}"
-              + (f", offset {args.page_offset:+d}" if args.page_offset else "")
+              f"(manifest positions {args.start}-{args.stop}, "
+              + ("by nb.no's page numbers" if by_label else f"by canvas number, offset {offset:+d}")
               + "); the first and last page are checked after the download.")
+
+    if args.title_page:
+        found = title_page_range(_fetch_manifest(canonical, {}))
+        if not found:
+            raise SystemExit("ERROR: nb.no has not marked a title page in this item. Fetch the "
+                             "front matter with --start 1 --stop 10 and look for it.")
+        args.start, args.stop = found
+        print(f"[pages] title page and the page after it = manifest positions {found[0]}-{found[1]}")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     base = compute_basename(book)
