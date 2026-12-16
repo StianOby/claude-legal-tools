@@ -5,10 +5,13 @@
 // return plain JSON-serialisable objects (that is what javascript_tool hands
 // back to the caller — no DOM nodes, no functions, no page bytes).
 //
-// Scope, deliberately narrow: session check, access/loan status and URN
-// resolution. Page images are NEVER fetched here; base64 through the tool
-// channel is not viable for a book. The shell does all downloading, and
-// needs no token from the browser (auth.md).
+// Scope, deliberately narrow: session check and access/loan status. It is
+// pasted again after every navigation and login, so it holds only what those
+// steps need; keep it small. Resolving an items/<hash> URL is a separate
+// file, nbno_resolve.js; manifests are read by the shell. Page images
+// are NEVER fetched here; base64 through the tool channel is not viable for
+// a book. The shell does all downloading, and needs no token from the
+// browser (auth.md).
 //
 // How nb.no authenticates (read from its config, scripts and live answers,
 // 2026-12-08): the item viewer (www.nb.no/nbweb/, an Angular app on
@@ -26,14 +29,14 @@
 // requests the app makes after the paste.
 //
 // Error convention: functions never throw to the caller. They return
-// {error: 'http_<n>' | 'cors' | 'bad_id' | 'not_found' | 'ambiguous', detail}.
+// {error: 'http_<n>' | 'cors' | 'bad_id', detail}.
 
 // HELPER_VERSION follows the plugin version and changes whenever this file
 // does (bump it by hand; CI checks it). A helper of another
 // version already in the tab — pasted before a skill update — is replaced,
 // dropping its cache; the same version is left alone.
 (() => {
-  const HELPER_VERSION = '2.2.4';
+  const HELPER_VERSION = '2.3.1';
   if (window.__nb && window.__nb.VERSION === HELPER_VERSION) return;
 
   const ME = 'https://api.nb.no/me/v1';
@@ -120,11 +123,6 @@
   }
 
   window.__nb = (() => {
-    // javascript_tool errors above ~49-50K raw characters ("result exceeds
-    // maximum allowed tokens") rather than truncating silently. 45000 leaves
-    // headroom for the tool's own wrapper text and for JSON-escaping.
-    const MAX_CHARS = 45000;
-
     const API = 'https://api.nb.no/catalog/v1';
 
     const TYPES = [
@@ -151,17 +149,6 @@
 
     function urnForm(id) {
       return 'URN:NBN:no-nb_' + id;
-    }
-
-    // Every distinct item id in a blob of text, in order of first
-    // appearance. Cover-page ids (`<id>_C1`, `_C2`, `_C3`) are folded into
-    // their item: they sit next to the base id in the catalog JSON and in
-    // page markup and are not a second item.
-    const ID_RE_G = new RegExp(ID_RE.source, 'g');
-    function distinctIds(text) {
-      const all = (String(text || '').match(ID_RE_G) || [])
-        .map((id) => id.replace(new RegExp('_C[0-9]+$'), ''));
-      return Array.from(new Set(all));
     }
 
     // --- what the app was told ---------------------------------------------
@@ -198,14 +185,11 @@
     const onAppPage = () => location.hostname === 'www.nb.no' &&
       ['/items/', '/search', '/nbweb/'].some((p) => location.pathname.indexOf(p) === 0);
 
-    const NOTHING_SEEN = 'No signed request from nb.no\'s app since the paste. This is not ' +
-      '"logged out": the app may not have asked nb.no since the helper was there. Ask the ' +
-      'user to do something in the app without reloading the page (search in the site\'s ' +
-      'search field, or open the item from the results), then call again. If it stays ' +
-      'null, the user is probably not logged in: ask them to log in.';
-    const NOT_APP = 'Not on an nb.no item or search page, where the login lives: navigate to ' +
-      'the item page, paste the helper again, ask the user to do something in the app ' +
-      'and call again.';
+    const NOTHING_SEEN = 'No signed request from the app since the paste; not "logged out". ' +
+      'Ask the user to search or open the item in the app without reloading, then call ' +
+      'again. Still null: ask them to log in.';
+    const NOT_APP = 'Not on an nb.no item or search page: go to the item page, paste the ' +
+      'helper again, ask the user to do something in the app, then call again.';
 
     // --- fetch -------------------------------------------------------------
 
@@ -241,7 +225,6 @@
         loggedIn: signedAt || j.loginProvider ? true : null,
         loginProvider: j.loginProvider || null,
         displayName: j.displayName || null,
-        roles: j.roles || null,
         ip: ip,
         seenMinutesAgo: signedAt ? minutesAgo(signedAt) : null,
       };
@@ -299,136 +282,9 @@
         isPublicDomain: !!ai.isPublicDomain,
       };
       if (fromApp) out.seenMinutesAgo = minutesAgo(records[id].at);
-      else out.note = 'The app has not read this item since the paste, so the loan cannot ' +
-        'be seen. Ask the user whether they hold it, or to open the item again from the ' +
-        'search results (no page reload) and call again.';
+      else out.note = 'The app has not read this item since the paste. Ask the user whether ' +
+        'they hold the loan, or to reopen the item from the search results (no reload).';
       return out;
-    }
-
-    // Turn the opaque https://www.nb.no/items/<hash> URL the user pasted into
-    // a canonical id. Run this with the tab parked on that page.
-    //
-    // Order matters. The catalog is asked about the opaque hash BEFORE the
-    // rendered page is scanned: an item page routinely embeds ids of other
-    // editions (an opaque-hash page for Hamsun's Sult carried another
-    // digibok_ of the same novel first in its HTML, 2026-09-12), and the
-    // title check downstream cannot tell two copies of the same book apart.
-    // The page scan is kept as a fallback but refuses to guess when it sees
-    // more than one distinct id.
-    //
-    // nb.no is client-rendered, so calling this straight after a navigate
-    // races the render. Rather than making every caller sleep first, the DOM
-    // branches are polled until something answers or waitMs (default 5000)
-    // runs out. Pass {waitMs: 0} to check once and return.
-    async function resolveUrn(opts) {
-      const o = opts || {};
-      const waitMs = o.waitMs === undefined ? 5000 : Math.max(0, Number(o.waitMs) || 0);
-      const started = Date.now();
-      const deadline = started + waitMs;
-      const waited = () => Date.now() - started;
-
-      // 1. The URL itself may already carry the URN.
-      const fromUrl = normId(location.href);
-      if (fromUrl) {
-        return { id: fromUrl, urn: urnForm(fromUrl), via: 'url', waitedMs: waited() };
-      }
-
-      // 2. Ask the catalog about the opaque path segment. One request, and
-      //    the answer is the record for exactly this item.
-      const seg = location.pathname.split('/').filter(Boolean).pop();
-      if (seg && seg !== 'items') {
-        const r = await getJson(API + '/items/' + encodeURIComponent(seg));
-        if (!r.error) {
-          const j = r.json || {};
-          const ids = (j.metadata && j.metadata.identifiers) || {};
-          const id = normId(ids.urn) || normId(j.id);
-          if (id) return { id: id, urn: urnForm(id), via: 'catalog', waitedMs: waited() };
-        }
-      }
-
-      let ambiguous = null;
-      for (;;) {
-        // 3. A urn.nb.no anchor (the "Referere/Sitere" block). Page-dependent:
-        //    present on some fully rendered item pages, absent on others.
-        const links = document.querySelectorAll('a[href*="urn.nb.no"]');
-        for (let i = 0; i < links.length; i++) {
-          const id = normId(links[i].getAttribute('href'));
-          if (id) return { id: id, urn: urnForm(id), via: 'urn-link', waitedMs: waited() };
-        }
-
-        // 4. Ids embedded in the rendered HTML. Trusted only when the page
-        //    contains exactly one; several means related items are on the
-        //    page and the first hit is no better than a coin toss.
-        const seenIds = distinctIds(document.documentElement.innerHTML);
-        if (seenIds.length === 1) {
-          return { id: seenIds[0], urn: urnForm(seenIds[0]), via: 'page', waitedMs: waited() };
-        }
-        if (seenIds.length > 1) ambiguous = seenIds;
-
-        if (Date.now() >= deadline) break;
-        await sleep(300);
-      }
-
-      if (ambiguous) {
-        return {
-          error: 'ambiguous',
-          candidates: ambiguous.slice(0, 10),
-          detail: 'page holds ' + ambiguous.length + ' distinct ids and the catalog ' +
-                  'did not answer for ' + location.href +
-                  '; ask the user for the URN (Referere/Sitere) or try __nb.access() on ' +
-                  'each candidate and compare the full record, not just the title',
-        };
-      }
-      return {
-        error: 'not_found',
-        detail: 'no URN on ' + location.href + ' after ' + waited() + 'ms',
-      };
-    }
-
-    // Compact IIIF manifest: canvas name + image service id only. Optional —
-    // the shell can fetch the manifest itself without any auth. Use this
-    // only if that ever fails.
-    //
-    // opts: {offset, limit} to page through a long book. A full manifest
-    // would not survive the tool channel, so the result is always compact.
-    //
-    // Canvas ids are heterogeneous (_C1, _I1, _0001…, _C2). Always read them
-    // from here; never construct them.
-    async function manifest(idOrUrl, opts) {
-      const o = opts || {};
-      const id = normId(idOrUrl);
-      if (!id) return { error: 'bad_id', detail: String(idOrUrl) };
-
-      let r = await getJson(API + '/items/' + id + '/manifest');
-      if (r.error === 'http_404') {
-        // Required for many items.
-        r = await getJson(API + '/iiif/' + urnForm(id) + '/manifest');
-      }
-      if (r.error) return r;
-
-      let canvases;
-      try {
-        canvases = r.json.sequences[0].canvases;
-      } catch (e) {
-        return { error: 'not_found', detail: 'no sequences[0].canvases' };
-      }
-
-      const all = canvases.map((c) => ({
-        name: String(c['@id']).split('/').pop(),
-        serviceId: c.images[0].resource.service['@id'],
-      }));
-
-      const offset = Number(o.offset) || 0;
-      const limit = Number(o.limit) || all.length;
-      let items = all.slice(offset, offset + limit);
-      // Trim until the serialised payload fits one javascript_tool response.
-      while (items.length > 1 && JSON.stringify(items).length > MAX_CHARS) {
-        items = items.slice(0, Math.floor(items.length * 0.8));
-      }
-      const next = offset + items.length < all.length
-        ? offset + items.length
-        : null;
-      return { id: id, count: all.length, offset: offset, next: next, canvases: items };
     }
 
     return {
@@ -436,12 +292,10 @@
       status: status,
       access: access,
       loanStatus: loanStatus,
-      resolveUrn: resolveUrn,
-      manifest: manifest,
       _saw: _saw,
-      // exposed for debugging and tests only:
-      _internal: { normId: normId, urnForm: urnForm, distinctIds: distinctIds,
-                   MAX_CHARS: MAX_CHARS },
+      // used by nbno_resolve.js and the tests:
+      _internal: { API: API, ID_RE: ID_RE, normId: normId, urnForm: urnForm,
+                   getJson: getJson, sleep: sleep },
     };
   })();
 })();

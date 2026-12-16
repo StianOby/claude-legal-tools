@@ -124,7 +124,7 @@ at the end of `SKILL.md`.
   skipped (`[iiif] resuming: …`), so each call gets further. Backgrounding
   with `nohup … &` does **not** work: the process dies when the call returns.
 - *User pasted a `nb.no/items/<hash>` URL.* That hash is opaque. Resolve
-  it with `__nb.resolveUrn()` as in `SKILL.md` Step 1; only when the browser tools
+  it with `__nbresolve()` (`nbno_resolve.js`) as in `SKILL.md` Step 1; only when the browser tools
   are unavailable, or it answers `ambiguous`, ask for the Referere/Sitere
   string (URN). Don't guess an ID from the hash.
 - *User mentions `pliktavlevering` content.* ID prefix will be

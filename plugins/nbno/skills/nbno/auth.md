@@ -185,7 +185,9 @@ Never shuttle page images through the browser.
    {SKILL_DIR}/scripts/browser/nbno_auth.js` in Bash; it writes a copy
    without comments or indentation and prints its path. Read that file and
    send all of it via `javascript_tool` (if `paste.py` fails, paste
-   `nbno_auth.js` itself); never trim it. Idempotent — safe to paste again;
+   `nbno_auth.js` itself). It holds only what the login and loan checks
+   need, so send it whole on every paste: no dropped functions, no
+   shortened messages. Idempotent — safe to paste again;
    an older helper from before a skill update is replaced. It defines
    `window.__nb` (`__nb.VERSION` shows which version runs) and starts
    watching the answers nb.no gives the app.
@@ -194,8 +196,7 @@ Never shuttle page images through the browser.
    one sentence and use Fallback 3 below.
    > **Navigating or reloading the tab wipes `window.__nb`.** Paste it again
    > (same file) after every `navigate`/`preview_start` and after the login
-   > redirect. Only `resolveUrn()` reads the current page; `access()` and
-   > `manifest()` fetch cross-origin and work anywhere on nb.no; `status()`
+   > redirect. `access()` works anywhere on nb.no; `status()`
    > and `loanStatus()` see only what the app asks **after** the paste.
 3. **Check the session.** `await __nb.status()` →
    `{loggedIn, loginProvider, displayName, ip, seenMinutesAgo, note}`.
@@ -253,22 +254,22 @@ Never shuttle page images through the browser.
      book opens in the viewer), and take their word.
    Then pass `--loan-confirmed` to the download.
 
-The other `__nb` functions: `resolveUrn()` (`SKILL.md` Step 1) and
-`manifest(id)` — the latter is optional, since the shell can fetch
-manifests itself. The helper returns no token, no cookie and no page bytes.
+Resolving an `items/<hash>` URL is a separate small file,
+`nbno_resolve.js` (below). The helper returns no token, no cookie and no page bytes.
 
 #### Resolving an `nb.no/items/<hash>` URL (`SKILL.md` Step 1)
 
 - **Preferred, when the browser tools are available:** navigate the pane
   to the pasted URL, **paste `nbno_auth.js` again** (navigation wiped it),
-  then `await __nb.resolveUrn()` → `{id, urn, via, waitedMs}`. It tries,
+  then `nbno_resolve.js` (both through `paste.py`; the second uses the
+  first), then `await __nbresolve()` → `{id, urn, via, waitedMs}`. It tries,
   in order: the URL itself (`via: "url"`), the catalog record for the
   opaque hash (`"catalog"`), a `urn.nb.no` link on the page
   (`"urn-link"`), and finally ids embedded in the rendered HTML
   (`"page"`) — that last one only when the page holds exactly one id.
   > nb.no is client-rendered, so the page is usually still empty the
   > instant a navigate returns. **You do not need to sleep first** —
-  > `resolveUrn()` polls the page branches for up to 5 s on its own.
+  > `__nbresolve()` polls the page branches for up to 5 s on its own.
   > **Item pages embed ids of other editions.** A page for one copy of
   > *Sult* carried another `digibok_` of the same novel earlier in its
   > HTML, and the two share title and year. That is why the catalog is

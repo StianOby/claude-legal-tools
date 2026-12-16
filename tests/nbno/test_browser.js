@@ -12,6 +12,7 @@ const path = require('path');
 const vm = require('vm');
 
 const SRC = path.join(__dirname, '..', '..', 'plugins', 'nbno', 'skills', 'nbno', 'scripts', 'browser', 'nbno_auth.js');
+const RESOLVE = path.join(path.dirname(SRC), 'nbno_resolve.js');
 const ID = 'digibok_2026030948010';
 const ITEM_URL = 'https://api.nb.no/catalog/v1/items/URN:NBN:no-nb_' + ID;
 
@@ -208,11 +209,36 @@ const APP = { headers: { Authorization: 'DPoP x', DPoP: 'proof' } };
     check('new helper sees it', (await ctx.__nb.status()).loggedIn, true);
   }
 
-  console.log('normId / distinctIds');
+  console.log('normId');
   {
     const { ctx } = page();
     check('urn', ctx.__nb._internal.normId('URN:NBN:no-nb_digibok_2008051600041'), 'digibok_2008051600041');
-    check('covers folded', ctx.__nb._internal.distinctIds('digibok_1_C1 digibok_1 digibok_2'), ['digibok_1', 'digibok_2']);
+  }
+
+  console.log('__nbresolve(): url, catalog, page scan, ambiguous, no helper');
+  {
+    const load = (ctx) => vm.runInContext(fs.readFileSync(RESOLVE, 'utf8'), ctx);
+    const run = async (opts, html, catalogDown) => {
+      const { ctx } = page(opts);
+      if (catalogDown) ctx.fetch = () => Promise.resolve({ ok: false, status: 404 });
+      ctx.document.documentElement.innerHTML = html || '';
+      load(ctx);
+      return ctx.__nbresolve({ waitMs: 0 });
+    };
+    const hash = { pathname: '/items/8326363fb5ebbc471c4eb5302b8cacbf' };
+    const u = await run({});
+    check('url', [u.id, u.via], [ID, 'url']);
+    const c = await run(hash, 'digibok_1 digibok_2');
+    check('catalog before the page', [c.id, c.via], [ID, 'catalog']);
+    const p = await run(hash, 'digibok_1_C1 digibok_1', true);
+    check('one id on the page, covers folded', [p.id, p.via], ['digibok_1', 'page']);
+    const a = await run(hash, 'digibok_1 digibok_2', true);
+    check('several ids: ambiguous', [a.error, a.candidates], ['ambiguous', ['digibok_1', 'digibok_2']]);
+    check('none: not_found', (await run(hash, '', true)).error, 'not_found');
+    const { ctx } = page();
+    ctx.__nb = undefined;
+    load(ctx);
+    check('without nbno_auth.js', (await ctx.__nbresolve()).error, 'no_helper');
   }
 
   console.log(failures ? `${failures} failure(s)` : 'all ok');
