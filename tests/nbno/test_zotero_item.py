@@ -169,6 +169,37 @@ check("thesis renders as bib:Thesis with the university as publisher",
           for x in ("<bib:Thesis", "<foaf:name>Universitetet i Bergen</foaf:name>", "<z:type>PhD-avhandling</z:type>")),
       True)
 
+print("normalise_id: ids, URNs and nb.no links")
+HASH = "c503239b7324e32461945cf3f5074e0d"
+BOOK = "digibok_2008091603027"
+looked_up = []
+record = {"metadata": {"title": "Jyske lov", "identifiers": {"urn": f"URN:NBN:no-nb_{BOOK}"}}}
+
+
+def fake_open(req, timeout=None):
+    looked_up.append(req.full_url.rsplit("/", 1)[-1])
+    return io.BytesIO(json.dumps(record).encode())
+
+
+real_open, zb.urllib.request.urlopen = zb.urllib.request.urlopen, fake_open
+for raw in (BOOK, f"URN:NBN:no-nb_{BOOK}", f"https://www.nb.no/items/URN:NBN:no-nb_{BOOK}?page=5",
+            f"https://urn.nb.no/URN:NBN:no-nb_{BOOK}"):
+    check(raw[:48], zb.normalise_id(raw), BOOK)
+check("none of these is looked up", looked_up, [])
+for raw in (HASH, f"https://www.nb.no/items/{HASH}", f"https://www.nb.no/items/{HASH}?page=11&searchText=lov"):
+    check(f"hash: {raw[:60]}", zb.normalise_id(raw), BOOK)
+check("the hash is looked up", looked_up, [HASH] * 3)
+record["metadata"]["identifiers"] = {}
+for what, raw, want in [("not digitised", HASH, "not digitised"),
+                        ("a search page", "https://www.nb.no/search?q=lov", "no item in this link"),
+                        ("nonsense", "digibok", "not a canonical")]:
+    try:
+        zb.normalise_id(raw)
+        check(what, "accepted", "refused")
+    except SystemExit as e:
+        check(f"{what}: refused", want in str(e), True)
+zb.urllib.request.urlopen = real_open
+
 print("RDF and Zoteus payload from the plugin's zotero_rdf.py")
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)

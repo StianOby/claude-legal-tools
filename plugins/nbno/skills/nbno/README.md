@@ -16,9 +16,8 @@ showed the way through nb.no's API.
   (`digiprogramrapport`), and legal-deposit material (`pliktmonografi`,
   `pliktperiodika`). The text comes from nb.no's own OCR or Tesseract, with
   the page images beside it.
-- Read in-copyright legal-deposit content on your own digital loan, taken in
-  nb.no's viewer (FEIDE/BankID/Vipps) — checked from the Cowork built-in
-  browser where available.
+- Read in-copyright legal-deposit content on your own digital loan, which you
+  take at nb.no in your own browser.
 - Get nb.no's own searchable PDF of an item, or of a page range, where nb.no
   offers a download.
 - Make a Zotero item, as an `.rdf` file or straight into your library with
@@ -29,7 +28,7 @@ showed the way through nb.no's API.
 ```
 nbno/
 ├── SKILL.md                   # the skill manifest Claude reads (lean router)
-├── auth.md                    # login and loan procedures
+├── access.md                  # what each item class needs; loans
 ├── reading-ocr.md             # text, images and OCR
 ├── iiif.md                    # how nb.no serves page images, and its traps
 ├── zotero-ready.md            # Zotero items
@@ -43,10 +42,7 @@ nbno/
 │   ├── alto_text.py           # nb.no's own OCR (ALTO)
 │   ├── geo_check.py           # egress IP + accessInfo + a page-tile probe (is this IP allowed?)
 │   ├── zotero_book.py         # Zotero item from the catalogue record, with nb.no's PDF if offered
-│   ├── zotero_rdf.py          # Zotero RDF + item JSON (copy of shared/zotero-rdf/)
-│   └── browser/
-│       ├── nbno_auth.js       # in-page helper for the built-in browser
-│       └── nbno_resolve.js    # add-on: nb.no/items/<hash> link to ID
+│   └── zotero_rdf.py          # Zotero RDF + item JSON (copy of shared/zotero-rdf/)
 ```
 
 Offline tests live in the repository at `tests/nbno/`, not in the plugin (they
@@ -87,7 +83,7 @@ pages could not be fetched, `5` images but no text, `1` any other error. What
 it has fetched stays in `--out`, so re-running the same command gets only the
 rest.
 
-## Authentication
+## Access
 
 | Item class | `accessAllowedFrom` | Needed |
 |---|---|---|
@@ -108,22 +104,16 @@ Legal-deposit items need a **digital loan**, taken by you in a browser (the
 dialog reads *"Ved å klikke OK vil du foreta et tidsbegrenset digitalt
 lån"*). It is time-limited and consumes one of the item's licences, so the
 skill never clicks OK on your behalf. The script refuses a legal-deposit item
-unless the loan is confirmed (`--loan-confirmed`, after it was seen in the
-browser or you have said you hold it). In December 2026 nb.no served these
+unless the loan is confirmed (`--loan-confirmed`, after you have said you hold
+it). In December 2026 nb.no served these
 pages to any Norwegian IP without a login, most likely a fault; the skill
 does not build on that. When nb.no closes that hole, the skill can no
-longer read legal-deposit books: nb.no's login cannot be carried over
-to a script (below).
+longer read legal-deposit books: nb.no's login (Keycloak since December 2026)
+binds its tokens to your browser, so it cannot be carried over to a script.
 
-### Your loan (legal-deposit items only)
-
-nb.no's login (Keycloak since December 2026) stays in its viewer: its
-tokens are DPoP-bound to your browser, so neither a token nor a cookie can
-be handed to a script, and the page requests carry no login. In Claude
-Desktop/Cowork the skill checks your login and loan in the **built-in
-browser** (`SKILL.md` Step 0, `scripts/browser/nbno_auth.js`), from what
-nb.no tells its own viewer. Without it, log in to nb.no in your own
-browser, open the item, take the loan, and pass `--loan-confirmed`.
+To take the loan, log in to nb.no in your own browser, open the item, tick the
+box and click OK. Then tell Claude that you hold it. The skill cannot check the
+loan and never asks for your login.
 
 ## Identifying items
 
@@ -133,7 +123,7 @@ The key may itself contain underscores — newspaper issues are
 `digitidsskrift_2021052683055_001`.
 
 - **URN** — `URN:NBN:no-nb_digibok_2008051600041` → strip `URN:NBN:no-nb_` → `digibok_2008051600041`. The scripts do this automatically.
-- **Items URL** — `https://www.nb.no/items/<opaque-hash>` — the hash is not the ID. Click "Referere/Sitere" on nb.no to get the URN.
+- **Items URL** — `https://www.nb.no/items/<opaque-hash>` — the hash is not the ID; the scripts look it up in the catalogue.
 - **Already canonical** — use directly.
 
 ## Installing as a Claude skill
@@ -170,10 +160,7 @@ skill automatically.
   ned" on the item page), above all for items out of copyright. Free to read is not always free to reuse:
   the skill shows nb.no's licence for the item.
 - **Copyright.** Access to Bokhylla is granted to individuals under a
-  specific agreement and does not permit redistribution. The built-in
-  browser keeps a persistent profile, so a later session can read under
-  your FEIDE identity without a fresh login — the same agreement still
-  applies.
+  specific agreement and does not permit redistribution.
 - **Content search API.** The nb.no content search API does not work for
   `pliktmonografi` items even when authenticated — read the pages directly
   instead.

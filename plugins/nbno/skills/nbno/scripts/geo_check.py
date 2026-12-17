@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """
-geo_check.py — report the egress IP and nb.no session as nb.no sees them.
+geo_check.py — report the egress IP as nb.no sees it, and what an item needs.
 
 Why this exists: nb.no enforces geo-restriction at the IIIF *image resolver*,
 not at the API. Manifests and catalog metadata are served worldwide with no
 auth, so a run can look healthy right up until every page image returns 403.
 This describes the egress IP of the shell it runs in (in a cloud Cowork session
 that is Anthropic's cloud, never a Norwegian IP; in local Cowork it is the
-user's own IP). The browser pane may egress from a different IP.
+user's own IP).
 
 Deliberately talks only to nb.no. Do NOT swap in a third-party geo service
 (ipinfo.io and friends) — that would leak the user's IP to an unrelated party
 to learn something nb.no already tells us for free. This script does not map
-the IP to a country; `https://api.nb.no/me/v1` reports the IP and the login
-identity. For a geo-gated item (--id), it instead asks the image resolver for
+the IP to a country; `https://api.nb.no/me/v1` reports the IP. For a geo-gated item (--id), it instead asks the image resolver for
 one 1024 px tile of three pages deep in the book (40, 60 and 80 % through) —
 the same request nb_pages.py makes — and nb.no's answer settles it: all
 three served as full tiles means this shell can fetch the pages, anything
@@ -30,7 +29,7 @@ accepted (Norwegian ones, and even Anthropic's cloud) without a login
 requires the user's own loan (nb_pages.py enforces it). The requests
 are anonymous: nb.no's Keycloak issues DPoP-bound tokens, which work only
 with a proof signed by the browser's own key, so a token copied out of the
-browser is treated as anonymous (Cowork test, 2026-12-08; auth.md).
+browser is treated as anonymous (Cowork test, 2026-12-08; access.md).
 
 Usage:
     python geo_check.py                       # the IP as nb.no sees it
@@ -68,7 +67,7 @@ import urllib.request
 from typing import Optional
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.1.0"
+VERSION = "3.2.0"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 ME_URL = "https://api.nb.no/me/v1"
@@ -137,7 +136,7 @@ def decide_route(access_allowed_from: Optional[str], probe,
         # The probed pages lie deep in the book, past the preview nb.no
         # serves anyone, so served pages mean this shell can fetch them. The
         # route is only about that; whether the user holds a loan is checked
-        # separately (the browser helper's loanStatus(), zotero_book.py).
+        # separately (nb_pages.py --loan-confirmed).
         if probe == 200:
             return "here"
         return "norwegian-ip+loan" if probe == 403 else "unknown"
@@ -282,7 +281,8 @@ def main(argv: Optional[list] = None) -> int:
     out = {"me": me}
 
     if args.id:
-        canonical = args.id.split("no-nb_")[-1].strip()
+        from zotero_book import normalise_id   # only --id needs it
+        canonical = normalise_id(args.id)
         try:
             blob = _get_json(ITEM_URL.format(id=canonical))
             out["id"] = canonical

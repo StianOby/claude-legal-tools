@@ -29,6 +29,7 @@ import json
 import re
 import sys
 import unicodedata
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -89,7 +90,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.1.0"
+VERSION = "3.2.0"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -190,8 +191,7 @@ def book_to_item(book: NormalizedBook) -> dict:
 _URN_PREFIXES = ("URN:NBN:no-nb_", "urn:nbn:no-nb_", "urn:nbn:no-nb:")
 # Underscores are part of many real ids, not just a separator after the
 # type: newspapers are digavis_aftenposten_morgen_1_20150107_156_7_2 and
-# journals digitidsskrift_2021052683055_001. Keep this in step with the
-# identical pattern in scripts/browser/nbno_auth.js.
+# journals digitidsskrift_2021052683055_001.
 # Item types with no printed text worth reading (posters are digifoto ids).
 PICTURE_TYPES = ("digikart_", "digifoto_", "digimanus_")
 
@@ -201,17 +201,48 @@ _TYPE_RE = re.compile(
 )
 
 
+# nb.no's own record number: 32 hex digits, in www.nb.no/items/<hash> links.
+_HASH_RE = re.compile(r"^(?:https?://(?:www\.)?nb\.no/(?:nbweb/)?items/)?([0-9a-f]{32})(?:[/?#].*)?$")
+
+
+def resolve_hash(item_hash: str, timeout: float = 30.0) -> str:
+    """The URN behind an nb.no/items/<hash> link, from the open catalogue."""
+    req = _request(f"https://api.nb.no/catalog/v1/items/{item_hash}",
+                   headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            blob = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        raise SystemExit(f"ERROR: nb.no's catalogue has no item {item_hash} (HTTP 404). "
+                         "Check the link.")
+    md = blob.get("metadata") or {}
+    urn = (md.get("identifiers") or {}).get("urn") or ""
+    if not urn:
+        raise SystemExit(f"ERROR: {md.get('title') or item_hash!r} is not digitised at nb.no: "
+                         "there are no pages to read.")
+    print(f"[id] {item_hash} = {urn}: {md.get('title')}", file=sys.stderr)
+    return urn
+
+
 def normalise_id(raw: str) -> str:
-    """Strip URN prefix and validate the canonical form."""
+    """The canonical id from an id, a URN, or an nb.no link with either a URN
+    or the catalogue's hash (looked up)."""
     s = raw.strip()
+    found = _HASH_RE.match(s)
+    if found:
+        s = resolve_hash(found.group(1))
+    elif s.startswith("http") and "no-nb_" in s:
+        s = re.split(r"[?#/]", s.split("no-nb_", 1)[1])[0]
     for p in _URN_PREFIXES:
         if s.startswith(p):
             s = s[len(p):]
             break
     if s.startswith("http"):
         raise SystemExit(
-            "ERROR: nb.no /items/<hash> URLs do not contain the canonical "
-            "ID. Click 'Referere/Sitere' on nb.no and paste the URN."
+            "ERROR: no item in this link. Use a link to the item's own page, "
+            "or click 'Referere/Sitere' on nb.no and paste the URN."
         )
     if not _TYPE_RE.match(s):
         raise SystemExit(

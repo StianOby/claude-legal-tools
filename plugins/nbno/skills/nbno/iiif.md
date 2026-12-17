@@ -29,7 +29,7 @@ API for something by hand. Every trap gives a plausible-looking wrong answer
   text file, marked `[PAGE NOT FETCHED: …]` (exit 3).
 
 **No credential is sent.** nb.no's login cannot be carried over to a script
-(`auth.md`).
+(`access.md`).
 
 ## The traps
 

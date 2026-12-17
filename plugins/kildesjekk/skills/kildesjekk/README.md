@@ -109,7 +109,7 @@ Kildesjekk does not use them by itself. If the text cites such a source, the
 end-of-run report says which skill could check those references, and it is
 used only if you ask.
 
-`eu-agreements-treaties`, `nbno` and the `lovdata-pro` fallbacks need Claude
+`eu-agreements-treaties` and the `lovdata-pro` fallbacks need Claude
 Desktop's built-in browser, so those steps of the source check run only in
 Cowork. Kildesjekk reports at startup which tools are missing and stops before
 a step that needs one, but only if the manuscript actually contains that

@@ -32,7 +32,7 @@ SHARED = {
         "scripts/source_text.py",
     ),
     "shared/browser-paste/paste.py": (
-        ["eu-agreements-treaties", "hudoc", "lovdata-pro", "nbno", "norges-traktater"],
+        ["eu-agreements-treaties", "hudoc", "lovdata-pro", "norges-traktater"],
         "scripts/browser/paste.py",
     ),
 }

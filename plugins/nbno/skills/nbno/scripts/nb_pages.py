@@ -11,7 +11,7 @@ file, the page images beside it.
         | --start N --stop M          canvas range (1-based manifest
                                       positions, covers included)
         [--loan-confirmed]            legal-deposit (NB) items: the
-                                      user's own loan (auth.md)
+                                      user's own loan (access.md)
         [--size half|full]            half (default) or the scan's own size
         [--ocr auto|nb|tesseract|none] where the text comes from
 
@@ -28,9 +28,9 @@ posters and manuscripts get images only.
 
 Auth, in short: the requests carry no login. Public-domain items need
 none, Bokhylla items a Norwegian IP. Legal-deposit (NB) items need the
-user's own digital loan, taken in a browser and checked there or confirmed
-by the user (--loan-confirmed). nb.no's login cannot be carried over to a
-script: its tokens are DPoP-bound to the browser (auth.md). In December 2026
+user's own digital loan, taken in their browser and confirmed by them
+(--loan-confirmed). nb.no's login cannot be carried over to a script: its
+tokens are DPoP-bound to the browser (access.md). In December 2026
 nb.no served legal-deposit pages to Norwegian IPs without a login; when it
 stops, these requests stop with a 403 (troubleshooting.md).
 
@@ -1255,7 +1255,7 @@ def add_page_args(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--out", required=True, help="Scratch folder to write to.")
     ap.add_argument("--loan-confirmed", action="store_true",
                     help="Legal-deposit (NB) items: the user holds the digital loan "
-                         "(seen in the browser, or said by the user).")
+                         "(the user has said so).")
     ap.add_argument("--pages", default=None, metavar="A-B",
                     help="Printed pages, by nb.no's own page numbers.")
     ap.add_argument("--page-offset", type=int, default=None,
@@ -1350,14 +1350,14 @@ def open_item(args: argparse.Namespace) -> Tuple[str, NormalizedBook]:
             and not args.force_auth):
         raise SystemExit(
             f"ERROR: this item needs a login ({access.reason}).\n"
-            "       nb.no's login works only in its own viewer (auth.md), so the "
+            "       nb.no's login works only in its own viewer (access.md), so the "
             "skill cannot fetch it.\n"
             "       Override with --force-auth if you believe accessInfo is wrong.")
     if access.access_allowed_from == "NB":
         # The user's own loan is required, whatever nb.no serves: in December
         # 2026 it served these pages to any Norwegian IP without one (most
         # likely a fault), and the skill does not build on that. The loan
-        # shows only in nb.no's viewer (SKILL.md Step 0.6), so the user's
+        # shows only in nb.no's viewer (SKILL.md Step 2), so the user's
         # confirmation is the gate. Not skipped by --force-auth.
         if args.loan_confirmed:
             print("[access] loan: the user holds one (--loan-confirmed)")
@@ -1365,9 +1365,8 @@ def open_item(args: argparse.Namespace) -> Tuple[str, NormalizedBook]:
             raise SystemExit(
                 "ERROR: this is a legal-deposit item: it may be read only on the "
                 "user's own digital loan\n"
-                "       (taken in the browser: SKILL.md Step 0.6). Re-run with "
-                "--loan-confirmed once the loan\n"
-                "       has been seen in the browser or the user has said they hold it.")
+                "       (SKILL.md Step 2). Re-run with --loan-confirmed once the "
+                "user has said they hold it.")
     if access.geo_gated and not args.force_auth:
         status = probe_page_image(canonical)
         if status == 200:
