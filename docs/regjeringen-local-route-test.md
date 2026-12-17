@@ -37,7 +37,7 @@ header, or "Just a moment" in the body.
 - **Pass:** E1 `NO`; P1–P6, B1 and U1 all 200 with no challenge; P7 404.
   The local route stands; the build can start.
 - **curl passes, urllib is challenged:** the skill fetches with curl
-  through `subprocess` (as nbno does for some calls), or the build looks at
+  through `subprocess`, or the build looks at
   why; report it, do not work around it with a browser UA (repo rule:
   honest UA, no faked fingerprints).
 - **Challenged partway through B1:** note after how many requests; the
