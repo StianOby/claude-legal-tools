@@ -86,7 +86,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.0.1"
+VERSION = "3.0.2"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -339,6 +339,17 @@ def thesis_from_notes(notes: List[str]) -> Tuple[str, str]:
     return "", ""
 
 
+# "395 s. fig.", "VIII, 150 s.", "XIII + 242 s.", "[16], 563 s.", "157 sider"
+_EXTENT = re.compile(r"(?:(?:[ivxlc]+|\[\d+\])\s*[,+]\s*)?(\d+)\s*(?:s\.|s\b|sider\b|pages\b|p\.)", re.I)
+
+
+def printed_pages(extent) -> str:
+    """The last printed page number in the catalogue's extent, "" unless it
+    gives a single one ("366, 84 s.", "S. 65-120", "61 bl.", "5 b." do not)."""
+    m = _EXTENT.match(_squash(extent)) if isinstance(extent, str) else None
+    return m.group(1) if m else ""
+
+
 def normalize_metadata(api_blob: dict) -> NormalizedBook:
     """Translate the nb.no JSON response into our NormalizedBook."""
     md = api_blob.get("metadata", {}) or {}
@@ -404,12 +415,12 @@ def normalize_metadata(api_blob: dict) -> NormalizedBook:
             lang_code = _LANG_TO_ZOTERO.get(code, code)
             break
 
-    # nb.no reports modern books under `isbn13` and older ones under `isbn`;
-    # either may be a bare string rather than a list (iterating a string
+    # nb.no reports modern books under `isbn13` and older ones under `isbn10`
+    # or `isbn`; each may be a bare string rather than a list (iterating a string
     # would otherwise yield its first character).
     isbn = ""
     identifiers = md.get("identifiers") or {}
-    for key in ("isbn13", "isbn"):
+    for key in ("isbn13", "isbn10", "isbn"):
         raw_isbn = identifiers.get(key)
         if not raw_isbn:
             continue
@@ -422,9 +433,10 @@ def normalize_metadata(api_blob: dict) -> NormalizedBook:
         if isbn:
             break
 
-    num_pages = ""
+    # `pageCount` counts the scans, covers included: only a fallback.
+    num_pages = printed_pages((md.get("physicalDescription") or {}).get("extent"))
     pc = md.get("pageCount")
-    if isinstance(pc, int) and pc > 0:
+    if not num_pages and isinstance(pc, int) and pc > 0:
         num_pages = str(pc)
 
     thesis_type, university = thesis_from_notes(
