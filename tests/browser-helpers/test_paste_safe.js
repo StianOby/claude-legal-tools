@@ -27,7 +27,7 @@ for (const plugin of fs.readdirSync(path.join(ROOT, 'plugins'))) {
   if (!fs.existsSync(dir)) continue;
   for (const f of fs.readdirSync(dir)) if (f.endsWith('.js')) helpers.push(path.join(dir, f));
 }
-check('found the browser helpers', helpers.length >= 5, `${helpers.length} found`);
+check('found the browser helpers', helpers.length >= 4, `${helpers.length} found`);
 
 for (const file of helpers) {
   const name = path.relative(ROOT, file).split(path.sep).join('/');

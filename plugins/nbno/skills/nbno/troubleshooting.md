@@ -53,7 +53,7 @@ at the end of `SKILL.md`.
 - **Legal-deposit pages refused from the user's Norwegian machine (403,
   `route: norwegian-ip+loan`).** nb.no has closed that hole: it now serves
   legal-deposit pages only to its own viewer, whose login (DPoP-bound
-  tokens, `auth.md`) cannot be carried over to a script. The skill cannot
+  tokens, `access.md`) cannot be carried over to a script. The skill cannot
   read the book. Tell the user, point them to the item in nb.no's
   viewer, and tell them the skill's maintainer wants to hear about it (the
   question is to be revisited then; the honest route would be a login
@@ -78,48 +78,36 @@ at the end of `SKILL.md`.
 
 ## Troubleshooting
 
-- *Page images 403 but `/me/v1` shows a FEIDE login.* **This is geo, not
-  auth.** Check `accessInfo.accessAllowedFrom`: `NORWAY` or `NB` from a
+- *Page images 403 although the user is logged in at nb.no.* **This is geo,
+  not the login.** Check `accessInfo.accessAllowedFrom`: `NORWAY` or `NB` from a
   non-Norwegian IP 403s every page image no matter who is logged in, while
   the manifest and `accessInfo` keep returning 200. Run
   `python {SKILL_DIR}/scripts/geo_check.py --id <id>`. Its image probe
   answers the question: a 403 on a `NORWAY` item means the IP is not
   Norwegian. Tell the user. The one non-geo case that looks similar is a
   legal-deposit item nb.no no longer serves outside its viewer (above).
-- *`__nb.status()` says `loggedIn: null` although the user is logged in.*
-  The helper sees only the app's signed requests after the paste
-  (Keycloak, December 2026; no token or cookie is readable). Turning pages
-  does not help: page images carry no login. Make sure the helper was
-  pasted after the last navigation, then reopen the item by an in-app
-  search (`auth.md`, Fallback 1 step 3; no reload) and call `status()`
-  again. It never answers `false`; if it stays
-  `null`, ask the user whether they are logged in rather than telling them
-  they are not.
 - *No pages fetched.* For `digibok` / Bokhylla content this
   is almost always a geo issue (check `accessAllowedFrom` first) or, for
-  FEIDE-licensed items, a missing digital loan — go to `SKILL.md` Step 0, or `SKILL.md` Step 2 if
-  the browser tools are unavailable.
+  FEIDE-licensed items, a missing digital loan (`SKILL.md` Step 2).
   For `pliktmonografi_*` / `pliktperiodika_*` items, GET the catalog
-  response and inspect `accessInfo.accessAllowedFrom` — `NB` means FEIDE
-  auth plus a digital loan is required (see [`auth.md`](auth.md), "Which `accessInfo` field to trust").
+  response and inspect `accessInfo.accessAllowedFrom` — `NB` means a
+  digital loan is required (see [`access.md`](access.md), "Which `accessInfo` field to trust").
   `nb_pages.py` does this automatically; pass `--force-auth` to override.
 - *"this is a legal-deposit item: it may be read only on the user's
   own digital loan".* The script refuses an `NB` item without
-  `--loan-confirmed`. Ask the user about the loan (`SKILL.md` Step 0 step
-  6); never pass `--loan-confirmed` on your own assumption.
+  `--loan-confirmed`. Ask the user about the loan (`SKILL.md` Step 2); never pass `--loan-confirmed` on your own assumption.
 - *Pages that used to work now fail with HTTP 403.* For a legal-deposit
   item, run `geo_check.py --id <id>` from the user's machine: a refused
   probe means nb.no has closed its open pages (above). The loan has a time
-  limit too (8 hours): check `__nb.loanStatus()`. Details in
-  [`auth.md`](auth.md).
+  limit too (8 hours): ask the user whether it has run out. Details in
+  [`access.md`](access.md).
 - *The call was cut off.* The bash call hit its timeout. Re-run the same
   command with the same `--out` and an explicit long timeout: the pages and
   texts already there are kept, so each call gets further. Backgrounding
   with `nohup … &` does **not** work: the process dies when the call returns.
-- *User pasted a `nb.no/items/<hash>` URL.* That hash is opaque. Resolve
-  it with `__nbresolve()` (`nbno_resolve.js`) as in `SKILL.md` Step 1; only when the browser tools
-  are unavailable, or it answers `ambiguous`, ask for the Referere/Sitere
-  string (URN). Don't guess an ID from the hash.
+- *User pasted a `nb.no/items/<hash>` URL.* Pass it to `--id`: the scripts look
+  it up (`SKILL.md` Step 1). "not digitised" means nb.no has only the
+  catalogue record.
 - *User mentions `pliktavlevering` content.* ID prefix will be
   `pliktmonografi_...` or `pliktperiodika_...`. **Check `accessInfo` first**
   rather than guessing — some pliktmonografi items are open, some are FEIDE-
