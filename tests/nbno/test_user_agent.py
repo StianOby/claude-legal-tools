@@ -26,9 +26,9 @@ def check(name, got, want):
         failures += 1
 
 
-import geo_check, nb_search, ocr_chunked, zotero_book  # noqa: E402,E401
+import geo_check, nb_pages, nb_search, zotero_book  # noqa: E402,E401
 
-for mod in (geo_check, nb_search, ocr_chunked, zotero_book):
+for mod in (geo_check, nb_pages, nb_search, zotero_book):
     ua = mod.USER_AGENT
     check(f"{mod.__name__}: UA carries the plugin version", ua.startswith(f"nbno-skill/{VERSION} "), True)
     check(f"{mod.__name__}: UA names the repo", "github.com/StianOby/claude-legal-tools" in ua, True)

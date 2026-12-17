@@ -134,7 +134,7 @@ The local shell does not have the skill's files, so every run copies them in.
   run with `PYTHONPATH=<dir>/pylib`. Without `requirements.txt`, leave out
   `-c …`. If pip says a pinned version cannot be installed on this Python,
   run the command again without `-c …` and tell the user.
-- **Check tools before relying on them** (`command -v tesseract ocrmypdf`).
+- **Check tools before relying on them** (`command -v tesseract`).
   The local VM's toolchain is not guaranteed; if something is missing, say
   what you are skipping (message **C** for OCR) rather than failing silently.
 - **The connected folder** is the only place both the user and the local
@@ -145,11 +145,9 @@ The local shell does not have the skill's files, so every run copies them in.
   folder; a dedicated subfolder inside Dropbox is fine, but its contents
   sync.
 - **Final files** go to `<connected folder>/<skill>/<item-id>/`. Intermediate
-  files (page tiles, cookies, downloads being assembled) stay in `<dir>`.
-- **Finish the whole pipeline in the local shell** (download → OCR → shrink →
-  metadata); its toolchain is enough for that (`<py>` from
-  `local_python.sh`, tesseract, qpdf, gs, pdftoppm; `ocrmypdf` is
-  pip-installed into `<dir>`).
+  files (page images, cookies, partial downloads) stay in `<dir>`.
+- **Finish the whole job in the local shell**; its toolchain is enough for
+  that (`<py>` from `local_python.sh`, tesseract, qpdf, gs, pdftoppm).
   Final files stay in the connected folder; tell the user where.
 - **The cloud side cannot see the connected folder.** `device_stage_files`
   copies a file from it to `/mnt/user-data/uploads/<folder>/<path>`
@@ -194,5 +192,5 @@ alternatives, no workaround offers: the next step is the user's.
   with "Add folder" in the + menu, so I can run this step on your computer.
   The local shell only starts once a folder is connected. Nothing is written
   there unless you asked for a file (such as a download)."
-- **C** (no OCR tools locally): "Downloaded the PDF, but OCR tools aren't
-  available on the local side, so the PDF has no text layer."
+- **C** (no OCR tools locally): "OCR tools aren't available on the local side,
+  so I can only read the pages as images."

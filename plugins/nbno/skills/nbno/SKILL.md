@@ -1,37 +1,35 @@
 ---
 name: nbno
 description: >
-  Use any time the user wants to download or work with material from
+  Use any time the user wants to find, read or cite material from
   Nasjonalbiblioteket (Norwegian National Library, nb.no). Triggers: links to
   nb.no or urn.nb.no; mentions of "Nasjonalbiblioteket", "Bokhylla", "FEIDE
   login to nb.no", "digibok", "digavis", "digifoto", "digitidsskrift",
   "digikart", "digimanus", "digiprogramrapport"; URN ids like
-  "URN:NBN:no-nb_digibok_..."; requests like "last ned boka fra nb.no", "log
-  in to nb.no with FEIDE and download X".
+  "URN:NBN:no-nb_digibok_..."; requests like "les s. 45–60 i Eckhoff på
+  nb.no", "what does p. 112 of this book say", "which edition does nb.no
+  have".
   Covers books, newspapers, photos, journals, maps, manuscripts, sheet music,
-  posters, programme reports. ALSO use for Zotero requests
-  ("Zotero-ready book", "Zotero RDF for nb.no", "OCR and import this book",
-  "add it to my Zotero") — PDF + OCR + Zotero RDF, or direct import via
-  Zoteus.
+  posters, programme reports: catalogue search, the text and images of given
+  pages. ALSO use for Zotero requests ("Zotero item for this nb.no book",
+  "add it to my Zotero") — a Zotero RDF, or direct import via Zoteus.
   Uses the Cowork built-in browser for the FEIDE login and loan when
   available.
   Do NOT use for: Lovdata legal texts (use lovdata-api / lovdata-pro), generic web
   scraping, or content the user has no right to access.
 ---
 
-# nbno — download from Nasjonalbiblioteket (nb.no)
+# nbno — search and read Nasjonalbiblioteket (nb.no)
 
 **First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`).
 
-This skill downloads books, newspapers, photos, journals, maps, manuscripts,
-etc. from nb.no's IIIF API as page images and assembles them into a PDF.
+This skill finds books, newspapers, photos, journals, maps, manuscripts,
+etc. in nb.no's catalogue, reads given pages (text and page images), and
+makes Zotero items.
 
-The user's preferences for this skill:
-
-- **Output**: PDF only (the page images are removed unless `--keep-images`).
-- **Auth**: a legal-deposit item (`NB`, FEIDE) is downloaded only on the
-  user's own digital loan; ask every time. `EVERYWHERE` and `NORWAY` items
-  need nothing — don't ask.
+**Auth:** a legal-deposit item (`NB`, FEIDE) is read only on the user's own
+digital loan; ask every time. `EVERYWHERE` and `NORWAY` items need nothing —
+don't ask.
 
 ## Prerequisites
 
@@ -40,7 +38,7 @@ The user's preferences for this skill:
   Always run this once before the first command and use the printed path
   literally in later commands:
   ```bash
-  for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/nbno}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/nbno/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+  for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/nbno}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/nbno/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
   ```
 - **Built-in browser (optional, Cowork only).** If the built-in browser tools
   are present, **Step 0** uses them for the session check, item
@@ -63,8 +61,9 @@ The user's preferences for this skill:
 |---|---|
 | Session check, `accessInfo`, URN resolution, digital-loan dialog (Step 0) | **browser pane** (the user's IP and logins) |
 | Catalogue search (`nb_search.py`), manifests, first `geo_check.py` probe | **`Bash`** |
-| Download, OCR, shrink, Zotero RDF — `EVERYWHERE` items | **`Bash`** |
-| Download, OCR, shrink, Zotero RDF — `NORWAY` / `NB` items | **local shell** (`device_bash`, the local route) |
+| Zotero item (`zotero_book.py`), every item | **`Bash`** |
+| Reading pages (`nb_pages.py`) — `EVERYWHERE` items | **`Bash`** |
+| Reading pages (`nb_pages.py`) — `NORWAY` / `NB` items | **local shell** (`device_bash`, the local route) |
 
 Cowork runs in the cloud: `Bash` has Anthropic's IP, not the user's; only the browser pane and the local shell
 (`device_bash`) have the user's IP, and only the browser pane has the user's logins.
@@ -74,7 +73,7 @@ Cowork runs in the cloud: `Bash` has Anthropic's IP, not the user's; only the br
 nb.no serves `NORWAY` (Bokhylla) and `NB` (legal deposit) page images only to Norwegian IPs, and Anthropic's cloud is
 not one. So:
 
-| `accessAllowedFrom` | Where the download runs | Needs |
+| `accessAllowedFrom` | Where the pages are read | Needs |
 |---|---|---|
 | `EVERYWHERE` | cloud sandbox (`Bash`), as always | nothing |
 | `NORWAY` | local shell (local route) | nothing |
@@ -83,13 +82,13 @@ not one. So:
 1. **Probe in `Bash`:** `python {SKILL_DIR}/scripts/geo_check.py --id <id> --cloud`. The last line is `route: …`.
    (`--cloud`: nb.no has served `NB` pages even to Anthropic's cloud; the flag keeps `NORWAY`/`NB` items off
    the cloud route whatever nb.no serves.)
-   - `route: here` → download in `Bash` (Step 3). This is every `EVERYWHERE` item.
+   - `route: here` → read in `Bash` (Step 3). This is every `EVERYWHERE` item.
    - `route: norwegian-ip` or `norwegian-ip+loan` → expected, not an error: use the local route
      (step 2). **First make sure it can run** (`local-route.md` §1: load the tools, find a connected folder),
      before asking the user to log in or take a loan.
    - `route: unknown` → run the probe once more (nb.no can be slow); still `unknown` → report the probe line
-     and ask before downloading.
-   - A `NORWAY`/`NB` item never downloads in `Bash`. (Without `--cloud` the probe can say `here` for one; treat
+     and ask before going on.
+   - Pages of a `NORWAY`/`NB` item are never fetched in `Bash`. (Without `--cloud` the probe can say `here` for one; treat
      that as `norwegian-ip` and use the local route.)
 2. **Local route** — follow [`local-route.md`](local-route.md) (it decides whether `device_bash` and a connected folder
    are available and has the fixed messages if not). **Check for a connected folder first** (`ls -d "$HOME"/mnt/*/`
@@ -102,24 +101,17 @@ not one. So:
      It asks nb.no for pages deep in the book.
      - `route: norwegian-ip` → the user's IP is not Norwegian; tell them and stop.
      - `route: here` → the pages are served to this machine. For `NORWAY` items, go on. For `NB` items the loan
-       is still required: Step 0.3 and 0.6 (login, loan), then download with `--loan-confirmed`.
+       is still required: Step 0.3 and 0.6 (login, loan), then read with `--loan-confirmed`.
      - `route: norwegian-ip+loan` (`NB`) → nb.no no longer serves this book's pages outside its own viewer (in
-       December 2026 it still did; `auth.md`). The skill cannot download it: tell the user, point them to
+       December 2026 it still did; `auth.md`). The skill cannot read it: tell the user, point them to
        the item in nb.no's viewer, and stop. Never try to carry the browser's login over to the script.
-   - Download with the same commands as in Step 3 / [`zotero-ready.md`](zotero-ready.md), calling the scripts by
-     absolute path (`<py> <dir>/scripts/nb_download.py …`, `<py> <dir>/scripts/zotero_book.py …`) with
-     `--out <dir>/out`, plus `--loan-confirmed` for `NB`. The scripts refuse an `NB` item without it.
-   - OCR / Zotero-ready: first `command -v tesseract`. Present (tesseract 4.1.1 with `eng`/`osd` only on
-     2026-09-30) → `zotero_book.py` fetches `nor` and pip-installs Pillow and `ocrmypdf` into the run directory itself.
-     Missing → `--no-ocr`. Current ocrmypdf needs Python ≥ 3.11: with `<py>` that holds; if
-     `local_python.sh` failed and you are on the VM's `python3` (3.10), pip installs an older ocrmypdf, so say
-     so. Install no Python other than through `local_python.sh` (never system-wide, never conda). Either way, if `zotero_book.py` exits **5**, OCR failed but the PDF and RDF are complete:
-     handle it as in **OCR failed (exit 5)** under Step 4.
+   - Read pages with the same command as in Step 3, by absolute path (`PYTHONUTF8=1 <py> <dir>/scripts/nb_pages.py …`)
+     with `--out <dir>/out`, plus `--loan-confirmed` for `NB`. The script refuses an `NB` item without it.
+   - Text: the local VM has had tesseract 4.1.1 with `eng`/`osd` only (2026-09-30); the script fetches `nor` itself.
+     `cat` the text file in the same shell. Exit **5** (no tesseract) → look at the images, as in Step 3.
    - If the device drops mid-run ("not connected to the bridge"), wait for it to reconnect and re-run the same
-     command: `<dir>` with the downloaded pages and `ocr_chunked.py`'s page cache survives, and the run resumes (2026-11-26).
-   - Copy the finished PDF (and the RDF, if the user imports it by hand) to `<connected folder>/nbno/<id>/` and
-     tell the user where it is (Step 4, **Deliver**). Keep
-     `<dir>` for further nb.no downloads in this conversation (`local-route.md` §2.4); when you are done with
+     command: `<dir>` survives and the run resumes (2026-11-26).
+   - Keep `<dir>` for further pages in this conversation (`local-route.md` §2.4); when you are done with
      nb.no, `rm -rf <dir>`.
 
 Never fall back silently to the cloud sandbox for a `NORWAY`/`NB` item, never debug headers after a geo 403, and never
@@ -133,19 +125,19 @@ Only for `NB` items (login and loan), or to resolve
 an `nb.no/items/<hash>` link (Step 1); `EVERYWHERE` and `NORWAY` items need
 none of it. For an `NB` item, run it only after **Routing** has confirmed
 that the local route can run and probed from the user's machine, so the
-user is never asked to log in or take a loan for a download that cannot
-happen. Skip it if the browser tools are absent (see Prerequisites). The
+user is never asked to log in or take a loan for pages that cannot be
+read. Skip it if the browser tools are absent (see Prerequisites). The
 full procedure, with the reasons behind each rule, is in
 [`auth.md`](auth.md) ("Fallback 1 (primary) — built-in browser"); the rules
 below are the ones you must not break.
 
-**The browser pane never downloads.** It is only for the session check,
+**The browser pane never fetches pages.** It is only for the session check,
 `accessInfo`, URN resolution and the digital-loan dialog. Never shuttle
 page images through the browser.
 
 nb.no's login (Keycloak since December 2026) stays inside its viewer: its
 tokens are DPoP-bound to the browser, so nothing can be carried over to a
-script, and the download needs no login (`auth.md`). The helper reads only
+script, and the page requests need no login (`auth.md`). The helper reads only
 what nb.no tells the app (who is logged in, the user's loan), from the
 app's requests **after the paste**, so **work on the item page**, not
 `www.nb.no/`.
@@ -173,8 +165,8 @@ app's requests **after the paste**, so **work on the item page**, not
    **not** "logged out": reopen the item by an **in-app search**
    and call it again; still `null` → ask the user to log in. (If the user
    has already said they are logged out, ask for the login at once.)
-   **In-app search — do it yourself:** type the title and author in the
-   site's own search field, press Enter, click the hit that is the item.
+   **In-app search — do it yourself:** type the title, plus the author if
+   known, in the site's own search field, press Enter, click the hit that is the item.
    Never `navigate` or reload: that wipes the helper. Opening the item takes
    no loan; leave the loan dialog alone. Ask the user to do the search only
    if you cannot.
@@ -199,14 +191,14 @@ app's requests **after the paste**, so **work on the item page**, not
    user's name. `verified: false` (the app has
    not read the item since the paste) → reopen it by an in-app search and
    check again; still `false` → ask the user whether they hold the loan,
-   and take their word. Either way the download then gets
+   and take their word. Either way `nb_pages.py` then gets
    `--loan-confirmed`.
 
 ---
 
 ## Step 1 — Identify the media ID
 
-nbno needs an ID of the form `<type>_<key>`, e.g. `digibok_2008051600041`
+The scripts need an ID of the form `<type>_<key>`, e.g. `digibok_2008051600041`
 (keys may contain underscores: `digavis_aftenposten_morgen_1_20150107_156_7_2`).
 
 1. **URN** `URN:NBN:no-nb_digibok_…` → the scripts strip the prefix; pass
@@ -219,7 +211,7 @@ nbno needs an ID of the form `<type>_<key>`, e.g. `digibok_2008051600041`
    `{error: "ambiguous"}` (item pages embed other editions' ids) ask the user
    for the URN; do not pick a candidate. Otherwise ask the user to click
    "Referere/Sitere" and paste the URN. Check that `__nb.access(id).title`
-   matches the page before downloading a whole book.
+   matches the page before relying on it.
 3. **Canonical ID** → use as-is.
 4. **Only a reference** (author, title, year):
    `python {SKILL_DIR}/scripts/nb_search.py "Eckhoff Rettskildelære" --year 2001`.
@@ -232,7 +224,7 @@ nbno needs an ID of the form `<type>_<key>`, e.g. `digibok_2008051600041`
    **By topic or period** (no specific reference): `--year 1850-1899`
    takes a range, and `--access everywhere|norway|nb` keeps only
    digitised items readable that way (free / Bokhylla / FEIDE loan).
-   A hit marked `not digitised` has nothing to download.
+   A hit marked `not digitised` has no pages to read.
 
 Types: `digibok`, `digavis`, `digifoto`, `digitidsskrift`, `digikart`,
 `digimanus`, `digiprogramrapport`, `pliktmonografi`, `pliktperiodika`.
@@ -244,9 +236,8 @@ Types: `digibok`, `digavis`, `digifoto`, `digitidsskrift`, `digikart`,
 ## Step 2 — Authentication
 
 Only **`NB` (legal deposit)** items involve the user's session; everything
-else is decided by `accessAllowedFrom` and the egress IP.
-`zotero_book.py` / `nb_download.py` refuse an `NB` item without
-`--loan-confirmed`.
+else is decided by `accessAllowedFrom` and the egress IP. `nb_pages.py`
+refuses an `NB` item without `--loan-confirmed`.
 
 - **Option A — no auth.** Public-domain items, and Bokhylla from a Norwegian
   IP. The default.
@@ -262,150 +253,83 @@ Step 0.**
 IP, no login, December 2026; most likely a fault): never treat a served page
 as permission. The user's own loan is required.
 
+The catalogue (search, Zotero items) needs no login and no loan, whatever
+the access class.
+
 ---
 
-## Step 3 — Download
+## Step 3 — Read pages
 
-**Fetch only what you need** — ask which pages before downloading a whole
-book. Page numbers the user gives ("sidene 27–76", "pp. 45–60") are printed
-pages unless they say otherwise.
-
-**Printed pages: `--pages A-B`.** nb.no's manifest gives the printed page
-number of each canvas, and the script goes by that (the log says `by nb.no's
-page numbers`), so no offset has to be found first. Where the manifest has no
-such number, it goes by the canvas numbers (`_0027` for p. 27), which can be
-off. Either way it checks the first and last page with Tesseract and prints
-a `[pages]` line:
-- `[pages] checked: …` → the range is right; deliver.
-- `[pages] WARNING: printed p. 45 was not read …` with a `--page-offset`
-  hint → the numbers are off: re-run with that offset (other canvases are
-  fetched; the cache does not mix them up).
-- `… almost no readable text` → probably a cover, an endpaper or a picture:
-  look at the page as below.
-- A warning without a hint (a chapter's first page often has no number),
-  or `no tesseract here` → look at the page yourself before delivering. On
-  the cloud route, add `--keep-images` and look at the image. On the local
-  route, the page images must not leave `<dir>`: copy the finished PDF to
-  the connected folder as usual, then `device_stage_files` it, render the
-  first page with `pdftoppm` and look (`local-route.md` §3).
-- Covers and inserts between the pages (`_I2` …) are included; the files
-  get a `_p<A>-<B>` suffix.
-
-**Title page: `--title-page`** fetches the title page and the page after it
-(edition, year, ISBN), as nb.no has marked them. Fetch other front matter
-before printed p. 1 only if asked (`--start`/`--stop`: 1-based **canvas**
-positions in the manifest, covers included), and name both the printed pages
-and the canvases when you deliver.
-Use **one `--out` for every call in a task**, the probes and the final
-download, so Pillow and img2pdf install into `<out>/_pylib` only once.
-
-Any item type (books, newspapers, photos, posters, maps, manuscripts, sheet
-music): `nb_download.py`, which writes `AUTHOR_TITLE_(YEAR).pdf` to `--out`.
-For a Zotero item, OCR or shrink in one go, use `zotero_book.py` instead
-(below); both share one downloader.
+**Fetch only what you need.** Page numbers the user gives ("sidene 27–76",
+"pp. 45–60") are printed pages unless they say otherwise; with no page
+given, start from the table of contents or ask.
 
 Create the scratch dir once (`mktemp -d`, in its own call) and write its
 printed path into every later command: a shell variable does not survive
-between Bash calls.
+between Bash calls. Use one `--out` for every call in a task.
 
 ```bash
-python {SKILL_DIR}/scripts/nb_download.py --id "digibok_2008051600041" --out /tmp/tmp.Ab12Cd \
-  [--pages 27-76 | --title-page | --start 1 --stop 7] [--loan-confirmed] [--size full] [--keep-images]
+python {SKILL_DIR}/scripts/nb_pages.py --id "digibok_2008051600041" --out /tmp/tmp.Ab12Cd \
+  --pages 5-7 [--loan-confirmed]
 ```
+
+It writes `<out>/<base>.txt`, the text with each page under a line
+`=== printed p. 27 (canvas …_0027, page_0001.jpg) ===`, and the page images in
+`<out>/<base>/`. `cat` the text file; cite by the printed page in the line
+above the text.
 
 | flag | purpose |
 | --- | --- |
-| `--pages A-B` | printed pages, by nb.no's page numbers; the file gets a `_p<A>-<B>` suffix. `--page-offset K` overrides them: canvas number = page + K |
-| `--title-page` | the title page and the page after it; the file gets a `_c<N>-<M>` suffix |
-| `--start N` / `--stop N` | canvas range (1-based manifest positions, covers included); the file gets a `_c<N>-<M>` suffix |
+| `--pages A-B` | printed pages, by nb.no's page numbers. `--page-offset K` overrides them: canvas number = page + K |
+| `--title-page` | the title page and the page after it (edition, year, ISBN), as nb.no has marked them |
+| `--start N` / `--stop N` | canvas range (1-based manifest positions, covers included), for front matter and items without page numbers |
 | `--loan-confirmed` | `NB` items only: the user holds the loan (Step 0.6) |
-| `--size full` | the scan's own size (default half, ~145 dpi on a book page); only when the user asks for full resolution, e.g. maps |
-| `--keep-images` | also keep the page JPEGs in `<out>/<basename>_images/` |
-| `--shrink` | shrink the page images afterwards (Step 4) |
+| `--ocr auto\|nb\|tesseract\|none` | where the text comes from; `auto`: nb.no's own OCR where the item serves it, else Tesseract |
+| `--size full` | the scan's own size (default half, ~145 dpi on a book page); for maps and small print |
 
-Pages come at half size, enough for OCR and sharp once shrunk; the script
-picks one request or tiles per page itself. The resolver's traps and the
-inline recipe for driving the API by hand: [`iiif-download.md`](iiif-download.md).
+A single-image item (a photo, a map, a poster) needs no range.
 
+**The `[pages]` line.** With `--pages`, the script goes by the page numbers
+in nb.no's manifest (the log says `by nb.no's page numbers`), or, where the
+manifest has none, by the canvas numbers (`_0027` for p. 27), which can be
+off. Either way it checks the first and last page:
+- `[pages] checked: …` → the range is right.
+- `[pages] WARNING: printed p. 45 was not read …` with a `--page-offset`
+  hint → the numbers are off: re-run with that offset.
+- `… almost no readable text` → probably a cover, an endpaper or a picture:
+  look at the page image.
+- A warning without a hint (a chapter's first page often has no number),
+  or `no tesseract here` → look at the page image before citing it.
+
+**Look at the image** when the text is garbled, for tables, figures and
+footnote numbers, and before quoting anything that matters word for word:
+OCR misreads characters. In the cloud, Read the image. On the local route,
+copy the one page you need to `<connected folder>/nbno/<id>/`, tell the user,
+and `device_stage_files` it (`local-route.md` §3). More on reading:
+[`reading-ocr.md`](reading-ocr.md).
+
+- **Exit codes:** 0 done; 3 some pages could not be fetched (named in the log
+  and in the text file: say so, never cite around them silently); 5 no text,
+  only images; 1 any other error.
 - **Timeouts:** request a long bash timeout (600000 ms) but plan for ~170 s
-  per call. Downloads fit (805 pages ≈ 34 s on the local route, 2026-12-08);
-  OCR of a long book does not — use `--no-ocr` and `ocr_chunked.py`
-  ([`reading-ocr.md`](reading-ocr.md); ~48 pages/min on the 4-CPU local VM,
-  ~13/min in the 2-vCPU cloud sandbox).
+  per call. Tesseract reads a page in a few seconds. A run cut off keeps
+  what it has: re-run the same command with the same `--out`.
   **Never `nohup … &`**: the process dies when the call returns.
-- **Resume:** a run cut off, or ending with placeholder pages (exit 3),
-  keeps its pages in `<out>/_pages/`. Re-run the same command with the same
-  `--out` path, written out (not a new `mktemp -d`): only the rest is
-  fetched. A 403 on every page is access, not bad luck: fix that first (Step 2).
-  The log names every missing canvas and why; never deliver such a PDF as
-  complete. The `_C2` canvas (the spine) is left out by design and is not a
-  missing page.
-- **`--out`** is a scratch dir; copy the PDF to the outputs folder afterwards (Step 4).
-
-For reading pages visually, OCR and shrinking, read
-[`reading-ocr.md`](reading-ocr.md) first.
+- **What you give the user:** the answer, with printed page numbers. A page
+  image only if they ask for one.
 
 ---
 
-## Step 4 — Hand the file back
+## Zotero items
 
-- **Shrink books:** `zotero_book.py` does it by default; any other PDF over
-  ~50 MB (`nb_download.py` prints its size) →
-  `python {SKILL_DIR}/scripts/shrink_pdf.py --pdf <file>`, or `--shrink` on
-  the download. Order is always download → OCR → shrink. The default
-  (`--shrink-mode bitonal`) makes text pages sharp black and white (~25–37 MB
-  for 400 pages) and keeps covers and photos as JPEG; faint pencil notes
-  turn black and stamps become outlines. If the user wants grey tones kept
-  (annotations, stamps, illustrations), use `--shrink-mode grey`
-  (~80 MB for 400 pages). Say what size the PDF ended up.
-- **Don't shrink maps, photos or posters** the user asked for at full
-  resolution. Deliver them as they are; if the size is a problem, offer
-  `shrink_pdf.py --pdf <file> --in-place --mode jpeg --max-width 4000`
-  (keeps colour). `zotero_book.py` gives them no OCR text layer and skips
-  the shrink by itself; `--ocr tesseract` forces OCR.
-- **OCR failed (exit 5):** the shrunk PDF and RDF are complete, and the
-  unshrunk pages are kept as `<base>.original.pdf`. Tell the user OCR
-  failed and why (the log quotes ocrmypdf's own error), then try to fix the
-  cause — usually a missing Python module (install it into `<out>/_pylib`,
-  where the scripts put their own installs) or Tesseract. If fixed, follow the retry line the log prints:
-  `ocr_chunked.py` on the `.original.pdf`, `shrink_pdf.py` from it to the
-  main PDF, then delete the `.original.pdf`. Do not download the book
-  again. If it cannot be fixed (no Tesseract on the local route), deliver
-  without a text layer and use message **C** from `local-route.md`.
-- **Deliver:** copy it to the outputs directory (`/mnt/user-data/outputs` in
-  cloud Cowork) and share it with `SendUserFile` (tested to 250 MiB; for a
-  larger file just say where the PDF is). Local-route results are
-  already in `<connected folder>/nbno/<id>/` and the user sees nothing in
-  the chat, so **end your final answer with them**: the full path on the
-  user's computer (`get_device_info` → `connectedFolders`) of each file,
-  that they are there and not in the chat, and an offer to send them here
-  too (`device_stage_files` first, see `local-route.md` §3).
-- **Page size:** pages are scaled to A4 height (297 mm), with the width
-  following the scan's proportions — the scan does not record the book's
-  real size, so do not report it as the book's format.
-- **Say what it is, when you deliver it:** a canvas range is an **excerpt**
-  (name the canvases and, if known, the printed pages); placeholder pages
-  (exit 3) are missing pages; exit 5 means no text layer.
-- Don't narrate the contents; let the user open it.
-
----
-
-## Zotero-ready books
-
-For "Zotero-ready", "RDF with the PDF attached", "OCR and import this book",
-"put it in my Zotero library": read [`zotero-ready.md`](zotero-ready.md)
-first. `zotero_book.py` downloads, adds a text layer (nb.no's own OCR for
-public-domain books, Tesseract otherwise), shrinks and writes a `.pdf` +
-`.rdf` pair; drag the `.rdf` into Zotero. With the Zoteus tools
-(`zotero_*`), the item can go straight into the library instead.
-`--pages` or `--start/--stop` make an excerpt (files get a `_p<A>-<B>` or
-`_c<N>-<M>` suffix). **If the
-item ends up without its PDF, tell the user** (`zotero-ready.md`, "When the
-PDF is not attached").
+For "Zotero item", "RDF", "put it in my Zotero library": read
+[`zotero-ready.md`](zotero-ready.md) first. `zotero_book.py` makes the item
+from the catalogue record (an `.rdf` to drag into Zotero, and the same item
+as JSON for the Zoteus tools, `zotero_*`), with nb.no's page as a link. It
+fetches no pages, so it runs in `Bash` for every item and needs no loan.
 
 ```bash
-python {SKILL_DIR}/scripts/zotero_book.py --id URN:NBN:no-nb_digibok_2008051600041 \
-  --out "$OUT_DIR" [--loan-confirmed] [--pages 27-76] [--shrink-mode grey]
+python {SKILL_DIR}/scripts/zotero_book.py --id URN:NBN:no-nb_digibok_2008051600041 --out "$OUT_DIR"
 ```
 
 ---
@@ -418,8 +342,8 @@ looks wrong. The three rules that prevent most wasted time:
 - **Geo first.** Page images 403 while the manifest, `accessInfo` and
   `/me/v1` look fine → it is the IP (`NORWAY`/`NB`), not auth: follow
   **Routing**. Never suggest a VPN.
-- **Silent wrong results.** The image resolver downsamples, blackens page
-  bottoms and mis-sizes pages without an error; use the scripts rather than
-  hand-rolled requests (`iiif-download.md` if you must).
+- **Silent wrong results.** The image resolver downsamples and answers with
+  wrong sizes without an error; use the script rather than hand-rolled
+  requests ([`iiif.md`](iiif.md) has the traps).
 - **Copyright.** Bokhylla and FEIDE access is personal and does not permit
   redistribution; don't help redistribute in-copyright material.

@@ -9,7 +9,7 @@ decide.
 
 | Skill | Need | How | Where it runs |
 |---|---|---|---|
-| nbno | A whole book as a searchable PDF (Zotero, reading) | `ocr_chunked.py` (660 lines): ocrmypdf per page, resumable chunks under the ~180 s call limit, `nor` model fetched from tessdata_fast, ocrmypdf pip-installed into the run dir; ~4 s/page on 2 vCPUs | cloud `Bash` or local VM |
+| nbno | The text of given pages | `nb_pages.py`: nb.no's own OCR where served, else tesseract page by page, `nor` model fetched from tessdata_fast, texts kept so a re-run resumes | cloud `Bash` or local VM |
 | stortinget-historisk | Check printed page numbers on scanned pages | tesseract (eng) on upscaled header/footer strips, digits only; Claude reads the pages themselves as images | cloud `Bash` |
 | untc | Text of UNTS volumes | the UN's own OCR layer for older volumes; pages a party submitted as scans (vol. ~2400 on, text layer holds only the running head) are flagged with a `warning` and **read as images** by Claude | cloud |
 | kildesjekk | Quotations from scans | nbno's OCR, with rules for OCR errors (an OCR-like mismatch is not "Quotation not verbatim"); for a scanned PDF in Zotero, Zoteus's `zotero_pdf_images` renders pages **as images** | follows nbno / Zoteus |
@@ -26,7 +26,7 @@ link (efta-court, regjeringen). The PDFs of icj (PCIJ volumes included) and
 ets were not sampled for scans: if a scanned one turns up, the image route
 untc uses is the first answer, not OCR.
 
-The needs differ: a whole book with a text layer (nbno), a few digits on
+The needs differ: pages read against a citation (nbno), a few digits on
 page edges (historisk), a few pages' text (regjeringen, untc). Only the
 tessdata fetch (`fetch_tessdata`, ~40 lines in nbno) would be common.
 
@@ -56,10 +56,10 @@ So regjeringen's scans are a small, closed set: some NOUs from before 1994.
 
 ### A. A shared OCR tool in `shared/`: not recommended
 
-Moving nbno's pipeline to `shared/` would copy ~660 lines into every plugin
+Moving nbno's OCR to `shared/` would copy it into every plugin
 that carries it (a plugin cannot reference files outside its folder), for
 needs that do not match it: historisk reads digits from strips, regjeringen
-needs a few pages, not a searchable PDF. The one common piece, the
+needs a few pages of a PDF. The one common piece, the
 tessdata fetch, is small enough to copy where it is needed. Revisit if a
 third skill needs whole-document OCR.
 
@@ -95,4 +95,4 @@ folder, and gives text kildesjekk can compare.
 
 - stortinget-historisk stays as it is: Claude reading the page images is
   more accurate on Fraktur than tesseract without a Fraktur model.
-- nbno's pipeline stays in nbno.
+- nbno's OCR stays in nbno.

@@ -10,7 +10,7 @@
 // steps need; keep it small. Resolving an items/<hash> URL is a separate
 // file, nbno_resolve.js; manifests are read by the shell. Page images
 // are NEVER fetched here; base64 through the tool channel is not viable for
-// a book. The shell does all downloading, and needs no token from the
+// a book. The shell fetches all pages, and needs no token from the
 // browser (auth.md).
 //
 // How nb.no authenticates (read from its config, scripts and live answers,
@@ -36,7 +36,7 @@
 // version already in the tab — pasted before a skill update — is replaced,
 // dropping its cache; the same version is left alone.
 (() => {
-  const HELPER_VERSION = '2.3.2';
+  const HELPER_VERSION = '3.0.0';
   if (window.__nb && window.__nb.VERSION === HELPER_VERSION) return;
 
   const ME = 'https://api.nb.no/me/v1';

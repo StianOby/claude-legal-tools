@@ -67,7 +67,7 @@ Claude loads only for Zotero requests, so the main SKILL.md stays short.
   2026-12-06, maintainer's decision): when Zoteus is available, on either
   route, the duplicate check runs before the item is made, with the
   identifier from the citation or a cheap lookup, so a document already in
-  the library costs no download (nbno: no OCR run; regjeringen: no files in
+  the library costs no download (regjeringen: no files in
   the user's folder; its direct route writes to `<dir>/out` and copies the
   PDF into the folder only when Zotero cannot fetch the URL). On a match
   Claude says what the existing item lacks (PDF, empty fields from the
@@ -130,11 +130,10 @@ always open Zotero on request.
   see Mappings). Live-tested 2026-12-15 (492/2011 in Nynorsk through Zoteus,
   the GDPR by RDF): every field as expected, PDFs attached.
 - **nbno**: done and live-tested 2026-10-21; theses and `nb-NO`/`nn-NO`
-  added 2026-12-03, live-tested 2026-12-15 (a Nynorsk hovedoppgave and an
-  excerpt of a ph.d. through Zoteus, a dr. juris by RDF). Tested: the RDF import, the
-  Zoteus route (the Web Link as a `linked_url` child, PDF attachment, and on
-  a duplicate, an offer to add the PDF to the existing item) and the
-  local-route folder choice.
+  added 2026-12-03, live-tested 2026-12-15 (a Nynorsk hovedoppgave and a
+  ph.d. through Zoteus, a dr. juris by RDF). Tested: the RDF import and the
+  Zoteus route (the Web Link as a `linked_url` child). The item links to
+  nb.no and has no PDF.
 - **ets**: done and live-tested 2026-10-21.
 - **untc**: done and live-tested 2026-10-21 (VCLT, Paris Agreement, NPT).
 - **eu-agreements-treaties**: done and live-tested 2026-10-22 (2016032,

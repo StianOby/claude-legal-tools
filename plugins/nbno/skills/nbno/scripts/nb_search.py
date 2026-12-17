@@ -2,14 +2,14 @@
 """
 nb_search.py — find an nb.no item from a bibliographic reference.
 
-The download scripts all start from an item ID (digibok_…). When you have
+The other scripts all start from an item ID (digibok_…). When you have
 only author/title/year — a footnote, a bibliography entry — this searches
 the public catalogue and prints, per hit, everything needed to pick the
 right *edition*: year, publisher, page count, the canonical ID, and the
 access class that decides whether it can be read at all.
 
 No credentials: api.nb.no/catalog/v1/items is open and the access class it
-reports is the same one `zotero_book.py` checks before downloading.
+reports is the same one `nb_pages.py` checks before fetching pages.
 
 Usage:
 
@@ -51,7 +51,7 @@ import urllib.request
 
 API = "https://api.nb.no/catalog/v1/items"
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.3.2"
+VERSION = "3.0.0"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 _MEDIATYPE = {
@@ -213,11 +213,11 @@ def main(argv=None) -> int:
         else:
             # The catalogue gives undigitised records an access class too
             # (often EVERYWHERE), which reads as "free" but has nothing behind it.
-            print("  access: none - not digitised, nothing to download")
+            print("  access: none - not digitised, nothing to read")
     if hits:
         print("\naccess: EVERYWHERE = free; NORWAY = Norwegian IP (Bokhylla); "
-              "NB = FEIDE loan required. Pass the id to nb_download.py or "
-              "zotero_book.py.")
+              "NB = FEIDE loan required. Pass the id to nb_pages.py (read pages) or "
+              "zotero_book.py (Zotero item).")
     return 0
 
 

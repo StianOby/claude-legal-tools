@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Offline tests for finding the system tessdata dir (no tesseract needed):
 tesseract 4.x prints no directory in `--list-langs`, and the Cowork local VM
-(4.1.1) broke OCR that way on 2026-09-30. Covers zotero_book.py and its
-mirror in ocr_chunked.py.
-Run: python tests/nbno/test_tessdata.py
+(4.1.1) broke OCR that way on 2026-09-30. Run: python tests/nbno/test_tessdata.py
 """
 
 import os
@@ -14,8 +12,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "nbno" / "skills" / "nbno" / "scripts"))
 os.environ["NBNO_PYLIB"] = str(Path(tempfile.mkdtemp()) / "_pylib")
-import ocr_chunked  # noqa: E402
-import zotero_book  # noqa: E402
+import nb_pages  # noqa: E402
 
 failures = 0
 
@@ -37,7 +34,7 @@ system.mkdir(parents=True)
 V4 = "List of available languages (2):\neng\nosd\n"
 V5 = f'List of available languages in "{system}/" (2):\neng\nosd\n'
 
-for mod in (zotero_book, ocr_chunked):
+for mod in (nb_pages,):
     print(mod.__name__)
     mod._TESSDATA_GLOBS = (str(system.parent.parent / "*" / "tessdata"),)
     own = mod._tessdata_dir()
@@ -57,7 +54,7 @@ for mod in (zotero_book, ocr_chunked):
 
 print("fetch_tessdata: no github.com repo path, falls back in order")
 import urllib.error  # noqa: E402
-for mod in (zotero_book, ocr_chunked):
+for mod in (nb_pages,):
     tag = mod.__name__
     check(f"{tag}: no github.com/<repo> URL (blocked in the cloud sandbox)",
           any(u.startswith("https://github.com/") for u in mod.TESSDATA_URLS), False)
