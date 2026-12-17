@@ -94,7 +94,7 @@ For the skill to work you need:
 | [`itlos`](../itlos/README.md) | ITLOS case law |
 | [`lovdata-api`](../lovdata-api/README.md) | Norwegian statutes and regulations |
 | [`lovdata-pro`](../lovdata-pro/README.md) | Norwegian case law, and a law's list of preparatory works and older preparatory works |
-| [`nbno`](../nbno/README.md) | Norwegian books at Nasjonalbiblioteket |
+| [`nbno`](../nbno/README.md) | Books at Nasjonalbiblioteket, Norwegian ones above all |
 | [`norges-traktater`](../norges-traktater/README.md) | Treaties to which Norway is a party |
 | [`regjeringen`](../regjeringen/README.md) | The government's documents (Prop., Meld. St., NOU, rundskriv) with printed pages, from regjeringen.no |
 | [`stortinget`](../stortinget/README.md) | Storting documents (Innst., Lovvedtak, Dok. 8, debates …) with printed pages, from stortinget.no |

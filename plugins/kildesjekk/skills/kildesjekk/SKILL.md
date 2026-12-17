@@ -20,7 +20,7 @@ You will look up each and every reference in the text, check/assess it, and docu
 10) Check EEA status and EEA texts
 11) Check case law from international courts
 12) Check treaties
-13) Check Norwegian books
+13) Check books at Nasjonalbiblioteket (nb.no)
 14) Sources not found with the tools
 15) New editions of books in the bibliography
 16) Final verification
@@ -549,19 +549,21 @@ Check the text against the authentic language the manuscript quotes: a Norwegian
 
 Follow the skill's own rules when you read the Council database: empty cells in the ratification table inherit the agreement-level date (`*_inherited: true`) — report the inherited date as such, never as "not ratified"; the 7-digit ID does not encode the year, so never derive a year from it; and one record can bundle several instruments, so match against the manuscript by title, not by count.
 
-# 13) Check Norwegian books
-For Norwegian books not found in Zotero, use the /nbno skill to look for them at Nasjonalbiblioteket. In short:
-1. Find the item from the reference with nbno's `scripts/nb_search.py "<surname> <title word>" --year <year>` (open catalogue, no login). These are the *nbno* skill's scripts, not this one's: run them from nbno's own base directory, as that skill's instructions spell out (resolve it as the nbno skill describes) — a bare `scripts/…` path resolves against the working directory and will not be found. Take the hit whose year matches the reference — same title with other years are other editions, and a title beginning "Utdrag av …" is an excerpt. Never check against another edition than the one cited.
+# 13) Check books at Nasjonalbiblioteket (nb.no)
+For Norwegian books not found in Zotero, use the /nbno skill to look for them at Nasjonalbiblioteket. Do the same for other books it is likely to hold, above all older Danish ones. These are the "Norwegian books" of §§1–2 too. In short:
+1. Find the item from the reference with nbno's `scripts/nb_search.py "<surname> <title word>" --year <year>` (open catalogue, no login). These are the *nbno* skill's scripts, not this one's: run them from nbno's own base directory, as that skill's instructions spell out (resolve it as the nbno skill describes) — a bare `scripts/…` path resolves against the working directory and will not be found. Take the hit whose year matches the reference — the same title with another year is another edition or another printing ("opplag") of the same one, and a title beginning "Utdrag av …" is an excerpt. Never check against another edition than the one cited. Before you report a year as wrong, look at the title page and its verso (`--title-page`): a year that is only a later printing of the same edition is not a wrong year.
 2. Read the access class the search prints. `EVERYWHERE` is free; `NORWAY` (Bokhylla) needs a Norwegian IP — run nbno's `scripts/geo_check.py` if in doubt (its `route:` line sends Bokhylla/`NB` items through nbno's local route — that is the normal path, not a blocked source); `NB` (legal deposit) needs a digital loan, which the user takes at nb.no in their own browser and confirms to you (nbno's Step 2). If the item cannot be read with the access you have, tell the user what it would take before marking the row "source unavailable".
 3. Fetch only the pages you need: `--pages A-B` for the cited printed pages, and `--title-page` for the title page and its verso when the edition, year or publisher has to be checked. Both go by nb.no's own page numbers, so there is no offset to find first; heed the `[pages]` line. Use the printed pagination in the worklist.
 4. **Read them** with nbno's `scripts/nb_pages.py` (its Step 3). It writes one text file with every page under its printed number (`=== printed p. 27 … ===`) and the page images beside it; `cat` the text in the shell that ran it (on the local route, the local shell).
 
    OCR text is good enough to find a passage and check its wording, but it can misread characters: a mismatch that could be an OCR error (ligatures, `rn`/`m`, lost diacritics, hyphenation) is not a "Quotation not verbatim" finding on its own. Settle it on the page image (nbno's `SKILL.md` says how, also on the local route); if you cannot, note it in the description and, if it matters, ask the user to look at that page on nb.no.
 
+   A match with OCR text can also be wrong: an author who copied the quotation from OCR text copied its errors too. For old or unusual spelling, compare the quotation with the page image even when the OCR text agrees.
+
 If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
 
 # 14) Sources not found with the tools
-If you are unable to find a source after having gone through all the steps above (and used all the tools), enter "source unavailable" in the "checked" column. This applies in particular to non-Norwegian books, journal articles, working papers, and other literature where Zotero is the only available tool: if the item is not in Zotero, mark it "source unavailable". **Do not be afraid to do this – it is *very important* that you only check against *original sources* using *only* the tools defined above.**
+If you are unable to find a source after having gone through all the steps above (and used all the tools), enter "source unavailable" in the "checked" column. This applies in particular to non-Norwegian books (unless nb.no has them, §13), journal articles, working papers, and other literature where Zotero is the only available tool: if the item is not in Zotero, mark it "source unavailable". **Do not be afraid to do this – it is *very important* that you only check against *original sources* using *only* the tools defined above.**
 
 **Optional niche skills.** The same repo has skills for niche sources that are not part of kildesjekk and not required for it — currently /nem-vedtak (decisions of NEM, Den nasjonale forskningsetiske komité for medisin og helsefag). If "source unavailable" rows cite such a source, end the chat report with a short "Other tools" note: which rows, which skill, and that it can check them on request if installed (it is less tested with kildesjekk). Use it only when the user explicitly asks.
 
@@ -580,7 +582,7 @@ One book per line: surname of one author or editor, title, year of the edition c
 - `NOT FOUND`: check the spelling, and try once more with another author or editor, or the main title only. If it is still not found, report the book as not checked, never as having no newer edition.
 - `ERROR`: correct the line, or run it once more. If the catalogue cannot be reached, say that this check was not done.
 
-Report the books with a newer edition in the chat (edition cited → newest edition, year), and name those not found. If there are any newer editions, add them to the .xlsx as a third sheet, "New editions", with the columns: book as cited, newest edition, year, ISBN. For a chapter, give the book it is in, with the chapter's author in brackets. Do not change the worklist's rows or statistics: citing an older edition can be deliberate, so this is information, not a discrepancy. Say that the catalogue can miss an edition that is very recent, or that changed its title or authors. Do not look up whether the new edition still supports the text unless the user asks.
+Report the books with a newer edition in the chat (edition cited → newest edition, year), and name those not found. If there are any newer editions, add them to the .xlsx as a third sheet, "New editions", with the columns: book as cited, newest edition, year, ISBN. `worklist.py` has no command for this sheet: add it with `openpyxl`, the one exception to the script-only rule in §2, and touch no other sheet. For a chapter, give the book it is in, with the chapter's author in brackets. Do not change the worklist's rows or statistics: citing an older edition can be deliberate, so this is information, not a discrepancy. Say that the catalogue can miss an edition that is very recent, or that changed its title or authors. Do not look up whether the new edition still supports the text unless the user asks.
 
 # 16) Final verification
 Verify that no row has checked = "no". For any that remain, attempt one final lookup using the appropriate tool from §§5–13. If the source still cannot be retrieved, set checked = "source unavailable" and explain in description which tools were tried.
