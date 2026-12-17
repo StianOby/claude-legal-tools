@@ -7,7 +7,7 @@ file, the page images beside it.
         --pages A-B                   printed pages, by nb.no's own page
                                       numbers ([--page-offset K]: canvas
                                       number = page + K; SKILL.md Step 3)
-        | --title-page                the title page and the page after it
+        | --title-page                the book's first four pages, with the title page
         | --start N --stop M          canvas range (1-based manifest
                                       positions, covers included)
         [--loan-confirmed]            legal-deposit (NB) items: the
@@ -1095,15 +1095,16 @@ def canvas_range_for_labels(labels: List[str], first: int,
 
 
 def title_page_range(manifest: dict) -> Optional[Tuple[int, int]]:
-    """Manifest positions of the title page, which nb.no marks "Tittelside"
-    in the manifest's structures, and the page after it (its verso, with the
-    edition, year and ISBN). None when none is marked."""
+    """Manifest positions of the title page and its verso (edition, year,
+    ISBN): the page nb.no marks "Tittelside" in the manifest's structures and
+    the three after it. The mark is sometimes on the half-title, with the real
+    title page two pages on (digibok_2009010704007). None when none is marked."""
     ids = [c["@id"] for c in manifest["sequences"][0]["canvases"]]
     for part in manifest.get("structures") or []:
         if str(part.get("label", "")).strip().lower() == "tittelside":
             pos = [ids.index(c) + 1 for c in part.get("canvases") or [] if c in ids]
             if pos:
-                return min(pos), min(max(pos) + 1, len(ids))
+                return min(pos), min(min(pos) + 3, len(ids))
     return None
 
 
@@ -1259,7 +1260,7 @@ def add_page_args(ap: argparse.ArgumentParser) -> None:
                     help="With --pages: canvas number = printed page + K, instead "
                          "of nb.no's page numbers.")
     ap.add_argument("--title-page", action="store_true",
-                    help="The title page and the page after it.")
+                    help="The page nb.no marks as title page and the three after it.")
     ap.add_argument("--start", type=int, default=None,
                     help="First canvas (1-based manifest position, covers included).")
     ap.add_argument("--stop", type=int, default=None, help="Last canvas (inclusive).")
@@ -1410,7 +1411,7 @@ def select_range(canonical: str, args: argparse.Namespace,
             raise SystemExit("ERROR: nb.no has not marked a title page in this item. Fetch the "
                              "front matter with --start 1 --stop 10 and look for it.")
         args.start, args.stop = found
-        print(f"[pages] title page and the page after it = manifest positions {found[0]}-{found[1]}")
+        print(f"[pages] title page: the page nb.no marks and up to three after it = manifest positions {found[0]}-{found[1]}")
     if page_range:
         return f"_p{page_range[0]}-{page_range[1]}"
     if args.start or args.stop:

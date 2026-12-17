@@ -102,6 +102,18 @@ for (main, sub), want in [
 for raw, want in [("[Bergen]", "Bergen"), ("Oslo", "Oslo"), ("[Oslo?]", "[Oslo?]")]:
     check(f"place {raw!r}", zb._pick_place({"placeString": raw}), want)
 
+for ids, want in [({"isbn10": ["8251836026"]}, "8251836026"),
+                  ({"isbn10": ["8251836026"], "isbn13": ["9788251836029"]}, "9788251836029")]:
+    check(f"ISBN from {sorted(ids)}", zb.normalize_metadata({"metadata": {"identifiers": ids}}).isbn, want)
+
+for extent, want in [("395 s. fig.", "395"), ("VIII, 150 s.", "150"), ("VIII,518 s.", "518"), ("XIII + 242 s.", "242"),
+                     ("[16], 563 s. diagr., kart", "563"), ("157 sider. 18 cm", "157"), ("350 s., [1] bl., [16] pl.", "350"),
+                     # no single page number: the scan count
+                     ("366, 84 s.", "401"), ("430, [108] s. ill", "401"), ("S. 65-120, 41-80", "401"),
+                     ("61 bl.", "401"), ("2 b. (VIII, 392; XII, 597 s. ; 4°", "401"), (None, "401")]:
+    check(f"pages from {extent!r}", zb.normalize_metadata({"metadata": {
+        "physicalDescription": {"extent": extent}, "pageCount": 401}}).num_pages, want)
+
 print("theses")
 
 

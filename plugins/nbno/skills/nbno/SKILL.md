@@ -281,7 +281,7 @@ above the text.
 | flag | purpose |
 | --- | --- |
 | `--pages A-B` | printed pages, by nb.no's page numbers. `--page-offset K` overrides them: canvas number = page + K |
-| `--title-page` | the title page and the page after it (edition, year, ISBN), as nb.no has marked them |
+| `--title-page` | the page nb.no marks as the title page and the three after it: the mark is sometimes on the half-title, with the real title page and its verso (edition, year, ISBN) two pages on |
 | `--start N` / `--stop N` | canvas range (1-based manifest positions, covers included), for front matter and items without page numbers |
 | `--loan-confirmed` | `NB` items only: the user holds the loan (Step 0.6) |
 | `--ocr auto\|nb\|tesseract\|none` | where the text comes from; `auto`: nb.no's own OCR where the item serves it, else Tesseract |

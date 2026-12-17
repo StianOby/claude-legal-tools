@@ -303,7 +303,9 @@ check("a page without a label is not guessed", np.canvas_range_for_labels(LABELS
 check("nor is a repeated one", np.canvas_range_for_labels(LABELS, 3, 4), None)
 MANIFEST = {"sequences": [{"canvases": [{"@id": f"c{n}"} for n in range(1, 8)]}],
             "structures": [{"label": "Framside", "canvases": ["c1"]}, {"label": "Tittelside", "canvases": ["c5"]}]}
-check("title page and its verso", np.title_page_range(MANIFEST), (5, 6))
+check("title page, stopping at the last page", np.title_page_range(MANIFEST), (5, 7))
+check("title page two pages after a marked half-title", np.title_page_range(
+    {**MANIFEST, "structures": [{"label": "Tittelside", "canvases": ["c2"]}]}), (2, 5))
 check("no title page marked", np.title_page_range({"sequences": MANIFEST["sequences"]}), None)
 TSV = "level\tpage\tblock\tpar\tline\tword\tleft\ttop\twidth\theight\tconf\ttext\n"
 check("only confident words count", np.confident_words(

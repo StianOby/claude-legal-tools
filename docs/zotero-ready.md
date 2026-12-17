@@ -175,6 +175,10 @@ decision 2026-12-03: keep the source's form, the user corrects it), an older
 record's publisher may be abbreviated ("Fagbokforl."), and a thesis has
 only its year.
 
+`numPages` is the printed page count in the catalogue's extent ("VIII, 150 s."
+→ 150); nb.no's `pageCount` counts scans, covers included, and is used only
+when the extent gives no single number (maintainer's decision 2026-12-17).
+
 Treaties (Zotero `statute`):
 
 - The treaty number follows each source's pattern in the group library:

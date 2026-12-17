@@ -66,7 +66,7 @@ OUT=$(mktemp -d)
 # printed pages 5-6: text in $OUT/<name>.txt, images in $OUT/<name>/
 python scripts/nb_pages.py --id "digibok_2008051600041" --out "$OUT" --pages 5-6
 
-# the title page and the page after it
+# the title page and its verso (four pages from where nb.no marks the title page)
 python scripts/nb_pages.py --id "digibok_2008051600041" --out "$OUT" --title-page
 
 # a legal-deposit item, after you have taken the digital loan
