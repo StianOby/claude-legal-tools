@@ -50,7 +50,9 @@ digitised books, newspapers and journals (2026-12-17), more than half of the
 `isPublicDomain` say which. nb.no's own download is a third question:
 `accessInfo.actions` in the single-item record (not in search results) holds
 `download` where nb.no offers one, and the item page shows its **Last ned**
-button on the same items. All public-domain and CC items sampled had it; the
+button on the same items. The file is at the manifest's `rendering` address
+(`api.nb.no/catalog/v1/generate?urn=…`), which answers 401 for every other
+item; `nb_file.py` fetches it. All public-domain and CC items sampled had it; the
 `EVERYWHERE` books marked `copyrighted`, Bokhylla and legal deposit did not.
 
 **Library items.** nb.no labels `LIBRARY` "Tilgang i norske bibliotek". Its

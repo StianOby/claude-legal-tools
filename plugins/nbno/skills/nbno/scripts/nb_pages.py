@@ -1423,7 +1423,7 @@ def select_range(canonical: str, args: argparse.Namespace,
               f"{names[args.stop - 1].rsplit('_', 1)[-1]} "
               f"(manifest positions {args.start}-{args.stop}, "
               + ("by nb.no's page numbers" if by_label else f"by canvas number, offset {offset:+d}")
-              + "); the first and last page are checked after they are fetched.")
+              + ")")
 
     if args.title_page:
         found = title_page_range(_fetch_manifest(canonical, {}))

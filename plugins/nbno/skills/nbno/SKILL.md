@@ -3,15 +3,15 @@ name: nbno
 description: >
   Use any time the user wants to find, read or cite material from
   Nasjonalbiblioteket (Norwegian National Library, nb.no). Triggers: links to
-  nb.no or urn.nb.no; mentions of "Nasjonalbiblioteket", "Bokhylla", "FEIDE
-  login to nb.no", "digibok", "digavis", "digifoto", "digitidsskrift",
+  nb.no or urn.nb.no; mentions of "Nasjonalbiblioteket", "Bokhylla", "digibok", "digavis", "digifoto", "digitidsskrift",
   "digikart", "digimanus", "digiprogramrapport"; URN ids like
   "URN:NBN:no-nb_digibok_..."; requests like "les s. 45–60 i Eckhoff på
   nb.no", "what does p. 112 of this book say", "which edition does nb.no
   have".
   Covers books, newspapers, photos, journals, maps, manuscripts, sheet music,
   posters, programme reports: catalogue search, the text and images of given
-  pages. ALSO use for Zotero requests ("Zotero item for this nb.no book",
+  pages, nb.no's PDF where offered ("last ned boka").
+  ALSO use for Zotero requests ("Zotero item for this nb.no book",
   "add it to my Zotero") — a Zotero RDF, or direct import via Zoteus.
   Uses the Cowork built-in browser for the FEIDE login and loan when
   available.
@@ -24,8 +24,8 @@ description: >
 **First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`).
 
 This skill finds books, newspapers, photos, journals, maps, manuscripts,
-etc. in nb.no's catalogue, reads given pages (text and page images), and
-makes Zotero items.
+etc. in nb.no's catalogue, reads given pages (text and page images), gets
+the PDF where nb.no offers one, and makes Zotero items.
 
 **Auth:** a legal-deposit item (`NB`, FEIDE) is read only on the user's own
 digital loan; ask every time. `EVERYWHERE` and `NORWAY` items need nothing —
@@ -61,6 +61,7 @@ don't ask. `LIBRARY` items open only on a Norwegian library's network.
 |---|---|
 | Session check, `accessInfo`, URN resolution, digital-loan dialog (Step 0) | **browser pane** (the user's IP and logins) |
 | Catalogue search (`nb_search.py`), manifests, first `geo_check.py` probe | **`Bash`** |
+| nb.no's own PDF (`nb_file.py`) — `EVERYWHERE` items | **`Bash`** |
 | Zotero item (`zotero_book.py`), every item | **`Bash`** |
 | Reading pages (`nb_pages.py`) — `EVERYWHERE` items | **`Bash`** |
 | Reading pages (`nb_pages.py`) — `NORWAY` / `LIBRARY` / `NB` items | **local shell** (`device_bash`, the local route) |
@@ -323,17 +324,31 @@ and `device_stage_files` it (`local-route.md` §3). More on reading:
 
 ### When the user wants the file itself
 
-nb.no has its own PDF download for many items, above all those out of
-copyright. Look at the line `nb.no's own download:` from `geo_check.py`
-or `nb_pages.py`:
+nb.no offers its own PDF of many items, above all those out of copyright:
+the scans with nb.no's OCR as searchable text. `nb_file.py` fetches that PDF,
+and only that: it stops where nb.no offers no download.
 
-- `offered` → give the user the item's link
-  (`https://www.nb.no/items/URN:NBN:no-nb_<id>`) and tell them to click
-  **Last ned** there. Mention the licence if it is not `publicdomain`:
-  `cc…` sets terms for reuse. What is offered depends on the network, so for
-  anything but an `EVERYWHERE` item go by the probe on the user's machine.
-- `not offered` → say that nb.no offers no download of this item, and offer
-  to read the pages they need.
+```bash
+python {SKILL_DIR}/scripts/nb_file.py --id "digibok_2008091603027" --out /tmp/tmp.Ab12Cd [--pages 45-60]
+```
+
+- `--pages A-B` (printed pages), or `--start N --stop N` (positions, covers
+  included); without them, the whole item. Where nb.no's page numbers are
+  ambiguous (a book with two page 4s), the script stops and lists the
+  positions: pick the right ones and use `--start`/`--stop`. `--quality high` gives the scan's
+  own size, about four times the file; only on request.
+- It runs in `Bash` for `EVERYWHERE` items. A whole 800-page book takes about
+  80 s: ask for a long timeout. A run cut off starts over.
+- Copy the PDF to `/mnt/user-data/outputs/` and share it with `SendUserFile`
+  (tested to 250 MiB; larger: give the pages in parts, or the link below).
+- Mention the licence if it is not `publicdomain`: `cc…` sets terms for reuse.
+- Exit **4**, `NO DOWNLOAD: …` → nb.no offers no file. Say so, and offer to
+  read the pages they need. Do not build a PDF from page images instead.
+- If the script fails otherwise, the user can fetch the same file with **Last
+  ned** on `https://www.nb.no/items/URN:NBN:no-nb_<id>`.
+- A `LIBRARY` item: only on the local route, after `route: here` from the user's
+  machine, with `--library-network`; put the PDF in
+  `<connected folder>/nbno/<id>/`.
 
 Go by nb.no's marking: `EVERYWHERE` means free to read, not out of copyright
 (many newspapers are `ccbyncnd`, some books `copyrighted`). An old book nb.no
@@ -347,8 +362,9 @@ out from the author's dates that it is free.
 For "Zotero item", "RDF", "put it in my Zotero library": read
 [`zotero-ready.md`](zotero-ready.md) first. `zotero_book.py` makes the item
 from the catalogue record (an `.rdf` to drag into Zotero, and the same item
-as JSON for the Zoteus tools, `zotero_*`), with nb.no's page as a link. It
-fetches no pages, so it runs in `Bash` for every item and needs no loan.
+as JSON for the Zoteus tools, `zotero_*`), with nb.no's page as a link, and
+attaches nb.no's own PDF where nb.no offers one. It runs in `Bash` for every
+item and needs no loan.
 
 ```bash
 python {SKILL_DIR}/scripts/zotero_book.py --id URN:NBN:no-nb_digibok_2008051600041 --out "$OUT_DIR"
