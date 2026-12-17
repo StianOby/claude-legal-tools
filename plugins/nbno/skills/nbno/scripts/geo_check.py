@@ -15,8 +15,8 @@ to learn something nb.no already tells us for free. This script does not map
 the IP to a country; `https://api.nb.no/me/v1` reports the IP and the login
 identity. For a geo-gated item (--id), it instead asks the image resolver for
 one 1024 px tile of three pages deep in the book (40, 60 and 80 % through) —
-the same request a download would make — and nb.no's answer settles it: all
-three served as full tiles means this shell can download the pages, anything
+the same request nb_pages.py makes — and nb.no's answer settles it: all
+three served as full tiles means this shell can fetch the pages, anything
 else that it cannot. For a NORWAY (Bokhylla) item a refusal means the IP is
 not Norwegian. For an NB (legal-deposit) item it means the IP is not
 Norwegian, or nb.no now serves the pages only to its own viewer (see
@@ -27,7 +27,7 @@ The probe settles where the pages can be fetched, not whether the user may
 have them. In December 2026 nb.no served NB items' pages to any IP it
 accepted (Norwegian ones, and even Anthropic's cloud) without a login
 (2026-12-08), most likely a fault in its new login; the skill still
-requires the user's own loan (zotero_book.py enforces it). The requests
+requires the user's own loan (nb_pages.py enforces it). The requests
 are anonymous: nb.no's Keycloak issues DPoP-bound tokens, which work only
 with a proof signed by the browser's own key, so a token copied out of the
 browser is treated as anonymous (Cowork test, 2026-12-08; auth.md).
@@ -37,12 +37,12 @@ Usage:
     python geo_check.py --id digibok_2008051600041   # + accessInfo + tile probe
 
 Exit status: 0 normally; 3 when the route is norwegian-ip or
-norwegian-ip+loan (this shell cannot download the pages yet); 1 when nb.no
+norwegian-ip+loan (this shell cannot fetch the pages yet); 1 when nb.no
 could not be reached.
 
 With --id the last line is `route: <here | norwegian-ip | norwegian-ip+loan |
 unknown>` (also "route" in --json): what the item needs from the shell that
-ran the probe. SKILL.md maps it to where the download runs.
+ran the probe. SKILL.md maps it to where the pages are fetched.
 
 Reading the output:
   - accessAllowedFrom EVERYWHERE           → no login needed
@@ -55,7 +55,7 @@ Reading the output:
                                              — those invert once you log in
   - image probe: 403 on a NORWAY item     → the IP is not Norwegian; page
                                              images will 403 regardless of
-                                             login. Stop before downloading.
+                                             login. Stop there.
 """
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ import urllib.request
 from typing import Optional
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "2.3.2"
+VERSION = "3.0.0"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 ME_URL = "https://api.nb.no/me/v1"
@@ -87,9 +87,9 @@ GEO_GATED = ("NORWAY", "NB")
 # the local route; from the user's own machine it means the user is abroad
 # (NORWAY), or that nb.no no longer serves NB pages outside its viewer.
 ROUTES = {
-    "here": "this shell can download the pages now",
+    "here": "this shell can fetch the pages now",
     "norwegian-ip": "Bokhylla item: needs a Norwegian IP (no login)",
-    "norwegian-ip+loan": "legal-deposit item: downloaded only on the user's "
+    "norwegian-ip+loan": "legal-deposit item: fetched only on the user's "
                          "machine, from a Norwegian IP, on the user's own "
                          "digital loan",
     "unknown": "could not tell; see the probe line above",
@@ -198,7 +198,7 @@ def probe_tile(canonical: str, timeout: float = 20.0):
     when a 200 carried a smaller image than the tile asked for, or every
     tile was near-empty (a placeholder, not a page); None when no probe
     could be made. Not smaller tiles: 256 px tiles are served to anyone,
-    like thumbnails; 1024 px is what the downloader fetches and what nb.no
+    like thumbnails; 1024 px is what nb_pages.py fetches and what nb.no
     gates. Not the first pages: those are served to anyone, as a preview."""
     manifest = None
     for url in MANIFEST_URLS:
@@ -257,7 +257,7 @@ def main(argv: Optional[list] = None) -> int:
     ap.add_argument("--cloud", action="store_true",
                     help="This shell is Anthropic's cloud sandbox (SKILL.md "
                          "Routing step 1). NORWAY and NB items are then never "
-                         "'here', whatever nb.no serves: they are downloaded only "
+                         "'here', whatever nb.no serves: they are fetched only "
                          "on the user's machine.")
     ap.add_argument("--json", action="store_true",
                     help="Emit raw JSON instead of the human-readable summary.")
@@ -295,7 +295,7 @@ def main(argv: Optional[list] = None) -> int:
         if args.cloud and allowed in GEO_GATED and out["route"] == "here":
             # nb.no served NB pages even to Anthropic's cloud (Cowork test,
             # 2026-12-08), most likely the same fault as the open legal-
-            # deposit pages. The skill does not download these items there.
+            # deposit pages. The skill does not fetch these items there.
             out["route"] = "norwegian-ip" if allowed == "NORWAY" else "norwegian-ip+loan"
             out["servedToCloud"] = True
 
@@ -327,7 +327,7 @@ def main(argv: Optional[list] = None) -> int:
             if out.get("servedToCloud"):
                 print("  image probe: nb.no served the pages to this cloud IP, but "
                       f"{ai.get('accessAllowedFrom')} items are")
-                print("        downloaded only on the user's machine (SKILL.md "
+                print("        fetched only on the user's machine (SKILL.md "
                       "Routing): use the local route.")
             elif out.get("route") == "norwegian-ip" and probe in (200, PROBE_SMALL):
                 print(f"  catalogue: viewability NONE — nb.no will not let "
@@ -351,7 +351,7 @@ def main(argv: Optional[list] = None) -> int:
                       "book: either this IP is not")
                 print("        Norwegian, or nb.no now serves legal-deposit "
                       "pages only to its own viewer,")
-                print("        which the skill cannot download from "
+                print("        which the skill cannot fetch from "
                       "(troubleshooting.md).")
             elif probe == 403:
                 print(f"  image probe: 403 — nb.no will not serve this item's "
@@ -363,7 +363,7 @@ def main(argv: Optional[list] = None) -> int:
                       f" This item is served only from "
                       f"{ai['accessAllowedFrom']};")
                 print(f"        confirm {me.get('ip')} is a Norwegian address "
-                      "before downloading. nb.no may just have been slow:")
+                      "before going on. nb.no may just have been slow:")
                 print("        run the probe once more before asking the user.")
     if "route" in out:
         print()

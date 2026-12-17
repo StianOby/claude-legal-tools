@@ -30,7 +30,7 @@ its scripts and its answers on 2026-12-08:
 - What the skill uses the browser for is therefore only what the app
   itself is told: who is logged in (`/me/v1`) and the item's record with
   the user's loan. The helper reads those answers from the app's own
-  requests (below). The download itself carries no login.
+  requests (below). The page requests themselves carry no login.
 
 The front page `www.nb.no/` is WordPress and has no app: the helper must
 run on an **item page** (or the app's search page).
@@ -49,12 +49,12 @@ UiO network, a home connection) and even to Anthropic's cloud, while
 Bokhylla (`NORWAY`) items stayed blocked from the cloud and the catalogue
 still said `viewability: NONE` and "4 lisenser for Feide-brukere". Most
 likely a fault in nb.no's new login. **The skill does not build on it:** an
-`NB` item is downloaded only on the user's own loan, from the user's
-machine, and `zotero_book.py` / `nb_download.py` refuse one without
+`NB` item is read only on the user's own loan, from the user's
+machine, and `nb_pages.py` refuses one without
 `--loan-confirmed`, whatever `--force-auth` says.
 
 **When nb.no closes the hole**, the deep-page probe from the user's machine
-answers 403 (`route: norwegian-ip+loan`) and the skill cannot download
+answers 403 (`route: norwegian-ip+loan`) and the skill cannot read
 legal-deposit books at all: their pages will then be served only to nb.no's
 own viewer. Tell the user so, and point them to the viewer. Do not look
 for ways around it (copying tokens or keys, forging DPoP proofs, fetching
@@ -67,7 +67,7 @@ Other rules that still hold:
   one-request `/full/<size>/` was 403 for anything not public domain from
   half size up; on 2026-11-26 a loaned book got every page at half size in
   one request while its tiles broke at the right edge. Tiles are served
-  scaled to at most 1024 px a side. So `zotero_book.py` tries one request
+  scaled to at most 1024 px a side. So `nb_pages.py` tries one request
   first, checks the size it gets, and uses tiles where refused, empty or
   downsampled.
 - **`referer` is not required.** Send it anyway; it is not what gates the
@@ -104,10 +104,10 @@ The same asymmetry appears geographically: the same Bokhylla item reports
 Everything up to the first page image works from anywhere: the manifest
 loads and `accessInfo` looks plausible. Then every page image 403s.
 `accessAllowedFrom ∈ {NORWAY, NB}` plus a non-Norwegian egress IP means **the
-download cannot succeed, no matter who is logged in**.
+pages cannot be had, no matter who is logged in**.
 
 Cowork's `Bash` egresses from Anthropic's cloud, never a Norwegian IP. That
-is expected: download through the local shell on the user's machine
+is expected: read through the local shell on the user's machine
 (`SKILL.md` **Routing**, [`local-route.md`](local-route.md)). Never suggest
 a VPN.
 
@@ -143,7 +143,7 @@ Tell the user an item needs a loan *before* they decide, not after.
 
 ## Option A — No auth (open content)
 
-The default. Run `nb_download.py` / `zotero_book.py` with no auth flags.
+The default. Run `nb_pages.py` with no auth flags.
 Correct for public-domain items **and for Bokhylla items from a Norwegian
 IP**. If page images 403, check `accessAllowedFrom` and the egress IP.
 
@@ -151,7 +151,7 @@ IP**. If page images 403, check `accessAllowedFrom` and the egress IP.
 
 ## Option B — The user's loan (legal-deposit items)
 
-The download needs no login, only the loan's confirmation
+The page requests need no login, only the loan's confirmation
 (`--loan-confirmed`): seen in the browser, or said by the user. Try these
 in order and **say which one you are using**; do not silently degrade from
 one to the next.
@@ -169,7 +169,7 @@ one to the next.
 This is `SKILL.md` Step 0 in full; `SKILL.md` keeps the same numbering
 with only the rules that must not be broken.
 
-**Do all downloading from the shell, not the browser.** The browser pane is
+**Fetch pages from the shell, not the browser.** The browser pane is
 only for the session check, `accessInfo`, URN resolution and the loan.
 Never shuttle page images through the browser.
 
@@ -202,8 +202,8 @@ Never shuttle page images through the browser.
    `{loggedIn, loginProvider, displayName, ip, seenMinutesAgo, note}`.
    - `loggedIn: true` → logged in: the app has sent a signed request to
      nb.no's API since the paste (it signs them only for a logged-in
-     user). `loginProvider` is usually `null`: the app asks `/me/v1` only
-     when it starts, before any paste.
+     user). `loginProvider` and `displayName` are usually `null`: the app asks
+     `/me/v1` only when it starts, before any paste.
    - `loggedIn: null` → no signed request seen since the paste. **This is
      not "logged out"**: turning pages does not make the app ask (page
      images carry no login). Reopen the item by an in-app search (below),
@@ -212,7 +212,7 @@ Never shuttle page images through the browser.
      `false`. If the user has already said they are logged out, skip the
      search and ask for the login.
    - **In-app search — do it yourself, not the user.** With the pane's
-     click and type tools, type the title and author in the site's own
+     click and type tools, type the title, plus the author if known, in the site's own
      search field, press Enter, and click the hit that is the item (check
      year and edition; `loanStatus("<id>")` with `source: "app"` confirms
      it was the right one). Never `navigate` to a search or item URL, and
@@ -261,7 +261,7 @@ Never shuttle page images through the browser.
      Reopen it by an in-app search (step 3) and check again. Still
      `false` → ask the user whether they hold the loan (they see the
      dialog, or the book opens in the viewer), and take their word.
-   Then pass `--loan-confirmed` to the download.
+   Then pass `--loan-confirmed` to `nb_pages.py`.
 
 Resolving an `items/<hash>` URL is a separate small file,
 `nbno_resolve.js` (below). The helper returns no token, no cookie and no page bytes.
@@ -287,7 +287,7 @@ Resolving an `items/<hash>` URL is a separate small file,
   > ask the user for the URN — do not choose a candidate yourself.
 - Otherwise: ask the user to click "Referere/Sitere" on nb.no and paste
   the URN. **Do not guess a canonical ID from the hash.**
-- Sanity-check the result before downloading a whole book on it: the
+- Sanity-check the result before relying on it: the
   `title` from `__nb.access(id)` should match the item page you were
   looking at. This catches the wrong *work*, not the wrong *edition* —
   for that, trust only `via: "url"`, `"catalog"` or `"urn-link"`.
