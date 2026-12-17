@@ -85,8 +85,9 @@ rest.
 
 | Item class | `accessAllowedFrom` | Needed |
 |---|---|---|
-| Public domain | `EVERYWHERE` | **nothing** |
+| Open (public domain, CC-licensed and a few others) | `EVERYWHERE` | **nothing** |
 | Bokhylla | `NORWAY` | **a Norwegian IP** |
+| Library item ("Tilgang i norske bibliotek") | `LIBRARY` | **a Norwegian library's network** |
 | Legal deposit (`license: copyrighted`) | `NB` | a Norwegian IP + **your own digital loan** |
 
 Geo is enforced at the **image resolver**, not the API: from a non-Norwegian
@@ -159,6 +160,10 @@ skill automatically.
   cloud (not a Norwegian IP), so the skill reads such items through the
   sandboxed local shell on your own computer instead (the Claude desktop app
   must be open, with a folder connected). See `local-route.md`.
+- **Files.** nb.no offers its own PDF download ("Last ned" on the item page)
+  for many items, above all those out of copyright. The skill points you
+  there when you want the file. Free to read is not always free to reuse:
+  the skill shows nb.no's licence for the item.
 - **Copyright.** Access to Bokhylla is granted to individuals under a
   specific agreement and does not permit redistribution. The built-in
   browser keeps a persistent profile, so a later session can read under

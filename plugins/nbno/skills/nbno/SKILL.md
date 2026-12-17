@@ -29,7 +29,7 @@ makes Zotero items.
 
 **Auth:** a legal-deposit item (`NB`, FEIDE) is read only on the user's own
 digital loan; ask every time. `EVERYWHERE` and `NORWAY` items need nothing —
-don't ask.
+don't ask. `LIBRARY` items open only on a Norwegian library's network.
 
 ## Prerequisites
 
@@ -63,7 +63,7 @@ don't ask.
 | Catalogue search (`nb_search.py`), manifests, first `geo_check.py` probe | **`Bash`** |
 | Zotero item (`zotero_book.py`), every item | **`Bash`** |
 | Reading pages (`nb_pages.py`) — `EVERYWHERE` items | **`Bash`** |
-| Reading pages (`nb_pages.py`) — `NORWAY` / `NB` items | **local shell** (`device_bash`, the local route) |
+| Reading pages (`nb_pages.py`) — `NORWAY` / `LIBRARY` / `NB` items | **local shell** (`device_bash`, the local route) |
 
 Cowork runs in the cloud: `Bash` has Anthropic's IP, not the user's; only the browser pane and the local shell
 (`device_bash`) have the user's IP, and only the browser pane has the user's logins.
@@ -77,18 +77,19 @@ not one. So:
 |---|---|---|
 | `EVERYWHERE` | cloud sandbox (`Bash`), as always | nothing |
 | `NORWAY` | local shell (local route) | nothing |
+| `LIBRARY` | local shell (local route) | the user's computer on a Norwegian library's network |
 | `NB` | local shell (local route) | **the user's own digital loan** (Step 0.6) |
 
 1. **Probe in `Bash`:** `python {SKILL_DIR}/scripts/geo_check.py --id <id> --cloud`. The last line is `route: …`.
-   (`--cloud`: nb.no has served `NB` pages even to Anthropic's cloud; the flag keeps `NORWAY`/`NB` items off
+   (`--cloud`: nb.no has served `NB` pages even to Anthropic's cloud; the flag keeps `NORWAY`/`LIBRARY`/`NB` items off
    the cloud route whatever nb.no serves.)
    - `route: here` → read in `Bash` (Step 3). This is every `EVERYWHERE` item.
-   - `route: norwegian-ip` or `norwegian-ip+loan` → expected, not an error: use the local route
+   - `route: norwegian-ip`, `norwegian-ip+loan` or `library` → expected, not an error: use the local route
      (step 2). **First make sure it can run** (`local-route.md` §1: load the tools, find a connected folder),
      before asking the user to log in or take a loan.
    - `route: unknown` → run the probe once more (nb.no can be slow); still `unknown` → report the probe line
      and ask before going on.
-   - Pages of a `NORWAY`/`NB` item are never fetched in `Bash`. (Without `--cloud` the probe can say `here` for one; treat
+   - Pages of a `NORWAY`/`LIBRARY`/`NB` item are never fetched in `Bash`. (Without `--cloud` the probe can say `here` for one; treat
      that as `norwegian-ip` and use the local route.)
 2. **Local route** — follow [`local-route.md`](local-route.md) (it decides whether `device_bash` and a connected folder
    are available and has the fixed messages if not). **Check for a connected folder first** (`ls -d "$HOME"/mnt/*/`
@@ -100,7 +101,9 @@ not one. So:
      `test -f <dir>/.ready || exit 4; PYTHONUTF8=1 <py> <dir>/scripts/geo_check.py --id <id>`.
      It asks nb.no for pages deep in the book.
      - `route: norwegian-ip` → the user's IP is not Norwegian; tell them and stop.
-     - `route: here` → the pages are served to this machine. For `NORWAY` items, go on. For `NB` items the loan
+     - `route: library` → nb.no does not count the user's network as a library's. Tell them the item can be read
+       in a Norwegian library (some university networks count too), and stop.
+     - `route: here` → the pages are served to this machine. For `NORWAY` and `LIBRARY` items, go on. For `NB` items the loan
        is still required: Step 0.3 and 0.6 (login, loan), then read with `--loan-confirmed`.
      - `route: norwegian-ip+loan` (`NB`) → nb.no no longer serves this book's pages outside its own viewer (in
        December 2026 it still did; `auth.md`). The skill cannot read it: tell the user, point them to
@@ -114,7 +117,7 @@ not one. So:
    - Keep `<dir>` for further pages in this conversation (`local-route.md` §2.4); when you are done with
      nb.no, `rm -rf <dir>`.
 
-Never fall back silently to the cloud sandbox for a `NORWAY`/`NB` item, never debug headers after a geo 403, and never
+Never fall back silently to the cloud sandbox for a `NORWAY`/`LIBRARY`/`NB` item, never debug headers after a geo 403, and never
 suggest a VPN.
 
 ---
@@ -178,10 +181,10 @@ app's requests **after the paste**, so **work on the item page**, not
    helper there, then open the item by an in-app search.
 4. **Classify.** `await __nb.access("<id>")` → classify on
    **`accessAllowedFrom` only** (`EVERYWHERE` open · `NORWAY` Bokhylla ·
-   `NB` legal deposit: the user's loan). `viewability` and
+   `LIBRARY` a library's network · `NB` legal deposit: the user's loan). `viewability` and
    `legalDepositLoginText` flip with login and geo — status, never
    classification.
-5. **Geo.** `NORWAY`/`NB` → run the probes and follow **Routing** above.
+5. **Geo.** `NORWAY`/`LIBRARY`/`NB` → run the probes and follow **Routing** above.
 6. **Loan (`NB` only, always).** `await __nb.loanStatus("<id>")`.
    `verified: true` with `TAKENBYCURRENTUSER` → active. `verified: true`
    and anything else → ask the user to tick the research-use box and click
@@ -317,6 +320,25 @@ and `device_stage_files` it (`local-route.md` §3). More on reading:
   **Never `nohup … &`**: the process dies when the call returns.
 - **What you give the user:** the answer, with printed page numbers. A page
   image only if they ask for one.
+
+### When the user wants the file itself
+
+nb.no has its own PDF download for many items, above all those out of
+copyright. Look at the line `nb.no's own download:` from `geo_check.py`
+or `nb_pages.py`:
+
+- `offered` → give the user the item's link
+  (`https://www.nb.no/items/URN:NBN:no-nb_<id>`) and tell them to click
+  **Last ned** there. Mention the licence if it is not `publicdomain`:
+  `cc…` sets terms for reuse. What is offered depends on the network, so for
+  anything but an `EVERYWHERE` item go by the probe on the user's machine.
+- `not offered` → say that nb.no offers no download of this item, and offer
+  to read the pages they need.
+
+Go by nb.no's marking: `EVERYWHERE` means free to read, not out of copyright
+(many newspapers are `ccbyncnd`, some books `copyrighted`). An old book nb.no
+still treats as protected is read under its access class; do not work
+out from the author's dates that it is free.
 
 ---
 

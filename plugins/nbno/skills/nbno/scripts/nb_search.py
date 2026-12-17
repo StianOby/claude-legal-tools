@@ -51,7 +51,7 @@ import urllib.request
 
 API = "https://api.nb.no/catalog/v1/items"
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.0.2"
+VERSION = "3.0.3"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 _MEDIATYPE = {
@@ -128,6 +128,7 @@ def _hit(item: dict) -> dict:
         "pages": md.get("pageCount") or "",
         "access": ai.get("accessAllowedFrom") or "?",
         "viewability": ai.get("viewability") or "?",
+        "license": ai.get("license") or "?",
         "digital": bool(ai.get("isDigital")),
         "excerpt": (md.get("title") or "").lower().startswith("utdrag"),
     }
@@ -209,14 +210,17 @@ def main(argv=None) -> int:
         print(f"  {h['year'] or '?'} · {h['publisher'] or '?'} · "
               f"{h['pages'] or '?'} pages")
         if h["digital"]:
-            print(f"  access: {h['access']}  viewability: {h['viewability']}")
+            print(f"  access: {h['access']}  viewability: {h['viewability']}  "
+                  f"license: {h['license']}")
         else:
             # The catalogue gives undigitised records an access class too
             # (often EVERYWHERE), which reads as "free" but has nothing behind it.
             print("  access: none - not digitised, nothing to read")
     if hits:
         print("\naccess: EVERYWHERE = free; NORWAY = Norwegian IP (Bokhylla); "
-              "NB = FEIDE loan required. Pass the id to nb_pages.py (read pages) or "
+              "LIBRARY = a Norwegian library's network; "
+              "NB = FEIDE loan required. Free to read is not always out of copyright: "
+              "see license (publicdomain, cc…, copyrighted). Pass the id to nb_pages.py (read pages) or "
               "zotero_book.py (Zotero item).")
     return 0
 

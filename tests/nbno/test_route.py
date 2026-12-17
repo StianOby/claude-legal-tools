@@ -227,6 +227,27 @@ check("NORWAY served to the cloud -> norwegian-ip", out.get("route"), "norwegian
 code, out, _ = run({"accessAllowedFrom": "EVERYWHERE"}, None, extra=["--cloud"])
 check("EVERYWHERE in the cloud stays here", out.get("route"), "here")
 
+print("main(): library item (2026-12-17)")
+LIB = {"accessAllowedFrom": "LIBRARY", "license": "copyrighted"}
+for what, view, probe, extra, want in [
+    ("a library's network", "ALL", 200, [], "here"),
+    ("another network", "NONE", 403, [], "library"),
+    ("another network, tile served all the same", "NONE", 200, [], "library"),
+    ("pages refused", "ALL", 403, [], "library"),
+    ("nb.no slow", "ALL", None, [], "unknown"),
+    ("the cloud, whatever is served", "ALL", 200, ["--cloud"], "library"),
+]:
+    code, out, _ = run({**LIB, "viewability": view}, probe, extra=extra)
+    check(what, (out.get("route"), code), (want, 3 if want == "library" else 0))
+code, text, _ = run({**LIB, "viewability": "NONE"}, 403, json_out=False)
+check("says why", "library's network" in text, True)
+
+print("main(): nb.no's own download")
+for actions, want in [(["download", "text"], "own download: offered"), ([], "own download: not offered"),
+                      (None, "own download: not offered")]:
+    code, text, _ = run({"accessAllowedFrom": "EVERYWHERE", "actions": actions}, None, json_out=False)
+    check(f"actions {actions}", want in text, True)
+
 print("main(): text output ends with the route line")
 code, text, _ = run({"accessAllowedFrom": "NORWAY"}, 403, json_out=False)
 check("last line", text.strip().splitlines()[-1].split(" — ")[0], "route: norwegian-ip")

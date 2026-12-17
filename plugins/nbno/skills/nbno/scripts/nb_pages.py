@@ -102,8 +102,9 @@ class AccessHint:
 # accessAllowedFrom values, in increasing order of restriction:
 #   EVERYWHERE — open, no credential, works from any IP
 #   NORWAY     — Bokhylla: Norwegian IP, but no login
+#   LIBRARY    — "Tilgang i norske bibliotek": a Norwegian library's network
 #   NB         — legal deposit: Norwegian IP *and* the user's digital loan
-_GEO_GATED_FROM = {"NORWAY", "NB"}
+_GEO_GATED_FROM = {"NORWAY", "LIBRARY", "NB"}
 _LOAN_GATED_FROM = {"NB"}
 
 
@@ -140,11 +141,12 @@ def check_nb_access(api_blob: dict) -> AccessHint:
     elif login_text:
         requires_auth = True
         reason = f"accessInfo.legalDepositLoginText present ({login_text[:80]!r})"
-    elif viewability == "NONE" and allowed_from not in ("EVERYWHERE", "NORWAY"):
+    elif viewability == "NONE" and allowed_from not in ("EVERYWHERE", "NORWAY", "LIBRARY"):
         # Keep the old signal as a backstop for item classes we haven't
         # characterised, but never let it fire on an item the API says is
         # readable from everywhere, nor on a Bokhylla item, where NONE means
-        # a non-Norwegian IP, which no credential fixes (main() says so).
+        # a non-Norwegian IP, which no credential fixes (main() says so), nor
+        # on a LIBRARY item, where it means another network than a library's.
         requires_auth = True
         reason = "accessInfo.viewability == NONE"
 
@@ -1309,14 +1311,30 @@ def open_item(args: argparse.Namespace) -> Tuple[str, NormalizedBook]:
     print(f"[access] accessAllowedFrom={access.access_allowed_from}; "
           f"viewability={access.viewability} (as seen by this shell, no login); "
           f"requires_auth={access.requires_auth}")
+    info = blob.get("accessInfo") or {}
+    # `actions` is what nb.no offers this network; its item page shows the
+    # download button on the same items (2026-12-17).
+    print(f"[access] license={info.get('license') or '?'}; nb.no's own download: "
+          + ("offered" if "download" in (info.get("actions") or []) else "not offered"))
     if access.login_text:
         print(f"[access] legalDepositLoginText: {access.login_text}")
     if access.geo_gated:
         print("[access] " + {
             "NORWAY": "Bokhylla: pages are served only to Norwegian IPs.",
+            "LIBRARY": "library item: pages only on a Norwegian library's network.",
             "NB": "legal deposit: pages only to Norwegian IPs, on the user's own "
                   "digital loan.",
         }[access.access_allowed_from])
+    if access.access_allowed_from == "LIBRARY" and access.viewability != "ALL":
+        # Not skipped by --force-auth or --loan-confirmed: no loan exists for
+        # these items, and the network is the whole condition.
+        raise SystemExit(
+            "ERROR: this item is open only on a Norwegian library's network "
+            "(accessAllowedFrom LIBRARY,\n"
+            f"       viewability {access.viewability}), and nb.no does not count "
+            "this one as such. No login or loan helps.\n"
+            "       From the cloud, try the local route (SKILL.md Routing); "
+            "refused there too, it must be read in a library.")
     if (access.access_allowed_from == "NORWAY" and access.viewability == "NONE"
             and not args.force_auth):
         # The catalogue answers per IP: NONE for a Bokhylla item means this
@@ -1360,6 +1378,8 @@ def open_item(args: argparse.Namespace) -> Tuple[str, NormalizedBook]:
                 why = ("either this IP is not Norwegian, or nb.no now serves "
                        "legal-deposit pages only to its own viewer, which the "
                        "skill cannot fetch from (troubleshooting.md)")
+            elif access.access_allowed_from == "LIBRARY":
+                why = "this is not a Norwegian library's network"
             else:
                 why = ("this IP is not Norwegian — Bokhylla items are served "
                        "only to Norwegian addresses, whoever is logged in")
