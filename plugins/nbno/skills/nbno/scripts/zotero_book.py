@@ -10,12 +10,15 @@ What it produces:
     <out>/AUTHOR_TITLE_(YEAR).rdf         — Zotero RDF: the item, with the
                                             nb.no page as a Web Link titled
                                             "eBok (nb.no)".
+    <out>/AUTHOR_TITLE_(YEAR).pdf         — nb.no's own PDF, attached to the
+                                            item, where nb.no offers a
+                                            download (nb_file.py).
     <out>/AUTHOR_TITLE_(YEAR).zotero.json — the same item as Zotero JSON,
                                             for direct import with Zoteus.
 
 The Zotero "URL" metadata field is intentionally left blank: the only link
-to nb.no is the Web Link attachment. Only the open catalogue is read, so
-every item works from anywhere, whatever its access class.
+to nb.no is the Web Link attachment. The item itself needs only the open
+catalogue, so it can be made from anywhere, whatever the access class.
 
 nb_pages.py imports the metadata and id helpers from here.
 """
@@ -86,7 +89,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.0.2"
+VERSION = "3.1.0"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -539,9 +542,10 @@ def compute_basename(book: NormalizedBook) -> str:
                 surname = c.organization
                 break
     title_for_name = book.title.split(":")[0]  # drop subtitle
-    year = (book.year or "n.d.").strip()
+    # A newspaper issue by its date: two issues of a year must not share a name.
+    year = (book.date or book.year or "n.d.").strip()
     head = f"{_slug(surname, 30)}_" if surname else ""
-    return f"{head}{_slug(title_for_name, 60)}_({_slug(year, 8)})"
+    return f"{head}{_slug(title_for_name, 60)}_({_slug(year, 10)})"
 
 
 # ---------------------------------------------------------------------------
@@ -552,11 +556,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Make a Zotero item for an nb.no item.")
     ap.add_argument("--id", required=True,
                     help="nb.no URN or canonical id (digibok_…).")
-    ap.add_argument("--out", required=True, help="Folder for the .rdf and .zotero.json.")
+    ap.add_argument("--out", required=True, help="Folder for the files.")
+    ap.add_argument("--no-pdf", action="store_true",
+                    help="Leave out the PDF, also where nb.no offers a download.")
+    ap.add_argument("--quality", choices=("normal", "high"), default="normal",
+                    help="The PDF: 150-200 dpi, or the scan's own size (nb_file.py).")
+    ap.add_argument("--library-network", action="store_true",
+                    help="LIBRARY items: this runs on the user's computer, on a library's network.")
     args = ap.parse_args(argv)
     canonical = normalise_id(args.id)
     print(f"[meta] fetching nb.no metadata for {canonical}...")
-    book = normalize_metadata(fetch_nb_metadata(canonical))
+    blob = fetch_nb_metadata(canonical)
+    book = normalize_metadata(blob)
     base = compute_basename(book)
     author_list = ", ".join(f"{c.surname}, {c.given}".strip(", ") or c.organization
                             for c in book.creators)
@@ -566,11 +577,29 @@ def main(argv: Optional[List[str]] = None) -> int:
           f"publisher: {book.publisher or '?'}    place: {book.place or '?'}")
     out_dir = Path(args.out).expanduser().resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
+    pdf_name = pdf_url = None
+    reason = "left out (--no-pdf)"
+    if not args.no_pdf:
+        import nb_file   # it imports this module, so not at the top
+        try:
+            path, pdf_url = nb_file.download_for_item(
+                canonical, blob, out_dir, base, quality=args.quality,
+                page_count=nb_file.manifest_page_count(canonical)
+                if "download" in ((blob.get("accessInfo") or {}).get("actions") or []) else 0,
+                library_network=args.library_network)
+            pdf_name = path.name
+            if blob["accessInfo"].get("accessAllowedFrom") != "EVERYWHERE":
+                pdf_url = None   # not a public address
+        except nb_file.NotOffered as e:
+            reason = str(e)
+        except OSError as e:
+            reason = f"the download from nb.no failed ({e}); run the command again to retry"
     zotero_rdf.write_zotero_files(
         book_to_item(book), out_dir, base,
+        pdf_filename=pdf_name, pdf_url=pdf_url,
         link_url=items_page_url(canonical),
         link_title="eBok (nb.no)",
-        missing_reason="the item links to its page at nb.no instead",
+        missing_reason=f"{reason}; the item links to its page at nb.no instead",
         item_id=base.lower(),
     )
     return 0

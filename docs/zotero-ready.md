@@ -133,7 +133,9 @@ always open Zotero on request.
   added 2026-12-03, live-tested 2026-12-15 (a Nynorsk hovedoppgave and a
   ph.d. through Zoteus, a dr. juris by RDF). Tested: the RDF import and the
   Zoteus route (the Web Link as a `linked_url` child). The item links to
-  nb.no and has no PDF.
+  nb.no, and gets nb.no's own PDF only where nb.no offers a download
+  (`accessInfo.actions`; maintainer's decision 2026-12-17). Zoteus fetches it
+  from nb.no's public address; not yet tested in Cowork.
 - **ets**: done and live-tested 2026-10-21.
 - **untc**: done and live-tested 2026-10-21 (VCLT, Paris Agreement, NPT).
 - **eu-agreements-treaties**: done and live-tested 2026-10-22 (2016032,

@@ -19,8 +19,10 @@ showed the way through nb.no's API.
 - Read in-copyright legal-deposit content on your own digital loan, taken in
   nb.no's viewer (FEIDE/BankID/Vipps) — checked from the Cowork built-in
   browser where available.
+- Get nb.no's own searchable PDF of an item, or of a page range, where nb.no
+  offers a download.
 - Make a Zotero item, as an `.rdf` file or straight into your library with
-  Zoteus.
+  Zoteus, with that PDF attached where there is one.
 
 ## Layout
 
@@ -37,9 +39,10 @@ nbno/
 ├── scripts/
 │   ├── nb_search.py           # find an item id from author/title/year (open catalogue)
 │   ├── nb_pages.py            # read pages: text and images
+│   ├── nb_file.py             # nb.no's own PDF, where it offers one
 │   ├── alto_text.py           # nb.no's own OCR (ALTO)
 │   ├── geo_check.py           # egress IP + accessInfo + a page-tile probe (is this IP allowed?)
-│   ├── zotero_book.py         # Zotero item from the catalogue record
+│   ├── zotero_book.py         # Zotero item from the catalogue record, with nb.no's PDF if offered
 │   ├── zotero_rdf.py          # Zotero RDF + item JSON (copy of shared/zotero-rdf/)
 │   └── browser/
 │       ├── nbno_auth.js       # in-page helper for the built-in browser
@@ -72,6 +75,9 @@ python scripts/nb_pages.py --id "digibok_2008051600041" --out "$OUT" --title-pag
 # a legal-deposit item, after you have taken the digital loan
 python scripts/nb_pages.py --id "digibok_2014050705024" --out "$OUT" --pages 45-46 --loan-confirmed
 
+# nb.no's own PDF, where it offers one
+python scripts/nb_file.py --id "digibok_2008091603027" --out "$OUT" --pages 5-20
+
 # a Zotero item
 python scripts/zotero_book.py --id "digibok_2009010704007" --out "$OUT"
 ```
@@ -85,8 +91,9 @@ rest.
 
 | Item class | `accessAllowedFrom` | Needed |
 |---|---|---|
-| Public domain | `EVERYWHERE` | **nothing** |
+| Open (public domain, CC-licensed and a few others) | `EVERYWHERE` | **nothing** |
 | Bokhylla | `NORWAY` | **a Norwegian IP** |
+| Library item ("Tilgang i norske bibliotek") | `LIBRARY` | **a Norwegian library's network** |
 | Legal deposit (`license: copyrighted`) | `NB` | a Norwegian IP + **your own digital loan** |
 
 Geo is enforced at the **image resolver**, not the API: from a non-Norwegian
@@ -159,6 +166,9 @@ skill automatically.
   cloud (not a Norwegian IP), so the skill reads such items through the
   sandboxed local shell on your own computer instead (the Claude desktop app
   must be open, with a folder connected). See `local-route.md`.
+- **Files.** The skill gets a PDF only where nb.no itself offers one ("Last
+  ned" on the item page), above all for items out of copyright. Free to read is not always free to reuse:
+  the skill shows nb.no's licence for the item.
 - **Copyright.** Access to Bokhylla is granted to individuals under a
   specific agreement and does not permit redistribution. The built-in
   browser keeps a persistent profile, so a later session can read under

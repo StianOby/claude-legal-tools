@@ -462,6 +462,32 @@ rc, _ = run_main("--loan-confirmed")
 check("loan confirmed but nb.no refuses the pages: says why",
       "only to its own viewer" in str(rc), True)
 
+print("main(): a library item needs a library's network, not a loan")
+
+
+def item_meta(**ai):
+    return lambda cid: {"metadata": {"title": "Avis", "originInfo": {"issued": "1960"}}, "accessInfo": ai}
+
+
+np.probe_page_image = lambda cid, timeout=20.0: 200
+np.fetch_nb_metadata = item_meta(accessAllowedFrom="LIBRARY", viewability="NONE", license="copyrighted")
+for extra in ([], ["--loan-confirmed"], ["--force-auth"]):
+    rc, _ = run_main(*extra)
+    check(f"another network {extra}: refused, nothing fetched",
+          ("library's network" in str(rc), calls), (True, []))
+np.fetch_nb_metadata = item_meta(accessAllowedFrom="LIBRARY", viewability="ALL", license="copyrighted")
+rc, _ = run_main()
+check("a library's network: fetches", (rc, len(calls)), (0, 1))
+
+print("main(): the log says the licence and whether nb.no offers the file")
+np.fetch_nb_metadata = item_meta(accessAllowedFrom="EVERYWHERE", viewability="ALL",
+                                 license="publicdomain", actions=["download", "text"])
+_, log = run_main()
+check("offered", "license=publicdomain; nb.no's own download: offered" in log, True)
+np.fetch_nb_metadata = item_meta(accessAllowedFrom="EVERYWHERE", viewability="ALL", license="copyrighted")
+_, log = run_main()
+check("not offered", "license=copyrighted; nb.no's own download: not offered" in log, True)
+
 print("normalize_metadata: edition and editor roles")
 for raw, want in [("5. utg. [redigert av] Jan E. Helgesen", "5"), ("[2. utg.]", "2"),
                   ("6. utgave", "6"), ("Ny utg.", "Ny utg."), ("Rev.  utg.", "Rev. utg."), (None, "")]:

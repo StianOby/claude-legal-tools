@@ -39,9 +39,26 @@ run on an **item page** (or the app's search page).
 
 | Item class | `accessAllowedFrom` | Page images | Needed |
 |---|---|---|---|
-| Public domain (`license: publicdomain`) | `EVERYWHERE` | served to anyone | nothing |
+| Open (`license: publicdomain`, `cc…`, a few `copyrighted`) | `EVERYWHERE` | served to anyone | nothing |
 | Bokhylla (`license: bokhylla`) | `NORWAY` | served to Norwegian IPs | a Norwegian IP |
+| Library item (`license: copyrighted`; seen on newspapers and pictures) | `LIBRARY` | served on a Norwegian library's network | such a network; no login or loan |
 | Legal deposit (`license: copyrighted`) | `NB` | see below | a Norwegian IP and **the user's own digital loan** |
+
+**Open is not the same as out of copyright.** In a sample of about 2,500
+digitised books, newspapers and journals (2026-12-17), more than half of the
+`EVERYWHERE` items were CC-licensed and a few `copyrighted`. `license` and
+`isPublicDomain` say which. nb.no's own download is a third question:
+`accessInfo.actions` in the single-item record (not in search results) holds
+`download` where nb.no offers one, and the item page shows its **Last ned**
+button on the same items. The file is at the manifest's `rendering` address
+(`api.nb.no/catalog/v1/generate?urn=…`), which answers 401 for every other
+item; `nb_file.py` fetches it. All public-domain and CC items sampled had it; the
+`EVERYWHERE` books marked `copyrighted`, Bokhylla and legal deposit did not.
+
+**Library items.** nb.no labels `LIBRARY` "Tilgang i norske bibliotek". Its
+catalogue answers `viewability: ALL` on a network it accepts (seen on a
+university network, 2026-12-17). The scripts read such an item only on that
+answer, and never from the cloud.
 
 **Legal deposit in December 2026.** On 2026-12-08 nb.no served full pages
 deep inside `NB` books with no login or loan at all — to Norwegian IPs (a
@@ -235,8 +252,9 @@ Never shuttle page images through the browser.
 
    | `accessAllowedFrom` | class | what to do |
    |---|---|---|
-   | `EVERYWHERE` | open (`license: publicdomain`) | nothing; one request per page |
+   | `EVERYWHERE` | open (see `license`) | nothing; one request per page |
    | `NORWAY` | Bokhylla (`license: bokhylla`) | a Norwegian IP; no login |
+   | `LIBRARY` | library item | a Norwegian library's network; no login or loan |
    | `NB` | legal deposit (`license: copyrighted`) | a Norwegian IP and the user's loan |
 
    > **Do not classify on `viewability` or `legalDepositLoginText`.** Both

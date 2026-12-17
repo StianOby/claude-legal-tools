@@ -3,15 +3,15 @@ name: nbno
 description: >
   Use any time the user wants to find, read or cite material from
   Nasjonalbiblioteket (Norwegian National Library, nb.no). Triggers: links to
-  nb.no or urn.nb.no; mentions of "Nasjonalbiblioteket", "Bokhylla", "FEIDE
-  login to nb.no", "digibok", "digavis", "digifoto", "digitidsskrift",
+  nb.no or urn.nb.no; mentions of "Nasjonalbiblioteket", "Bokhylla", "digibok", "digavis", "digifoto", "digitidsskrift",
   "digikart", "digimanus", "digiprogramrapport"; URN ids like
   "URN:NBN:no-nb_digibok_..."; requests like "les s. 45–60 i Eckhoff på
   nb.no", "what does p. 112 of this book say", "which edition does nb.no
   have".
   Covers books, newspapers, photos, journals, maps, manuscripts, sheet music,
   posters, programme reports: catalogue search, the text and images of given
-  pages. ALSO use for Zotero requests ("Zotero item for this nb.no book",
+  pages, nb.no's PDF where offered ("last ned boka").
+  ALSO use for Zotero requests ("Zotero item for this nb.no book",
   "add it to my Zotero") — a Zotero RDF, or direct import via Zoteus.
   Uses the Cowork built-in browser for the FEIDE login and loan when
   available.
@@ -24,12 +24,12 @@ description: >
 **First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`).
 
 This skill finds books, newspapers, photos, journals, maps, manuscripts,
-etc. in nb.no's catalogue, reads given pages (text and page images), and
-makes Zotero items.
+etc. in nb.no's catalogue, reads given pages (text and page images), gets
+the PDF where nb.no offers one, and makes Zotero items.
 
 **Auth:** a legal-deposit item (`NB`, FEIDE) is read only on the user's own
 digital loan; ask every time. `EVERYWHERE` and `NORWAY` items need nothing —
-don't ask.
+don't ask. `LIBRARY` items open only on a Norwegian library's network.
 
 ## Prerequisites
 
@@ -61,9 +61,10 @@ don't ask.
 |---|---|
 | Session check, `accessInfo`, URN resolution, digital-loan dialog (Step 0) | **browser pane** (the user's IP and logins) |
 | Catalogue search (`nb_search.py`), manifests, first `geo_check.py` probe | **`Bash`** |
+| nb.no's own PDF (`nb_file.py`) — `EVERYWHERE` items | **`Bash`** |
 | Zotero item (`zotero_book.py`), every item | **`Bash`** |
 | Reading pages (`nb_pages.py`) — `EVERYWHERE` items | **`Bash`** |
-| Reading pages (`nb_pages.py`) — `NORWAY` / `NB` items | **local shell** (`device_bash`, the local route) |
+| Reading pages (`nb_pages.py`) — `NORWAY` / `LIBRARY` / `NB` items | **local shell** (`device_bash`, the local route) |
 
 Cowork runs in the cloud: `Bash` has Anthropic's IP, not the user's; only the browser pane and the local shell
 (`device_bash`) have the user's IP, and only the browser pane has the user's logins.
@@ -77,18 +78,19 @@ not one. So:
 |---|---|---|
 | `EVERYWHERE` | cloud sandbox (`Bash`), as always | nothing |
 | `NORWAY` | local shell (local route) | nothing |
+| `LIBRARY` | local shell (local route) | the user's computer on a Norwegian library's network |
 | `NB` | local shell (local route) | **the user's own digital loan** (Step 0.6) |
 
 1. **Probe in `Bash`:** `python {SKILL_DIR}/scripts/geo_check.py --id <id> --cloud`. The last line is `route: …`.
-   (`--cloud`: nb.no has served `NB` pages even to Anthropic's cloud; the flag keeps `NORWAY`/`NB` items off
+   (`--cloud`: nb.no has served `NB` pages even to Anthropic's cloud; the flag keeps `NORWAY`/`LIBRARY`/`NB` items off
    the cloud route whatever nb.no serves.)
    - `route: here` → read in `Bash` (Step 3). This is every `EVERYWHERE` item.
-   - `route: norwegian-ip` or `norwegian-ip+loan` → expected, not an error: use the local route
+   - `route: norwegian-ip`, `norwegian-ip+loan` or `library` → expected, not an error: use the local route
      (step 2). **First make sure it can run** (`local-route.md` §1: load the tools, find a connected folder),
      before asking the user to log in or take a loan.
    - `route: unknown` → run the probe once more (nb.no can be slow); still `unknown` → report the probe line
      and ask before going on.
-   - Pages of a `NORWAY`/`NB` item are never fetched in `Bash`. (Without `--cloud` the probe can say `here` for one; treat
+   - Pages of a `NORWAY`/`LIBRARY`/`NB` item are never fetched in `Bash`. (Without `--cloud` the probe can say `here` for one; treat
      that as `norwegian-ip` and use the local route.)
 2. **Local route** — follow [`local-route.md`](local-route.md) (it decides whether `device_bash` and a connected folder
    are available and has the fixed messages if not). **Check for a connected folder first** (`ls -d "$HOME"/mnt/*/`
@@ -100,7 +102,9 @@ not one. So:
      `test -f <dir>/.ready || exit 4; PYTHONUTF8=1 <py> <dir>/scripts/geo_check.py --id <id>`.
      It asks nb.no for pages deep in the book.
      - `route: norwegian-ip` → the user's IP is not Norwegian; tell them and stop.
-     - `route: here` → the pages are served to this machine. For `NORWAY` items, go on. For `NB` items the loan
+     - `route: library` → nb.no does not count the user's network as a library's. Tell them the item can be read
+       in a Norwegian library (some university networks count too), and stop.
+     - `route: here` → the pages are served to this machine. For `NORWAY` and `LIBRARY` items, go on. For `NB` items the loan
        is still required: Step 0.3 and 0.6 (login, loan), then read with `--loan-confirmed`.
      - `route: norwegian-ip+loan` (`NB`) → nb.no no longer serves this book's pages outside its own viewer (in
        December 2026 it still did; `auth.md`). The skill cannot read it: tell the user, point them to
@@ -114,7 +118,7 @@ not one. So:
    - Keep `<dir>` for further pages in this conversation (`local-route.md` §2.4); when you are done with
      nb.no, `rm -rf <dir>`.
 
-Never fall back silently to the cloud sandbox for a `NORWAY`/`NB` item, never debug headers after a geo 403, and never
+Never fall back silently to the cloud sandbox for a `NORWAY`/`LIBRARY`/`NB` item, never debug headers after a geo 403, and never
 suggest a VPN.
 
 ---
@@ -178,10 +182,10 @@ app's requests **after the paste**, so **work on the item page**, not
    helper there, then open the item by an in-app search.
 4. **Classify.** `await __nb.access("<id>")` → classify on
    **`accessAllowedFrom` only** (`EVERYWHERE` open · `NORWAY` Bokhylla ·
-   `NB` legal deposit: the user's loan). `viewability` and
+   `LIBRARY` a library's network · `NB` legal deposit: the user's loan). `viewability` and
    `legalDepositLoginText` flip with login and geo — status, never
    classification.
-5. **Geo.** `NORWAY`/`NB` → run the probes and follow **Routing** above.
+5. **Geo.** `NORWAY`/`LIBRARY`/`NB` → run the probes and follow **Routing** above.
 6. **Loan (`NB` only, always).** `await __nb.loanStatus("<id>")`.
    `verified: true` with `TAKENBYCURRENTUSER` → active. `verified: true`
    and anything else → ask the user to tick the research-use box and click
@@ -318,6 +322,39 @@ and `device_stage_files` it (`local-route.md` §3). More on reading:
 - **What you give the user:** the answer, with printed page numbers. A page
   image only if they ask for one.
 
+### When the user wants the file itself
+
+nb.no offers its own PDF of many items, above all those out of copyright:
+the scans with nb.no's OCR as searchable text. `nb_file.py` fetches that PDF,
+and only that: it stops where nb.no offers no download.
+
+```bash
+python {SKILL_DIR}/scripts/nb_file.py --id "digibok_2008091603027" --out /tmp/tmp.Ab12Cd [--pages 45-60]
+```
+
+- `--pages A-B` (printed pages), or `--start N --stop N` (positions, covers
+  included); without them, the whole item. Where nb.no's page numbers are
+  ambiguous (a book with two page 4s), the script stops and lists the
+  positions: pick the right ones and use `--start`/`--stop`. `--quality high` gives the scan's
+  own size, about four times the file; only on request.
+- It runs in `Bash` for `EVERYWHERE` items. A whole 800-page book takes about
+  80 s: ask for a long timeout. A run cut off starts over.
+- Copy the PDF to `/mnt/user-data/outputs/` and share it with `SendUserFile`
+  (tested to 250 MiB; larger: give the pages in parts, or the link below).
+- Mention the licence if it is not `publicdomain`: `cc…` sets terms for reuse.
+- Exit **4**, `NO DOWNLOAD: …` → nb.no offers no file. Say so, and offer to
+  read the pages they need. Do not build a PDF from page images instead.
+- If the script fails otherwise, the user can fetch the same file with **Last
+  ned** on `https://www.nb.no/items/URN:NBN:no-nb_<id>`.
+- A `LIBRARY` item: only on the local route, after `route: here` from the user's
+  machine, with `--library-network`; put the PDF in
+  `<connected folder>/nbno/<id>/`.
+
+Go by nb.no's marking: `EVERYWHERE` means free to read, not out of copyright
+(many newspapers are `ccbyncnd`, some books `copyrighted`). An old book nb.no
+still treats as protected is read under its access class; do not work
+out from the author's dates that it is free.
+
 ---
 
 ## Zotero items
@@ -325,8 +362,9 @@ and `device_stage_files` it (`local-route.md` §3). More on reading:
 For "Zotero item", "RDF", "put it in my Zotero library": read
 [`zotero-ready.md`](zotero-ready.md) first. `zotero_book.py` makes the item
 from the catalogue record (an `.rdf` to drag into Zotero, and the same item
-as JSON for the Zoteus tools, `zotero_*`), with nb.no's page as a link. It
-fetches no pages, so it runs in `Bash` for every item and needs no loan.
+as JSON for the Zoteus tools, `zotero_*`), with nb.no's page as a link, and
+attaches nb.no's own PDF where nb.no offers one. It runs in `Bash` for every
+item and needs no loan.
 
 ```bash
 python {SKILL_DIR}/scripts/zotero_book.py --id URN:NBN:no-nb_digibok_2008051600041 --out "$OUT_DIR"

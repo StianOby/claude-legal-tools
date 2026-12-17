@@ -77,6 +77,19 @@ with redirect_stdout(out):
 check("says not digitised", "access: none - not digitised" in out.getvalue(), True)
 check("does not say EVERYWHERE for it", "access: EVERYWHERE  viewability" in out.getvalue(), False)
 
+print("nb_search: the licence is shown beside the access class")
+ns.search = lambda *a, **k: {"page": {"totalElements": 1}, "_embedded": {"items": [
+    {"metadata": {"title": "T"}, "accessInfo": {"accessAllowedFrom": "EVERYWHERE", "license": "ccbyncnd",
+                                               "viewability": "ALL", "isDigital": True}}]}}
+out = io.StringIO()
+with redirect_stdout(out):
+    ns.main(["x"])
+check("text", "license: ccbyncnd" in out.getvalue(), True)
+out = io.StringIO()
+with redirect_stdout(out):
+    ns.main(["x", "--json"])
+check("json", json.loads(out.getvalue())["hits"][0]["license"], "ccbyncnd")
+
 print("nb_search newest flag")
 check("same year: no flag (text)", "NEWEST" in run(["2001", "2001", "2001"], ["--year", "2001"]), False)
 check("same year: no flag (json)",

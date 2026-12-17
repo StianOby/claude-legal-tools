@@ -47,6 +47,7 @@ ran the probe. SKILL.md maps it to where the pages are fetched.
 Reading the output:
   - accessAllowedFrom EVERYWHERE           → no login needed
   - accessAllowedFrom NORWAY (bokhylla)    → Norwegian IP, no login
+  - accessAllowedFrom LIBRARY              → a Norwegian library's network
   - accessAllowedFrom NB                   → Norwegian IP + a digital loan
                                              the user takes in a browser.
                                              Classify on this
@@ -67,7 +68,7 @@ import urllib.request
 from typing import Optional
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.0.2"
+VERSION = "3.1.0"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 ME_URL = "https://api.nb.no/me/v1"
@@ -80,7 +81,7 @@ MANIFEST_URLS = (
 )
 
 # accessAllowedFrom values that mean "the resolver will geo-check you".
-GEO_GATED = ("NORWAY", "NB")
+GEO_GATED = ("NORWAY", "LIBRARY", "NB")
 
 # What the item needs, as far as this shell can tell. SKILL.md ("Where each
 # step runs") maps it to a place: `norwegian-ip*` from the cloud sandbox means
@@ -92,6 +93,8 @@ ROUTES = {
     "norwegian-ip+loan": "legal-deposit item: fetched only on the user's "
                          "machine, from a Norwegian IP, on the user's own "
                          "digital loan",
+    "library": "library item (\"Tilgang i norske bibliotek\"): readable only "
+               "on a Norwegian library's network",
     "unknown": "could not tell; see the probe line above",
 }
 
@@ -123,6 +126,13 @@ def decide_route(access_allowed_from: Optional[str], probe,
         return "norwegian-ip"
     if probe == PROBE_SMALL:
         probe = 403
+    if access_allowed_from == "LIBRARY":
+        # The catalogue answers per network: ALL on one nb.no counts as a
+        # library's (seen on a university network, 2026-12-17). Without ALL
+        # a served tile is not trusted, as for NORWAY above.
+        if (viewability or "").upper() != "ALL" or probe == 403:
+            return "library"
+        return "here" if probe == 200 else "unknown"
     if access_allowed_from == "NB":
         # The probed pages lie deep in the book, past the preview nb.no
         # serves anyone, so served pages mean this shell can fetch them. The
@@ -296,10 +306,11 @@ def main(argv: Optional[list] = None) -> int:
             # nb.no served NB pages even to Anthropic's cloud (Cowork test,
             # 2026-12-08), most likely the same fault as the open legal-
             # deposit pages. The skill does not fetch these items there.
-            out["route"] = "norwegian-ip" if allowed == "NORWAY" else "norwegian-ip+loan"
+            out["route"] = {"NORWAY": "norwegian-ip", "LIBRARY": "library",
+                            "NB": "norwegian-ip+loan"}[allowed]
             out["servedToCloud"] = True
 
-    refused = out.get("route") in ("norwegian-ip", "norwegian-ip+loan")
+    refused = out.get("route") in ("norwegian-ip", "norwegian-ip+loan", "library")
 
     if args.json:
         print(json.dumps(out, indent=2, ensure_ascii=False))
@@ -316,6 +327,8 @@ def main(argv: Optional[list] = None) -> int:
         print(f"  isPublicDomain:     {ai.get('isPublicDomain')}")
         if ai.get("license"):
             print(f"  license:            {ai['license']}")
+        print("  nb.no's own download: "
+              + ("offered" if "download" in (ai.get("actions") or []) else "not offered"))
         if ai.get("legalDepositReservationStatus"):
             print("  legalDepositReservationStatus: "
                   f"{ai['legalDepositReservationStatus']}")
@@ -329,6 +342,10 @@ def main(argv: Optional[list] = None) -> int:
                       f"{ai.get('accessAllowedFrom')} items are")
                 print("        fetched only on the user's machine (SKILL.md "
                       "Routing): use the local route.")
+            elif out.get("route") == "library":
+                print(f"  nb.no will not let {me.get('ip')} read this item: it is "
+                      "open only on a Norwegian")
+                print("        library's network. No login or loan changes that.")
             elif out.get("route") == "norwegian-ip" and probe in (200, PROBE_SMALL):
                 print(f"  catalogue: viewability NONE — nb.no will not let "
                       f"{me.get('ip')} read this Bokhylla item:")
