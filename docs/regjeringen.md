@@ -234,9 +234,9 @@ challenged.
      English translations.
 5. **OCR in v2, and consider one OCR tool shared between skills.**
    Scanned PDFs exist (NOU 1991: 1); how many is unknown. Several skills
-   need OCR (nbno has a chunked tesseract pipeline; stortinget-historisk
+   need OCR (nbno reads pages with tesseract; stortinget-historisk
    reads page headers with tesseract; regjeringen's scanned PDFs). Before
-   v2, assess moving the pipeline to `shared/` (as `shared/local-route/`):
+   v2, assess moving the OCR to `shared/` (as `shared/local-route/`):
    what each skill needs (whole documents vs. page headers, `nor` data,
    the ~170 s call limit and chunking, cloud vs. local VM), and what a
    shared copy would cost. **Assessed 2026-12-03: `docs/ocr.md`** (no

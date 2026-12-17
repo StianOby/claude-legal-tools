@@ -235,8 +235,7 @@ def _fetch_iiif_info(base_url: str, hdr_img: Dict[str, str],
 # 1/4, … of it (info.json `sizes`), and asking for any other width gets a
 # silently smaller image. Half size (~1100 px wide, ~145 dpi on a book page)
 # is the default: OCR on it matched full-size OCR 99.6 % on three law books,
-# it needs 4 tiles a page where full size needs 12, and the bitonal shrink
-# scales it up 2x to sharp black-and-white pages (measured 2026-10-23).
+# and it needs 4 tiles a page where full size needs 12 (measured 2026-10-23).
 SIZES = {"half": 2, "full": 1}
 
 
