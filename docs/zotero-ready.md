@@ -135,7 +135,8 @@ always open Zotero on request.
   Zoteus route (the Web Link as a `linked_url` child). The item links to
   nb.no, and gets nb.no's own PDF only where nb.no offers a download
   (`accessInfo.actions`; maintainer's decision 2026-12-17). Zoteus fetches it
-  from nb.no's public address; not yet tested in Cowork.
+  from nb.no's public address: live-tested 2026-12-17 (Jyske lov 1850, 161
+  pages, 26 MiB, attached at the first try).
 - **ets**: done and live-tested 2026-10-21.
 - **untc**: done and live-tested 2026-10-21 (VCLT, Paris Agreement, NPT).
 - **eu-agreements-treaties**: done and live-tested 2026-10-22 (2016032,

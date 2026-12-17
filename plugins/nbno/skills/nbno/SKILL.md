@@ -234,15 +234,21 @@ python {SKILL_DIR}/scripts/nb_file.py --id "digibok_2008091603027" --out /tmp/tm
 - `--pages A-B` (printed pages), or `--start N --stop N` (positions, covers
   included); without them, the whole item. Where nb.no's page numbers are
   ambiguous (a book with two page 4s), the script stops and lists the
-  positions: pick the right ones and use `--start`/`--stop`. `--quality high` gives the scan's
-  own size, about four times the file; only on request.
+  positions. **Ask the user which pages they mean**, saying what each set is
+  (the foreword, the main text: look with `nb_pages.py --start N --stop N`),
+  unless their request already settles it. Then use `--start`/`--stop`, and
+  name the printed pages when you deliver: the file name has the positions.
+- `--quality high` gives the scan's own size, about four times the file; only
+  on request.
 - It runs in `Bash` for `EVERYWHERE` items. A whole 800-page book takes about
   80 s: ask for a long timeout. A run cut off starts over.
 - Copy the PDF to `/mnt/user-data/outputs/` and share it with `SendUserFile`
   (tested to 250 MiB; larger: give the pages in parts, or the link below).
 - Mention the licence if it is not `publicdomain`: `cc…` sets terms for reuse.
 - Exit **4**, `NO DOWNLOAD: …` → nb.no offers no file. Say so, and offer to
-  read the pages they need. Do not build a PDF from page images instead.
+  read the pages they need. Do not build a PDF from page images instead. For
+  Bokhylla (`NORWAY`) and legal-deposit (`NB`) items the answer is final: do not
+  try again from the user's computer.
 - If the script fails otherwise, the user can fetch the same file with **Last
   ned** on `https://www.nb.no/items/URN:NBN:no-nb_<id>`.
 - A `LIBRARY` item: only on the local route, after `route: here` from the user's
