@@ -76,7 +76,7 @@ paragraphs.
 
 - **`total_matched` larger than the number of results** means there are more.
   Give the user the number. For the full list, repeat the call for successive
-  periods with `date_from` and `date_to` (both days included) until each
+  periods with `date_from` and `date_to` until each
   returns all its matches.
 - Decisions are often tagged only with the article, so for a paragraph also run
   the article alone (`"12"`) and look at the paragraphs it lists.
@@ -194,7 +194,7 @@ python3 scripts/case_law_search.py '"abuse of rights" tax' --type judgment --cou
   with which query. If you add a case that the search did not return, say so
   and why, and read it like the others.
 
-## Quoting a paragraph of a long judgment
+## Quoting a paragraph of a judgment or opinion
 
 Find the paragraph's `offset` with `eurlex_structure`, and fetch from there as
 plain text in the same language; do not page from the start. Beyond the 300
@@ -210,18 +210,10 @@ paragraphs, only from text you have fetched. Mark anything from memory as such,
 case names included. If a document could not be fetched, say that; do not guess
 why.
 
-**No outline.** AG opinions and some judgments (Google Spain, 62012CJ0131; Van
-Gend en Loos) come back without one, though the tool calls the document
-"short" or "PDF". Then estimate: fetch a piece near the end to learn the last
-paragraph number and where the grounds end (before the costs and the operative
-part; the total length overshoots). Start at about
-`N / last_paragraph × <offset where the grounds end>`, minus 10 %, and step
-forward or back until you have paragraph N. If only one number is missing
-(Schmidberger, 62000CJ0112, starts at 2), it stands just before the next.
-
-Plain text of older documents can contain undecoded HTML entities (`&uuml;`,
-`&hellip;`). Read them as the character they stand for; they are not a
-discrepancy in a quotation.
+**No outline.** The oldest judgments have unnumbered grounds (Van Gend en Loos,
+61962CJ0026: only the summary is numbered), so the outline is empty, though the
+tool's note calls the document "short" or "PDF". There is no paragraph N to
+cite: quote the passage and cite the case by its report page.
 
 ## Consolidated versions
 
