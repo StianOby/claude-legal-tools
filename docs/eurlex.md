@@ -1,6 +1,6 @@
 # eurlex: what the skill adds to the MCP server
 
-Last reviewed against: eurlex-mcp-server **2.5.2** (2026-12-11).
+Last reviewed against: eurlex-mcp-server **2.5.3** (2026-12-18).
 
 The skill covers only what the eurlex MCP server's own tool descriptions and
 instructions do not. Parameters are left to the server, so they cannot go
@@ -13,14 +13,13 @@ the instructions to Claude is untested. The skill adds triggering,
 installation help, quoting by paragraph, citation, authentic language,
 routing to the other skills, full-text search, and the traps below.
 
-## Traps, as tested on 2.5.2 (2026-12-11)
+## Traps, as tested on 2.5.3 (2026-12-18)
 
-"Rechecked" means tested on 2.5.2; the rest stand as tested on 2.5.0.
-
-| Trap | Evidence | Upstream |
-|---|---|---|
-| No paragraph outline. CRLF line endings (Google Spain: 100 paragraphs once normalised); opinions number with `1.` | 62012CJ0131, 62012CC0131, 61962CJ0026, opinions 62021CC0252, 62021CC0579, 62024CC0312 (all rechecked); 62000CJ0112 lacks paragraph 1 | [#112](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/112), except 61962CJ0026 and 62000CJ0112 |
-| Undecoded HTML entities in plain text: `stripHtml` decodes only six | 62000CJ0112, 62024CC0312 (both rechecked) | [#113](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/113) |
+None open. The last two, both reported from here, were fixed in 2.5.3 (below).
+One behaviour stays in SKILL.md because it is the source, not the server: the
+oldest judgments have unnumbered grounds, so their outline is empty (Van Gend
+en Loos, 61962CJ0026: only the summary points carry numbers; checked in the
+2.5.3 plain text).
 
 **Kept short on purpose (maintainer's decision, 2026-12-11):** the server's
 developers answer bug reports quickly, so report a bug rather than build on a
@@ -58,6 +57,25 @@ Fixed in 2.5.2, both reported from here:
   27 of 27 uncached calls ok, 25 in under 2 s, the others 24 and 31 s (one
   timeout or slow answer, then ok). Cellar itself can still be slow, so SKILL.md
   keeps the rule that a timeout is not a negative result.
+
+Fixed in 2.5.3, both reported from here (closed 2026-12-16):
+
+- [#112](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/112):
+  no paragraph outline for some judgments and for AG opinions (CRLF line
+  endings; opinions number with `1.`). Retested: 62012CJ0131 100 paragraphs,
+  62012CC0131 138, 62021CC0252 78, 62021CC0579 98, 62024CC0312 107, all from 1
+  with no gaps, no CR left in the plain text, and the offset of paragraph 20
+  lands on "20" in each. 62000CJ0112 (Schmidberger), which lacked paragraph 1,
+  now has 1-97. SKILL.md drops the estimate-by-offset routine.
+- [#113](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/113):
+  undecoded HTML entities in plain text. Retested: none left in 62000CJ0112 or
+  62024CC0312 (or the five others above). SKILL.md drops the note.
+
+2.5.3 also caches documents and identifiers (a repeated fetch of the same text
+answers in a few ms), accepts treaty CELEX `12016E/TXT`, EUR-Lex `/eli/` links
+and HTTPS EuroVoc URIs, deduplicates EuroVoc hits, and joins multipart
+proposals with their annexes. The server's descriptions and instructions say
+so; nothing in SKILL.md depended on the old behaviour.
 
 **The `provision` route (skill 1.4.0, maintainer's decision 2026-12-09).** With
 #104 fixed, SKILL.md sends cases on an article of an act to `eurlex_case_law`
@@ -150,14 +168,16 @@ If it breaks, look at the request the site itself sends and compare.
 
 ## Reviewing a new release
 
-1. Compare the source with the last reviewed version (`git diff v2.5.2..` in
+1. Compare the source with the last reviewed version (`git diff v2.5.3..` in
    a clone of the server's repository). If nothing under `src/` changed, go
    to step 5.
 2. List the tools of the new version and compare their names and descriptions
    with "Which tool when" in SKILL.md, and check whether the server now sends
    `instructions`.
-3. Rerun the calls in the table above and check the linked issues. Remove a
-   trap from SKILL.md and the table once its fix is released; add new ones.
+3. Rerun the calls for any open traps under "Traps" (and spot-check the
+   fixed ones) and check the linked issues. Remove a trap from SKILL.md and
+   from "Traps" once its fix is released; add new ones there, with evidence
+   and the upstream issue.
 4. If SKILL.md changed, bump the plugin. If kildesjekk's EU section (§9)
    relies on what changed, update it too.
 5. Update "Last reviewed against" at the top.
