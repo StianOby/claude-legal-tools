@@ -10,20 +10,40 @@ Everything is done with the eurlex MCP server, except full-text search of case
 law, which it lacks and `scripts/case_law_search.py` provides. The server
 ([Honeyfield-Org/eurlex-mcp-server](https://github.com/Honeyfield-Org/eurlex-mcp-server))
 is installed by the user separately (the `eurlex` plugin does not bundle it).
+
+## First: check that the server is there
+
+Do this before any other step, also before the script.
+
 Its tools are the ones whose names end in `__eurlex_<tool>` (pattern
 `*__eurlex_*`, e.g. `mcp__eurlex__eurlex_fetch`). The prefix before `__eurlex_`
 varies by client (cloud Cowork adds `mcp__remote-devices__`) and by the name the user gave the
 server, so never assume one. The tools are often deferred: run one ToolSearch
-with query `eurlex` and `max_results` 20 before deciding they are absent, and
-use the names that come back. If no `*__eurlex_*` tools are present, stop and
-tell the user the
-server has to be added first — in Claude Desktop under **Settings →
-Developer → Edit Config** (`claude_desktop_config.json`, under
-`mcpServers`), then restart the app:
+with query `eurlex` and `max_results` 20, and use the names that come back. If
+it returns none and an `enable__mcp__remote-devices__…` tool is present, call
+that first and search again.
 
-```json
-"eurlex": { "command": "npx", "args": ["-y", "eurlex-mcp-server"] }
-```
+**If no `*__eurlex_*` tools are present, stop and tell the user at once,
+before doing any of the work.** Do not work around it: no direct requests to
+Cellar, its SPARQL endpoint or publications.europa.eu, no
+`case_law_search.py` in its place, no web search, even if the data would be
+the same. Tell the user:
+
+- the server has to be added in Claude Desktop under **Settings → Developer →
+  Edit Config** (`claude_desktop_config.json`, under `mcpServers`), then the
+  app restarted:
+
+  ```json
+  "eurlex": { "command": "npx", "args": ["-y", "eurlex-mcp-server"] }
+  ```
+
+- the server runs on the user's own computer: a cloud session reaches it only
+  while the Claude desktop app is open on that computer, so if it is already
+  installed, that is the thing to check.
+
+Do not go on without the server, not even if the user asks you to: this skill
+works only with it. Help the user get it running, and continue once the
+tools are there.
 
 ## Which tool when
 
@@ -40,8 +60,9 @@ In addition:
   below.
 - **`eurlex_summary`:** never a source for a quotation.
 
-**Do not use web search, the EUR-Lex or Curia websites, or the browser** to find
-or read EU acts and case law, unless the user asks for it. If neither the
+**Do not use web search, the EUR-Lex or Curia websites, the browser, or your
+own requests to Cellar** to find or read EU acts and case law, unless the user
+asks for it. If neither the
 MCP server nor the script gives the answer, say so and let the user choose.
 
 EUR-Lex has no Norwegian text of EU acts or judgments (its Norwegian material
