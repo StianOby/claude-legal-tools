@@ -15,8 +15,13 @@ routing to the other skills, full-text search, and the traps below.
 
 ## Traps, as tested on 2.5.3 (2026-12-18)
 
-None open. The last two, both reported from here, were fixed in 2.5.3 (below).
-One behaviour stays in SKILL.md because it is the source, not the server: the
+| Trap | Evidence | Upstream |
+|---|---|---|
+| Plain text keeps the source's line breaks inside sentences (legacy `text/html` documents); an exact phrase across a break is not found by a plain search | 62000CJ0112 at offset 6900 (paragraph 1 over five lines); not in 62012CJ0131 or 62024CC0312 | [#123](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/123) |
+
+Not in SKILL.md: in the Cowork test (2026-12-18) Claude joined the lines when
+quoting without being told. The last two traps before this one were fixed in
+2.5.3 (below). One behaviour stays in SKILL.md because it is the source, not the server: the
 oldest judgments have unnumbered grounds, so their outline is empty (Van Gend
 en Loos, 61962CJ0026: only the summary points carry numbers; checked in the
 2.5.3 plain text).
