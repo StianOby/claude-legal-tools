@@ -5,6 +5,6 @@ Use the /lovdata-api skill for Norwegian statutes and regulations in force: it i
 
 **Grunnloven** is on lovdata.no in both bokmål and nynorsk, under the same DokID: `get` returns bokmål, `get --nn` nynorsk. Compare a quotation with the written form the manuscript quotes — fetch the nynorsk text for a nynorsk quotation — and do not flag the author's choice of form, or a difference that only reflects it, as "Quotation not verbatim".
 
-lovdata-api runs through its local route (see that skill): its first `update` downloads Lovdata's data into the local shell in about 10–20 s; later lookups in the same session are instant. Run the `get` lookups for all §6 rows in that local shell. No connected folder → stop and ask for one (see **Local shell** above); never check §6 rows from another source instead.
+lovdata-api runs through its local route (see that skill): its first `update` downloads Lovdata's data into the local shell in about 10–20 s; later lookups in the same session are instant. Run the `get` lookups for all §6 rows in that local shell. No connected folder → stop and ask for one (see **Local shell** in SKILL.md, §1); never check §6 rows from another source instead.
 
 Check the reference against the version the author cites. If the current text has changed since, the reference may still be correct for its date; flag it as "Outdated/superseded source" only if the manuscript presents the old text as current law. If there is something you cannot find with either tool, write "source unavailable" in the "checked" column. Do not search the web.
