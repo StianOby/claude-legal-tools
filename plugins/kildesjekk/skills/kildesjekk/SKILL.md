@@ -209,7 +209,7 @@ You do not have to check them by eye. `update` validates after every save; after
 python {SKILL_DIR}/scripts/worklist.py validate Kildesjekk_<documentname>.xlsx
 ```
 
-It reports every row that breaks an invariant, and prints the status counts and the severity breakdown. Fix what it reports before carrying on; if it cannot run (no `openpyxl`, no skill directory on disk), `pip install openpyxl` — and if that fails too, say so to the user and check the invariants by eye instead.
+It reports every row that breaks an invariant, and prints the status counts and the severity breakdown. Fix what it reports before carrying on; if it cannot run (no `openpyxl`, no skill directory on disk), `pip install -c {SKILL_DIR}/scripts/requirements.txt openpyxl` (without `-c` if pip cannot install the pinned version) — and if that fails too, say so to the user and check the invariants by eye instead.
 
 Read what a clean report means and what it does not. It says the worklist is *well formed* — permitted values, no duplicate keys, colours matching the rows, Metadata adding up. It knows nothing about whether you actually opened the source or compared the quotation, and those are the rules that matter most (§3, and the "checked" column above). Never let a passing validator stand in for having done the check, and never resolve a violation by weakening a row — marking something "source unavailable" that you did read, or dropping a discrepancy you found — because that always satisfies the validator and always makes the worklist wrong.
 
