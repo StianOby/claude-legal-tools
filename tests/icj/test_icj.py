@@ -185,5 +185,11 @@ check("all", [r["state"] for r in jurisdiction.states()["states"]], ["Afghanista
 check("filtered", [r["state"] for r in jurisdiction.states(with_declaration=True)["states"]], ["Australia"])
 jurisdiction.fetch_cached = _real_fetch
 
+print("the User-Agent carries the plugin's version and the repo link")
+_plugin = Path(__file__).resolve().parents[2] / "plugins" / "icj" / ".claude-plugin" / "plugin.json"
+_version = __import__("json").loads(_plugin.read_text(encoding="utf-8"))["version"]
+check("User-Agent", _common.USER_AGENT.startswith(
+    f"icj-skill/{_version} (+https://github.com/StianOby/claude-legal-tools)"), True)
+
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)

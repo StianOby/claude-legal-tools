@@ -65,12 +65,12 @@ The CLI entry point is `scripts/icj.py`. Run `python3 scripts/icj.py --help` for
 
 Jurisdiction pages (the seven listed below) and the per-state declaration texts change over time as states deposit new declarations, terminate them, or amend reservations. The skill keeps a local cache and offers explicit freshness controls so you don't silently serve stale answers:
 
-- `python scripts/icj.py status` — for every cached jurisdiction and declaration page: when it was last fetched, the server's `Last-Modified` header (if any), and whether a HEAD request now reports it as changed. Then one line on the other cached pages (case lists, case pages, PCIJ pages).
-- `python scripts/icj.py refresh` — re-fetch the jurisdiction and declaration pages that have changed. `refresh --all` re-fetches every cached page, case pages included.
+- `python3 scripts/icj.py status` — for every cached jurisdiction and declaration page: when it was last fetched, the server's `Last-Modified` header (if any), and whether a HEAD request now reports it as changed. Then one line on the other cached pages (case lists, case pages, PCIJ pages).
+- `python3 scripts/icj.py refresh` — re-fetch the jurisdiction and declaration pages that have changed. `refresh --all` re-fetches every cached page, case pages included.
 - Jurisdiction and declaration pages are cached for 14 days, then re-fetched on the next read.
 - Case lists (`list-of-all-cases`, `pending-cases`, `decisions`) and case pages are cached for **one day**, so a new order in a pending case, or a case moving from pending to concluded, shows up the next day. For something from today, pass `--force-refresh`.
 
-When the user asks a question that hinges on the *current* state of jurisdiction (e.g., "does Iceland still accept compulsory jurisdiction"), run `status` first; if anything is stale or changed, run `refresh` before answering. When the question is about historical facts (e.g., what the Lotus judgment said), the cache age does not matter — case-law PDFs at `icj-cij.org` are immutable.
+When the user asks a question that hinges on the *current* state of jurisdiction (e.g., "does Iceland still accept compulsory jurisdiction"), run `status` first; if anything is stale or changed, run `refresh` before answering. If the site cannot be reached from `Bash` (a reset or a timeout), do not retry: open the page in the browser pane and read the current position there (`https://www.icj-cij.org/declarations/<iso-2 code>` for one state's declaration, `/declarations` for the list, `/states-entitled-to-appear`, `/treaties`). If that fails too, say that the current position could not be checked; never give a cached copy as the current position without its fetch date, and never answer from memory. When the question is about historical facts (e.g., what the Lotus judgment said), the cache age does not matter — case-law PDFs at `icj-cij.org` are immutable.
 
 ## Subcommands
 
