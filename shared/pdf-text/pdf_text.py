@@ -55,13 +55,15 @@ def normed(text: str) -> tuple[str, list[int]]:
     return "".join(out), pos
 
 
-def excerpts(text: str, phrase: str, most: int = 3, start: int = 0, end: Optional[int] = None) -> tuple[int, list[str]]:
+def excerpts(text: str, phrase: str, most: int = 3, start: int = 0, end: Optional[int] = None,
+             printed: Optional[list[Optional[int]]] = None) -> tuple[int, list[str]]:
     """(occurrences, the first passages with their place), one per paragraph.
     A hyphen in the phrase matches a hyphen, a space or nothing."""
     end = len(text) if end is None else end
     t, pos = normed(text[start:end])
     pat = "".join("[- ]?" if c == "-" else re.escape(c) for c in norm(phrase))
-    paras, printed, out, last, n = paragraphs(text, start, end), printed_pages(text), [], None, 0
+    paras, out, last, n = paragraphs(text, start, end), [], None, 0
+    printed = printed or printed_pages(text)
     for m in re.finditer(r"(?<!\w)" + pat, t) if pat else ():
         n += 1
         where = locate(text, start + pos[m.start()], paras, printed)
@@ -231,9 +233,11 @@ def ranges(spec: str) -> list[tuple[int, int]]:
     return out
 
 
-def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = None) -> str:
+def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = None,
+              printed: Optional[list[Optional[int]]] = None) -> str:
     """Paragraphs lo-hi of text[start:end] with their place, or why they
-    cannot be given."""
+    cannot be given. printed: the pages' numbers, if the caller knows better
+    than printed_pages()."""
     ps = paragraphs(text, start, end)
     if not ps:
         return "No numbered paragraphs recognised: read the text by page."
@@ -250,10 +254,10 @@ def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = 
     if lost:
         out.append(f"[number not recognised: {', '.join(map(str, lost))}. The text below starts at the paragraph "
                    "before or runs on into the next; check the PDF]")
-    printed = printed_pages(text)
+    printed = printed or printed_pages(text)
     first = text.count("\f", 0, a)
     last = first + text[a:b].rstrip().count("\f")
-    until = f" to {printed[last]}" if last > first and last < len(printed) and printed[last] else ""
+    until = f" to {printed[last]}" if first < last < len(printed) and printed[first] and printed[last] else ""
     out.append(f"[{locate(text, a, ps, printed)}{until}]")
     out.append(show_pages(text[a:b], first + 1))
     if b == end:
