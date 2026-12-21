@@ -1,6 +1,6 @@
 # eurlex: what the skill adds to the MCP server
 
-Last reviewed against: eurlex-mcp-server **2.5.3** (2026-12-18).
+Last reviewed against: eurlex-mcp-server **2.5.4** (2026-12-21).
 
 The skill covers only what the eurlex MCP server's own tool descriptions and
 instructions do not. Parameters are left to the server, so they cannot go
@@ -13,18 +13,12 @@ the instructions to Claude is untested. The skill adds triggering,
 installation help, quoting by paragraph, citation, authentic language,
 routing to the other skills, full-text search, and the traps below.
 
-## Traps, as tested on 2.5.3 (2026-12-18)
+## Traps, as tested on 2.5.4 (2026-12-21)
 
-| Trap | Evidence | Upstream |
-|---|---|---|
-| Plain text keeps the source's line breaks inside sentences (legacy `text/html` documents); an exact phrase across a break is not found by a plain search | 62000CJ0112 at offset 6900 (paragraph 1 over five lines); not in 62012CJ0131 or 62024CC0312 | [#123](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/123) |
-
-Not in SKILL.md: in the Cowork test (2026-12-18) Claude joined the lines when
-quoting without being told. The last two traps before this one were fixed in
-2.5.3 (below). One behaviour stays in SKILL.md because it is the source, not the server: the
-oldest judgments have unnumbered grounds, so their outline is empty (Van Gend
-en Loos, 61962CJ0026: only the summary points carry numbers; checked in the
-2.5.3 plain text).
+None open. One behaviour stays in SKILL.md because it is the source, not the
+server: the oldest judgments have unnumbered grounds, so their outline is empty
+(Van Gend en Loos, 61962CJ0026: only the summary points carry numbers; checked
+in the 2.5.3 plain text, outline still empty on 2.5.4).
 
 **Kept short on purpose (maintainer's decision, 2026-12-11):** the server's
 developers answer bug reports quickly, so report a bug rather than build on a
@@ -81,6 +75,16 @@ answers in a few ms), accepts treaty CELEX `12016E/TXT`, EUR-Lex `/eli/` links
 and HTTPS EuroVoc URIs, deduplicates EuroVoc hits, and joins multipart
 proposals with their annexes. The server's descriptions and instructions say
 so; nothing in SKILL.md depended on the old behaviour.
+
+Fixed in 2.5.4, reported from here (closed 2026-12-20):
+[#123](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/123):
+plain text kept the source's line breaks inside sentences in legacy
+`text/html` documents, so an exact phrase across a break was not found by a
+plain search. It was never in SKILL.md (in the Cowork test of 2026-12-18 Claude
+joined the lines when quoting without being told). Retested: 62000CJ0112 at
+offset 6900 has paragraph 1 on one line; the paragraph numbers in 62000CJ0112
+and 62012CJ0131 still stand on their own lines. Otherwise 2.5.4 has only
+dependency bumps; tool names and descriptions are unchanged.
 
 **The `provision` route (skill 1.4.0, maintainer's decision 2026-12-09).** With
 #104 fixed, SKILL.md sends cases on an article of an act to `eurlex_case_law`
@@ -173,7 +177,7 @@ If it breaks, look at the request the site itself sends and compare.
 
 ## Reviewing a new release
 
-1. Compare the source with the last reviewed version (`git diff v2.5.3..` in
+1. Compare the source with the last reviewed version (`git diff v2.5.4..` in
    a clone of the server's repository). If nothing under `src/` changed, go
    to step 5.
 2. List the tools of the new version and compare their names and descriptions
