@@ -174,3 +174,10 @@ says to read a step's file when the step has rows. Step numbers are unchanged, s
 "§12" in any file still means that step. This has nothing to do with the withdrawn
 subagent design (`kildesjekk-subagents.md`): one conversation still does everything.
 To watch for in a test: a step done without its file having been read.
+
+**Cowork test, 2026-12-21 (1.13.1):** a 20-note text with nine planted errors; all
+nine found. By the session's own account it read all nine step files in full before
+the first check, but all at the start, and it printed several files at once: the
+output was cut off, so `zoteus-caselaw.md` was read only in part and
+`zoteus-prepworks.md` not at all. Hence the rule in 1.13.2: one file per command,
+read the rest if the output is cut off, and each step's file when the step begins.
