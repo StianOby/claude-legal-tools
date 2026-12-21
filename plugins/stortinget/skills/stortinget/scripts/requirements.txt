@@ -4,5 +4,5 @@
 #
 #    pip-compile --no-emit-index-url --strip-extras requirements.in
 #
-pypdf==7.2.0
+pypdf==7.3.0
     # via -r requirements.in
