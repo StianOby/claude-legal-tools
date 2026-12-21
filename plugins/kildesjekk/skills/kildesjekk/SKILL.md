@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, UNRIAA, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -55,9 +55,10 @@ Verify that you have access to all the relevant tools:
 		- regjeringen
 		- stortinget
 		- stortinget-historisk
+		- unriaa
 		- untc
 	
-Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 and for the hudoc fallback in §11 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) — and a manuscript without ICJ cases does not need /icj, nor one without ITLOS cases /itlos, nor one without PCA arbitrations /pca. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for Storting documents before 1993–94, and for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
+Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 and for the hudoc fallback in §11 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) — and a manuscript without ICJ cases does not need /icj, nor one without ITLOS cases /itlos, nor one without PCA arbitrations /pca, nor one without RIAA references /unriaa. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for Storting documents before 1993–94, and for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
 
 **Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§13) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: call `device_request_folder_access` with no path first, so that they can pick it themselves. Only if that call fails, ask which folder (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder") and request exactly that one.
 
@@ -83,7 +84,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 |---|---|
 | `scripts/word_manuscript.py`, `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
-| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, PCA, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, PCA, UNRIAA, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
 | stortinget-historisk (§7, Storting documents before 1993–94 and printed pages to 2005) | cloud sandbox (`Bash`) |
@@ -409,7 +410,7 @@ Rows on EEA incorporation, EEA dates, Joint Committee Decisions, annexes and pro
 **Read `references/step-10-eea.md` before you check the first of these rows.**
 
 # 11) Check case law from international courts
-Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals at the PCA, when not found in Zotero.
+Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, arbitral tribunals at the PCA, and awards cited to the RIAA, when not found in Zotero.
 
 **Read `references/step-11-international-courts.md` before you check the first of these rows.**
 

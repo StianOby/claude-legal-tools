@@ -1,8 +1,9 @@
-# unriaa: draft spec
+# unriaa: maintainer notes
 
-Status: **draft, not built** (2026-12-22). Issue
-[#63](https://github.com/StianOby/claude-legal-tools/issues/63). Decided by the
-maintainer on 2026-12-22; `pca` is built first.
+Built as 0.1.0 (2026-12-22). Issue
+[#63](https://github.com/StianOby/claude-legal-tools/issues/63), which stays open
+until full-text search is added. The decisions below were made by the maintainer
+on 2026-12-22, before the build.
 
 ## What it is for
 
@@ -17,7 +18,7 @@ investor-state and pending ones, with their pleadings and orders.
 
 ## Probe findings (2026-12-22, residential IP, honest User-Agent)
 
-**Not tested yet:** the Cowork cloud sandbox.
+The Cowork cloud sandbox gets the same answers (one volume page, two PDFs).
 
 - **Access:** legal.un.org/riaa answers 200 with no challenge, and has no
   robots.txt. All 40 sampled PDFs and 10 downloads worked.
@@ -25,18 +26,24 @@ investor-state and pending ones, with their pleadings and orders.
   with a table of contents. No page or API lists everything, but the 34 pages
   are small. `states/` lists awards by party (updated August 2022);
   `tables.shtml` lists cases for volumes I-XXX only.
-- **The files:** about 1,250 PDFs, estimated at 450 MB. Links go to a
-  language page (`docs/?path=../riaa/cases/…`); the PDF is at
-  `/riaa/cases/vol_XXXIV/1-123.pdf`.
-- **The file name is the page range** in most cases (`vol_II/829-871.pdf`
-  form), so "RIAA vol. III p. 1460" can be resolved from the names alone. 384
-  files are named differently, such as `vol_IV/138_neer.pdf`: a start page, and
-  sometimes a case name.
+- **The files:** 1,269 PDFs besides the forewords. Links go to a language page
+  (`docs/?path=../riaa/cases/…`); the PDF is at `/riaa/cases/vol_XXXIV/1-123.pdf`.
+  `vol_XVI/273-296.pdf` is dead: a GET redirects to un.org's 404 page (a HEAD
+  answers 200).
+- **Every file opens with a cover page** added by the UN: title, date, volume and
+  page range. In about 50 sampled files the range equalled the file name's, and
+  every printed page was where the range puts it, except one file that lacks its
+  last page. So the range decides, and the number read on the page only
+  confirms it (a footnote number was once mistaken for p. 39).
+- **File names** begin with the first page, mostly with the last too
+  (`829-871.pdf`, `17-27_Lynch.pdf`, `138_neer.pdf`, `xvii-29.pdf`).
 - **Files overlap:** a whole part (`vol_IV/1-769.pdf`, 19 MB) stands beside the
-  single awards in it. Take the narrowest file that has the page.
-- **Table layouts differ:** one row per award (I), nested rows for protocol and
-  award (IX), English and French titles in separate rows sharing one link
-  (XXVIII, XXXII), commission sections (IV). The parser needs a test per layout.
+  single awards in it, and several awards can share a page.
+- **Table layouts:** numbered rows with "b. Idem" below (I-III), headings with
+  indented awards (IV-X, XIII-XIV), an award with rows for its parts (IX-XVI), and
+  English and French titles in rows that share one page cell by `rowspan`
+  (XVIII on). One parser reads them all; it finds every file on the 34 pages.
+- **Volumes I-XXIII are scans** (an image on every page), XXIV on are typeset.
 - **Text:** all 10 samples, volumes II to XXXII, have a text layer. Older volumes
   are OCR with errors ("xxxvm." for XXXVIII). Paragraph numbers are common in
   modern awards and often absent in older ones, where the page is the pinpoint.
@@ -74,27 +81,31 @@ cache, paragraph finder and page marks from itlos.py.
 
 | Command | Does |
 |---|---|
-| `find <words>` `[--volume V] [--party STATE]` | awards by title, in English or French, with volume, page and date |
-| `volume <V>` | a volume's contents |
-| `cite "<RIAA III 1905>"` | the award at that volume and page |
-| `get <V> <page>` | downloads the narrowest PDF with that page; prints text and citation |
+| `find <words>` `[--volume V]` | awards by title, in English or French |
+| `cite "<citation>"` | what begins at that volume and page; is the pinpoint inside it |
+| `party <State>` | the site's own list for a State |
+| `volume <V>` `[--all]` | a volume's contents |
+| `get <V> <page>` `[--pick N]` | downloads the narrowest PDF with that page |
 | `page <V> <831-833>` | the text of printed pages |
-| `para <V> <page> <55-58>` | numbered paragraphs, where the award has them |
+| `para <V> <page> <55-58>` | paragraphs of the award or opinion that begins on that page |
+| `grep <V> <page> <phrase>` | passages in one award |
 
 - **Key:** volume and first page. Volumes as Roman or Arabic numerals.
 - **Index read live:** the 34 pages are fetched on first use, a few at a time,
   and cached for the session. No snapshot.
 - **Citation:** *Island of Palmas (Netherlands/USA)* (1928) 2 RIAA 829, 831, or
   the user's style. Names and dates come from the volume page.
-- **The printed page counts,** not the PDF page. The script checks the number
-  printed on the page against the one it worked out, and warns if they differ.
+- **The printed page counts,** not the PDF page. The script says when a page's
+  number could not be confirmed.
+- **An award and its dissent** often share a file and both number from 1 (Ecuador v.
+  United States): `para` keeps to the row that begins on the page given.
 - **OCR:** check a quotation against the page image (`pdftoppm`), and say when
   an error was corrected.
 - **Headnotes and syllabi are the editors',** not the tribunal's. Never quote
   them as the award.
 - **"Not in UNRIAA" is not "no such award":** it leaves out awards between a
   State and a private party, and is years behind. For PCA cases, try `pca`.
-- **Limits:** a cap on documents per hour, as in itlos.
+- **Limits:** 60 documents an hour, then `--bulk` with the user's word, as in itlos.
 - **Not covered:** investor-state and commercial awards; ICJ and PCIJ (icj);
   ITLOS (itlos); pleadings.
 
@@ -106,11 +117,8 @@ cache, paragraph finder and page marks from itlos.py.
 - **Zotero:** waits for the open question on international cases in
   `docs/zotero-ready.md`.
 
-## Before building
+## Not done
 
-1. Probe legal.un.org from the cloud sandbox.
-2. Map every table layout in the 34 pages, and the 384 irregular file names.
-3. Compare poppler's `-layout` and `-raw` on old and new volumes.
-4. Measure how often the printed page can be read from the text.
-
-New skill, so a Desktop test with a `.zip` before the merge (CLAUDE.md).
+- Full-text search (decision 1). The script prints a note, with a pointer to #63,
+  when the site's search link stops going to `search_unavailable.shtml`.
+- Short names that are not in the title (*Naulilaa*) are not found; SKILL.md says so.

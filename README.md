@@ -23,6 +23,7 @@ These skills each connect Claude to a single legal database. Install the ones yo
 | [`regjeringen`](plugins/regjeringen/skills/regjeringen/README.md) | The government's documents from regjeringen.no: propositions, Meld. St., NOU and rundskriv, by chapter or section, with printed-page pinpoints from the PDFs |
 | [`stortinget`](plugins/stortinget/skills/stortinget/README.md) | Storting documents (Innstillinger, debates, Lovvedtak, Dok. 8/12, Dokumentserien), written questions and answers, 1993–94 onwards, with printed-page pinpoints |
 | [`stortinget-historisk`](plugins/stortinget-historisk/skills/stortinget-historisk/README.md) | The Storting's historical proceedings (Stortingsforhandlinger 1814–2005, scanned): registers, cases, speakers, PDFs of printed page ranges |
+| [`unriaa`](plugins/unriaa/skills/unriaa/README.md) | The UN's Reports of International Arbitral Awards (RIAA): awards by title, party or citation, with page and paragraph pinpoints |
 | [`untc`](plugins/untc/skills/untc/README.md) | UN Treaty Collection — treaty texts and ratification status |
 
 ## Niche retrieval skills

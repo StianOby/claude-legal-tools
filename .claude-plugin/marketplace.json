@@ -219,6 +219,18 @@
       ]
     },
     {
+      "name": "unriaa",
+      "source": "./plugins/unriaa",
+      "description": "UNRIAA: the UN's Reports of International Arbitral Awards, by title, party or citation",
+      "category": "legal-research",
+      "keywords": [
+        "unriaa",
+        "riaa",
+        "arbitration",
+        "international-law"
+      ]
+    },
+    {
       "name": "untc",
       "source": "./plugins/untc",
       "description": "UN Treaty Collection — treaty texts and ratification status",
