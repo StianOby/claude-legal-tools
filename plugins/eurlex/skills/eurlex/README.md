@@ -16,11 +16,18 @@ legislation is not covered.
 
 ## Requirements
 
+- **Node.js 20 or newer**, with `npx` on your PATH. Install it from
+  [nodejs.org](https://nodejs.org/en/download) first. Without admin rights
+  (e.g. a university-managed Windows PC), take the Windows `.zip`, unpack it
+  into a folder of your own, and add that folder to your *user* PATH (search
+  the Start menu for "Edit environment variables for your account"). Without
+  Node.js the server stops at once, and Claude Desktop's MCP log shows
+  `spawn npx ENOENT` or "'npx' is not recognized".
 - The eurlex MCP server, installed by you — neither the plugin nor the skill
   zip bundles it, so that you keep control of its settings (e.g. tool
   permission defaults) in Claude Desktop. Add it under **Settings →
   Developer → Edit Config** (`claude_desktop_config.json`) and restart
-  Claude Desktop; it needs `npx` (Node.js). Minimal config:
+  Claude Desktop. Minimal config:
 
   ```json
   {

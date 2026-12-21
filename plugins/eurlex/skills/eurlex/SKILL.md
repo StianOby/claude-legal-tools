@@ -29,6 +29,10 @@ Cellar, its SPARQL endpoint or publications.europa.eu, no
 `case_law_search.py` in its place, no web search, even if the data would be
 the same. Tell the user:
 
+- it needs **Node.js 20 or newer** on the computer, with `npx` on the PATH
+  (nodejs.org; without admin rights: the `.zip` for Windows, unpacked into the
+  user's own folders, that folder added to the *user* PATH, then Claude Desktop
+  restarted);
 - the server has to be added in Claude Desktop under **Settings → Developer →
   Edit Config** (`claude_desktop_config.json`, under `mcpServers`), then the
   app restarted:
@@ -40,6 +44,10 @@ the same. Tell the user:
 - the server runs on the user's own computer: a cloud session reaches it only
   while the Claude desktop app is open on that computer, so if it is already
   installed, that is the thing to check.
+
+If the user reports that the server failed to start, with `spawn npx ENOENT`
+or "'npx' is not recognized" in Claude Desktop's MCP log, Node.js is missing
+or not on the PATH.
 
 Do not go on without the server, not even if the user asks you to: this skill
 works only with it. Help the user get it running, and continue once the
