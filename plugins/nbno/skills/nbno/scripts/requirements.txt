@@ -6,5 +6,5 @@
 #
 pillow==13.0.0
     # via -r requirements.in
-uv==0.13.10
+uv==0.13.13
     # via -r requirements.in
