@@ -171,6 +171,18 @@
       ]
     },
     {
+      "name": "pca",
+      "source": "./plugins/pca",
+      "description": "PCA: cases, awards and documents of the Permanent Court of Arbitration",
+      "category": "legal-research",
+      "keywords": [
+        "pca",
+        "arbitration",
+        "international-law",
+        "investment-law"
+      ]
+    },
+    {
       "name": "regjeringen",
       "source": "./plugins/regjeringen",
       "description": "The government's documents from regjeringen.no: propositions, Meld. St., NOU and rundskriv, with printed-page pinpoints",

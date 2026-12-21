@@ -1,8 +1,8 @@
-# pca: draft spec
+# pca: maintainer notes
 
-Status: **draft, not built** (2026-12-22). Issue
-[#43](https://github.com/StianOby/claude-legal-tools/issues/43). All
-four decisions were made by the maintainer on 2026-12-22.
+Built as 0.1.0 (2026-12-22). Issue
+[#43](https://github.com/StianOby/claude-legal-tools/issues/43). The decisions
+below were made by the maintainer on 2026-12-22, before the build.
 
 ## What it is for
 
@@ -13,8 +13,9 @@ arbitrations (*South China Sea*, *Arctic Sunrise*, *Chagos*, *Enrica Lexie*).
 
 ## Probe findings (2026-12-22, residential IP, honest User-Agent)
 
-**Not tested yet:** the Cowork cloud sandbox. The paths that robots.txt
-disallows were requested only after decision 1: one award and one search.
+The Cowork cloud sandbox gets the same answers: 200 for the list, a case page,
+an award on `sendAttach`, the search and `files.pca-cpa.org` (one request each,
+no challenge, poppler 24.02).
 
 - **pca-cpa.org** answers 200 with no challenge. `/en/cases/` lists 297 cases,
   and `/en/cases/<id>/` has labelled metadata (parties, case number, type,
@@ -37,8 +38,10 @@ disallows were requested only after decision 1: one award and one search.
   5 s): case, title, date, language, type and link, but no excerpt.
 - **How the search matches** (8 queries): quotation marks give the exact phrase
   (`"due diligence"`: 198); without them any of the words counts (975, against
-  237 for `diligence` alone), in any order. The case number and case type
-  filters work together with the text.
+  237 for `diligence` alone), in any order. Case and hyphens do not matter.
+  Accents do (`"competence du tribunal"` 0, `"compétence du tribunal"` 31), and
+  so does the apostrophe (`Tribunal's jurisdiction`: 6 with `'`, 334 with `’`).
+  No word forms (`"low-tide elevation"` 21, `"low-tide elevations"` 35).
 - **`sendAttach`** gives the honest User-Agent the PDF (*Arctic Sunrise*,
   merits: 200, 861 KB, text layer, numbered paragraphs).
 - **Terms of use:** the content is under the PCA's copyright and may not be
@@ -75,8 +78,8 @@ although robots.txt disallows both. The condition is the one set for regjeringen
   document or search at a time, and declines to harvest or mirror ("all
   investor-state awards as PDFs"), offering a narrower search instead.
 - The script enforces it: a 1 s gap between requests, a cap on documents per
-  hour, and no command that takes a list or range of documents. Exact limits
-  are set in the build. There is no `--bulk` switch, unlike itlos.
+  hour (40), at most 10 opened by one search, and no command that takes a list
+  or range of documents. There is no `--bulk` switch, unlike itlos.
 - No local copy or index of the documents is built.
 - If the PCA refuses the script, the skill gives the link and reads the PDF the
   user downloads (`--file`). It never works around a block.
@@ -110,10 +113,9 @@ itlos.py (cache, paragraph finder, page marks).
 | `search "<phrase>"` `[--type T] [--case C] [--limit N]` | the site's own full-text search, sent as its form sends it; awards and decisions first, the total always shown |
 
 - **Case number is the key** (`2013-19`, also "PCA Case No. 2013-19").
-- **Search phrases go in quotation marks.** Without them the PCA returns every
-  document with any of the words. SKILL.md says so, and the script reminds
-  Claude when a query of several words has none. Hits carry no excerpt: read the
-  document before relying on it.
+- **Searches are sent as a phrase:** the script adds the quotation marks, since
+  the shell eats those Claude types, and prints what it sent. `--any` leaves them
+  out. It sends one form of the apostrophe and reminds Claude of the other.
 - **Paragraph numbers are the pinpoint.** UNRIAA page numbers come only from the
   UNRIAA file, never from the PCA's PDF.
 - **Say what the PCA's role was.** It is a registry, not a court: the tribunal
@@ -135,13 +137,26 @@ itlos.py (cache, paragraph finder, page marks).
 - **Zotero:** waits, like itlos, for the open question on international cases
   in `docs/zotero-ready.md`.
 
-## Before building
+## Text (measured with poppler 24.02 on about 25 awards)
 
-1. Probe pca-cpa.org, `files.pca-cpa.org` and pcacases.com from the cloud
-   sandbox. If any is refused there, users need the `--file` route.
-2. Compare poppler's `-layout` and `-raw` on a sample, including a scanned
-   early award.
-3. Find out how the search treats accents, apostrophes and word forms, whether
-   scanned documents are in it, and say in SKILL.md where it falls short.
+- `-layout`, as in itlos. A simple count of numbers at line starts finds fewer
+  than with `-raw` (*Arctic Sunrise*: 419 against 448) only because the page break
+  stands on the same line as a paragraph that opens a page. The script allows for
+  that and finds all 401 paragraphs.
+- Paragraph numbers were complete in all but four of the awards checked, up to
+  1,888 (*Yukos*). Missing ones sit on pages without a text layer (*Philip Morris*:
+  70 of 590) or were garbled (2019-17: 11 of 800). In *PV Investors* the Spanish text
+  layer has no paragraph numbers at all, only footnotes; the script then says that it
+  found none.
+- Numbers without a full stop count only when they are not footnotes (a mark
+  higher up the page) and not a transcript's line numbers. Even then the script
+  says CHECK THE NUMBERS.
+- Some tribunals number by chapter (*Chevron v. Ecuador*, 7.12): `para` takes that.
+- Footnote marks come out as plain numbers after the word; SKILL.md tells Claude
+  to leave them out of a quotation.
 
-New skill, so a Desktop test with a `.zip` before the merge (CLAUDE.md).
+## Not done
+
+- A treaty filter for the case list (it would need all 297 case pages).
+- Following links in the case description.
+- Excerpts for transcripts by page and line.

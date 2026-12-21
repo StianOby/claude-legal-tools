@@ -13,7 +13,7 @@ description: |
   UNCLOS article 287 and 298 declarations; agreements on jurisdiction. Full-text
   search, the Registry's Digest of Jurisprudence by topic, paragraph and page
   pinpoints. Prefer it over recall. Do NOT use for: ICJ cases, maritime ones
-  included (icj); Annex VII arbitration (PCA); UNCLOS text, parties and
+  included (icj); Annex VII arbitration (pca); UNCLOS text, parties and
   official declarations (untc).
 ---
 
@@ -225,6 +225,6 @@ Documents already in the cache do not count.
 
 Annex VII arbitrations, even when the Tribunal ordered provisional measures in
 the same dispute (*ARA Libertad*, *Arctic Sunrise*, *Enrica Lexie*): those
-proceedings are at the PCA (pca-cpa.org). Look them up there rather than giving
-case numbers or dates from memory. Webcasts. Press releases are listed (`case N --press`, then `get N --doc M`)
+proceedings are at the PCA. Use the `pca` skill for them; if it is not installed,
+send the user to pca-cpa.org rather than giving case numbers or dates from memory. Webcasts. Press releases are listed (`case N --press`, then `get N --doc M`)
 but not searched. There is no Zotero export yet.

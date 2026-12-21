@@ -38,8 +38,8 @@ python3 scripts/itlos.py jurisdiction Norway Iceland
   like any other. The answer keeps the sources, the suggested interpretation and what is
   uncertain apart. It is best with the
   `untc` skill installed, which checks parties and withdrawn declarations with the UN.
-- Annex VII arbitrations (at the Permanent Court of Arbitration), webcasts and
-  Zotero export are not covered.
+- Annex VII arbitrations are not covered (see the `pca` skill), nor are webcasts
+  and Zotero export.
 - itlos.org allows downloads for personal, non-commercial use such as academic
   research. The printed *Reports* are the official version.
 
@@ -62,5 +62,5 @@ Add marketplace**, enter `StianOby/claude-legal-tools`, find `itlos` and click
 
 ## Related skills
 
-`icj` for the International Court of Justice, `untc` for UNCLOS itself, its
+`pca` for Annex VII arbitrations, `icj` for the International Court of Justice, `untc` for UNCLOS itself, its
 parties and the official declarations.
