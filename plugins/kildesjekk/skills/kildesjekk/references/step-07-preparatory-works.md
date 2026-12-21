@@ -3,12 +3,27 @@ Norwegian preparatory works (Ot.prp., Prop. L/S, St.prp., St.meld., NOU, Innst.)
 - **`bill` items** (the preferred model): series in `code` ("Ot.prp. nr.", "Prop.", "NOU", "Innst."; spelling varies), number in `billNumber` ("3", "71 L", "521 L"), session in `session` ("1998–1999", "2024–2025"; older items: `codeVolume`, "1998-99"; empty for NOUs), the document date in `date`, and the ministry, committee or *utvalg* as sponsor.
 - **`report` items** (older entries): series in `seriesTitle` ("Ot.prp.", "Norges Offentlige Utredninger"), document number in `reportNumber` ("3", "18"), kind in `reportType` ("Proposisjon", "NOU"), session in `date` ("1998-99"), and the ministry, committee or *utvalg* as creator.
 
-Lookup recipe:
-1. `zotero_search_items` with `itemType: "bill || report"`, `qmode: "fields"` and `q` = series, number and session, **each in double quotes**, as `code`, `billNumber` and `session` hold them: `"Ot.prp." "3" "1998–1999"`, `"Prop." "71 L" "2024–2025"`; an NOU: `"NOU" "8" "2022"`. `fields` searches every field but not the PDF text, so each search takes under a second (Cowork test 2026-12-06); the default mode never reaches the number. The session written out in full matches; a short one ("1998-99") never does. If that finds nothing, drop the series (older items spell it differently: "Ot.prop. nr."), then search the number alone in double quotes (`"3"`; older items: the session short or in `codeVolume`, `report` items), then one year of the session (`"1999"` for 1998–99), plus a distinctive word from the title when the reference gives one.
-2. Call `zotero_get_item` on each candidate: the search result lists only key, type, title, creators and date, even with `response_format: "detailed"`, so the series, number and session fields are visible nowhere else. Confirm that they reproduce the cited number in whichever model applies. Match loosely: series spellings differ ("Ot.prp. nr." and "Ot.prop. nr." both occur), numbers may carry an "L"/"S" suffix, and sessions may be written "1998-99", "1998-1999" or "1998–1999".
-3. Verify by reading the first page (`zotero_get_fulltext` with `page_range: "1-1"`) that the document carries the cited number before treating the source as found in Zotero. The typeset cover often drops the punctuation ("Ot prp nr 3 (1998-99)"), so compare the numbers, not the exact string.
+How the `bill` items hold the different series:
 
-Worked examples for both models, covering Ot.prp./Prop./St.prp., NOU and Innst., plus the fallback when the number is too common, are in `references/zoteus-prepworks.md`. Read that file before searching.
+| Cited as | `code` | `billNumber` | `session` | sponsor |
+|---|---|---|---|---|
+| Ot.prp. nr. 3 (1998–99) | Ot.prp. nr. | 3 | 1998–1999 | the ministry |
+| Prop. 71 L (2024–2025) | Prop. | 71 L | 2024–2025 | the ministry |
+| Innst. O. nr. 60 (1973–74) | Innst. O. nr. | 60 | 1973–1974 | the Storting committee |
+| Dokument 8:269 S (2024–2025) | Dokument | 8:269 S | 2024–2025 | *(none)* |
+| NOU 2022: 8 | NOU | 8 | *(empty)* | the *utvalg*, or none |
+
+Lookup recipe:
+1. `zotero_search_items` with `itemType: "bill || report"`, `qmode: "fields"` (the default mode never reaches the number) and `q` = series, number and session, **each in double quotes**: `"Ot.prp." "3" "1998–1999"`, `"Prop." "71 L" "2024–2025"`; an NOU with its year: `"NOU" "8" "2022"`.
+2. No hit: loosen the search one step at a time, since older items are filled in differently (another spelling of the series, "Ot.prop. nr."; the session short, "1961-62", which a full one does not match, or in `codeVolume`; `report` items):
+	- number and session, without the series;
+	- the number alone in double quotes (`"71 L"`; `limit: 100` for a short number);
+	- one year of the session, then the other, with a distinctive word from the title (`1998 menneskerettsloven`);
+	- last, the citation as printed (`Ot.prp. nr. 3 (1998-99)`) in the text: `qmode: "everything"`, no `itemType`. The hits are attachments (§5), and every document that merely cites the one you want is among them.
+
+	A timeout is not a miss: try again with fewer parts.
+3. Call `zotero_get_item` on each candidate: the search result lists only key, type, title, creators and date, so the series, number and session are visible nowhere else. Confirm that they reproduce the cited number. The parts match inside longer ones (`"1"` in "71"), so the number must be exactly the one cited; for an NOU, so must the year of `date` (NOU 2021: 8 can turn up for NOU 2022: 8). Match spellings loosely: "Ot.prp. nr." and "Ot.prop. nr.", "1998-99", "1998-1999" and "1998–1999".
+4. Verify by reading the first page (`zotero_get_fulltext` with `page_range: "1-1"`) that the document carries the cited number before treating the source as found in Zotero. The typeset cover often drops the punctuation ("Ot prp nr 3 (1998-99)"), so compare the numbers, not the exact string.
 
 **For Norwegian preparatory works *not* found in Zotero**, split by who published them:
 

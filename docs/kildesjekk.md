@@ -181,3 +181,20 @@ the first check, but all at the start, and it printed several files at once: the
 output was cut off, so `zoteus-caselaw.md` was read only in part and
 `zoteus-prepworks.md` not at all. Hence the rule in 1.13.2: one file per command,
 read the rest if the output is cut off, and each step's file when the step begins.
+
+The two files are gone since 1.13.2: they mostly repeated §§5, 7 and 8, and what only
+they had is now in steps 7 and 8. (Mentions of them above are from before that.)
+
+**Rt. searches (1.13.2).** Measured on the maintainer's library through Zotero's local
+API: most Rt. judgments there are older entries with only a title in Lovdata's form
+("Rt-1997-337 (…)") and no `reporter`, and other users' libraries are probably alike.
+On eight items, five of that kind and three filled in properly:
+
+| `q` (`fields`, `case`) | "Rt-…" titles | "Rt. … s. …" titles |
+|---|---|---|
+| `Rt. 1997 s. 337` (as cited; the old recipe) | 0 of 5 | 3 of 3 |
+| `"Rt." "1997" "337"` | 0 of 5 | 3 of 3 |
+| `"Rt" "1997" "337"` | 5 of 5 | 3 of 3 |
+| `Rt-1997-337` | 5 of 5 | 0 of 3 |
+
+The third is the recipe now: one to five hits, settled by year and first page.

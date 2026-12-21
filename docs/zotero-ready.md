@@ -359,8 +359,8 @@ regjeringen, stortinget, stortinget-historisk; maintainer's decisions
 Every Zoteus lookup by identifier pins `qmode: "fields"` (Zotero's "All
 Fields & Tags": every field, tags, notes, annotations, creators, no
 attachment full text): the duplicate checks in each skill's
-`zotero-ready.md`, kildesjekk's "Finding the item" (also treaty numbers), §7 and §8,
-`zoteus-prepworks.md` and `zoteus-caselaw.md`. `everything` is kept only
+`zotero-ready.md`, kildesjekk's "Finding the item" (also treaty numbers), §7 and §8.
+`everything` is kept only
 where the PDF text is searched on purpose (kildesjekk: a case cited only in
 another judgment's text, the citation string from a first page). Zoteus
 added `fields` in 1.26.0 at our request (oscardvs/zoteus#127, PR #132);

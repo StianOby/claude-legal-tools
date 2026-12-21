@@ -356,7 +356,7 @@ If a single reference contains more than one independent discrepancy, pick the m
 ## How to run §§4–16
 **The instructions for §§5–13 are in one file per step, `references/step-NN-….md`.** When you reach a step that has rows, read its whole file first, also when you think you know the source; a step with no rows needs no file. The files are part of these instructions, and a reference to "§5" or "§12" means that step's file. If the conversation has been summarised since you read a file, read it again before you go on with that step.
 
-How to read them, and every other file in `references/` (a step file may name one, such as `zoteus-caselaw.md`, to read before searching):
+How to read them:
 	- **One file per command**, never several in one printout: a long printout is cut off, and the instructions at the end are lost.
 	- If the output is cut off all the same, read the rest before you go on.
 	- Read a step's file when you get to that step, not all of them at the start. The exceptions are the files that "Ask for everything at once" (§2) needs.
