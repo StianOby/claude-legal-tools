@@ -186,11 +186,17 @@ Use the script **only when the search has to look inside the texts**:
 
 An MCP timeout is no reason to run the script: retry the MCP call.
 
-Run it in the cloud sandbox (Python standard library only), one search at a
+**Skill directory (`{SKILL_DIR}`).** Always run this once before the first search, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
+Use the printed path literally in later commands, and never guess it:
+```bash
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/eurlex}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/eurlex/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+```
+
+Run the script in the cloud sandbox (Python standard library only), one search at a
 time; never loop through pages or queries to collect material in bulk:
 
 ```bash
-python3 scripts/case_law_search.py '"abuse of rights" tax' --type judgment --court C --from 2015-01-01
+python3 {SKILL_DIR}/scripts/case_law_search.py '"abuse of rights" tax' --type judgment --court C --from 2015-01-01
 ```
 
 - Words must all occur; `"…"` is an exact phrase. `OR` does not keep phrases
