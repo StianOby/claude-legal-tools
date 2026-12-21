@@ -100,18 +100,9 @@ Grensen på ca. 45 000 tegn per `javascript_tool`-svar styrer formen på svarene
 
 ### Lese-ruten (uten hjelper)
 
-Traktatsidene er vanlige, offentlige HTML-sider, så alt unntatt `countries` og `status` kan leses uten
-JavaScript: `navigate` til URL-en og les siden med `get_page_text` (eller `read_page` hvis `get_page_text`
-mangler). Bruk lovdata-fanen du har; den trenger ikke hjelperen.
-
-| Operasjon | URL |
-|---|---|
-| `meta`, `text`, `article` | `https://lovdata.no/dokument/TRAKTAT/traktat/<ID>` — metadatatabellen øverst, deretter teksten; finn artikkelen selv |
-| `search` | `https://lovdata.no/register/traktater?search=<ord>&searchContext=I+tittel` (`I+teksten` for fulltekst), pluss eventuelt `&year=ÅÅÅÅ`, `&country=<norsk landnavn>` og `&offset=20`, `40` … for flere sider |
-
-Forskjeller fra hjelperen: ingen biter (lange traktater kan bli avkortet av `get_page_text` — si fra hvis
-teksten slutter brått), og `country` valideres ikke. Et land Lovdata ikke kjenner gir hele registeret, så
-sjekk at treffantallet er rimelig. Sitér bare det siden faktisk viser.
+Avvises innlimingen av hjelperen: les `references/lese-rute.md` og følg den.
+Traktatsidene er offentlige HTML-sider som kan leses med `navigate` og
+`get_page_text`.
 
 ---
 
@@ -261,7 +252,7 @@ await __nt.search("diskriminering sysselsetting")  // ILO 111
 await __nt.search("barnearbeid")                   // ILO 182
 ```
 
-Kjenner du Lovdata-ID-en fra tabellen nedenfor, hopp over søket og gå rett
+Står Lovdata-ID-en i `references/vanlige-traktater.md`, hopp over søket og gå rett
 til `meta` eller `text`.
 
 ### Hent metadata for én traktat
@@ -441,52 +432,12 @@ referanse.
 Lovdatas egen `Ident`-linje bruker formen `14-10-2003 nr 121`. Den er grei,
 fordi den beholder hele datoen; det er året *uten* dato som ødelegger.
 
-Et knippe vanlige traktater Norge er part i:
+### Vanlige traktater
 
-Alle ID-ene under er kontrollert mot lovdata.no (september 2026).
-Kolonnen «Tekst» sier om den norske teksten ligger fritt på traktatsiden;
-`meta` virker uansett.
-
-**Sentrale menneskerettighets- og humanitærrettslige konvensjoner**
-
-| ID | Navn (kortform) | Tekst |
-|----|-----------------|-------|
-| `1945-06-26-1` | FN-pakten | ja |
-| `1948-12-09-1` | Folkemordkonvensjonen | ja |
-| `1949-04-04-1` | NATO-traktaten / Atlanterhavspakten (UNTS: vol. 34 nr. 541, se `untc`) | ja |
-| `1949-08-12-1` …`-4` | Genève-konvensjonene I–IV | ja |
-| `1950-11-04-1` | Den europeiske menneskerettighetskonvensjonen (EMK) | nei → menneskerettsloven |
-| `1951-07-28-1` | Flyktningkonvensjonen | ja |
-| `1961-04-18-1` | Wien-konvensjonen om diplomatisk samkvem | ja |
-| `1963-04-24-1` | Wien-konvensjonen om konsulært samkvem | ja |
-| `1966-12-16-1` | SP — FNs konvensjon om sivile og politiske rettigheter | nei → menneskerettsloven |
-| `1966-12-16-3` | ØSK — FNs konvensjon om økonomiske, sosiale og kulturelle rettigheter | nei → menneskerettsloven |
-| `1979-12-18-1` | CEDAW — Kvinnediskrimineringskonvensjonen | nei → menneskerettsloven |
-| `1989-11-20-1` | Barnekonvensjonen (CRC) | nei → menneskerettsloven |
-| `1992-05-02-1` | EØS-avtalen | ja |
-| `1996-10-19-26` | Haag-konvensjonen om foreldremyndighet og beskyttelse av barn (1996) | ja |
-| `2006-12-13-34` | CRPD — Konvensjonen om rettighetene til mennesker med nedsatt funksjonsevne | ja (også i menneskerettsloven) |
-| `2015-12-12-32` | Parisavtalen om klima | ja |
-
-**ILO-kjernekonvensjoner** (søk: `"ILO nr. [X]"` eller faglig term)
-
-| ID | ILO-nr. | Navn (kortform) | Norsk søketerm |
-|----|---------|-----------------|----------------|
-| `1930-06-28-1` | 29 | Tvangsarbeid | `tvangsarbeid` |
-| `1948-07-09-1` | 87 | Foreningsfrihet og organisasjonsrett | `"foreningsfrihet"` |
-| `1949-07-01-5` | 98 | Organisasjonsrett og kollektive forhandlinger | `"kollektive forhandlinger"` |
-| `1951-06-29-1` | 100 | Lik lønn | `"lik lønn"` |
-| `1957-06-25-1` | 105 | Avskaffelse av tvangsarbeid | `tvangsarbeid` |
-| `1958-06-25-1` | 111 | Diskriminering i sysselsetting og yrke | `"diskriminering sysselsetting"` |
-| `1973-06-26-1` | 138 | Minstealder for sysselsetting | `minstealder` |
-| `1999-06-17-1` | 182 | Verste former for barnearbeid | `barnearbeid` |
-
-**Internasjonal transportrett**
-
-| ID | Navn (kortform) | Søketerm hvis ukjent | Tekst |
-|----|-----------------|----------------------|-------|
-| `1980-05-09-1` | COTIF — Overenskomst om de internasjonale jernbanetransporter | `jernbanetransporter` | nei |
-| `1999-06-03-1` | Protokoll 1999 til COTIF (Vilnius-protokollen) | `jernbanetransporter` | nei |
+ID-ene til rundt 25 vanlige traktater (FN-pakten, EMK, Genève-konvensjonene,
+EØS-avtalen, menneskerettskonvensjonene, ILO-kjernekonvensjonene, COTIF …) står i
+`references/vanlige-traktater.md`, med opplysning om hvor teksten ligger. Se der
+før du søker etter en av dem; ta aldri en ID fra hukommelsen.
 
 **Merk:** Norge er **ikke** part i Wien-konvensjonen om traktatretten (1969) — den finnes
 ikke i Lovdatas traktatregister. Bruk `untc`-skill-et for å hente VCLT-teksten direkte

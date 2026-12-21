@@ -18,6 +18,9 @@ login is needed. See `SKILL.md` for the full workflow guide.
 norges-traktater/
 ├── SKILL.md
 ├── README.md
+├── references/
+│   ├── lese-rute.md             # reading the pages without the helper
+│   └── vanlige-traktater.md     # Lovdata IDs of common treaties
 └── scripts/
     └── browser/
         ├── norges_traktater.js  # the helper (window.__nt): search, meta, text,
