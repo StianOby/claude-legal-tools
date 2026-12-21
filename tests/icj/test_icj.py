@@ -167,5 +167,23 @@ check("kept", [k["label"] for k in kept],
        "Declaration of Intervention of the Republic of El Salvador", "French"])
 check("pleadings", len(pleadings), 5)
 
+print("no address uses /index.php/, which hangs (2026-12-21)")
+import declarations  # noqa: E402
+import jurisdiction  # noqa: E402
+urls = [cases.LIST_ALL_URL, cases.DECISIONS_URL, cases.PENDING_URL, declarations.INDEX_URL,
+        *jurisdiction.URLS.values()]
+check("urls", [u for u in urls if "index.php" in u], [])
+
+print("jurisdiction states --with-declaration")
+TABLE = ("<main><table><tr><th>State</th><th>Admission</th><th>Declaration</th></tr>"
+         "<tr><td>Afghanistan</td><td>19 November 1946</td><td></td></tr>"
+         "<tr><td>Australia</td><td>Original Member</td>"
+         "<td><a href='/declarations/au'>22 March 2002</a></td></tr></table></main>")
+_real_fetch = jurisdiction.fetch_cached
+jurisdiction.fetch_cached = lambda url, **kw: (TABLE, type("E", (), {"fetched_at": 0})(), False)
+check("all", [r["state"] for r in jurisdiction.states()["states"]], ["Afghanistan", "Australia"])
+check("filtered", [r["state"] for r in jurisdiction.states(with_declaration=True)["states"]], ["Australia"])
+jurisdiction.fetch_cached = _real_fetch
+
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)

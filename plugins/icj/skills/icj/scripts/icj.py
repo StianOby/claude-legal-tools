@@ -317,6 +317,9 @@ def _main(argv=None):
     for name in ["states", "non-un", "non-parties", "basis", "organs"]:
         sp = jur_sub.add_parser(name)
         _add_common_flags(sp)
+        if name == "states":
+            sp.add_argument("--with-declaration", action="store_true",
+                            help="only states with an Article 36(2) declaration")
     pt = jur_sub.add_parser("treaties")
     _add_common_flags(pt)
     pt.add_argument("--year", type=int)
@@ -425,7 +428,8 @@ def _main(argv=None):
 
     if args.cmd == "jurisdiction":
         if args.sub == "states":
-            payload = jur_mod.states(force_refresh=args.force_refresh)
+            payload = jur_mod.states(force_refresh=args.force_refresh,
+                                     with_declaration=args.with_declaration)
             emit(payload, as_json=args.json, human_fn=_print_states)
         elif args.sub == "non-un":
             payload = jur_mod.non_un_parties(force_refresh=args.force_refresh)

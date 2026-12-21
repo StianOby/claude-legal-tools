@@ -2,9 +2,9 @@
 ICJ contentious + advisory cases.
 
 Endpoints used:
-  /index.php/list-of-all-cases   -> list_all()
-  /index.php/pending-cases       -> list_all(pending=True)
-  /index.php/decisions           -> recent()
+  /list-of-all-cases   -> list_all()
+  /pending-cases       -> list_all(pending=True)
+  /decisions           -> recent()
   /case/<N>                      -> show(case_id): title + list of subpages
   /case/<N>/<section>            -> show(case_id): the documents of one section
 
@@ -38,9 +38,11 @@ from typing import Optional
 from _common import BASE, abs_url, fetch_cached as _fetch_cached
 from _html import Node, main_content, parse
 
-LIST_ALL_URL = f"{BASE}/index.php/list-of-all-cases"
-DECISIONS_URL = f"{BASE}/index.php/decisions"
-PENDING_URL = f"{BASE}/index.php/pending-cases"
+# No "/index.php/" prefix: the site redirects those addresses to plain http://,
+# which hangs until the timeout (seen 2026-12-21).
+LIST_ALL_URL = f"{BASE}/list-of-all-cases"
+DECISIONS_URL = f"{BASE}/decisions"
+PENDING_URL = f"{BASE}/pending-cases"
 
 # Case pages and the case lists change as the Court works (new orders in a
 # pending case, a case moving from pending to concluded, a new decision), so

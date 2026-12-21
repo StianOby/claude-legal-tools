@@ -6,11 +6,11 @@ sheet — read it when you need to construct or recognise an ICJ URL by hand.
 ## Top-level pages
 
 ```
-https://www.icj-cij.org/index.php/<slug>
+https://www.icj-cij.org/<slug>
 ```
 
-The `index.php/` prefix is optional but the canonical form on most pages.
-Both work; the cache stores whichever was actually fetched.
+Never add an `index.php/` prefix: the site redirects those addresses to
+plain `http://`, which hangs.
 
 | Slug | What it lists |
 |------|---------------|
@@ -121,8 +121,7 @@ where `<X>` is `A`, `B`, or `AB`, `<NN>` is the two-digit case number, and
 ## Notes on the site itself
 
 - Drupal 10. URLs are case-sensitive on the path component.
-- The same content is reachable with or without `/index.php/`. Pick one and
-  stick with it; the cache is keyed by the exact URL fetched.
+- The cache is keyed by the exact URL fetched.
 - The site does NOT consistently send `Last-Modified` or `ETag` headers, so
   freshness checks fall back to a TTL when those headers are absent.
 - A `?page=N` query string is accepted on listing pages, but the listings

@@ -86,3 +86,15 @@ and for decisions after October 2023 the user's download comes first and the
 browser is only the alternative (the PDF was blocked there in both tests). Not done:
 authors in `corpus list`, since it would cost a request per opinion each time;
 `--opinions` took 14 s for seven.
+
+## 1.2.4 (2026-12-21): no `/index.php/` in addresses
+
+The site now answers `https://www.icj-cij.org/index.php/<slug>` with a 301 to
+`http://www.icj-cij.org/<slug>`, which hangs (seen from the maintainer's
+computer, curl and Python alike). Every case list, jurisdiction page and the
+declaration index therefore timed out; the same pages without the prefix answer
+in about 0.2 s. The scripts now use the short addresses. Not tested yet: whether
+this also explains the connection resets seen from the cloud on 2026-12-15.
+`jurisdiction states --with-declaration` was documented but never existed; it does
+now. `--un-member` and `--non-un` were dropped from SKILL.md: every state in
+that table is a UN member.

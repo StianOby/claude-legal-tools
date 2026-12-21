@@ -63,7 +63,7 @@ The CLI entry point is `scripts/icj.py`. Run `python3 scripts/icj.py --help` for
 
 ## Cache and freshness
 
-Jurisdiction pages (the seven `/index.php/...` pages listed below) and the per-state declaration texts change over time as states deposit new declarations, terminate them, or amend reservations. The skill keeps a local cache and offers explicit freshness controls so you don't silently serve stale answers:
+Jurisdiction pages (the seven listed below) and the per-state declaration texts change over time as states deposit new declarations, terminate them, or amend reservations. The skill keeps a local cache and offers explicit freshness controls so you don't silently serve stale answers:
 
 - `python scripts/icj.py status` — for every cached jurisdiction and declaration page: when it was last fetched, the server's `Last-Modified` header (if any), and whether a HEAD request now reports it as changed. Then one line on the other cached pages (case lists, case pages, PCIJ pages).
 - `python scripts/icj.py refresh` — re-fetch the jurisdiction and declaration pages that have changed. `refresh --all` re-fetches every cached page, case pages included.
@@ -100,7 +100,7 @@ See **Fetching judgments** for when and how to use it.
 
 ### `jurisdiction` — the seven jurisdictional pages
 
-- `jurisdiction states [--with-declaration] [--un-member] [--non-un]` — the table of all 193 UN members plus historical entries, with admission date and (where applicable) the date their Article 36(2) declaration was deposited. Source: `/states-entitled-to-appear`.
+- `jurisdiction states [--with-declaration]` — the table of all 193 UN members plus historical entries, with admission date and (where applicable) the date their Article 36(2) declaration was deposited. `--with-declaration` keeps only the states that have one. For states that are not UN members, use `non-un` and `non-parties`. Source: `/states-entitled-to-appear`.
 - `jurisdiction non-un` — text of `/states-not-members` (states that became party to the Statute without being UN members).
 - `jurisdiction non-parties` — text of `/states-not-parties` (states not party to the Statute to which the Court may be open under Art. 35(2) and SC Resolution 9 (1946)).
 - `jurisdiction basis` — text of `/basis-of-jurisdiction` (the Court's own description of how jurisdiction can be founded: special agreement, treaty clause, optional clause, forum prorogatum, Article 35).
@@ -200,7 +200,7 @@ icj/
 │   ├── icj.py            # CLI entry point; thin dispatcher to the modules below
 │   ├── _common.py        # HTTP (urllib), cache manifest, freshness, country codes
 │   ├── _html.py          # minimal DOM over html.parser (no BeautifulSoup needed)
-│   ├── jurisdiction.py   # the 7 /index.php/... pages
+│   ├── jurisdiction.py   # the 7 jurisdiction pages
 │   ├── declarations.py   # /declarations and /declarations/<cc>
 │   ├── cases.py          # /list-of-all-cases, /pending-cases, /case/<N>/<section>, /decisions
 │   ├── pcij.py           # /pcij-series-{a,b,ab}
