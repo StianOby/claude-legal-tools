@@ -25,6 +25,8 @@ hudoc/
 │   └── browser/
 │       └── hudoc.js        # in-page fallback for the Cowork built-in browser
 └── references/
+    ├── browser-fallback.md # what to do when Cloudflare blocks the CLI
+    ├── search-details.md   # HUDOC links, section search, counting judgments
     └── query-fields.md     # HUDOC Lucene query syntax + field reference
 ```
 
