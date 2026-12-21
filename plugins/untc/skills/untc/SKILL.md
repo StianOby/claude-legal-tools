@@ -358,13 +358,13 @@ Always cite the source URL UNTC uses. `status` and `text` both write
 their `source_url` into the JSON output. Format:
 
 > *MTDSG status as of [status_date], UN Treaty Collection, [source_url]*
+>
+> *UNTS [volume] p. [page], registration No. [reg], [source_url]*
 
-Use `status_date` from the JSON, not today's date: the participant list
+For a status, use `status_date` from the JSON, not today's date: the participant list
 is only as current as the document the UN last generated. If the
 question turns on a very recent ratification, run `status <ref> --force`
 and check the treaty's `details_url` page as well.
->
-> *UNTS [volume] p. [page], registration No. [reg], [source_url]*
 
 For a text cut from a volume PDF, cite the volume PDF URL and the
 printed page — `printed_pages` in the output, or the running header on

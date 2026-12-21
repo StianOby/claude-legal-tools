@@ -79,7 +79,7 @@ INDEX_SYNC_DAYS = 3
 
 BASE = "https://treaties.un.org"
 USER_AGENT = (
-    "untc-skill/0.2 (+https://github.com/StianOby/claude-legal-tools) "
+    "untc-skill/1.6.15 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib treaty research tool"
 )
 

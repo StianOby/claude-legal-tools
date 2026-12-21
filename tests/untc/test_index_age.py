@@ -313,5 +313,11 @@ mode, count, rows = untc.unts_find("Amendment to the Montreal Protocol on Substa
 check("three attempts, in order", [m for m, _ in searches], ["phrase", "all", "phrase"])
 check("found with the shortened phrase, exact title first", (mode, rows[0]["concluded"]), ("phrase-short", "17/09/1997"))
 
+print("the User-Agent carries the plugin's version and the repo link")
+_plugin = Path(__file__).resolve().parents[2] / "plugins" / "untc" / ".claude-plugin" / "plugin.json"
+_version = __import__("json").loads(_plugin.read_text(encoding="utf-8"))["version"]
+check("User-Agent", untc.USER_AGENT.startswith(
+    f"untc-skill/{_version} (+https://github.com/StianOby/claude-legal-tools)"), True)
+
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)
