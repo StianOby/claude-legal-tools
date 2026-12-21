@@ -177,5 +177,11 @@ with tempfile.TemporaryDirectory() as d:
     check("text from an older converter is made again", "*Convention*" in txt.read_text(encoding="utf-8"), True)
     check("format recorded", (Path(d) / "text.en.format").read_text(encoding="utf-8"), coe.HTML_TEXT_FORMAT)
 
+print("the User-Agent carries the plugin's version and the repo link")
+_plugin = Path(__file__).resolve().parents[2] / "plugins" / "ets" / ".claude-plugin" / "plugin.json"
+_version = __import__("json").loads(_plugin.read_text(encoding="utf-8"))["version"]
+check("User-Agent", coe.USER_AGENT.startswith(
+    f"ets-skill/{_version} (+https://github.com/StianOby/claude-legal-tools)"), True)
+
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)
