@@ -6,11 +6,11 @@
 #
 cffi==2.1.1
     # via cryptography
-cryptography==50.0.2
+cryptography==51.0.1
     # via -r requirements.in
 pycparser==3.12
     # via cffi
-pypdf==7.2.0
+pypdf==7.3.0
     # via -r requirements.in
-uv==0.13.10
+uv==0.13.13
     # via -r requirements.in
