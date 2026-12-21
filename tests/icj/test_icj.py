@@ -131,6 +131,8 @@ with redirect_stderr(err), redirect_stdout(out):
 check("network error: exit 1", code, 1)
 check("network error: one line, no traceback",
       (err.getvalue().startswith("icj: error: GET"), "Traceback" in err.getvalue()), (True, False))
+check("network error: names the skill version, for a report",
+      err.getvalue().rstrip().endswith(f"[{_common.USER_AGENT.split()[0]}]"), True)
 
 print("pdf file names")
 R = "https://www.icj-cij.org/sites/default/files/case-related/70/"

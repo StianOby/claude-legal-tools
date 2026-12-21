@@ -31,7 +31,7 @@ import corpus as corpus_mod  # noqa: E402
 import declarations as decl_mod  # noqa: E402
 import jurisdiction as jur_mod  # noqa: E402
 import pcij as pcij_mod  # noqa: E402
-from _common import emit, freshness_report  # noqa: E402
+from _common import USER_AGENT, emit, freshness_report  # noqa: E402
 
 
 # --- Pretty printers ----------------------------------------------------
@@ -245,7 +245,7 @@ def main(argv=None):
     try:
         return _main(argv)
     except RuntimeError as e:  # http_get's error after its retries
-        sys.stderr.write(f"icj: error: {e}\n")
+        sys.stderr.write(f"icj: error: {e} [{USER_AGENT.split()[0]}]\n")
         return 1
     except KeyboardInterrupt:
         return 130

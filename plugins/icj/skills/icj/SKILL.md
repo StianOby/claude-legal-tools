@@ -49,6 +49,15 @@ sure to have the user's IP and logins. `icj-cij.org` often
 resets connections from the cloud: do not retry, use the `corpus` commands or the browser pane (see **Fetching judgments**).
 If a page is needed that neither has, tell the user "This source is blocked from Anthropic's cloud".
 
+**When a script fails, tell the user**, also when another route then gave the answer: the
+site may have changed, and the maintainer can only fix what gets reported. This covers a reset, a
+timeout, any other error, and a result that is clearly wrong (an empty case list, a state missing that the
+site shows). Answer the question first, then add a short note at the end, once per session for the same error:
+
+- the command that failed and the error line as printed (it ends with the skill's version), and today's date;
+- which route you used instead, and whether the page opened in the browser pane: if it did, the fault is in the script or in the cloud's access, not the site;
+- that it can be reported at https://github.com/StianOby/claude-legal-tools/issues, which is public, so nothing about the user's own work belongs there. Do not file the report yourself.
+
 ## Setup
 
 All scripts live in `scripts/`. They are plain Python 3 (3.9+) using only the standard library — no packages to install. Run them from the skill directory (`{SKILL_DIR}`).
@@ -70,7 +79,7 @@ Jurisdiction pages (the seven listed below) and the per-state declaration texts 
 - Jurisdiction and declaration pages are cached for 14 days, then re-fetched on the next read.
 - Case lists (`list-of-all-cases`, `pending-cases`, `decisions`) and case pages are cached for **one day**, so a new order in a pending case, or a case moving from pending to concluded, shows up the next day. For something from today, pass `--force-refresh`.
 
-When the user asks a question that hinges on the *current* state of jurisdiction (e.g., "does Iceland still accept compulsory jurisdiction"), run `status` first; if anything is stale or changed, run `refresh` before answering. If the site cannot be reached from `Bash` (a reset or a timeout), do not retry: open the page in the browser pane and read the current position there (`https://www.icj-cij.org/declarations/<iso-2 code>` for one state's declaration, `/declarations` for the list, `/states-entitled-to-appear`, `/treaties`). If that fails too, say that the current position could not be checked; never give a cached copy as the current position without its fetch date, and never answer from memory. When the question is about historical facts (e.g., what the Lotus judgment said), the cache age does not matter — case-law PDFs at `icj-cij.org` are immutable.
+When the user asks a question that hinges on the *current* state of jurisdiction (e.g., "does Iceland still accept compulsory jurisdiction"), run `status` first; if anything is stale or changed, run `refresh` before answering. If the site cannot be reached from `Bash` (a reset or a timeout), do not retry: open the page in the browser pane and read the current position there (`https://www.icj-cij.org/declarations/<iso-2 code>` for one state's declaration, `/declarations` for the list, `/states-entitled-to-appear`, `/treaties`), and tell the user that the script failed (see **When a script fails, tell the user**). If the browser fails too, say that the current position could not be checked; never give a cached copy as the current position without its fetch date, and never answer from memory. When the question is about historical facts (e.g., what the Lotus judgment said), the cache age does not matter — case-law PDFs at `icj-cij.org` are immutable.
 
 ## Subcommands
 
