@@ -165,3 +165,12 @@ quotation: every passage that stood on no row was a term or a title.
   all or nothing in 1.11, and one bad entry sent 40 results back.
 - **Not done:** a smaller nbno helper for pasting again after the login
   redirect. The run trimmed it by hand to save tokens, and it worked.
+
+## One file per source step (2026-12-21, 1.13.0)
+
+SKILL.md had grown to 85,000 characters, all loaded at the start of every check.
+§§5–13 are now in `references/step-NN-….md`, moved word for word, and SKILL.md
+says to read a step's file when the step has rows. Step numbers are unchanged, so
+"§12" in any file still means that step. This has nothing to do with the withdrawn
+subagent design (`kildesjekk-subagents.md`): one conversation still does everything.
+To watch for in a test: a step done without its file having been read.

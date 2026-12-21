@@ -1,7 +1,7 @@
 """
 Article 36(2) optional-clause declarations.
 
-The /index.php/declarations index lists every state currently shown by the
+The /declarations index lists every state currently shown by the
 Court. Each state has a per-state page at /declarations/<cc> with the
 verbatim text the Court publishes (English version, with translator note
 where relevant).
@@ -14,7 +14,7 @@ import re
 from _common import BASE, abs_url, fetch_cached, resolve_state
 from _html import main_content, parse
 
-INDEX_URL = f"{BASE}/index.php/declarations"
+INDEX_URL = f"{BASE}/declarations"
 
 _DECL_HREF = re.compile(r"^(?:https?://[^/]+)?/declarations/([a-z]{2})/?$")
 

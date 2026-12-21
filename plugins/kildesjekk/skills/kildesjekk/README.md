@@ -38,6 +38,7 @@ kildesjekk/
 ├── SKILL.md                          # Skill manifest Claude reads
 ├── README.md                         # This file
 ├── references/
+│   ├── step-05-….md to step-13-….md  # The instructions for §§5–13, read when a step has rows
 │   ├── zoteus-caselaw.md             # Zoteus lookup recipes for Norwegian case law
 │   └── zoteus-prepworks.md           # Zoteus lookup recipes for preparatory works
 └── scripts/

@@ -31,7 +31,7 @@ import corpus as corpus_mod  # noqa: E402
 import declarations as decl_mod  # noqa: E402
 import jurisdiction as jur_mod  # noqa: E402
 import pcij as pcij_mod  # noqa: E402
-from _common import emit, freshness_report  # noqa: E402
+from _common import USER_AGENT, emit, freshness_report  # noqa: E402
 
 
 # --- Pretty printers ----------------------------------------------------
@@ -245,7 +245,7 @@ def main(argv=None):
     try:
         return _main(argv)
     except RuntimeError as e:  # http_get's error after its retries
-        sys.stderr.write(f"icj: error: {e}\n")
+        sys.stderr.write(f"icj: error: {e} [{USER_AGENT.split()[0]}]\n")
         return 1
     except KeyboardInterrupt:
         return 130
@@ -317,6 +317,9 @@ def _main(argv=None):
     for name in ["states", "non-un", "non-parties", "basis", "organs"]:
         sp = jur_sub.add_parser(name)
         _add_common_flags(sp)
+        if name == "states":
+            sp.add_argument("--with-declaration", action="store_true",
+                            help="only states with an Article 36(2) declaration")
     pt = jur_sub.add_parser("treaties")
     _add_common_flags(pt)
     pt.add_argument("--year", type=int)
@@ -425,7 +428,8 @@ def _main(argv=None):
 
     if args.cmd == "jurisdiction":
         if args.sub == "states":
-            payload = jur_mod.states(force_refresh=args.force_refresh)
+            payload = jur_mod.states(force_refresh=args.force_refresh,
+                                     with_declaration=args.with_declaration)
             emit(payload, as_json=args.json, human_fn=_print_states)
         elif args.sub == "non-un":
             payload = jur_mod.non_un_parties(force_refresh=args.force_refresh)

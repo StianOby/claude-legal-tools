@@ -78,8 +78,8 @@ API_BASE = "https://conventions-ws.coe.int/WS_LFRConventions/"
 API_TOKEN = "hfghhgp2q5vgwg1hbn532kw71zgtww7e"
 
 USER_AGENT = (
-    "ets-skill/0.2 "
-    "(treaty research tool, Python-urllib)"
+    "ets-skill/1.2.13 (+https://github.com/StianOby/claude-legal-tools) "
+    "Python-urllib treaty research tool"
 )
 
 # The conventions-ws.coe.int server still serves a small DH key. We

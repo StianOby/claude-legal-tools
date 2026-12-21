@@ -5,13 +5,13 @@ Each function returns a dict suitable for json.dumps. The HTML is fetched
 through _common.fetch_cached, so calls are cheap after the first hit.
 
 Pages handled:
-  /index.php/states-entitled-to-appear        -> states()
-  /index.php/states-not-members               -> non_un_parties()
-  /index.php/states-not-parties               -> non_parties()
-  /index.php/basis-of-jurisdiction            -> basis()
-  /index.php/treaties                         -> treaties()
-  /index.php/organs-agencies-authorized       -> organs()
-  /index.php/declarations                     -> handled in declarations.py
+  /states-entitled-to-appear        -> states()
+  /states-not-members               -> non_un_parties()
+  /states-not-parties               -> non_parties()
+  /basis-of-jurisdiction            -> basis()
+  /treaties                         -> treaties()
+  /organs-agencies-authorized       -> organs()
+  /declarations                     -> handled in declarations.py
 """
 
 from __future__ import annotations
@@ -22,13 +22,13 @@ from _common import BASE, abs_url, fetch_cached
 from _html import Node, main_content, parse
 
 URLS = {
-    "states_entitled_to_appear": f"{BASE}/index.php/states-entitled-to-appear",
-    "states_not_members": f"{BASE}/index.php/states-not-members",
-    "states_not_parties": f"{BASE}/index.php/states-not-parties",
-    "basis_of_jurisdiction": f"{BASE}/index.php/basis-of-jurisdiction",
-    "treaties": f"{BASE}/index.php/treaties",
-    "organs_agencies_authorized": f"{BASE}/index.php/organs-agencies-authorized",
-    "declarations": f"{BASE}/index.php/declarations",
+    "states_entitled_to_appear": f"{BASE}/states-entitled-to-appear",
+    "states_not_members": f"{BASE}/states-not-members",
+    "states_not_parties": f"{BASE}/states-not-parties",
+    "basis_of_jurisdiction": f"{BASE}/basis-of-jurisdiction",
+    "treaties": f"{BASE}/treaties",
+    "organs_agencies_authorized": f"{BASE}/organs-agencies-authorized",
+    "declarations": f"{BASE}/declarations",
 }
 
 
@@ -62,9 +62,10 @@ def _get_text_block(root: Node) -> str:
 
 # --- /states-entitled-to-appear -----------------------------------------
 
-def states(*, force_refresh: bool = False) -> dict:
+def states(*, force_refresh: bool = False, with_declaration: bool = False) -> dict:
     """All UN-member states currently entitled to appear, with admission date and
-    (where applicable) the date their Article 36(2) declaration was deposited."""
+    (where applicable) the date their Article 36(2) declaration was deposited.
+    with_declaration keeps only the states that have one."""
     html, entry, _ = fetch_cached(URLS["states_entitled_to_appear"], force_refresh=force_refresh)
     main = main_content(parse(html))
     table = main.find("table")
@@ -88,6 +89,8 @@ def states(*, force_refresh: bool = False) -> dict:
                     "declaration_url": decl_url,
                 }
             )
+    if with_declaration:
+        rows = [r for r in rows if r["declaration_date"]]
     intro = []
     for p in main.find_all("p", limit=4):
         t = p.get_text(emphasis=True)

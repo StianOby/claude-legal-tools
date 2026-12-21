@@ -1,0 +1,12 @@
+# 8) Check Norwegian case law
+Norwegian court judgments are stored in Zotero as item type `case` with this pattern:
+- **`caseName`** (shown as the title) holds the identifier and, in parentheses, the popular name or the parties: "HR-2016-2554-P (Holship Norge mot Norges Transportarbeiderforbund)", "Rt. 2000 s. 1811 (Finanger I)", "RG 1966 s. 1", "LG-2008-135938 (Tomt i LNF-område)". Some items, especially unpublished lower-court decisions, carry only the party names.
+- **`docketNumber`** holds the case number: modern cases as `HR-YYYY-NNNN-X` or `LG-YYYY-NNNNNN`; older Supreme Court cases as the court's own number ("Sak nr. 55/1999"). May be empty.
+- **`reporter`**, **`reporterVolume`** and **`firstPage`** hold the print citation for Rt. and RG cases ("Rt.", "2000", "1811").
+- **`court`** holds the court, **`dateDecided`** the date, **`shortTitle`** the popular name ("Finanger I", "Holship"), and **`history`** may hold the HR number of an Rt. case and the lower-court case numbers.
+
+Search the metadata first: `zotero_search_items` with `itemType: "case"`, `qmode: "fields"` and `q` set to the identifier as written in the reference or to the popular name. `fields` covers `caseName`, `docketNumber`, `history` and the other fields in one fast search. To search inside the judgment text (for a case cited only in the body, or for a quotation), repeat the search *without* `itemType` and with `qmode: "everything"` — text hits are returned as attachment items — and follow `parentItem` from `zotero_get_item`. Do not rely on the author/creator field: it is usually the court, but some items name the judges instead. Confirm with `zotero_get_item` that identifier, court and date match, and read the first page of the judgment to make sure it is the right case.
+
+Example calls for modern HR cases, older Rt. cases and RG cases, plus the non-breaking-hyphen pitfall, are in `references/zoteus-caselaw.md`. Read that file before searching.
+
+**For Norwegian case law *not* found in Zotero**, use the /lovdata-pro skill. English manuscripts give the pinpoint in English ("HR-2016-2554-P para. 77", "Rt. 2000 p. 1811 at p. 1827"); pass the reference as written to `lovdata_ref.py resolve`, which separates the pinpoint and returns it in `pinpoint`. A "para." in a modern Supreme Court judgment is its *avsnitt*. If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.

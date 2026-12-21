@@ -141,7 +141,7 @@ Available subcommands (`python3 scripts/coe.py --help` shows all):
   treaties are always found. `--refresh` forces it. If a refresh fails, stderr has a
   `COVERAGE WARNING` naming the index used: tell the user that treaties
   added after it may be missing. Signatures, ratifications and
-  declarations are always fetched live, never from the snapshot.
+  declarations are always fetched live.
 - `lookup <query>` — fuzzy-search the cached index by name or number.
 - `text <ref>` — download + extract the treaty text (PDF, or HTML
   for the few translations that rm.coe.int publishes as web pages).
@@ -293,19 +293,3 @@ Signatures:    https://www.coe.int/en/web/conventions/full-list?module=signature
 Declarations:  https://www.coe.int/en/web/conventions/full-list?module=declarations-by-treaty&numSte=NNN
 Treaty PDF:    https://rm.coe.int/<hash>     (recorded in meta.json as Lien_pdf_traite_ENG)
 ```
-
-## Extending later
-
-The skill is intentionally modular so future capabilities slot in as
-new subcommands without touching what works:
-
-- `parties <ref> [--state X]` — structured parties query against the
-  cached signatures JSON
-- `compare <ref> <state-a> <state-b>` — side-by-side reservation
-  comparison (CoE has a "compare declarations" page)
-- `partial-agreement <num>` — partial-agreements (EUR-OPA, GRECO
-  statute) at `api/AccordPartiel/GetAP`
-- `recent --since YYYY-MM-DD` — newly registered acts via
-  `api/actestraites/getRecent`
-
-Add these by extending `scripts/coe.py`.

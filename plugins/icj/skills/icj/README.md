@@ -5,7 +5,7 @@
 Three things, all rooted at icj-cij.org:
 
 1. **Case law** — ICJ contentious + advisory cases (`/list-of-all-cases`, `/pending-cases`, `/case/<N>/<section>`, `/decisions`) and PCIJ Series A/B/A/B (judgments and advisory opinions, 1922-1940). Texts and PDFs of ICJ decisions up to 16 October 2023 and of all PCIJ decisions come from Seán Fobbe's open corpora [CD-ICJ](https://doi.org/10.5281/zenodo.10030647) and [CD-PCIJ](https://doi.org/10.5281/zenodo.7051934) (CC0); only the document asked for is downloaded. Later judgment PDFs are Cloudflare-protected; Claude asks you to download them in your own browser (see `SKILL.md`).
-2. **Jurisdiction** — the seven `/index.php/...` pages: states-entitled-to-appear, states-not-members, states-not-parties, basis-of-jurisdiction, treaties, organs-agencies-authorized, declarations.
+2. **Jurisdiction** — seven pages: states-entitled-to-appear, states-not-members, states-not-parties, basis-of-jurisdiction, treaties, organs-agencies-authorized, declarations.
 3. **Article 36(2) declarations** — the verbatim text of every state's optional-clause declaration, accessible by name or ISO-2 code; supports `compare` for side-by-side reading.
 
 Pleadings and verbatim records are deliberately excluded — a separate skill is better for those.

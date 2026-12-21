@@ -131,6 +131,8 @@ with redirect_stderr(err), redirect_stdout(out):
 check("network error: exit 1", code, 1)
 check("network error: one line, no traceback",
       (err.getvalue().startswith("icj: error: GET"), "Traceback" in err.getvalue()), (True, False))
+check("network error: names the skill version, for a report",
+      err.getvalue().rstrip().endswith(f"[{_common.USER_AGENT.split()[0]}]"), True)
 
 print("pdf file names")
 R = "https://www.icj-cij.org/sites/default/files/case-related/70/"
@@ -166,6 +168,30 @@ check("kept", [k["label"] for k in kept],
       ["Judgment of 26 November 1984", "French",
        "Declaration of Intervention of the Republic of El Salvador", "French"])
 check("pleadings", len(pleadings), 5)
+
+print("no address uses /index.php/, which hangs (2026-12-21)")
+import declarations  # noqa: E402
+import jurisdiction  # noqa: E402
+urls = [cases.LIST_ALL_URL, cases.DECISIONS_URL, cases.PENDING_URL, declarations.INDEX_URL,
+        *jurisdiction.URLS.values()]
+check("urls", [u for u in urls if "index.php" in u], [])
+
+print("jurisdiction states --with-declaration")
+TABLE = ("<main><table><tr><th>State</th><th>Admission</th><th>Declaration</th></tr>"
+         "<tr><td>Afghanistan</td><td>19 November 1946</td><td></td></tr>"
+         "<tr><td>Australia</td><td>Original Member</td>"
+         "<td><a href='/declarations/au'>22 March 2002</a></td></tr></table></main>")
+_real_fetch = jurisdiction.fetch_cached
+jurisdiction.fetch_cached = lambda url, **kw: (TABLE, type("E", (), {"fetched_at": 0})(), False)
+check("all", [r["state"] for r in jurisdiction.states()["states"]], ["Afghanistan", "Australia"])
+check("filtered", [r["state"] for r in jurisdiction.states(with_declaration=True)["states"]], ["Australia"])
+jurisdiction.fetch_cached = _real_fetch
+
+print("the User-Agent carries the plugin's version and the repo link")
+_plugin = Path(__file__).resolve().parents[2] / "plugins" / "icj" / ".claude-plugin" / "plugin.json"
+_version = __import__("json").loads(_plugin.read_text(encoding="utf-8"))["version"]
+check("User-Agent", _common.USER_AGENT.startswith(
+    f"icj-skill/{_version} (+https://github.com/StianOby/claude-legal-tools)"), True)
 
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)

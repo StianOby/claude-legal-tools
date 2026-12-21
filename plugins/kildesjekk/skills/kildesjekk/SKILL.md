@@ -56,7 +56,7 @@ Verify that you have access to all the relevant tools:
 		- stortinget-historisk
 		- untc
 	
-Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 and for the hudoc fallback in §11 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) — and a manuscript without ICJ cases does not need /icj, nor one without ITLOS cases /itlos. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
+Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 and for the hudoc fallback in §11 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) — and a manuscript without ICJ cases does not need /icj, nor one without ITLOS cases /itlos. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for Storting documents before 1993–94, and for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
 
 **Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§13) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: call `device_request_folder_access` with no path first, so that they can pick it themselves. Only if that call fails, ask which folder (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder") and request exactly that one.
 
@@ -85,7 +85,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 | Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
-| stortinget-historisk (§7, printed pages to 2005) | cloud sandbox (`Bash`) |
+| stortinget-historisk (§7, Storting documents before 1993–94 and printed pages to 2005) | cloud sandbox (`Bash`) |
 | lovdata-pro, eu-agreements-treaties, browser fallbacks | browser pane |
 | lovdata-api (§6) | the **local shell** (lovdata-api's local route) |
 | norges-traktater (§12) | the **browser pane** (its `__nt` helper) |
@@ -209,7 +209,7 @@ You do not have to check them by eye. `update` validates after every save; after
 python {SKILL_DIR}/scripts/worklist.py validate Kildesjekk_<documentname>.xlsx
 ```
 
-It reports every row that breaks an invariant, and prints the status counts and the severity breakdown. Fix what it reports before carrying on; if it cannot run (no `openpyxl`, no skill directory on disk), `pip install openpyxl` — and if that fails too, say so to the user and check the invariants by eye instead.
+It reports every row that breaks an invariant, and prints the status counts and the severity breakdown. Fix what it reports before carrying on; if it cannot run (no `openpyxl`, no skill directory on disk), `pip install -c {SKILL_DIR}/scripts/requirements.txt openpyxl` (without `-c` if pip cannot install the pinned version) — and if that fails too, say so to the user and check the invariants by eye instead.
 
 Read what a clean report means and what it does not. It says the worklist is *well formed* — permitted values, no duplicate keys, colours matching the rows, Metadata adding up. It knows nothing about whether you actually opened the source or compared the quotation, and those are the rules that matter most (§3, and the "checked" column above). Never let a passing validator stand in for having done the check, and never resolve a violation by weakening a row — marking something "source unavailable" that you did read, or dropping a discrepancy you found — because that always satisfies the validator and always makes the worklist wrong.
 
@@ -245,7 +245,7 @@ In addition to the main worksheet, create a second worksheet named "Metadata" in
 `worklist.py init` fills in the Metadata sheet. Report the totals to the user, and then go through "Ask for everything at once" below before you start on §4.
 
 ## Ask for everything at once
-A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide:
+A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide. For points 2–4, first read the files of the steps they name (`references/step-05-zotero.md`, `step-13-nbno.md`, `step-11-international-courts.md`), if there are such rows:
 	1. **Connected folder:** needed if there are rows for Norwegian statutes, government documents or Norwegian books (**Local shell**, §1).
 	2. **Quick lookup in Zotero** (§5, "Finding the item"), only for the Norwegian books and the ICJ decisions after 16 October 2023: is the item there, with a PDF? Do not read or check anything yet.
 	3. **Books that are not there:** look them up with nbno's `nb_search.py` (§13), and note those that need a loan (`NB`).
@@ -354,6 +354,8 @@ What is most important is that discrepancies (errors and inaccuracies) are flagg
 If a single reference contains more than one independent discrepancy, pick the most severe one for the type of discrepancy and severity columns and describe all of them in description.
 
 ## How to run §§4–16
+**The instructions for §§5–13 are in one file per step, `references/step-NN-….md`.** When you reach a step that has rows, read its whole file first, also when you think you know the source; a step with no rows needs no file. The files are part of these instructions, and a reference to "§5" or "§12" means that step's file. If the conversation has been summarised since you read a file, read it again before you go on with that step.
+
 Proceed in the order set out in §§4–16 of the workflow: the internal cross-references first (§4, no tool needed), then the sources, tool by tool.
 
 Run the steps one after another without asking the user between them; after each step, give a short progress note (rows checked, discrepancies found) and go straight on to the next. Stop only where these instructions say so.
@@ -371,196 +373,49 @@ For each internal cross-reference, you must:
 	- mark checked = yes (or yes with a discrepancy and description as appropriate; a target that does not exist or does not say what is claimed is a "Wrong page/section/paragraph" or "Claim not supported" case).
 
 # 5) Check sources found in the Zotero library (with the zoteus MCP, the preferred tool)
-The Zotero library (zoteus MCP) may contain all types of sources, such as judgments of domestic and international courts, treaties, statutes, preparatory works, legislation, and literature. Use the Zotero library for all sources you find there, except:
-- Norwegian statutes and regulations
-- EU legislation (regulations and directives)
+Rows for any source that may be in the Zotero library: literature, judgments, treaties, preparatory works. Never Norwegian statutes and regulations (§6) or EU legislation (§9). The file explains how to find an item, read its text and establish the printed page; §§7, 8 and 12 build on it.
 
-All tools are called against the personal library; do not pass `library_type` or `library_id`.
-
-## Finding the item
-**When the manuscript gives the key** (a `zotero: KEY` line, §1), call `zotero_get_item` on it directly instead of searching, and compare the item with the note as printed. If the key is not in the library (a co-author's, or `(group N)`), search as below.
-
-Otherwise search with `zotero_search_items`, **one call at a time when the search reaches PDF text** (`qmode: "everything"`, or the default mode, which falls back to it on a miss): such searches in parallel slow each other down until they time out. Searches pinned to `qmode: "fields"` and `zotero_get_fulltext` calls can run in parallel, a few at a time. Put the most distinctive part of the reference in `q` (author surname plus a title word, a case number, a citation number). Every space-separated word in `q` must match. The default `qmode` matches title, creators and year; when that finds nothing, Zoteus automatically retries in `fields` mode (every field, tag and note, no PDF text) and then, if still empty, in `everything` mode (also the PDF text), and marks the response `broadened: true`. For an identifier (a case number, a bill's number and session) pin `qmode: "fields"`: it takes under a second, also on a miss, where `everything` takes seconds and can time out. Use `everything` only to search the PDF text on purpose. Narrow with `itemType` when the category is known (e.g. `case`, `book`, `journalArticle`, `bookSection`) and use `response_format: "detailed"` when you need to disambiguate between similar hits.
-
-Two things to know about the `itemType` filter:
-- Matches inside the PDF text are returned as the *attachment* item, not its parent. An `itemType` filter therefore hides them. When you need a hit from inside the text, search without `itemType`, then call `zotero_get_item` on the attachment key and follow its `parentItem` to the record.
-- Matches in metadata fields (e.g. "Docket number", "History") are returned as the parent item and survive the filter.
-
-Searching inside PDF text is reliable only for distinctive strings. Short tokens ("Rt.") and common words ("side") get lost, and hyphenated identifiers behave inconsistently: in testing "HR-2016-2554-P" missed the judgment while "HR 2016 2554 P" found it, whereas "LF-1998-997" worked as written. When a text search fails, retry with spaces in place of hyphens, then with a distinctive phrase of 5–8 consecutive words. Metadata searches on `caseName`, `docketNumber` and the like are not affected.
-
-For case law, the default quick search matches only the "Case name" field. The case number (e.g. C-123/17, HR-2026-123-A) is in "Docket number": search it with `qmode: "fields"`, which covers both (§8).
-
-Item types used in the library: judgments are `case`; Norwegian preparatory works are `bill` (preferred) or `report` depending on how they were entered (see §7); treaties are `statute` with "type: treaty" in the Extra field; literature is `book`, `bookSection`, `journalArticle` or `thesis`. Treaty numbers sit in `publicLawNumber` ("ETS No. 5"), in `code`/`codeNumber` ("UNTS" 1833) or, for agreements published in the Official Journal, in `code`/`codeNumber`/`pages` ("OJ 2001 L" 93 "40-47"): search them with `qmode: "fields"`.
-
-Confirm every hit with `zotero_get_item` (`item_key`, `include_children: true`). This returns the full record (all bibliographic fields) plus the child attachments and notes. Check author, title, year and edition against the reference before reading, and note the attachment keys. The answer is long: to check the bibliographic details of many items (a whole bibliography, or all `zotero:` keys), call `zotero_export` once with `format: "csv"` and the list in `item_keys`, and use `zotero_get_item` only where you need the attachments.
-
-Check too that the attachment is the document the record describes, from its first page: a record for a judgment can hold only a separate opinion, and a record for a book only one chapter.
-
-## Reading the source
-Read the text with `zotero_get_fulltext`. Passing the parent `item_key` resolves the item's best PDF (or EPUB) automatically. Useful parameters:
-- `query` — returns the passages most relevant to a phrase, each with an approximate page. This is the fastest way to locate a quotation: pass a distinctive phrase of 5–8 consecutive words from it.
-- `page_range` (e.g. `"41-43"`, 1-based PDF pages) — reads a span in full. Use it to verify a quotation verbatim in context and to read the running header.
-- `max_chars` — the default cap is 12 000 characters (maximum 100 000), which is far more than a quotation check needs. With `query`, pass `max_passages: 2` and `max_chars: 2500`; raise them only when you need more context to judge a claim.
-- `precise_pages: true` — with `query`, re-extracts the PDF so each passage carries an exact `page` instead of `pageApprox`. Try it first; the response's `pageSource` says whether you got `"exact"` pages or an estimate.
-- `outline: true` returns the PDF's table of contents only when Zoteus has its optional PDF parser installed. If it errors, skip it.
-- `zotero_pdf_images` (same `item_key`, a page span) renders pages as images. Use it for a scanned PDF whose text layer is missing or garbled — old Norwegian books typically — so the quotation can still be read off the page instead of the row being marked unavailable. It is also the quickest way to settle a printed page number the text layer does not show: one page at about 70 dpi is enough for that and cheap; use a higher resolution only to read the text. The span goes in `pages`, not `page_range`. It refuses PDFs over about 20 MB (see below).
-
-Page numbers: unless that optional parser is installed (or `precise_pages`/`page_range` re-extracted the file — `pageSource: "exact"`), every page number Zoteus reports is an estimate (`pageApprox`) derived from character counts, and the estimate drifts through a document — in testing the gap between PDF page and printed page was 5 at PDF page 30 and 3 at page 60 of the same book. Therefore:
-- Never convert an estimated page to a printed page with a fixed offset for the whole item.
-- To reach a printed pinpoint, read a small `page_range` near the expected position, find the running header or printed page number in the text, and step forward or back until the header shows the cited page. Use the printed pagination in the worklist.
-- A page whose own header is missing from the text is not a dead end: text layers often lose the header on some pages only. Read the pages on both sides (`page_range` counts PDF pages exactly) and count from the nearest headers before and after; if they disagree or there are none, look at the page with `zotero_pdf_images`. Do not fetch the source again from another tool just for the page number.
-- To verify a quotation: `query` with a distinctive phrase, note `pageApprox`, read a `page_range` around it, confirm the text verbatim, and take the printed page number from the header.
-
-PDFs larger than about 20 MB are served from Zotero's stored index rather than re-extracted; the response says so in `notice`. `page_range` and `query` still work, but `precise_pages` is skipped and `zotero_pdf_images` refuses the file, so there is no page image to look at. Scanned books are often this large. For them:
-- `page_range` is approximate here too: what comes back can be several pages off. Ask for a wider span at once (the expected page ± 4) instead of stepping one page at a time.
-- Settle the printed page from the running headers of the neighbouring pages (e.g. headers 21, 22, ?, 24 around the quotation put it on 23). A page number in the OCR text can itself be misread.
-- A difference the OCR cannot show, such as en dash against em dash or a lost diacritic, is not a "Quotation not verbatim" finding. Say in the description that it could not be checked.
-- If the page image matters and the book is on nb.no, fetch that one page through §13. Otherwise ask the user to look at the page in Zotero.
-
-If the printed page cannot be established from the copy at all, do not leave the row green: "Assessment uncertain", low, unless there is a more serious discrepancy.
-
-Note that a single Zotero item may contain multiple attachments (e.g. PDFs). `zotero_get_fulltext` selects one attachment automatically; if it does not contain what you are looking for, take the other attachment keys from the `zotero_get_item` children list and call `zotero_get_fulltext` with that attachment key as `item_key`.
-
-If you don't find any fulltext (e.g. only metadata and no attachments, or `zotero_get_fulltext` returns nothing even with `fallback: true`) when you look up an item in Zotero, leave the reference as "checked" = "no" (if the source can be found with other tools, it will then be picked up in a later step).
-
-Certain Zotero items, notably some monographs, will only have a single PDF attachment with a Table of Contents or a short excerpt, and not the full text. These can be marked as "checked" = "no" (so that they may be picked up in a later step).
-
-## Semantic search (secondary)
-`zotero_semantic_search` searches by meaning and, if the user has built a full-text index, also inside PDF bodies. Not every user has built this index, so:
-- If it reports an empty or missing index, skip it — do not start an index build (`zotero_index`).
-- Use it only after the metadata search in "Finding the item" has been tried: to find a quotation whose reference appears to be wrong (candidate for "Wrong source" or "Wrong page/section/paragraph"), or when a work you would expect to be in the library did not surface by title/creator.
-- Hits may come with only a key, snippet and score. Identify each hit with `zotero_get_item` before doing anything else with it.
-- A semantic hit is a lead, never a verification. Always open the record with `zotero_get_item` and read the passage with `zotero_get_fulltext` before filling in the worklist.
+**Read `references/step-05-zotero.md` before you check the first of these rows.**
 
 # 6) Check Norwegian statutes and regulations
-Use the /lovdata-api skill for Norwegian statutes and regulations in force: it is the only tool for current law, and it is free. It holds *only* current consolidated text, so two kinds of reference must go to the /lovdata-pro skill instead:
-- a repealed act (straffeloven 1902, the 1918 avtalelov before its amendments, an older forskrift), which lovdata-api does not have at all;
-- a provision cited as it read at a given time ("§ 5 slik den lød før lovendringen i 2015", a case decided under the old wording), which needs the historical version, not today's.
+Rows for Norwegian statutes and regulations: /lovdata-api for the law in force, /lovdata-pro for repealed acts and earlier wordings.
 
-**Grunnloven** is on lovdata.no in both bokmål and nynorsk, under the same DokID: `get` returns bokmål, `get --nn` nynorsk. Compare a quotation with the written form the manuscript quotes — fetch the nynorsk text for a nynorsk quotation — and do not flag the author's choice of form, or a difference that only reflects it, as "Quotation not verbatim".
-
-lovdata-api runs through its local route (see that skill): its first `update` downloads Lovdata's data into the local shell in about 10–20 s; later lookups in the same session are instant. Run the `get` lookups for all §6 rows in that local shell. No connected folder → stop and ask for one (see **Local shell** above); never check §6 rows from another source instead.
-
-Check the reference against the version the author cites. If the current text has changed since, the reference may still be correct for its date; flag it as "Outdated/superseded source" only if the manuscript presents the old text as current law. If there is something you cannot find with either tool, write "source unavailable" in the "checked" column. Do not search the web.
+**Read `references/step-06-norwegian-legislation.md` before you check the first of these rows.**
 
 # 7) Check Norwegian preparatory works
-Norwegian preparatory works (Ot.prp., Prop. L/S, St.prp., St.meld., NOU, Innst.) are stored in Zotero without the citation number in the title field — the title is the document's own title (e.g. "Om lov om styrking av menneskerettighetenes stilling i norsk rett (menneskerettsloven)"). Two storage models occur, and a library may contain both:
-- **`bill` items** (the preferred model): series in `code` ("Ot.prp. nr.", "Prop.", "NOU", "Innst."; spelling varies), number in `billNumber` ("3", "71 L", "521 L"), session in `session` ("1998–1999", "2024–2025"; older items: `codeVolume`, "1998-99"; empty for NOUs), the document date in `date`, and the ministry, committee or *utvalg* as sponsor.
-- **`report` items** (older entries): series in `seriesTitle` ("Ot.prp.", "Norges Offentlige Utredninger"), document number in `reportNumber` ("3", "18"), kind in `reportType` ("Proposisjon", "NOU"), session in `date` ("1998-99"), and the ministry, committee or *utvalg* as creator.
+Rows for Norwegian preparatory works and other Storting and government documents: Zotero first, then /stortinget, /regjeringen, /stortinget-historisk or /lovdata-pro, as the file says.
 
-Lookup recipe:
-1. `zotero_search_items` with `itemType: "bill || report"`, `qmode: "fields"` and `q` = series, number and session, **each in double quotes**, as `code`, `billNumber` and `session` hold them: `"Ot.prp." "3" "1998–1999"`, `"Prop." "71 L" "2024–2025"`; an NOU: `"NOU" "8" "2022"`. `fields` searches every field but not the PDF text, so each search takes under a second (Cowork test 2026-12-06); the default mode never reaches the number. The session written out in full matches; a short one ("1998-99") never does. If that finds nothing, drop the series (older items spell it differently: "Ot.prop. nr."), then search the number alone in double quotes (`"3"`; older items: the session short or in `codeVolume`, `report` items), then one year of the session (`"1999"` for 1998–99), plus a distinctive word from the title when the reference gives one.
-2. Call `zotero_get_item` on each candidate: the search result lists only key, type, title, creators and date, even with `response_format: "detailed"`, so the series, number and session fields are visible nowhere else. Confirm that they reproduce the cited number in whichever model applies. Match loosely: series spellings differ ("Ot.prp. nr." and "Ot.prop. nr." both occur), numbers may carry an "L"/"S" suffix, and sessions may be written "1998-99", "1998-1999" or "1998–1999".
-3. Verify by reading the first page (`zotero_get_fulltext` with `page_range: "1-1"`) that the document carries the cited number before treating the source as found in Zotero. The typeset cover often drops the punctuation ("Ot prp nr 3 (1998-99)"), so compare the numbers, not the exact string.
-
-Worked examples for both models, covering Ot.prp./Prop./St.prp., NOU and Innst., plus the fallback when the number is too common, are in `references/zoteus-prepworks.md`. Read that file before searching.
-
-**For Norwegian preparatory works *not* found in Zotero**, split by who published them:
-
-- **Storting documents** (Innst., Innst. S./O., Budsjett-innst., Lovvedtak, Besl. O., Dok. 8 and Dok. 12, the Dokument series, Innberetning, Stortingstidende/referater, stortingsvedtak, written questions and answers in Dokument 15 and interpellations), 1993–94 onwards: use the /stortinget skill. It gives the authentic text from stortinget.no and the printed pages from the PDF.
-	- **Pinpoint:** `get REF --page N` gives the printed page N (`[s. N]`); check that the quotation and the claim are on that page. To find the page of a quotation with no pinpoint or a wrong one, use `get REF --page 1-999` and search it. *S.tid.* pages: `stid --session S --page N`. Written questions (*Dokument nr. 15:N (session)*) are cited by number and have no page: `get REF`.
-	- **Verbatim and emphasis:** compare the quotation with the web text (`get REF`, which keeps italics and bold), not the `--page` text: PDF text has no emphasis and keeps line-end hyphens and running heads. Words broken at a line end count as joined.
-	- **No printed pages on stortinget.no** (the header says `pages: none on stortinget.no`, or `NOTE: … PDF page numbers`): take the page from /lovdata-pro, whose text marks Lovdata's pages as "Side N"; keep checking the wording against stortinget's text. If Lovdata has no page markers either, a cited page cannot be verified: do not leave the row green, but set discrepancy = yes, type "Assessment uncertain", severity low, and say so in the description (a more serious discrepancy in the same row keeps its own type and severity).
-	- Without /stortinget (not installed), or for Storting documents before 1993–94, use /lovdata-pro.
-- **Government documents** (NOU, Prop., Ot.prp., St.prp., St.meld., Meld. St., rundskriv): use the /regjeringen skill, the first stop since a comparison with /lovdata-pro (2026-12-01). It runs in the **local shell** (see **Local shell** above): set up its run directory once and reuse it for every row; one `doc`, `text` or `pages` call per reference, never a sweep of the site (its script stops at a cap, exit 4). If the user declined a connected folder, check these rows in /lovdata-pro instead ("Side N" markers for pages; Lovdata lacks Meld. St.: those rows are "source unavailable"), and say so in the description.
-	- **The document:** `doc REF` gives the title, the ministry as named at the time, the date, the files and the contents. Check the manuscript's title and ministry against it. A NOTE that a Prop. letter differs ("Prop. 70 (2023–2024) is Prop. 70 LS, not S") means the manuscript's letter is wrong: "Citation format error", with the right letter in the description. **Prop. 1 S / St.prp. nr. 1** is one document per ministry (exit 3): take the ministry the manuscript names; if it names none, check the passage in the likely one and flag "Ambiguous reference", saying which ministry's volume holds the passage.
-	- **Verbatim and emphasis:** compare the quotation with the reading view (`text REF --section N` or `--ch N`, which keeps italics and footnote markers), not the PDF text.
-	- **Pinpoint:** `pages REF N` gives printed page N (`[s. N]`) from the official PDF; check that the quotation and the claim are on that page. To find the page of a quotation with no pinpoint or a wrong one, `pages REF 1-999` gives the whole PDF text (a long one goes to a file in the run directory, and the command says where); search it for single words (line ends and hyphens break phrases).
-	- **Rundskriv:** check a cited date against the date the rundskriv itself carries ("date in the rundskriv itself" in the header), not regjeringen.no's web date ("date:"). A cited date that matches only the web date is a "Citation format error"; give the rundskriv's own date in the description.
-	- **Notes the script prints:** a quotation from a "Foreløpig utgave" (preliminary edition) or a passage a correction letter (rettebrev) changes: check the final text or the rettebrev (`pages REF N --file M`) and say in the description which version the manuscript follows. "No text layer (a scan)": the wording cannot be checked there; take it from /lovdata-pro or /stortinget-historisk as below, or mark "source unavailable".
-	- **No PDF on regjeringen.no** (about 1996–2000; `doc` says so) or a document regjeringen.no does not have (bills before about 1995–96): take the text or the page from /lovdata-pro ("Side N" markers), or the printed page from /stortinget-historisk (scans to 2005).
-	- A law's list of preparatory works: /lovdata-pro. Without /regjeringen (not installed): /lovdata-pro for all of these. stortinget only links them.
-
-If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
+**Read `references/step-07-preparatory-works.md` before you check the first of these rows.**
 
 # 8) Check Norwegian case law
-Norwegian court judgments are stored in Zotero as item type `case` with this pattern:
-- **`caseName`** (shown as the title) holds the identifier and, in parentheses, the popular name or the parties: "HR-2016-2554-P (Holship Norge mot Norges Transportarbeiderforbund)", "Rt. 2000 s. 1811 (Finanger I)", "RG 1966 s. 1", "LG-2008-135938 (Tomt i LNF-område)". Some items, especially unpublished lower-court decisions, carry only the party names.
-- **`docketNumber`** holds the case number: modern cases as `HR-YYYY-NNNN-X` or `LG-YYYY-NNNNNN`; older Supreme Court cases as the court's own number ("Sak nr. 55/1999"). May be empty.
-- **`reporter`**, **`reporterVolume`** and **`firstPage`** hold the print citation for Rt. and RG cases ("Rt.", "2000", "1811").
-- **`court`** holds the court, **`dateDecided`** the date, **`shortTitle`** the popular name ("Finanger I", "Holship"), and **`history`** may hold the HR number of an Rt. case and the lower-court case numbers.
+Rows for Norwegian court decisions: Zotero first, then /lovdata-pro.
 
-Search the metadata first: `zotero_search_items` with `itemType: "case"`, `qmode: "fields"` and `q` set to the identifier as written in the reference or to the popular name. `fields` covers `caseName`, `docketNumber`, `history` and the other fields in one fast search. To search inside the judgment text (for a case cited only in the body, or for a quotation), repeat the search *without* `itemType` and with `qmode: "everything"` — text hits are returned as attachment items — and follow `parentItem` from `zotero_get_item`. Do not rely on the author/creator field: it is usually the court, but some items name the judges instead. Confirm with `zotero_get_item` that identifier, court and date match, and read the first page of the judgment to make sure it is the right case.
-
-Example calls for modern HR cases, older Rt. cases and RG cases, plus the non-breaking-hyphen pitfall, are in `references/zoteus-caselaw.md`. Read that file before searching.
-
-**For Norwegian case law *not* found in Zotero**, use the /lovdata-pro skill. English manuscripts give the pinpoint in English ("HR-2016-2554-P para. 77", "Rt. 2000 p. 1811 at p. 1827"); pass the reference as written to `lovdata_ref.py resolve`, which separates the pinpoint and returns it in `pinpoint`. A "para." in a modern Supreme Court judgment is its *avsnitt*. If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
+**Read `references/step-08-norwegian-case-law.md` before you check the first of these rows.**
 
 # 9) Check EU legal sources
-Use the /eurlex skill — a guide to the eurlex MCP tools (case number/ECLI to CELEX, paging long judgments by paragraph offset, consolidated versions) — for all EU legislation (regulations, directives, decisions: never from Zotero, see §5) and for EU case law that was not found in Zotero. When the reference is to an act as it stood on a date, or to an article since amended, check the version the author cites (see "Consolidated versions" in /eurlex; if you cannot read that version, say so in the row); a reference that is only right for the current text is a "Outdated/superseded source" or "Wrong page/section/paragraph" case, not a match.
+Rows for EU legislation, EU case law not found in Zotero, and the text of agreements concluded by the EU: /eurlex.
 
-`eurlex_search` times out intermittently, whatever the query. A timeout is not an answer: retry it, and if it times out again reword the query (drop a term, search the party name rather than the case nickname) before concluding anything. Never write "source unavailable" on the strength of a search that timed out — that rule is for sources the tools genuinely do not hold.
-
-The *text* of an international agreement concluded by the EU (EEA, Schengen association, aviation, trade agreements and the like) is also read here, from the OJ (CELEX sector 2, `2yyyyAmmdd(nn)`). Claims about the *status* of such an agreement — who has signed, notified or ratified, entry into force, provisional application, declarations — are checked in §12 with /eu-agreements-treaties, which also supplies the OJ reference when the manuscript gives none.
-
-EEA Joint Committee Decisions and EEA-specific claims are left for §10.
-
-If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
+**Read `references/step-09-eu-sources.md` before you check the first of these rows.**
 
 # 10) Check EEA status and EEA texts
-Use the /eea-lex skill only for what EUR-Lex does not hold; the text of EU acts, and of Joint Committee Decisions (JCDs) published in the OJ, is checked with /eurlex (§9). That leaves:
-	- whether an act is part of the EEA Agreement, and at which stage;
-	- EEA dates: JCD adoption, confirmed entry into force in the EEA, Art. 103 fulfilment, EEA compliance date. An EEA date that matches only the EU date is "Claim not supported", high;
-	- JCDs: start each with `jcd`. In the OJ → check it with /eurlex under the CELEX it gives; not yet → against EFTA's PDF, and an OJ reference cited for it is a "Citation format error";
-	- pointers into the annexes and protocols. A point since renumbered or deleted is "Outdated/superseded source" only if the manuscript presents it as current;
-	- claims that a JCD awaits constitutional requirements (Stortinget's consent decision itself is a preparatory work: §7);
-	- the Norwegian or Icelandic wording of an EU act, unless the manuscript quotes it as a Norwegian lov or forskrift (§6). In EFTA's consolidated translation, a difference that a later correction explains is "Assessment uncertain", low;
-	- EEA Supplement references.
+Rows on EEA incorporation, EEA dates, Joint Committee Decisions, annexes and protocols, and Norwegian or Icelandic wording of EU acts: /eea-lex.
 
-Which source counts for each is in the eea-lex skill ("Checking a claim or quotation"). In the description column, name the EFTA source and its date (factsheet accessed, JCD list report date, annex version date, Art. 103 report date, translation copy). A `BLOCKED` challenge is not a missing source: use the skill's browser route. If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
+**Read `references/step-10-eea.md` before you check the first of these rows.**
 
 # 11) Check case law from international courts
-For case law not found in Zotero, use the skill for the court. (CJEU and General Court cases are in §9.)
+Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, and ITLOS, when not found in Zotero.
 
-| Court | Skill | Note |
-|---|---|---|
-| EFTA Court | /efta-court | |
-| ECtHR | /hudoc | A Cloudflare challenge is not a missing source: switch to the skill's built-in-browser fallback, and never mark a row "source unavailable" because of a challenge |
-| ICJ and PCIJ | /icj | The skill fetches decisions up to 16 October 2023, and all PCIJ decisions, without a browser; for later ones the user has to download the PDFs. Ask once, for all ICJ rows together |
-| ITLOS | /itlos | Awards of Annex VII tribunals (*Arctic Sunrise*, *South China Sea*) are not ITLOS decisions, and the skill does not have them |
-
-For every court:
-	- A case can have several decisions (jurisdiction or preliminary objections, provisional measures, merits, just satisfaction, Chamber and Grand Chamber). Check the one cited, by its date.
-	- A decision attributed to the wrong court or tribunal (an Annex VII award cited as an ITLOS decision) is "Wrong source", normally high, with checked = yes, when the named court's own list of decisions shows that it gave no such decision. Say in the description what that court did decide, which body gave the decision, and that the decision itself was not read.
-	- Check quotations and pinpoints against the decision itself, not against a summary, press release or digest. If only a summary can be read, the row is "source unavailable"; say so in the description.
-	- In a scanned decision, a mismatch that could be an OCR error is not a "Quotation not verbatim" finding until you have looked at the page.
-	- If the decision is the right one but its report reference (*I.C.J. Reports*, *ITLOS Reports*, *EFTA Ct. Rep.*, *ECHR*/*Reports*) cannot be confirmed, do not leave the row green: set discrepancy = yes, type "Assessment uncertain", severity low, and say in the description what was confirmed and what was not. If the source shows that the reference is wrong, it is an ordinary discrepancy.
-	- If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
+**Read `references/step-11-international-courts.md` before you check the first of these rows.**
 
 # 12) Check treaties
-Treaties found in Zotero (`statute` items, see §5) were handled there. For the rest, pick the appropriate tool from the list below — do not run them in a fixed order:
-	- /ets for Council of Europe treaties: anything cited with an ETS/CETS number or a CoE name (ECHR and its protocols, the Social Charter, the Istanbul, Lanzarote, Budapest and Oviedo conventions, Convention 108). Authentic English and French texts, explanatory reports, signatures, ratifications and reservations per state.
-	- /untc for treaties registered with the UN: the UN Charter, the 1966 Covenants, CEDAW, CRC, CAT, the Vienna Convention on the Law of Treaties, UNCLOS, the Rome Statute, the Geneva Conventions and, in principle, any treaty cited with a UNTS volume/page. Authentic texts and status (parties, reservations, entry into force). A status claim is only as current as the UN's status document: give its `status_date` (not today's date) in the description column, and when the claim turns on a recent ratification, withdrawal or reservation, run `status <ref> --force` first. For a treaty with another depositary (NATO, the Geneva Conventions, the Chicago Convention) /untc has no status, but its UNTS text is usually the best English/French text to check a quotation against: whenever a reference cites the UN Treaty Series by volume and page (e.g. "34 UNTS 243" = volume 34, page 243), run `text --vol <volume> --page <page>` and compare, even if the quotation was already checked elsewhere. If `text` returns a `warning` about short pages, re-run with `--from-volume` before concluding that words are missing.
-	- /norges-traktater for what is specific to Norway: the Norwegian text of a treaty, Norway's signature/ratification/entry-into-force dates, reservations and Stortinget consent, and bilateral or regional agreements with no EU party (Nordic conventions, boundary agreements) that neither the UN nor the CoE database indexes well. The Norwegian text is also what to check when the manuscript quotes a treaty in Norwegian. For agreements between the EU and Norway it is the primary register when the manuscript is in Norwegian (see "Two sides of an EU agreement" below).
-	- /eu-agreements-treaties (the Council of the EU Treaties Office database; needs the built-in browser) for agreements concluded by or with the EU, EC, EEC, Euratom or the member states — the EEA Agreement and its related agreements, Schengen and Dublin association, aviation, fisheries, trade and cooperation agreements with third countries. For agreements between the EU and Norway it is the primary register when the manuscript is in English or another non-Norwegian language (see "Two sides of an EU agreement" below). Use it for:
-		(a) references that cite the database itself (a `consilium.europa.eu/…/treaties-agreements` URL or a 7-digit Consilium ID) — `detail(id)`;
-		(b) claims about the *EU side* of an agreement: signature, ratification or notification by the EU or a member state, entry into force for the EU, provisional application, declarations and reservations — `detail(id)`, `declaration(id, code)`;
-		(c) treaties cited by an OJ reference (OJ L …; CELEX `2yyyyAmmdd(nn)`), which this database is likely to hold: locate the record with `find()` on the title words, confirm through `detail().oj_references` that the OJ reference is the one cited, then read the text with /eurlex (§9). If the manuscript gives only the OJ reference and no title, open the OJ act with /eurlex first and `find()` on its formal title;
-		(d) as a fallback when /untc, /ets and /norges-traktater return nothing and the treaty appears to be one concluded by or with the EU.
-		The database holds no treaty text: for the English or other-language text follow the `eurlex_hint` that `detail()` returns and use /eurlex; for the Norwegian text use /norges-traktater. In the description column, give the Consilium ID and the date of access for every status claim verified here — the ratification tables change.
-	- The Norwegian *and* English texts of the ECHR, the two 1966 Covenants, CEDAW, CRC and CRPD are free on lovdata.no as appendices to menneskerettsloven (`NL/lov/1999-05-21-30`, sections `emkn`/`emke`, `spn`, `oskn`, `kdkn`, `bkn`, `crpdn`); fetch them with /lovdata-api. A section holds the convention only: protocols are separate sections (`emkn/p1`, `emkn/p4` …), and a single article is fetched as `emkn/a8` or `emkn/p1/a1` — the norges-traktater skill points there itself for these conventions.
+Rows for treaties not found in Zotero, and for the status of a treaty: /ets, /untc, /norges-traktater or /eu-agreements-treaties.
 
-Check the text against the authentic language the manuscript quotes: a Norwegian quotation against the Norwegian text, an English one against the English. Note, however, that only very few treaties are *authentic* in Norwegian. Where a treaty appears in more than one database, one confirmed source is enough. If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
-
-**Two sides of an EU agreement.** Agreements between the EU and Norway appear in both /norges-traktater and /eu-agreements-treaties; the two registers do not always agree on dates, and each is authoritative only for its own side. Which register is *primary* for such an agreement depends on the language of the manuscript: Norwegian manuscript → /norges-traktater; English or any other language → /eu-agreements-treaties. Then:
-	- A claim that says which side it concerns is checked against that side's register regardless of language: the EU's or a member state's signature, notification, ratification, entry into force or provisional application → /eu-agreements-treaties; Norway's signature, ratification, entry into force, reservations or Stortinget consent → /norges-traktater.
-	- A claim that does not say which side it concerns (e.g. "the agreement entered into force on 1 May 2010") is checked against the primary register first. If it agrees, it is a match; do not consult the other register. If it disagrees, consult the other register before flagging: if the other register agrees, set discrepancy = yes, type "Assessment uncertain", severity low, and give both dates with their sources in the description so the author can specify which side is meant; if neither register agrees, treat it as an ordinary discrepancy ("Claim not supported" or "Citation format error", usually high) and give the primary register's date.
-	- The link/reference column names the register actually used; when both were consulted, list both.
-
-Follow the skill's own rules when you read the Council database: empty cells in the ratification table inherit the agreement-level date (`*_inherited: true`) — report the inherited date as such, never as "not ratified"; the 7-digit ID does not encode the year, so never derive a year from it; and one record can bundle several instruments, so match against the manuscript by title, not by count.
+**Read `references/step-12-treaties.md` before you check the first of these rows.**
 
 # 13) Check books at Nasjonalbiblioteket (nb.no)
-For Norwegian books not found in Zotero, use the /nbno skill to look for them at Nasjonalbiblioteket. Do the same for other books it is likely to hold, above all older Danish ones. These are the "Norwegian books" of §§1–2 too. In short:
-1. Find the item from the reference with nbno's `scripts/nb_search.py "<surname> <title word>" --year <year>` (open catalogue, no login). These are the *nbno* skill's scripts, not this one's: run them from nbno's own base directory, as that skill's instructions spell out (resolve it as the nbno skill describes) — a bare `scripts/…` path resolves against the working directory and will not be found. Take the hit whose year matches the reference — the same title with another year is another edition or another printing ("opplag") of the same one, and a title beginning "Utdrag av …" is an excerpt. Never check against another edition than the one cited. Before you report a year as wrong, look at the title page and its verso (`--title-page`): a year that is only a later printing of the same edition is not a wrong year.
-2. Read the access class the search prints. `EVERYWHERE` is free; `NORWAY` (Bokhylla) needs a Norwegian IP — run nbno's `scripts/geo_check.py` if in doubt (its `route:` line sends Bokhylla/`NB` items through nbno's local route — that is the normal path, not a blocked source); `NB` (legal deposit) needs a digital loan, which the user takes at nb.no in their own browser and confirms to you (nbno's Step 2). If the item cannot be read with the access you have, tell the user what it would take before marking the row "source unavailable".
-3. Fetch only the pages you need: `--pages A-B` for the cited printed pages, and `--title-page` for the title page and its verso when the edition, year or publisher has to be checked. Both go by nb.no's own page numbers, so there is no offset to find first; heed the `[pages]` line. Use the printed pagination in the worklist.
-4. **Read them** with nbno's `scripts/nb_pages.py` (its Step 3). It writes one text file with every page under its printed number (`=== printed p. 27 … ===`) and the page images beside it; `cat` the text in the shell that ran it (on the local route, the local shell).
+Rows for Norwegian books, and older Danish ones, not found in Zotero: /nbno.
 
-   OCR text is good enough to find a passage and check its wording, but it can misread characters: a mismatch that could be an OCR error (ligatures, `rn`/`m`, lost diacritics, hyphenation) is not a "Quotation not verbatim" finding on its own. Settle it on the page image (nbno's `SKILL.md` says how, also on the local route); if you cannot, note it in the description and, if it matters, ask the user to look at that page on nb.no.
-
-   A match with OCR text can also be wrong: an author who copied the quotation from OCR text copied its errors too. For old or unusual spelling, compare the quotation with the page image even when the OCR text agrees.
-
-If there is something you cannot find, write "source unavailable" in the "checked" column. Do not search the web.
+**Read `references/step-13-nbno.md` before you check the first of these rows.**
 
 # 14) Sources not found with the tools
 If you are unable to find a source after having gone through all the steps above (and used all the tools), enter "source unavailable" in the "checked" column. This applies in particular to non-Norwegian books (unless nb.no has them, §13), journal articles, working papers, and other literature where Zotero is the only available tool: if the item is not in Zotero, mark it "source unavailable". **Do not be afraid to do this – it is *very important* that you only check against *original sources* using *only* the tools defined above.**
