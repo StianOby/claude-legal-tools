@@ -27,6 +27,8 @@ python3 scripts/pca.py search historic rights --excerpts 2
   groups of cases, and the script stops at 40 documents an hour.
 - The PCA lists a case only when the parties allow it, and many listed cases
   have no published documents. A case that is missing may still exist.
+- The PCA's document search is sometimes out of order. Claude then says so, and
+  can search the documents of a case one at a time instead.
 - The search finds exact words only: accents count, and singular and plural are
   different words.
 - If the site refuses the script, download the PDF yourself and give it to

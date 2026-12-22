@@ -65,7 +65,8 @@ Volumes are Roman or Arabic numerals.
 - **`para <V> <page> <55 | 55-58 | 55,60>`**: numbered paragraphs of the award or
   opinion that begins on that page. A file can hold an award and a dissent that
   both start from para. 1, so give the first page of the one you mean.
-- **`grep <V> <page> <phrase>`**: passages with a phrase in one award.
+- **`grep <V> <page> <phrase>`** `[--limit N]`: passages with a phrase in one award, or in the
+  opinion that begins on that page. It shows 10, one per paragraph or page.
 - **`status`**: the cache. Contents pages are kept a day; `--refresh` fetches again.
 
 When several awards share a page, the CLI lists them; choose with `--pick N`.

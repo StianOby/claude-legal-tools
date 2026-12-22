@@ -52,8 +52,9 @@ script stops at 40 documents an hour. Never work around that, or around a
 | "Para. 278 of the South China Sea award" | `para 2013-19 278 --doc N` for the award of 12 July 2016 |
 | "PCA awards on historic rights" | `search historic rights --excerpts`, then `para` for each award you rely on |
 | "What did Italy argue in *Enrica Lexie*?" | `case 2015-28 --docs written`, then `get`/`para` with `--doc N` |
+| "Where does the award speak of due regard?" | `grep 2011-03 due regard`, then `para` |
 | "The procedural order on transparency" | `case N --docs procedural`, or `search transparency --case N --type procedural` |
-| "Pending inter-state cases" | `cases --pending --type inter-state` |
+| "Pending inter-state cases" | `cases --pending --type inter-state`; conciliations are on the list too, so say which they are, and give the date you looked |
 | "Who were the arbitrators?" / "Who was counsel?" | `case N` / `case N --full` |
 | "The Annex VII arbitrations" | `search Annex VII`, and `case` for each candidate: the case list has no treaty filter |
 | The user has the PDF | `get --file award.pdf`, `para --file award.pdf 55-58` |
@@ -72,7 +73,12 @@ script stops at 40 documents an hour. Never work around that, or around a
   `--match` looks in title, date and language.
 - **`para <case> <55 | 55-58 | 55,60>`**, same options: the paragraphs with
   their PDF page and printed page. Some tribunals number by chapter: `para
-  2009-23 7.12`, one at a time.
+  2009-23 7.12`, one at a time. A printed page in quotation marks ("Part VII –
+  Page 3") is the page's own label, in a document whose page numbers start again
+  in each part: cite it whole.
+- **`grep <case> <phrase>`**, same options and `[--limit N]`: the passages with a
+  phrase in one document, also across line breaks, with paragraph and page. `[under:
+  ...]` is the nearest heading above, guessed from the layout.
 - **`page <case> <40-42>`**, same options: pages counted as in the PDF, at most 20.
   For documents without numbered paragraphs (older awards, transcripts).
 - **`search <phrase>`** `[--type T] [--all-docs] [--case C] [--since YEAR]
@@ -103,6 +109,11 @@ It sends the query to the PCA's own document search.
 - **Only awards and other decisions are listed by default**, with the count for
   the other types. Pleadings and transcripts state a party's view, not the
   tribunal's.
+- **`SEARCH FAILED` is not "no hits".** The PCA's search is sometimes out of
+  order, for every query (as in December 2026). Tell the user, and do not repeat it at once.
+  Then offer a sample: `cases` for candidates by party, awards the user or the
+  literature names, and `grep` in each. Say that it is a sample of the documents you
+  opened, name them, and say which candidates come from memory.
 - `--excerpts` opens the first 5 documents (at most 10), and they count towards
   the hourly limit. Leave it out when a list is enough.
 - **"No hits" is not proof** that no tribunal has said it: only what the PCA has

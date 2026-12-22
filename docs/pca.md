@@ -42,6 +42,12 @@ no challenge, poppler 24.02).
   Accents do (`"competence du tribunal"` 0, `"compétence du tribunal"` 31), and
   so does the apostrophe (`Tribunal's jurisdiction`: 6 with `'`, 334 with `’`).
   No word forms (`"low-tide elevation"` 21, `"low-tide elevations"` 35).
+- **The search breaks down silently** (2026-12-22, a few hours after it worked): every query,
+  even `tribunal`, got 200 with an empty list after 120-125 s, from the cloud
+  and from a residential IP. It normally answers in about 5 s. So the script gives up
+  after 60 s, treats an empty answer after 30 s as a failure, and tests any other
+  empty answer with a phrase that must be found (`CONTROL`). Never raise the timeout
+  above 120 s: the error would become a false "no hits".
 - **`sendAttach`** gives the honest User-Agent the PDF (*Arctic Sunrise*,
   merits: 200, 861 KB, text layer, numbered paragraphs).
 - **Terms of use:** the content is under the PCA's copyright and may not be
@@ -112,6 +118,9 @@ itlos.py (cache, paragraph finder, page marks).
 | `para <case> <55-58> [--doc N] [--file PDF]` | numbered paragraphs with their page |
 | `search "<phrase>"` `[--type T] [--case C] [--limit N]` | the site's own full-text search, sent as its form sends it; awards and decisions first, the total always shown |
 
+- **`grep`** searches one document and shows the nearest heading above each
+  passage, a guess from the layout, to help tell the tribunal's view from a
+  party's. Added in 0.2.0, also as the way to work while the search is down.
 - **Case number is the key** (`2013-19`, also "PCA Case No. 2013-19").
 - **Searches are sent as a phrase:** the script adds the quotation marks, since
   the shell eats those Claude types, and prints what it sent. `--any` leaves them
