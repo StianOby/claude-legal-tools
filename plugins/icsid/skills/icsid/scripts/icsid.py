@@ -38,7 +38,7 @@ CASE = "/cases/case-database/case-detail?CaseNo="
 TABLES = "/cases/content/tables-of-decisions/"
 FILES = "icsidfiles.worldbank.org"
 PROBE = f"https://{FILES}/icsid/ICSIDBLOBS/OnlineAwards/C13/DC1270_En.pdf"  # 62 KB; the host's root gives 403
-USER_AGENT = "icsid-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "icsid-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 GAP = 0.5
 BULK_LIMIT, BULK_PAUSE = 60, 2.0  # more PDFs than this in an hour needs the user's word (--bulk)
@@ -77,7 +77,9 @@ def cache_dir() -> Path:
     else:
         p = Path.home() / ".cache" / "icsid"
     p.mkdir(parents=True, exist_ok=True)
-    return p
+    # Python from the Microsoft Store redirects AppData: other programs
+    # (pdftotext) find the files only under the real path.
+    return Path(os.path.realpath(p))
 
 
 def _write(p: Path, data: bytes) -> None:
