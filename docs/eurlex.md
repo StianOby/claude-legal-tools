@@ -15,7 +15,18 @@ routing to the other skills, full-text search, and the traps below.
 
 ## Traps, as tested on 2.5.4 (2026-12-21)
 
-None open. One behaviour stays in SKILL.md because it is the source, not the
+One open, found and reported 2026-12-22,
+[#126](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/126): `eurlex_fetch` and
+`eurlex_structure` answer "Document not found" for every CELEX with a
+parenthesis suffix (`52016XC0719(05)`, `52022XC0629(04)`, `52016AG0006(01)`).
+`cellarDocumentUrl` (`services/identifiers.ts`) uses `encodeURIComponent`, which
+leaves `(` and `)` alone, and Cellar answers 404 unless they are sent as `%28` and
+`%29`. With that one line patched in a scratch copy, five of five tested documents
+with an XHTML text were fetched. `eurlex_metadata` and `eurlex_sparql`
+are not affected. When it is fixed, remove the first bullet under "When
+something is missing" in SKILL.md and the paragraph in the skill's README.
+
+Another behaviour stays in SKILL.md because it is the source, not the
 server: the oldest judgments have unnumbered grounds, so their outline is empty
 (Van Gend en Loos, 61962CJ0026: only the summary points carry numbers; checked
 in the 2.5.3 plain text, outline still empty on 2.5.4).
@@ -98,6 +109,33 @@ the date filter, and the largest known set is about 2,200 rulings. Treaty
 and Charter articles stay on the SPARQL query: `provision` takes one
 `related_celex`, and their cases are spread over four editions, tagged from
 the paragraph down.
+
+## Preparatory works and Commission guidelines (1.5.0, 2026-12-22)
+
+The server fetches sector 5 documents, but its tools do not lead to them:
+`eurlex_citations` has no relation from an act to its proposal, and
+`eurlex_search` has no filter for these types (its `any` search timed out).
+Hence three SPARQL queries in SKILL.md. Measured 2026-12-22:
+
+- **Act to proposal:** `cdm:resource_legal_adopts_resource_legal`. Of the
+  regulations and directives of Parliament and Council, 815 of 821 have it (all
+  acts from 1995, 1998, 2001, 2004, 2007, 2010, 2013, 2016, 2019, 2022, 2024 and
+  2026). `work_part_of_dossier` alone is not enough: in 16 well-known acts it
+  gave the documents for two (AI Act, Data Act). It stays in the query
+  because it adds a few, such as the ECB opinion on the AI Act.
+- **Proposal to the rest:** the opinion relations, `influences`, `related_to`
+  and `amends`, all pointing at the proposal. The query gave 3 to 9 documents for
+  each of the 16 acts, in 0.1-0.3 s. `work_cites_work` is left out: it
+  brings in unrelated documents (76 rows for the AI Act, against 9).
+- **Guidelines by link:** `based_on` / `related_to`, limited to `XC` and `DC`:
+  precise, but not complete (nothing for Directive 2004/38, whose guidance is
+  52009DC0313 and 52023XC01392). `work_cites_work` is mostly noise there.
+  A `VALUES` for the relation, together with one for the document type, gave 0
+  rows for every act; the `UNION` works.
+- **Guidelines by title:** filtering on `cdm:resource_legal_type` makes the
+  title scan feasible (1.4-11 s).
+- **No XHTML or HTML** for some old proposals (51992PC0422).
+- **EDPB guidelines:** no document with the EDPB as author was found in Cellar.
 
 ## Full-text search of case law (1.3.0, 2026-11-24)
 

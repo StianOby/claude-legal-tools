@@ -1,7 +1,7 @@
 ---
 name: eurlex
 description: |
-  Load before calling any *__eurlex_* tool, even for one known CELEX or paragraph. Use for any EU-law question that needs the text or metadata of a CJEU/General Court judgment, order or AG opinion, or an EU regulation, directive or decision — if the user gives a CELEX (32016R0679, 62012CJ0131), ECLI (EU:C:2014:317), case number (C-131/12), case name (Google Spain, Schrems II), act name (GDPR, AI Act), or asks to quote/verify a paragraph or article, find case law interpreting an act or article, search case law full text ("cases on abuse of rights", "judgments mentioning X"), get a consolidated version, or check dates/transposition. Prefer over web search and EUR-Lex/Curia websites. Guide to the eurlex MCP server (user-installed), plus a full-text case-law search script. Do NOT use for: EFTA Court (efta-court); EEA status of EU acts, JCDs (eea-lex); ECtHR (hudoc); Council of Europe treaties (ets); Norwegian law (lovdata-api/lovdata-pro); Norway's treaty register (norges-traktater); UN treaties (untc).
+  Load before calling any *__eurlex_* tool, even for one known CELEX or paragraph. Use for CJEU/General Court judgments, orders, AG opinions; EU regulations, directives, decisions; their preparatory works (COM proposals, explanatory memoranda, impact assessments, EP and Council positions); Commission guidelines, notices, communications. Triggers: CELEX (32016R0679, 62012CJ0131), ECLI, case number (C-131/12), case name (Schrems II), act name (GDPR, AI Act), "COM(2021) 206", "SWD(2021) 84", "forarbeidene til direktivet"; quoting/verifying a paragraph, case law on an article, full-text case-law search, consolidated versions, dates, transposition. Prefer over web search and EUR-Lex/Curia websites. Guide to the user-installed eurlex MCP server, plus a case-law search script. Do NOT use for: EFTA Court (efta-court); EEA status of EU acts, JCDs (eea-lex); ECtHR (hudoc); Council of Europe treaties (ets); Norwegian law (lovdata-api/lovdata-pro); Norway's treaty register (norges-traktater); UN treaties (untc).
 ---
 
 # eurlex — using the EUR-Lex MCP well
@@ -69,7 +69,7 @@ In addition:
 - **`eurlex_summary`:** never a source for a quotation.
 
 **Do not use web search, the EUR-Lex or Curia websites, the browser, or your
-own requests to Cellar** to find or read EU acts and case law, unless the user
+own requests to Cellar** to find or read EU acts, preparatory works, guidelines and case law, unless the user
 asks for it. If neither the
 MCP server nor the script gives the answer, say so and let the user choose.
 
@@ -91,6 +91,13 @@ EEA once published in the EEA Supplement) comes from `eea-lex`.
   interprets.
 - **Treaty or Charter article:** `12016E267` (Article 267 TFEU), `12016M006`
   (Article 6 TEU), `12016P047` (Article 47 of the Charter), in `eurlex_fetch`.
+- **Commission document number:** `5` + year + code + four digits.
+  COM(2021) 206 is `52021PC0206` if it is a proposal, otherwise `DC`
+  (COM(2020) 65 is `52020DC0065`); if one is not found, try the other. SWD and
+  SEC take `SC`, JOIN takes `JC`. Some have a suffix, `51990PC0314(01)`.
+- **OJ C series since October 2023:** C/2024/3014 is `52024XC03014` if it is a
+  Commission notice (five digits). Older notices
+  (`52016XC0719(05)`) cannot be worked out from the OJ page: search the title.
 
 ## Cases on a particular article
 
@@ -169,6 +176,96 @@ Then, for any article:
 - **No full-text search for cases older than that**, nor for the provision's
   wording, unless the user asks; there the tags are good. They are still not
   complete, so do not say that the list has every case.
+
+## Preparatory works of an act
+
+One `eurlex_sparql` call lists an act's preparatory documents (here the GDPR):
+
+```sparql
+PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?celex ?type ?date WHERE {
+  ?act cdm:resource_legal_id_celex "32016R0679"^^xsd:string .
+  { ?act cdm:resource_legal_adopts_resource_legal ?x }
+  UNION { ?act cdm:work_part_of_dossier ?d . ?x cdm:work_part_of_dossier ?d }
+  UNION {
+    VALUES ?rel { cdm:work_related_to_work cdm:resource_legal_influences_resource_legal cdm:resource_legal_amends_resource_legal
+      cdm:resource_legal_contains_ep_opinion_on_resource_legal cdm:resource_legal_contains_eesc_opinion_on_resource_legal
+      cdm:resource_legal_contains_cor_opinion_on_resource_legal }
+    ?act cdm:resource_legal_adopts_resource_legal ?p . ?x ?rel ?p }
+  ?x cdm:resource_legal_id_celex ?celex .
+  OPTIONAL { ?x cdm:work_has_resource-type ?type }
+  OPTIONAL { ?x cdm:work_date_document ?date }
+} ORDER BY ?date LIMIT 100
+```
+
+- **What the codes mean:** `PC` Commission proposal (also amended proposals,
+  and its opinions on the other institutions' positions), `SC` staff working
+  document (`IMPACT_ASSESS` the impact assessment, `_SUM` its summary), `AP`
+  Parliament's position, `AG` the Council's (common) position, with its statement
+  of reasons, `AE`/`AC` Economic and Social Committee, `AR`/`IR` Committee of the
+  Regions, `AB` ECB, `XX` often the EDPS.
+- **The explanatory memorandum** is the start of the proposal's own text, before
+  the recitals. The outline from `eurlex_structure` begins at the articles, so
+  read the memorandum with `eurlex_fetch` from offset 0. It often comments on
+  the articles one by one. In older proposals the outline can lack most articles.
+- **To trace a provision,** compare the proposal, Parliament's and the Council's
+  positions and the adopted act, each fetched. Article numbers usually shift on the way, so
+  match by content.
+- **The list is not complete.** Council working documents, trilogue
+  papers and Parliament's committee reports and debates are not in it: say so when
+  the question turns on them. For an act without a proposal in the list, look
+  for its COM number in the act's preamble or text.
+- Proposals say what the Commission wanted, not what was adopted. Do not
+  present one as the law, and say when the adopted text departs from it.
+
+## Commission guidelines, notices and communications
+
+**On a known act,** run both searches, since each misses documents the other
+finds (neither guidance document on Directive 2004/38 is linked to it). First
+the links:
+
+```sparql
+PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?celex ?date ?title WHERE {
+  ?act cdm:resource_legal_id_celex "32003L0088"^^xsd:string .
+  { ?x cdm:resource_legal_based_on_resource_legal ?act } UNION { ?x cdm:resource_legal_related_to_resource_legal ?act }
+  ?x cdm:resource_legal_id_celex ?celex .
+  FILTER(REGEX(STR(?celex), "^5....(XC|DC)"))
+  OPTIONAL { ?x cdm:work_date_document ?date }
+  OPTIONAL { ?e cdm:expression_belongs_to_work ?x ; cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/ENG> ; cdm:expression_title ?title }
+} ORDER BY DESC(?date) LIMIT 100
+```
+
+**Then, and for any other topic, by title** (the phrase in lower case; try the
+act's number, `2004/38`, and its subject, `free movement of eu citizens`):
+
+```sparql
+PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?celex ?date ?title WHERE {
+  VALUES ?kind { "XC"^^xsd:string "DC"^^xsd:string }
+  ?w cdm:resource_legal_type ?kind ; cdm:resource_legal_id_celex ?celex .
+  ?e cdm:expression_belongs_to_work ?w ; cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/ENG> ; cdm:expression_title ?title .
+  FILTER(CONTAINS(LCASE(STR(?title)), "notion of state aid"))
+  OPTIONAL { ?w cdm:work_date_document ?date }
+} ORDER BY DESC(?date) LIMIT 50
+```
+
+- Use this rather than `eurlex_search`, which has no filter for these documents
+  and times out on them unless the dates are narrow.
+- `XC` is notices and guidelines in the OJ C series, `DC` other COM documents
+  (communications, reports, white and green papers).
+- **Check for a newer version.** Guidelines are replaced, and the old ones stay
+  in the results (horizontal co-operation: 2011 and 2023). Use the
+  newest unless the user asks about an earlier time, and say which one it is.
+- Notices usually have no outline: read on by offset, and cite their own
+  numbered paragraphs.
+- Guidelines do not bind the Court. Never present them as the law itself.
+- **Not covered:** guidelines from the European Data Protection Board and EU
+  agencies, and Commission documents never published in the OJ or as COM, SWD
+  or JOIN. Say so, and let the user choose.
 
 ## Full-text search of case law
 
@@ -274,7 +371,13 @@ a field.
 
 ## When something is missing
 
-- **"Document not found":** check the CELEX with `eurlex_case_law` or
+- **"Document not found" for a CELEX ending in `(01)`, `(02)` …** (most
+  notices before October 2023, Council positions): a known fault in the server up to
+  2.5.4, not a missing document. The text is on EUR-Lex: give the user the link
+  (`https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:52016XC0719(05)`),
+  say that you have not read it, and offer to work from the PDF if they
+  attach it.
+- **"Document not found" otherwise:** check the CELEX with `eurlex_case_law` or
   `eurlex_search`, and try another language (`FRA` is the most complete for case
   law). If the document exists, perhaps only as PDF, give the user the EUR-Lex
   link.
@@ -295,6 +398,9 @@ a field.
   `https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:62012CJ0131`.
 - Legislation: article + paragraph + the act's full title once, then short
   title; for consolidated text add "as consolidated on <consolidation_date>".
+- Preparatory works and guidelines: number, title or type, and section, paragraph
+  or page: *COM(2021) 206 final, explanatory memorandum, section 5.2.2*;
+  *Commission Notice on the notion of State aid, OJ C 262, 19.7.2016, p. 1, para 7.*
 - Match the user's language in your reply but keep quotes in the language
   fetched, with your own translation after if the user writes Norwegian.
 

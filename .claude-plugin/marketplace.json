@@ -54,7 +54,7 @@
     {
       "name": "eurlex",
       "source": "./plugins/eurlex",
-      "description": "EU legislation and case law from EUR-Lex (requires the eurlex MCP server, installed separately)",
+      "description": "EU legislation, preparatory works, Commission guidelines and case law from EUR-Lex (requires the eurlex MCP server, installed separately)",
       "category": "legal-research",
       "metadata": {
         "requires": {

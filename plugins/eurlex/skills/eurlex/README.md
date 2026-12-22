@@ -6,6 +6,18 @@ and `SKILL.md` teaches Claude how to use that server's tools well —
 converting case numbers and ECLIs to CELEX, paging long judgments by
 paragraph offset, choosing consolidated versions, and citing correctly.
 
+It also covers what surrounds an act: its preparatory works (the Commission's
+proposal with explanatory memorandum, the impact assessment, Parliament's and the
+Council's positions, committee opinions) and Commission guidelines, notices and
+communications. Not included: Council working documents, trilogue papers,
+Parliament's committee reports, and guidelines from the European Data Protection
+Board and EU agencies.
+
+Up to version 2.5.4 the server cannot fetch documents whose CELEX number ends in
+a parenthesis, such as `52016XC0719(05)`. That is most Commission notices from
+before October 2023, and Council positions. Claude finds them, but can then only
+give you the link.
+
 The server cannot search inside the texts. For case law, a small script fills
 that gap with a full-text search in the Court's
 [InfoCuria](https://infocuria.curia.europa.eu/). It is used only when a question
