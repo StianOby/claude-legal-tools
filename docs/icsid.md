@@ -44,8 +44,9 @@ The Cowork cloud sandbox has not been tested.
   Only 10 of the 60 had an *award* there. Elsewhere the page names published
   decisions without a file, or links to italaw or Jus Mundi (4 cases). The sample
   is small: read these as rough shares.
-- **What the documents are:** 289 files in those 31 cases. Procedural orders are the
-  largest group (89), then decisions (30). The rest are awards, separate
+- **What the documents are:** 289 files in those 31 cases, a document in two
+  languages counted twice. By document, procedural orders are the largest group
+  (89), then decisions (30). The rest are awards, separate
   opinions, and pleadings and annexes, the latter mostly from a few cases.
 - **Search:** `/api/cases?keyword=` searches the case data, not the documents:
   "Energy Charter Treaty" gives 120 cases, "expropriation" and "necessity" none.
@@ -122,7 +123,7 @@ pca.py, with the shared `pdf_text.py` and `source_text.py`.
 - **Personal data:** cases name claimants, witnesses and counsel. Everything is
   read live, nothing is bundled, and test fixtures are anonymised.
 - **Citing:** *Continental Casualty Company v. Argentine Republic*, ICSID Case No.
-  ARB/03/9, Decision on the Application for Annulment, 16 September 2011, para. 55.
+  ARB/03/9, Decision on Annulment, 16 September 2011, para. N.
 - **Not covered:** cases of other institutions, unpublished awards, videos.
 
 ## Links to the other skills
