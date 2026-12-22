@@ -36,7 +36,8 @@ LIST, KEYWORD = "/api/all/cases", "/api/cases?keyword="
 CASE = "/cases/case-database/case-detail?CaseNo="
 TABLES = "/cases/content/tables-of-decisions/"
 FILES = "icsidfiles.worldbank.org"
-USER_AGENT = "icsid-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+PROBE = f"https://{FILES}/icsid/ICSIDBLOBS/OnlineAwards/C13/DC1270_En.pdf"  # 62 KB; the host's root gives 403
+USER_AGENT = "icsid-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 GAP = 0.5
 BULK_LIMIT, BULK_PAUSE = 60, 2.0  # more PDFs than this in an hour needs the user's word (--bulk)
@@ -54,7 +55,7 @@ _TYPE = [
     ("award", r"(\w+ ){0,2}(of (the )?)?(award|laudo|sentence)\b"),
     ("opinion", r".*\b(dissent\w*|separate opinion|concurring|individual opinion|opinion (disidente|individual)|voto)\b"),
     ("order", r"(\w+ ){0,3}(to |of )?(the )?procedural order|(resolucion|ordonnance) (procesal|de procedure)|letter from the tribunal|annex \w+: |annex\b.*procedural order"),
-    ("decision", r"(\w+ ){0,2}(decision|order|interim award|ruling|ordonnance|resolucion)\b|report of the (tribunal|commission)"),
+    ("decision", r"(\w+ ){0,2}(decision|order|interim award|ruling|ordonnance|resolucion)\b|report of the (tribunal|commission)|(the )?(ad hoc )?(tribunal|committee)\W?s? decision\b"),
     ("transcript", r"(\w+ )?(hearing|transcript|audiencia)\b"),
     ("pleading", r".*\b(notice|request|memorial|reply|rejoinder|statement|submissions?|objections?|brief|response|observations|amicus|"
                  r"application|letter|comments|defen[cs]e|claimants?|respondents?|expert|witness|opinion)\b"),
@@ -185,10 +186,14 @@ def numbers(no: str) -> set[str]:
 def resolve_case(query: str, cases: list[dict]) -> dict:
     """A case number in any form (ARB/03/9, "ICSID Case No. ARB(AF)/99/1") or
     words of the parties' names."""
+    asked = re.sub(r"^(icsid )?case no\W*", "", norm(query))
+    if exact := [c for c in cases if norm(c["no"]) == asked]:
+        return exact[0]
     if m := _NUMBER.fullmatch(query):
         want = f"{m.group(1).lower()}{'(af)' if m.group(2) else ''}/{m.group(3)}/{m.group(4)}"
         if hit := [c for c in cases if want in numbers(c["no"])]:
-            return hit[0]
+            # joined cases have a page each, listed under their own number first
+            return next((c for c in hit if c["no"].lower().startswith(want)), hit[0])
         raise SystemExit(f"No case {want.upper()} on ICSID's list. {NOT_FOUND}")
     hit = named(query, cases)
     if len(hit) == 1:
@@ -243,6 +248,12 @@ def parse_case(s: str) -> dict:
                 docs.append({"n": len(docs) + 1, "proceeding": proc, "type": kind_of(name), "title": name, "date": date, "files": files})
             else:
                 listed.append({"proceeding": proc, "title": name, "date": date, "links": [u for u, _ in links]})
+    # the document list numbers only the proceedings that have documents: use
+    # the case data's letters
+    letters = {p["name"][4:]: p["name"] for p in procs}
+    if len(letters) == len(procs):
+        for d in docs + listed:
+            d["proceeding"] = letters.get(d["proceeding"][4:], d["proceeding"])
     have = {(d["proceeding"], norm(d["title"])) for d in docs}
     elsewhere = [x for x in listed if x["links"] or (x["proceeding"], norm(x["title"])) not in have]
     history = []
@@ -442,6 +453,8 @@ def cmd_cases(a: argparse.Namespace) -> None:
     hits.sort(key=lambda c: c["registered"], reverse=True)
     for c in hits[:a.limit]:
         print(line(c))
+    if any(c["status"] == "Pending" for c in hits):
+        note("\"pending\" is ICSID's status for the case as a whole: the award may be rendered, with an annulment pending. See `case`.")
     print(f"\n{len(hits)} cases" + (f", the {a.limit} newest shown: raise --limit" if len(hits) > a.limit else "") + ".")
     if not hits:
         note("Words of the command are looked for in the parties' names; for a treaty, an arbitrator, a nationality or a sector use "
@@ -514,17 +527,10 @@ def cmd_get(a: argparse.Namespace) -> None:
     print(f"PDF:  {pdf}\nText: {out}  ({text.count(chr(12))} pages, {len(text.split())} words)")
     if last := pt.chapter_numbered(text):
         print(f"Paragraphs numbered by chapter, up to {last}: ask for them as `para <case> 4.12`, one at a time.")
-    elif ps := pt.paragraphs(text):
-        lost = pt.missing(ps)
-        print(f"Numbered paragraphs: 1-{ps[-1][0]}"
-              + (f"; number not recognised: {', '.join(map(str, lost[:40]))}{' ...' if len(lost) > 40 else ''}" if lost else ""))
+    else:
+        print(pt.numbering(text))
         if pt.bare_numbers(text):
             print(BARE)
-        if len(lost) > 9:
-            print("Many numbers are missing: excerpts leave paragraphs out, and an old scan can be misread. Check the page image.")
-    else:
-        print("No numbered paragraphs in the PDF's text: use `page` or `grep`. The page itself may show numbers that the text lacks: "
-              "look at it as an image (pdftoppm -r 110 -png) before you cite by page only.")
 
 
 def split_target(a: argparse.Namespace) -> tuple[str | None, str]:
@@ -548,7 +554,7 @@ def cmd_para(a: argparse.Namespace) -> None:
     if wanted and pt.bare_numbers(text):
         print(BARE)
     for lo, hi in wanted:
-        print("\n" + pt.para_text(text, lo, hi))
+        print("\n" + pt.para_text(text, lo, hi, part=a.part))
 
 
 def cmd_page(a: argparse.Namespace) -> None:
@@ -570,9 +576,12 @@ def cmd_grep(a: argparse.Namespace) -> None:
     if not norm(phrase):
         raise SystemExit("Give the case and the phrase (put a name of several words in quotation marks); with --file, the phrase only.")
     _, text = open_doc(a, None if a.file else a.target[0])
-    n, ex = pt.excerpts(text, phrase, a.limit, heads=True)
-    print(f"\n{n} occurrences of {phrase!r} in this document"
-          + (f", {len(ex)} passages shown (one per paragraph or page; --limit N shows more):" if n > len(ex) else ":"))
+    n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
+    ex, groups = pt.spread(found, a.limit)
+    print(f"\n{n} occurrences of {phrase!r} in this document, in {len(found)} paragraphs or pages"
+          + (f"; {len(ex)} shown, spread over the headings (--limit N shows more):" if len(found) > len(ex) else ":"))
+    for g in groups[:40]:
+        print(f"    {g}")
     for x in ex:
         print(f"  - {x}")
     if ex:
@@ -591,18 +600,25 @@ def cmd_table(a: argparse.Namespace) -> None:
     for cells in rows:
         text = " | ".join(x for c in cells if (x := inline(c)))
         if text and all(w in norm(text) for w in words) and not norm(text).startswith("case name"):
-            out.append(text + (" [on ICSID's site]" if any(FILES in c for c in cells) else ""))
+            out.append(text + (" [PDF linked]" if any(FILES in c for c in cells) else ""))
     print(f"{TOPICS[a.topic]}, the Secretariat's table: {SITE}{TABLES}{a.topic}\nColumns: {' | '.join(filter(None, map(inline, rows[0])))}")
     for x in out[:a.limit]:
         print(f"- {x}")
     print(f"{len(out)} rows" + (f", {a.limit} shown: raise --limit or add a word" if len(out) > a.limit else "")
-          + ". A summary by the Secretariat: read the decision before relying on it. Rows without the mark are not on ICSID's site.")
+          + ". A summary by the Secretariat: read the decision before relying on it. A dash or _ for the result: the table gives none. "
+          "[PDF linked]: ICSID's table links the PDF; other decisions may be on the site too, so look at `case`.")
 
 
 def cmd_status(a: argparse.Namespace) -> None:
     docs = list((cache_dir() / "docs").glob("*.pdf"))
     print(f"{USER_AGENT}\nCache: {cache_dir()}\n{len(docs)} documents, {sum(p.stat().st_size for p in docs) / 1e6:.0f} MB; "
           f"pages are kept {PAGE_TTL // 3600} hours (--refresh fetches again)")
+    for host, url in ((SITE[8:], SITE + "/robots.txt"), (FILES, PROBE)):
+        try:
+            request(url, timeout=20)
+            print(f"{host}: answers")
+        except SystemExit as e:
+            print(f"{host}: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -643,6 +659,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("case", nargs="?")
     p = add("para", cmd_para, "print numbered paragraphs", doc)
     p.add_argument("target", nargs="+", metavar="CASE 55-58")
+    p.add_argument("--part", type=int, default=0, help="another numbered part of the same PDF, as `get` lists them")
     p = add("page", cmd_page, "print pages of the PDF", doc)
     p.add_argument("target", nargs="+", metavar="CASE 40-42")
     p = add("grep", cmd_grep, "passages with a phrase in one document", doc)
@@ -652,7 +669,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("topic", choices=list(TOPICS))
     p.add_argument("words", nargs="*", help="only rows with these words")
     p.add_argument("--limit", type=int, default=40)
-    add("status", cmd_status, "cache location and size")
+    add("status", cmd_status, "version, cache, and whether ICSID's hosts answer")
     return ap
 
 

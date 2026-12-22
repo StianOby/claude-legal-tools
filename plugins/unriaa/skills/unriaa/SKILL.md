@@ -64,7 +64,9 @@ Volumes are Roman or Arabic numerals.
 - **`page <V> <838-839>`**: the text of printed pages, at most 20.
 - **`para <V> <page> <55 | 55-58 | 55,60>`**: numbered paragraphs of the award or
   opinion that begins on that page. A file can hold an award and a dissent that
-  both start from para. 1, so give the first page of the one you mean.
+  both start from para. 1, so give the first page of the one you mean. If the CLI
+  still lists several numbered parts, see that it used the right one; `--part N`
+  takes another.
 - **`grep <V> <page> <phrase>`** `[--limit N]`: passages with a phrase in one award, or in the
   opinion that begins on that page. It shows 10, one per paragraph or page.
 - **`status`**: the cache. Contents pages are kept a day; `--refresh` fetches again.

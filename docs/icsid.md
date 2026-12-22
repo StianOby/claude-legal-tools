@@ -13,7 +13,8 @@ the PCA administers them.
 
 ## Probe findings (2026-12-22, residential IP, honest User-Agent)
 
-The Cowork cloud sandbox has not been tested.
+The Cowork cloud sandbox gets the same answers from both hosts (live test,
+2026-12-22). The root of icsidfiles.worldbank.org gives 403, the PDFs do not.
 
 - **Access:** all pages and PDFs answered 200 with no challenge, about 130
   requests. robots.txt has no rule against the case database, `/api/` or the
@@ -147,8 +148,27 @@ pca.py, with the shared `pdf_text.py` and `source_text.py`.
     the page image.
   - Two short orders are scans without text.
 
+## The first live test (0.1.0, 2026-12-22) and 0.1.1
+
+- **Several numbered parts in one PDF.** `para ARB/10/7 1` gave para. 1 of an annexed
+  decision as the award's: the award's own numbers are images, so the longest run of
+  numbers was the annex's. About 20 of 100 documents have more than one part
+  (dissent, annexed decision, second language). `pdf_text.py` now lists the parts
+  and names the one used, takes `--part N`, and refuses to answer when more than 30
+  pages and a fifth of the PDF come before the first number. This holds for pca and
+  unriaa too.
+- **`grep` spreads its passages over the headings,** since awards give the parties'
+  arguments first and the first ten hits were all from there. Headings in sentence
+  case count when they stand alone on a line.
+- **Joined cases** (ARB/12/14 and 12/40) have a page each, listed under their own
+  number first.
+- **The letters of the proceedings** differ on ICSID's own page: the document list
+  counts only proceedings with documents. The case data's letters are used.
+
 ## Not done
 
-- A test from the Cowork cloud sandbox.
+- **Reading paragraph numbers that are images** (*Philip Morris v. Uruguay*,
+  *Churchill Mining*). It could be done with `pdftoppm` and `tesseract` on the left
+  margin, halving the range of pages. For now SKILL.md tells Claude how.
 - Detecting two-column scans.
 - Searching the text across cases (decision 3).

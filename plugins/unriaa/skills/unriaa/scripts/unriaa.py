@@ -30,7 +30,7 @@ from pdf_text import norm  # noqa: E402
 from source_text import SPACES  # noqa: E402
 
 SITE = "https://legal.un.org/riaa/"
-USER_AGENT = "unriaa-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "unriaa-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 BULK_LIMIT, BULK_PAUSE = 60, 2.0  # more PDFs than this in an hour needs the user's word (--bulk)
 # Volumes that hold only decisions of claims commissions and the like, and
@@ -563,14 +563,9 @@ def cmd_get(a: argparse.Namespace) -> None:
         for n in inside[:40]:
             print(show(n, "  ", 150))
     a0, b0, n = section(d, p)
-    if ps := pt.paragraphs(d.text, a0, b0):
-        lost = pt.missing(ps)
-        print(f"Numbered paragraphs{f' from p. {p}' if a0 or b0 else ''}: 1-{ps[-1][0]}"
-              + (f"; number not recognised: {', '.join(map(str, lost[:40]))}" if lost else ""))
-        if pt.bare_numbers(d.text, a0, b0):
-            print(BARE)
-    else:
-        print("No numbered paragraphs recognised: cite by page.")
+    print((f"From p. {p}: " if a0 or b0 else "") + pt.numbering(d.text, a0, b0))
+    if pt.bare_numbers(d.text, a0, b0):
+        print(BARE)
 
 
 BARE = ("CHECK THE NUMBERS: they have no full stop here, so they may be footnotes instead of paragraphs. Look at the page before "
@@ -603,7 +598,7 @@ def cmd_para(a: argparse.Namespace) -> None:
     if pt.bare_numbers(d.text, a0, b0):
         print(BARE)
     for lo, hi in ranges:
-        print("\n" + pt.para_text(d.text, lo, hi, a0, b0, d.numbers))
+        print("\n" + pt.para_text(d.text, lo, hi, a0, b0, d.numbers, a.part))
 
 
 def cmd_grep(a: argparse.Namespace) -> None:
@@ -661,6 +656,7 @@ def build_parser() -> argparse.ArgumentParser:
     add("page", cmd_page, "print printed pages, e.g. page II 838-839", award)
     p = add("para", cmd_para, "print numbered paragraphs", award)
     p.add_argument("paras", help="55, 55-58 or 55,60")
+    p.add_argument("--part", type=int, default=0, help="another numbered part of the same text, as `get` lists them")
     p = add("grep", cmd_grep, "passages with a phrase in one award", award)
     p.add_argument("phrase", nargs="+")
     p.add_argument("--limit", type=int, default=10)

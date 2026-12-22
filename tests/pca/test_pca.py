@@ -180,7 +180,7 @@ check("given up before the server's 120 s", pca.SEARCH_TIMEOUT < 100, True)
 
 print("grep")
 o = run("grep", "2013-19", "historic", "rights", "--limit", "2")[0]
-check("over a line break", "5 occurrences" in o and "2 passages shown" in o and "para. 2, PDF page 1" in o, True)
+check("over a line break", "5 occurrences" in o and "2 shown" in o and "para. 2, PDF page 1" in o, True)
 check("--file", "5 occurrences" in run("grep", "--file", str(f), "historic", "rights")[0], True)
 check("no phrase", "Give the case and the phrase" in run("grep", "2013-19")[1], True)
 

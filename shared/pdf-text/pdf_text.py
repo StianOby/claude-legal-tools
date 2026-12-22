@@ -26,6 +26,8 @@ from source_text import SPACES, fold
 
 _QUOTES = {**dict.fromkeys((0x2018, 0x2019, 0x201B, 0xB4, 0x60, 0x2BC), "'"),
            **dict.fromkeys((0x201C, 0x201D, 0x201E, 0xAB, 0xBB), '"'),
+           # some PDFs' fonts give these for quotation marks and apostrophes
+           0x2015: '"', 0x2016: '"', 0x2017: "'",
            **dict.fromkeys((0x2010, 0x2011, 0x2012, 0x2013, 0x2014), "-"), 0xAD: None}
 
 
@@ -65,19 +67,39 @@ def excerpts(text: str, phrase: str, most: int = 3, start: int = 0, end: Optiona
     end = len(text) if end is None else end
     t, pos = normed(text[start:end])
     pat = "".join("[- ]?" if c == "-" else re.escape(c) for c in norm(phrase))
-    paras, out, last, n = paragraphs(text, start, end), [], None, 0
+    runs, out, last, n = parts(text, start, end), [], None, 0
+    main = _main(text, start, runs)
     printed = printed or printed_pages(text)
-    above = headings(text, start, end, paras) if heads else []
+    above = headings(text, start, end, [x for r in runs for x in r]) if heads else []
     for m in re.finditer(r"(?<!\w)" + pat, t) if pat else ():
         n += 1
-        where = locate(text, start + pos[m.start()], paras, printed)
-        unit = where.split(", PDF page")[0] if paras else where
+        k = bisect_right([p for p, _ in above], start + pos[m.start()])
+        in_heading = k and start + pos[m.start()] < above[k - 1][0] + len(above[k - 1][1])
+        where = _place(text, start + pos[m.start()], runs, main, printed, bool(in_heading))
+        unit = where.split(", PDF page")[0] if "para. " in where else where
         if unit != last and len(out) < most:
             cut = text[start + pos[max(m.start() - 160, 0)]:start + pos[min(m.end() + 160, len(pos) - 1)]]
-            k = bisect_right([p for p, _ in above], start + pos[m.start()])
             out.append((f"[under: {above[k - 1][1]}] " if k else "") + f"{where}: ...{' '.join(cut.split())}...")
         last = unit
     return n, out
+
+
+def spread(found: list[str], limit: int) -> tuple[list[str], list[str]]:
+    """(passages to show, a line per heading with its number of passages).
+    Awards give the parties' arguments first, so the first hits alone would
+    favour them: take one from each heading in turn. The table is empty when
+    everything is shown."""
+    if len(found) <= limit:
+        return found, []
+    groups: dict[str, list[int]] = {}
+    for i, x in enumerate(found):
+        groups.setdefault((re.match(r"\[under: (.*?)\] ", x) or ["", "(no heading)"])[1], []).append(i)
+    pick: list[int] = []
+    depth = 0
+    while len(pick) < limit:
+        pick += [g[depth] for g in groups.values() if len(g) > depth]
+        depth += 1
+    return [found[i] for i in sorted(pick[:limit])], [f"{len(g)} under: {h}" for h, g in groups.items()] if len(groups) > 1 else []
 
 
 # ---------------------------------------------------------------------------
@@ -171,6 +193,16 @@ def page_name(text: str, pos: int, printed: list[Optional[int]]) -> str:
 _HEADING = re.compile(r"(?!pp?\.)(?:[IVXL]{1,6}\.|[A-Za-z]\.|\(?[A-Za-z]{1,4}\)|\d{1,2}(?:\.\d{1,2})*[.)])\s+\S")
 
 
+def _alone(text: str, a: int, b: int, own: set[int]) -> bool:
+    """A numbered line in sentence case ("(iii) Legitimate expectations") is a
+    heading when it stands alone: nothing right above it, and below it nothing
+    or a numbered paragraph."""
+    if not re.match(r"\W*\w+\W+[A-Z\u00C0-\u00DE]", text[a:b]) or not re.search(r"(?:^|\n\s*\n|\f\s*)$", text[max(a - 40, 0):a]):
+        return False
+    after = re.compile(r"\s*").match(text, b).end()
+    return text[b:after].count("\n") > 1 or after in own
+
+
 def headings(text: str, start: int, end: int, paras: list[tuple[int, int]]) -> list[tuple[int, str]]:
     """[(offset, heading)], guessed from the layout: a short line, capitalised
     as a title, with a letter or number of its own or all in capitals."""
@@ -186,7 +218,7 @@ def headings(text: str, start: int, end: int, paras: list[tuple[int, int]]) -> l
             continue
         if before == at - 1 and capitals and not numbered and out[-1][1].upper() == out[-1][1]:  # its second line
             out[-1] = (out[-1][0], f"{out[-1][1]} {line}")
-        elif _titled(line) and (capitals or numbered):
+        elif _titled(line) and (capitals or numbered) or numbered and _alone(text, at, start + m.end(), own):
             out.append((at, line))
         else:
             continue
@@ -228,6 +260,90 @@ def _checked(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[int,
     if 4 * len(out) < text.count("\f", start, len(text) if end is None else end) or bare and 2 * len(out) < out[-1][0]:
         return [], False
     return out, bare
+
+
+def parts(text: str, start: int = 0, end: Optional[int] = None) -> list[list[tuple[int, int]]]:
+    """Every run of numbered paragraphs, in order. A PDF often holds an award
+    and then a dissent or an annexed decision, each numbered from 1."""
+    end = len(text) if end is None else end
+    main = paragraphs(text, start, end)
+    return _other_parts(text, start, main[0][1]) + [main] + _other_parts(text, main[-1][1] + 1, end) if main else []
+
+
+def _other_parts(text: str, start: int, end: int) -> list[list[tuple[int, int]]]:
+    run, bare = _chains(text, start, end)
+    if bare or len(run) < 8 or run[0][0] > 3:
+        return []
+    pages = text.count("\f", run[0][1], run[-1][1]) + 1
+    here = [run] if (len(run) >= 15 or pages >= 4) and pages <= 4 * len(run) else []  # else a list in the text
+    return _other_parts(text, start, run[0][1]) + here + _other_parts(text, run[-1][1] + 1, end)
+
+
+def _main(text: str, start: int, runs: list[list[tuple[int, int]]]) -> int:
+    """Which part is the document's own: the one with most numbers, but -1
+    when many pages without any number come first. Then the document's own
+    numbers are not in the text (they can be images), and those found belong
+    to an annex: giving its para. 1 as the award's would be a grave error."""
+    if not runs:
+        return -1
+    k = max(range(len(runs)), key=lambda i: len(runs[i]))
+    before = text.count("\f", start, runs[0][0][1])
+    return -1 if before > 30 and before > text.count("\f") / 5 else k
+
+
+NO_NUMBERS = ("No numbered paragraphs in the PDF's text. The page itself may show numbers that the text lacks (they can be images): "
+              "look at it as an image (pdftoppm -r 110 -png) before you cite by page only. To find a paragraph there: OCR the left "
+              "margin of a page in the middle (pdftoppm, tesseract), see whether its numbers are too high or too low, and halve again.")
+
+
+def numbering(text: str, start: int = 0, end: Optional[int] = None) -> str:
+    """What `get` says about the paragraph numbers."""
+    runs = parts(text, start, end)
+    if not runs:
+        return NO_NUMBERS
+    k = _main(text, start, runs)
+    out = []
+    if k < 0:
+        out.append(_OWN_MISSING.format(text.count("\f", start, runs[0][0][1])))
+    else:
+        lost = missing(runs[k])
+        out.append(f"Numbered paragraphs: 1-{runs[k][-1][0]}" + (f"; number not recognised: {', '.join(map(str, lost[:40]))}"
+                                                               f"{' ...' if len(lost) > 40 else ''}" if lost else ""))
+        if len(lost) > 9:
+            out.append("Many numbers are missing: excerpts leave paragraphs out, and a scan can be misread. Check the page image.")
+    return "\n".join(out + _list_parts(text, runs, k))
+
+
+_OWN_MISSING = ("THE DOCUMENT'S OWN PARAGRAPH NUMBERS ARE NOT IN THE TEXT: its first {} pages have none, though the page may show them "
+                "(they can be images). The numbers found belong to something later in the PDF, such as an annexed decision or an "
+                "opinion.")
+
+
+def _list_parts(text: str, runs: list[list[tuple[int, int]]], main: int) -> list[str]:
+    if len(runs) < 2 and main >= 0:
+        return []
+    page = [[text.count("\f", 0, r[i][1]) + 1 for i in (0, -1)] for r in runs]
+    return ["SEVERAL NUMBERED PARTS (an opinion, an annexed decision, another language, or a list): see what each is before citing it."
+            if len(runs) > 1 else "The numbered part:"] + [
+        f"  part {i}: para. {r[0][0]}-{r[-1][0]}, PDF pages {p[0]}-{p[1]}" + (" (the one used)" if i - 1 == main else f": --part {i}")
+        for i, (r, p) in enumerate(zip(runs, page), 1)]
+
+
+def _place(text: str, pos: int, runs: list[list[tuple[int, int]]], main: int, printed: list[Optional[int]], heading: bool) -> str:
+    """Where a passage stands, in whichever part it is."""
+    k = bisect_right([r[0][1] for r in runs], pos) - 1
+    page = locate(text, pos, [], printed).split(", ", 1)[1]
+    if k < 0:
+        nxt = "before the first numbered paragraph" if runs and main >= 0 else "no paragraph number in the text"
+        return f"{nxt}, {page}"
+    of = "" if k == main else f" of part {k + 1}"
+    run = runs[k]
+    if pos > run[-1][1] and text.count("\f", run[-1][1], pos) > _LAST_PAGES:
+        return f"after the last numbered paragraph ({run[-1][0]}){of}, {page}"
+    after = next((n for n, p in run if p > pos), None) if heading else None
+    if after:
+        return f"heading above para. {after}{of}, {page}"
+    return locate(text, pos, run, printed).replace(", PDF page", f"{of}, PDF page", 1)
 
 
 def _chains(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[int, int]], bool]:
@@ -329,16 +445,28 @@ def ranges(spec: str) -> list[tuple[int, int]]:
     return out
 
 
+_LAST_PAGES = 3  # so far the last numbered paragraph may run; annexes and opinions come after it
+
+
 def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = None,
-              printed: Optional[list[Optional[int]]] = None) -> str:
+              printed: Optional[list[Optional[int]]] = None, part: int = 0) -> str:
     """Paragraphs lo-hi of text[start:end] with their place, or why they
     cannot be given. printed: the pages' numbers, if the caller knows better
-    than printed_pages()."""
-    ps = paragraphs(text, start, end)
-    if not ps:
-        return "No numbered paragraphs recognised: read the text by page."
+    than printed_pages(). part: which numbered part, if not the main one."""
+    runs = parts(text, start, end)
+    if not runs:
+        return NO_NUMBERS
+    if part > len(runs):
+        return f"There are {len(runs)} numbered parts."
+    k = part - 1 if part else _main(text, start, runs)
+    if k < 0:
+        return "\n".join([_OWN_MISSING.format(text.count("\f", start, runs[0][0][1])),
+                          "No paragraph is given here, since it would be the wrong document's. Find the page by OCR or `grep`, and look at "
+                          "it as an image (pdftoppm -r 110 -png)."] + _list_parts(text, runs, k))
+    ps = runs[k]
+    heads = _list_parts(text, runs, k)
     if lo > ps[-1][0]:
-        return f"The last numbered paragraph is {ps[-1][0]}; there is no para. {lo}."
+        return "\n".join([f"The last numbered paragraph is {ps[-1][0]}; there is no para. {lo}."] + heads)
     found = {n for n, _ in ps}
     lost = [n for n in range(lo, min(hi, ps[-1][0]) + 1) if n not in found]
     # an unrecognised number's text runs on from the paragraph before it
@@ -346,17 +474,23 @@ def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = 
     if a is None:
         a = max((p for n, p in ps if n < lo), default=start)
     b = next((p for n, p in ps if n > hi), end)
-    out = []
+    out = heads + [""] if heads else []
     if lost:
         out.append(f"[number not recognised: {', '.join(map(str, lost))}. The text below starts at the paragraph "
                    "before or runs on into the next; check the PDF]")
     printed = printed or printed_pages(text)
     first = text.count("\f", 0, a)
-    stop = _own_end(text, a, b) if b != end else len(text) if end is None else end
+    stop, left = _own_end(text, a, b) if b != end else len(text) if end is None else end, 0
+    if b == end:  # the last paragraph: not the annexes and opinions after it
+        breaks = [ps[-1][1] + m.start() for m in re.finditer("\f", text[ps[-1][1]:stop])]
+        limit = min([stop] + breaks[_LAST_PAGES:_LAST_PAGES + 1]
+                    + [text.rfind("\f", 0, r[0][1]) for r in runs[k + 1:] if text.rfind("\f", 0, r[0][1]) > ps[-1][1]])
+        left, stop = len(re.findall(r"\f(?=\s*\S)", text[limit:stop])), limit
     out.append(f"[{locate(text, a, ps, printed)}{_until(text, a, stop, printed)}]")
     out.append(show_pages(text[a:stop], first + 1))
     if b == end:
-        out.append("[the last numbered paragraph: everything after it is shown, signatures included]")
+        out.append("[the last numbered paragraph: what follows it is shown, signatures included]" if not left else
+                   f"[the last numbered paragraph and what follows it; {left} more pages (annexes, opinions) are left out: `page`]")
     return "\n".join(out)
 
 

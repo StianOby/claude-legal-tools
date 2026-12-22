@@ -78,19 +78,37 @@ Run everything as `python3 {SKILL_DIR}/scripts/icsid.py <command>` in `Bash`
 - **`get <case>`** `[--doc N | --type T] [--match words] [--lang es]`: downloads
   the PDF, writes a `.txt`, prints both paths and the numbered paragraphs. Without a
   choice it takes the award; if there is none, it lists the decisions.
-- **`para <case> <55 | 55-58 | 55,60>`**, same options: paragraphs with PDF page and
-  printed page. Awards numbered by chapter: `para ARB/07/22 4.12`, one at a time.
+- **`para <case> <55 | 55-58 | 55,60>`** `[--part N]`, same options: paragraphs with
+  PDF page and printed page. A PDF can hold several documents that each start from
+  para. 1: see "Several numbered parts" below. Awards numbered by chapter: `para ARB/07/22 4.12`, one at a time.
 - **`page <case> <40-42>`**, same options: pages counted as in the PDF, at most 20.
 - **`grep <case> <phrase>`** `[--limit N]`, same options: passages in one document.
-  `[under: ...]` is the nearest heading above, guessed from the layout.
+  `[under: ...]` is the nearest heading above, guessed from the layout. When there are
+  more hits than shown, they are spread over the headings, with the number under
+  each. Before you say what the tribunal thinks, rerun with a higher `--limit` and
+  look for the headings of its own analysis.
 - **`table <topic> [words]`**: the Secretariat's tables: `manifest-lack-of-legal-merit`,
   `disqualification`, `provisional-measures`, `ndp` (non-disputing parties),
-  `place-of-arbitration`, `annulment` (with the result).
-- **`status`**: the cache. Pages are kept a day; `--refresh` fetches again.
+  `place-of-arbitration`, `annulment` (with the result). A dash or `_` means
+  that the table gives no result.
+- **`status`**: the version, the cache, and whether both of ICSID's hosts answer.
+  Pages are kept a day; `--refresh` fetches again.
 
 Types: `award`, `decision`, `opinion`, `order`, `pleading`, `transcript`, `other`.
 ICSID gives none, so the CLI reads them from the title: if something is missing,
 look at `--docs all`.
+
+**Several numbered parts.** An award's PDF often holds a dissent, an annexed
+decision or a second language too, each numbered from 1. The CLI then lists the
+parts and says which one it used. Check that it is the document you mean, and use
+`--part N` for another. `THE DOCUMENT'S OWN PARAGRAPH NUMBERS ARE NOT IN THE TEXT` means
+that only an annex has readable numbers: never cite those as the award's.
+
+**When the page has numbers that the text lacks** (they can be images): try the
+other language with `--lang`, to see roughly where the paragraph stands. To find it by
+number, OCR the left margin of a page in the middle (`pdftoppm`, then `tesseract`),
+see whether its numbers are too high or too low, and halve again. Then look at the
+page image, and take the number from there.
 
 ## Quoting and citing
 
@@ -117,12 +135,13 @@ look at `--docs all`.
 8. The text keeps the PDF's lines. Join lines when you quote, and drop a hyphen that
    only divides a word. **A bare number after a word or full stop is a footnote
    mark:** leave it out. `[PDF page N]` marks, running heads and footnotes are not
-   part of the sentence. PDF text has no italics.
+   part of the sentence. PDF text has no italics. Some PDFs give `―`, `‖` and `‗` where
+   the page has quotation marks and apostrophes: write what the page shows.
 9. **Citing:** *Continental Casualty Company v. Argentine Republic*, ICSID Case No.
    ARB/03/9, Decision on Annulment, 16 September 2011, para. N. Take the title and
    date from the document itself if they differ from the case page.
-10. The case data are the Secretariat's. "Pending" and the outcome change: give
-    the date you looked. The topic tables are summaries, not the decisions.
+10. The case data are the Secretariat's. "Pending" also covers a case where the award
+    is rendered and an annulment is pending: look at `case`. Give the date you looked. The topic tables are summaries, not the decisions.
 
 ## Many documents
 

@@ -95,6 +95,32 @@ P = "".join(f"{n}. In Part One.\nPart I \u2013 Page {n}\n\f" for n in range(1, 5
 check("a page's own label", pt.para_text(P, 5, 5).split("\n")[0], '[para. 5, PDF page 5, printed page "Part II \u2013 Page 1" to "Part II \u2013 Page 2"]')
 check("page numbers are not paragraphs", pt.paragraphs("".join(f"{n} The page goes on.\n\f" for n in range(829, 872))), [])
 
+print("several numbered parts")
+own = "".join(f"{n}. The award says {n}.\n\f" for n in range(1, 41))
+annex = "Dissent\n\f" + "".join(f"{n}. The dissent says {n}.\n\f" for n in range(1, 21))
+two = own + "Done.\n\f" * 5 + annex
+check("parts", [(r[0][0], r[-1][0]) for r in pt.parts(two)], [(1, 40), (1, 20)])
+check("the award's, and the other is named", (o := pt.para_text(two, 7, 7)).endswith("7. The award says 7.") and "part 2: para. 1-20, PDF pages 47-66: --part 2" in o, True)
+check("--part", pt.para_text(two, 7, 7, part=2).endswith("7. The dissent says 7."), True)
+o = pt.para_text(two, 40, 40)
+check("the last paragraph stops", ("The dissent" in o, "more pages (annexes, opinions) are left out" in o), (False, True))
+check("grep says which part", [x.split(", PDF")[0] for x in pt.excerpts(two, "says 7")[1]], ["para. 7", "para. 7 of part 2"])
+check("between the parts", pt.excerpts(two + "\f" * 5 + "Annex zebra\n\f", "zebra")[1][0].startswith("after the last numbered paragraph (20) of part 2"), True)
+late = "The award's text, whose numbers are images.\n\f" * 50 + annex
+o = pt.para_text(late, 1, 1)
+check("only the annex has numbers: refused", ("ARE NOT IN THE TEXT" in o, "The dissent says" in o), (True, False))
+check("unless asked for", "The dissent says 1." in pt.para_text(late, 1, 1, part=1), True)
+check("get says so too", pt.numbering(late).startswith("THE DOCUMENT'S OWN"), True)
+check("no numbers: how to go on", "OCR the left margin" in pt.para_text("Text.\n\f" * 9, 1, 1), True)
+hs = [f"[under: {h}] x{k}" for h in ("Position A", "Position B", "Analysis") for k in range(5)]
+check("spread over the headings", pt.spread(hs, 3), (["[under: Position A] x0", "[under: Position B] x0", "[under: Analysis] x0"],
+                                                     ["5 under: Position A", "5 under: Position B", "5 under: Analysis"]))
+H = "".join(f"{n}. Text {n}.\n\f" for n in range(1, 9)) + "A. Legitimate Expectations\n9. Text on it.\n\f"
+check("a hit in a heading", pt.excerpts(H, "legitimate expectations", heads=True)[1][0].split("] ")[1].startswith("heading above para. 9"), True)
+
+SUB = "".join(f"{n}. Text {n}.\n\f" for n in range(1, 9)) + "9. The end.\n\n(iii) Legitimate expectations\n10. Text on it:\n\n(i) Item of a list\nand its second line.\n\f"
+check("a heading in sentence case, not a list item", [h for _, h in pt.headings(SUB, 0, len(SUB), pt.paragraphs(SUB))], ["(iii) Legitimate expectations"])
+
 print("numbered by chapter")
 CH = "4.1 The Facts 3\n4.2 The Law 5\f" + "".join(f"{c}.{n} The text of it.\nmore\n" for c in range(1, 6) for n in range(1, 13)) + "\f"
 check("recognised", pt.chapter_numbered(CH), "5.12")

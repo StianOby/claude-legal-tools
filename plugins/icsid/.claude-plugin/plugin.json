@@ -1,6 +1,6 @@
 {
   "name": "icsid",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "ICSID: investment arbitration cases, awards and decisions from icsid.worldbank.org",
   "author": {
     "name": "Stian Øby Johansen",
