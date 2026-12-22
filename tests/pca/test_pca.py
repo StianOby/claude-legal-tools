@@ -81,10 +81,13 @@ HITS = [{"id": 7, "case_name": "Southern Sea", "case_number": no, "attachment_da
 sent = []
 
 
-def fake_request(url, timeout=60):
+DOWN = False
+
+
+def fake_request(url, timeout=60, tries=2):
     sent.append(url)
     if url.startswith(pca.SEARCH):
-        return json.dumps(HITS if "historic" in url else []).encode()
+        return json.dumps(HITS if not DOWN and ("historic" in url or "nine-dash" in url) else []).encode()
     if "sendAttach" in url:
         return b"%PDF-1.4 " + url.encode()
     page = {"/en/cases/": LIST, "/en/cases/7/": CASE, "/en/cases/61/": TWO, "/en/cases/284/": BARE}
@@ -154,6 +157,32 @@ check("other types counted", "written 1" in run("search", "historic")[0], True)
 check("--since", "Showing 1 of 1" in run("search", "historic", "--since", "2016")[0], True)
 o = run("search", "Tribunal's view")[0]
 check("apostrophe note", "Tribunal\u2019s view" in o and "exact words" in o, True)
+
+check("a real zero, tested with the control", "nine-dash" in sent[-1] and "0 documents" in o, True)
+DOWN = True
+o, m = run("search", "historic", "rights")
+check("search down: never 'no hits'", (m.startswith("SEARCH FAILED"), "0 documents" in o), (True, False))
+sent.clear()
+pca.SLOW = -1
+m = run("search", "historic", "rights")[1]
+check("slow and empty: failed, no control", (m.startswith("SEARCH FAILED"), len([u for u in sent if u.startswith(pca.SEARCH)])), (True, 1))
+DOWN, pca.SLOW = False, 30
+
+
+def timed_out(url, timeout=60, tries=2):
+    raise SystemExit(f"Could not reach {url}: timed out")
+
+
+pca.request, real = timed_out, pca.request
+check("timeout", run("search", "historic")[1].startswith("SEARCH FAILED"), True)
+pca.request = real
+check("given up before the server's 120 s", pca.SEARCH_TIMEOUT < 100, True)
+
+print("grep")
+o = run("grep", "2013-19", "historic", "rights", "--limit", "2")[0]
+check("over a line break", "5 occurrences" in o and "2 passages shown" in o and "para. 2, PDF page 1" in o, True)
+check("--file", "5 occurrences" in run("grep", "--file", str(f), "historic", "rights")[0], True)
+check("no phrase", "Give the case and the phrase" in run("grep", "2013-19")[1], True)
 
 print("limits")
 log = Path(os.environ["PCA_CACHE_DIR"]) / "downloads.log"

@@ -37,12 +37,17 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 SITE = "https://pca-cpa.org"
 LIST = "/en/cases/"
 SEARCH = "https://pcacases.com/web/api/cases/searchByCaseProfileAndDocumentContent"
-USER_AGENT = "pca-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "pca-skill/0.2.0 (+https://github.com/StianOby/claude-legal-tools)"
 HOSTS = ("pca-cpa.org", "www.pca-cpa.org", "files.pca-cpa.org", "docs.pca-cpa.org", "pcacases.com", "www.pcacases.com")
 PAGE_TTL = 86400
 GAP = 1.0            # seconds between requests
 MAX_DOCS = 40        # documents downloaded in an hour; no way past it
 MAX_EXCERPTS = 10    # documents one search may open
+# The search normally answers in about 5 s. When it is out of order it answers
+# after 120 s with an empty list, whatever the query (2026-12-22), so it is
+# given up before that, and an empty answer is tested with CONTROL.
+SEARCH_TIMEOUT, SLOW = 60, 30
+CONTROL = '"nine-dash line"'  # stands in the South China Sea award
 
 # The site's document types -> the names used here, in the order shown.
 DOC_TYPES = {
@@ -100,11 +105,11 @@ _last = 0.0
 REFRESH = False
 
 
-def request(url: str, timeout: int = 60) -> bytes:
+def request(url: str, timeout: int = 60, tries: int = 2) -> bytes:
     global _last
     url = absolute(url)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    for attempt in (1, 2):
+    for attempt in range(1, tries + 1):
         time.sleep(max(0.0, _last + GAP - time.time()))
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -113,10 +118,10 @@ def request(url: str, timeout: int = 60) -> bytes:
             if e.code in (401, 403, 405, 429):
                 raise SystemExit(f"BLOCKED: HTTP {e.code} for {url}\nDo not retry or look for a way around it. Give the user "
                                  "this link; if they download the PDF, read it with --file.")
-            if e.code < 500 or attempt == 2:
+            if e.code < 500 or attempt == tries:
                 raise SystemExit(f"HTTP {e.code} for {url}")
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-            if attempt == 2:
+            if attempt == tries:
                 raise SystemExit(f"Could not reach {url}: {e}")
         finally:
             _last = time.time()
@@ -341,6 +346,26 @@ def day(iso: str) -> str:
     return (iso or "")[:10]
 
 
+SEARCH_FAILED = """SEARCH FAILED: the PCA's document search is not working now ({}).
+This is NOT "no hits": say nothing about how many documents have the phrase. Tell the user that the search is down. Do not
+repeat it now; one more try later is enough. Meanwhile, `cases` and `case` find candidates and `grep` searches one document at
+a time; call the result a sample, not a search of the PCA's documents."""
+
+
+def ask_search(params: dict) -> list[dict]:
+    try:
+        hits = json.loads(request(SEARCH + "?" + urllib.parse.urlencode(params), SEARCH_TIMEOUT, tries=1))
+    except ValueError:
+        raise SystemExit("The search did not return its usual JSON: has the site changed?")
+    except SystemExit as e:
+        if str(e).startswith("BLOCKED"):
+            raise
+        raise SystemExit(SEARCH_FAILED.format(str(e).split(" for https")[0].split("?")[0]))
+    if not isinstance(hits, list):
+        raise SystemExit("The search did not return its usual JSON: has the site changed?")
+    return hits
+
+
 def cmd_search(a: argparse.Namespace) -> None:
     query = " ".join(" ".join(a.query).split())
     if not norm(query):
@@ -351,12 +376,14 @@ def cmd_search(a: argparse.Namespace) -> None:
     case = resolve_case(a.case, case_list()) if a.case else None
     if case:
         params["casenumber"] = case["no"]
-    raw = request(SEARCH + "?" + urllib.parse.urlencode(params))
-    try:
-        hits = json.loads(raw)
-        assert isinstance(hits, list)
-    except (ValueError, AssertionError):
-        raise SystemExit("The search did not return its usual JSON: has the site changed?")
+    print(f"Asking the PCA's document search (normally a few seconds, given up after {SEARCH_TIMEOUT}) ...", flush=True)
+    began = time.time()
+    hits = ask_search(params)
+    if not hits:
+        if (took := time.time() - began) > SLOW:
+            raise SystemExit(SEARCH_FAILED.format(f"an empty answer after {took:.0f} s"))
+        if not ask_search({"text": CONTROL, "resultOrder": "date"}):
+            raise SystemExit(SEARCH_FAILED.format(f"it does not find {CONTROL} either, which is in a published award"))
     seen, docs = set(), []
     for h in hits:
         url = h.get("attachment_download_link")
@@ -390,7 +417,7 @@ def cmd_search(a: argparse.Namespace) -> None:
         print(f"\n{d['no']} | {d['date']} | {d['type']} | {d['language']} | {d['title']}\n  {d['case']}\n  {d['url']}")
         if phrase and i < min(a.excerpts, MAX_EXCERPTS):
             try:
-                n, ex = pt.excerpts(fetch(d["url"])[1], phrase, a.occurrences or 10 ** 6)
+                n, ex = pt.excerpts(fetch(d["url"])[1], phrase, a.occurrences or 10 ** 6, heads=True)
             except SystemExit as e:
                 print(f"  - {e}")
                 if str(e).startswith(("STOPPED", "BLOCKED")):
@@ -518,8 +545,25 @@ def cmd_page(a: argparse.Namespace) -> None:
             if n > len(pages) - 1:
                 print(f"\nThe PDF has {len(pages) - 1} pages.")
                 break
-            p = printed[n - 1]
+            p = pt.page_name(text, sum(len(x) + 1 for x in pages[:n - 1]), printed)
             print(f"\n[PDF page {n}{f', printed page {p}' if p else ''}]\n{pages[n - 1].strip()}")
+
+
+def cmd_grep(a: argparse.Namespace) -> None:
+    words = a.target if a.file else a.target[1:]
+    if not norm(" ".join(words)):
+        raise SystemExit("Give the case and the phrase (put a title of several words in quotation marks); with --file, the phrase only.")
+    phrase = " ".join(words)
+    _, text = open_doc(a, None if a.file else a.target[0])
+    n, ex = pt.excerpts(text, phrase, a.limit, heads=True)
+    print(f"\n{n} occurrences of {phrase!r} in this document"
+          + (f", {len(ex)} passages shown (one per paragraph or page; --limit N shows more):" if n > len(ex) else ":"))
+    for x in ex:
+        print(f"  - {x}")
+    if ex:
+        note("[under: ...] is the nearest heading above, guessed from the layout. Read upwards before you say whose view it is.")
+    else:
+        note("only this form of the words was looked for: try another form, or one word of it.")
 
 
 def cmd_status(a: argparse.Namespace) -> None:
@@ -568,6 +612,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("target", nargs="+", metavar="CASE 55-58")
     p = add("page", cmd_page, "print pages of the PDF", doc)
     p.add_argument("target", nargs="+", metavar="CASE 40-42")
+    p = add("grep", cmd_grep, "passages with a phrase in one document", doc)
+    p.add_argument("target", nargs="+", metavar="CASE phrase")
+    p.add_argument("--limit", type=int, default=10)
     p = add("search", cmd_search, "the PCA's full-text document search")
     p.add_argument("query", nargs="+")
     p.add_argument("--any", dest="any_word", action="store_true", help="any of the words, not the phrase")

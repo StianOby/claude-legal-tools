@@ -131,6 +131,13 @@ check("commissions known", (v4[3].commission, v2[0].commission), (True, False))
 check("French title of the row above", v34[0].alt, ["Arbitrage entre l\u2019\u00cele d\u2019Aland et le Beland"])
 check("parts with a page only", [(n.title[:9], n.start, n.end) for n in v34], [("Arbitrati", 1, 8), ("Award of ", 1, 4), ("Dissentin", 5, 8), ("Award in ", 9, 20)])
 
+TWICE = u.parse_volume(table(f"<tr><td>Scope of the Dispute (Aland and Beland)</td>{pdf('vol_XXII/209-232')}</tr>",
+                             "<tr><td>Award between Aland and Beland (Scope of the Dispute)</td><td>211</td></tr>",
+                             "<tr><td>&nbsp;</td><td>Chapter I</td><td>215</td></tr>",
+                             "<tr><td>Dissenting Opinion</td><td>230</td></tr>"), 22)
+check("an award listed twice is one", [(n.pages(), n.parent and n.parent.start) for n in TWICE],
+      [("pp. 209-232", None), ("pp. 211-229", 209), ("pp. 215-229", 211), ("pp. 230-232", None)])
+
 print("find")
 o = run("find", "palmas")[0]
 check("arbitrations before commissions", 0 < o.index("Arbitrations:") < o.index("Island of Palmas") < o.index("Claims and conciliation") < o.index("Flora"), True)
@@ -168,9 +175,11 @@ check("scan warning up to XXIII", ("A SCANNED VOLUME" in o, "A SCANNED VOLUME" i
 check("page, confirmed", "[p. 830, PDF page 3]\n830 PALMAS" in run("page", "II", "830")[0], True)
 check("page, not confirmed", "[p. 831, PDF page 4; worked out" in run("page", "2", "831")[0], True)
 check("range past the end", "p. 833 is outside this file" in run("page", "2", "832-833")[0], True)
-check("award para. 5", "PDF page 4, printed page 3 to 4]\n5. The Award's fifth." in run("para", "34", "1", "5")[0], True)
-check("dissent para. 5", "PDF page 8, printed page 7 to 8]\n5. The dissent's fifth." in run("para", "34", "5", "5")[0], True)
+check("award para. 5", "PDF page 4, printed page 3]\n5. The Award's fifth." in run("para", "34", "1", "5")[0], True)
+check("dissent para. 5", "PDF page 8, printed page 7]\n5. The dissent's fifth." in run("para", "34", "5", "5")[0], True)
 check("grep, over a divided word", "PDF page 4, printed page 831" in run("grep", "II", "829", "independence")[0], True)
+check("grep in the dissent only", "1 occurrences of 'disagree' in Dissenting Opinion" in run("grep", "34", "5", "disagree")[0]
+      and "0 occurrences" in run("grep", "34", "1", "disagree")[0], True)
 o = run("get", "IV", "15")[0]
 check("several on one page", "[2] Flora Palmas" in o, True)
 check("--pick", "Contents page: PART I: General Claims Commission > Decisions > Flora" in run("get", "IV", "15", "--pick", "2")[0], True)

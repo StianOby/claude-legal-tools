@@ -81,6 +81,20 @@ for bad in ("x", "58-55"):
     except SystemExit:
         check(f"bad range {bad}", True, True)
 
+HEAD = "The Sea Arbitration\nAward of 1 May\n"
+A = "".join(f"{HEAD}{n}. Text {n} ends here.\n{n}\n\f" for n in range(1, 5))
+A += (f"{HEAD}IV. THE STATUS OF FEATURES\nIN THE SEA\n5. Text 5, which is a line long enough to be prose and runs on to the\n5\n\f"
+      f"{HEAD}date\nof the rules of the Convention that apply here and end.\n6\n\f{HEAD}this page intentionally blank\n7\n\f"
+      f"{HEAD}B. The Parties' Positions\n6. Text 6 on the date.\n8\n\f{HEAD}7. Text 7.\n9\n\f")
+check("the paragraph's own pages only", pt.para_text(A, 3, 3), f"[para. 3, PDF page 3, printed page 3]\n3. Text 3 ends here.\n3")
+check("no heading or blank page at the end", pt.para_text(A, 5, 5).split("\n")[0], "[para. 5, PDF page 5, printed page 5 to 6]")
+check("the text over the page is kept", "Convention that apply here and end." in pt.para_text(A, 5, 5), True)
+check("heading above, of two lines", pt.excerpts(A, "prose", heads=True)[1][0].startswith("[under: IV. THE STATUS OF FEATURES IN THE SEA] para. 5"), True)
+check("nearest heading", pt.excerpts(A, "Text 7", heads=True)[1][0].startswith("[under: B. The Parties' Positions] para. 7"), True)
+P = "".join(f"{n}. In Part One.\nPart I \u2013 Page {n}\n\f" for n in range(1, 5)) + "5. It begins\nPart II \u2013 Page 1\n\fand ends.\nPart II \u2013 Page 2\n\f6. More.\nPart II \u2013 Page 3\n\f"
+check("a page's own label", pt.para_text(P, 5, 5).split("\n")[0], '[para. 5, PDF page 5, printed page "Part II \u2013 Page 1" to "Part II \u2013 Page 2"]')
+check("page numbers are not paragraphs", pt.paragraphs("".join(f"{n} The page goes on.\n\f" for n in range(829, 872))), [])
+
 print("numbered by chapter")
 CH = "4.1 The Facts 3\n4.2 The Law 5\f" + "".join(f"{c}.{n} The text of it.\nmore\n" for c in range(1, 6) for n in range(1, 13)) + "\f"
 check("recognised", pt.chapter_numbered(CH), "5.12")

@@ -30,7 +30,7 @@ from pdf_text import norm  # noqa: E402
 from source_text import SPACES  # noqa: E402
 
 SITE = "https://legal.un.org/riaa/"
-USER_AGENT = "unriaa-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "unriaa-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 BULK_LIMIT, BULK_PAUSE = 60, 2.0  # more PDFs than this in an hour needs the user's word (--bulk)
 # Volumes that hold only decisions of claims commissions and the like, and
@@ -167,6 +167,10 @@ def file_range(name: str) -> tuple[int | None, int | None]:
     return lo, int(m.group(2)) if m.group(2) else lo
 
 
+def _words(title: str) -> set[str]:
+    return set(re.findall(r"\w+", norm(title)))
+
+
 def parse_volume(s: str, vol: int) -> list[Node]:
     s = re.sub(r"(?s)<!--.*?-->", "", s)
     i = s.find('class="tbl"')
@@ -211,6 +215,13 @@ def parse_volume(s: str, vol: int) -> list[Node]:
             n.parent.kids.append(n)
         stack.append(n)
         out.append(n)
+    # "Territorial Sovereignty (Eritrea and Yemen)", 209-332, and on its level
+    # "Award ... (Territorial Sovereignty ...)", 211: one award, listed twice
+    for n, m in zip(out, out[1:]):
+        if (n.pdf and not m.pdf and m.depth == n.depth and m.parent is n.parent and None not in (n.start, m.start)
+                and n.start <= m.start <= n.end and _words(n.title) <= _words(m.title)):
+            m.parent, m.depth = n, n.depth + 0.5
+            n.kids.append(m)
     # a row with a page but no file runs to the next row on its level
     for k, n in enumerate(out):
         if n.start is not None and n.end is None:
@@ -298,7 +309,7 @@ def cmd_volume(a: argparse.Namespace) -> None:
     shown = [n for n in nodes if a.all or n.depth <= 0 or n.pdf]
     base = min((n.depth for n in shown), default=0)
     for n in shown[:a.limit]:
-        print(show(n, "  " * (n.depth - base + 1), 150))
+        print(show(n, "  " * int(n.depth - base + 1), 150))
     if len(shown) > a.limit:
         print(f"{len(shown) - a.limit} more rows: raise --limit, or use `find <words> --volume {roman(v)}`.")
     if len(shown) < len(nodes):
@@ -596,10 +607,12 @@ def cmd_para(a: argparse.Namespace) -> None:
 
 
 def cmd_grep(a: argparse.Namespace) -> None:
-    d, _ = open_award(a)
+    d, p = open_award(a)
     phrase = " ".join(a.phrase)
-    n, ex = pt.excerpts(d.text, phrase, a.limit, printed=d.numbers)
-    print(f"\n{n} occurrences of {phrase!r} in this award" + (f", first {len(ex)} passages:" if n > len(ex) else ":"))
+    a0, b0, row = section(d, p)
+    n, ex = pt.excerpts(d.text, phrase, a.limit, a0, b0, d.numbers, heads=d.node.vol > LAST_SCAN)
+    print(f"\n{n} occurrences of {phrase!r} in " + (f"{row.title} ({row.pages()})" if row else "this award")
+          + (f", {len(ex)} passages shown (one per paragraph or page; --limit N shows more):" if n > len(ex) else ":"))
     for x in ex:
         print(f"  - {x}")
     if not n:

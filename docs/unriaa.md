@@ -43,7 +43,8 @@ The Cowork cloud sandbox gets the same answers (one volume page, two PDFs).
 - **Table layouts:** numbered rows with "b. Idem" below (I-III), headings with
   indented awards (IV-X, XIII-XIV), an award with rows for its parts (IX-XVI), and
   English and French titles in rows that share one page cell by `rowspan`
-  (XVIII on). One parser reads them all; it finds every file on the 34 pages.
+  (XVIII on). Volume XXII lists each Eritrea/Yemen file and the award in it as two
+  rows on one level; the parser puts the second under the first. One parser reads them all; it finds every file on the 34 pages.
 - **Volumes I-XXIII are scans** (an image on every page), XXIV on are typeset.
 - **Text:** all 10 samples, volumes II to XXXII, have a text layer. Older volumes
   are OCR with errors ("xxxvm." for XXXVIII). Paragraph numbers are common in
