@@ -121,6 +121,18 @@ check("a hit in a heading", pt.excerpts(H, "legitimate expectations", heads=True
 SUB = "".join(f"{n}. Text {n}.\n\f" for n in range(1, 9)) + "9. The end.\n\n(iii) Legitimate expectations\n10. Text on it:\n\n(i) Item of a list\nand its second line.\n\f"
 check("a heading in sentence case, not a list item", [h for _, h in pt.headings(SUB, 0, len(SUB), pt.paragraphs(SUB))], ["(iii) Legitimate expectations"])
 
+R = pt.para_text(TEXT, 4, 6)
+check("a header for each paragraph in a range", [x for x in R.split("\n") if x.startswith("[")],
+      ["[para. 4, PDF page 4, printed page 2]", "[para. 5, PDF page 4, printed page 2]", "[para. 6, PDF page 5, printed page 3]"])
+W = "".join(f"{n}. Text {n}.\n{n}\n\f" for n in range(1, 9)) + ("9. Text 9.\n9\n\f(iii) The obligation to respect the specific or general legitimate\n"
+     "expectations of an investor\n10. Text 10.\n10\n\f") + "Signed\n11\n\fDECISION\nIn the proceeding between\nA and B\n\fMore.\n\f"
+check("a heading of two lines on the next page", pt.para_text(W, 9, 9).split("\n")[0], "[para. 9, PDF page 9, printed page 9]")
+check("and in grep", pt.excerpts(W, "expectations of an investor", heads=True)[1][0].split(", PDF")[0],
+      "[under: (iii) The obligation to respect the specific or general legitimate expectations of an investor] heading above para. 10")
+o = pt.para_text(W, 10, 10)
+check("the last paragraph stops at the next document's cover", ("Signed" in o, "DECISION" in o, "2 more pages" in o), (True, False, True))
+check("and gives no end page", "[para. 10, PDF page 10, printed page 10]" in o, True)
+
 print("numbered by chapter")
 CH = "4.1 The Facts 3\n4.2 The Law 5\f" + "".join(f"{c}.{n} The text of it.\nmore\n" for c in range(1, 6) for n in range(1, 13)) + "\f"
 check("recognised", pt.chapter_numbered(CH), "5.12")

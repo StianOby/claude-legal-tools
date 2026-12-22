@@ -182,6 +182,9 @@ print("grep")
 o = run("grep", "2013-19", "historic", "rights", "--limit", "2")[0]
 check("over a line break", "5 occurrences" in o and "2 shown" in o and "para. 2, PDF page 1" in o, True)
 check("--file", "5 occurrences" in run("grep", "--file", str(f), "historic", "rights")[0], True)
+check("options between the case and the phrase", "5 occurrences" in run("grep", "2013-19", "--doc", "2", "historic", "rights")[0], True)
+check("and the number", "2. Paragraph 2" in run("para", "2013-19", "--doc", "2", "2")[0], True)
+check("several awards: a ready command", "For example: para 2005-04/AA227 2 --doc 2" in run("para", "AA227", "2")[1], True)
 check("no phrase", "Give the case and the phrase" in run("grep", "2013-19")[1], True)
 
 print("limits")

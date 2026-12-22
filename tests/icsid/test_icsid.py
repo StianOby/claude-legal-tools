@@ -166,6 +166,10 @@ check("the award; excerpts, annulment", all(x in o for x in ("EXCERPTS ONLY", "L
 check("a pleading", "NOT A DECISION" in run("get", "ARB/12/40", "--type", "pleading")[0], True)
 check("nothing published", "ICSID has no documents on its site in ARB/24/38" in run("get", "ARB/24/38")[1], True)
 check("grep", "5 occurrences" in run("grep", "ARB/12/40", "fair", "treatment")[0], True)
+check("options anywhere", "2. Paragraph 2" in run("para", "ARB/03/9", "--doc", "2", "2")[0], True)
+i.pt.extract, real = (lambda pdf: "No numbers.\n\f" * 9), i.pt.extract
+check("no numbers: try the other language", "--lang spanish" in run("para", "ARB/03/9", "2", "--doc", "2", "--refresh")[0], True)
+i.pt.extract = real
 f = Path(os.environ["ICSID_CACHE_DIR"]) / "mine.pdf"
 f.write_bytes(b"%PDF-1.4")
 check("--file", "3. Paragraph 3" in run("para", "--file", str(f), "3")[0], True)
