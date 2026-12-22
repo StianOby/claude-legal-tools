@@ -41,7 +41,7 @@ These skills orchestrate the document retrieval skills above to carry out broade
 
 | Skill | What it does | Requires |
 |---|---|---|
-| [`kildesjekk`](plugins/kildesjekk/skills/kildesjekk/README.md) | Verifies every reference and quotation in an academic legal text against the original sources; produces an `.xlsx` worklist with per-reference status and severity-coded discrepancies | All document retrieval skills above |
+| [`kildesjekk`](plugins/kildesjekk/skills/kildesjekk/README.md) | Verifies every reference and quotation in an academic legal text against the original sources; produces an `.xlsx` worklist with per-reference status and severity-coded discrepancies | The document retrieval skills above that the text's sources call for |
 
 ## Installing skills
 

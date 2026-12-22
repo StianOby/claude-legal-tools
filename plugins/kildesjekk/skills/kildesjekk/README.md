@@ -59,7 +59,8 @@ delegates the source checks to the skills and MCP servers listed below.
 
 ## Dependencies
 
-All of the following must be available in the same Claude session:
+What a text needs depends on what it cites. The two MCP servers and the first group
+of skills cover most Norwegian legal texts; install the rest as you need them.
 
 **MCP servers**
 
@@ -79,7 +80,21 @@ For the skill to work you need:
   The skill uses semantic search only as a secondary lookup and works without
   it.
 
-**Skills**
+**Skills that most texts need**
+
+| Skill | Purpose |
+|---|---|
+| [`eurlex`](../eurlex/README.md) | Usage guide for the eurlex MCP (case numbers to CELEX, paragraph paging, consolidated versions) |
+| [`hudoc`](../hudoc/README.md) | ECtHR case law |
+| [`lovdata-api`](../lovdata-api/README.md) | Norwegian statutes and regulations |
+| [`lovdata-pro`](../lovdata-pro/README.md) | Norwegian case law, and a law's list of preparatory works and older preparatory works |
+| [`nbno`](../nbno/README.md) | Books at Nasjonalbiblioteket, Norwegian ones above all |
+| [`norges-traktater`](../norges-traktater/README.md) | Treaties to which Norway is a party |
+| [`regjeringen`](../regjeringen/README.md) | The government's documents (Prop., Meld. St., NOU, rundskriv) with printed pages, from regjeringen.no |
+| [`stortinget`](../stortinget/README.md) | Storting documents (Innst., Lovvedtak, Dok. 8, debates …) with printed pages, from stortinget.no |
+| [`untc`](../untc/README.md) | UN treaty database (UNTC/UNTS) |
+
+**Skills to install if your texts cite these sources**
 
 | Skill | Purpose |
 |---|---|
@@ -87,23 +102,18 @@ For the skill to work you need:
 | [`efta-court`](../efta-court/README.md) | EFTA Court decisions |
 | [`ets`](../ets/README.md) | Council of Europe treaty database (CETS/ETS) |
 | [`eu-agreements-treaties`](../eu-agreements-treaties/README.md) | EU-side status of agreements concluded by or with the EU (signature, ratification, entry into force, declarations) from the Council of the EU Treaties Office database |
-| [`eurlex`](../eurlex/README.md) | Usage guide for the eurlex MCP (case numbers to CELEX, paragraph paging, consolidated versions) |
-| [`hudoc`](../hudoc/README.md) | ECtHR case law |
 | [`icj`](../icj/README.md) | ICJ and PCIJ case law |
 | [`icsid`](../icsid/README.md) | Awards and decisions in investment arbitrations at ICSID |
 | [`itlos`](../itlos/README.md) | ITLOS case law |
-| [`lovdata-api`](../lovdata-api/README.md) | Norwegian statutes and regulations |
-| [`lovdata-pro`](../lovdata-pro/README.md) | Norwegian case law, and a law's list of preparatory works and older preparatory works |
-| [`nbno`](../nbno/README.md) | Books at Nasjonalbiblioteket, Norwegian ones above all |
-| [`norges-traktater`](../norges-traktater/README.md) | Treaties to which Norway is a party |
 | [`pca`](../pca/README.md) | Awards in cases at the Permanent Court of Arbitration, such as UNCLOS Annex VII and investor-state arbitrations |
-| [`regjeringen`](../regjeringen/README.md) | The government's documents (Prop., Meld. St., NOU, rundskriv) with printed pages, from regjeringen.no |
-| [`stortinget`](../stortinget/README.md) | Storting documents (Innst., Lovvedtak, Dok. 8, debates …) with printed pages, from stortinget.no |
+| [`stortinget-historisk`](../stortinget-historisk/README.md) | Storting documents before 1993–94, and scanned printed pages to 2005 |
 | [`unriaa`](../unriaa/README.md) | Awards in the UN's Reports of International Arbitral Awards (RIAA) |
-| [`untc`](../untc/README.md) | UN treaty database (UNTC/UNTS) |
 
-All skills are available in this repository. Install them alongside kildesjekk
-(see below).
+All skills are available in this repository (see below). You do not need all of
+them: kildesjekk reads the text first, and then names only the missing skills that
+this text needs, with the references they affect. You can install them, or go on
+without them. Those references are then marked "source unavailable", and can be
+checked later with the same worklist.
 
 **Optional, not required:** niche skills such as
 [`nem-vedtak`](../nem-vedtak/README.md) (NEM's research-ethics decisions).
@@ -113,9 +123,7 @@ used only if you ask.
 
 `eu-agreements-treaties` and the `lovdata-pro` fallbacks need Claude
 Desktop's built-in browser, so those steps of the source check run only in
-Cowork. Kildesjekk reports at startup which tools are missing and stops before
-a step that needs one, but only if the manuscript actually contains that
-category of source.
+Cowork.
 
 ## How to use
 
@@ -123,8 +131,8 @@ Trigger the skill by describing the task in plain language (e.g. *"run a
 kildesjekk on this manuscript"*), then upload or point to the manuscript file.
 The skill will:
 
-1. Confirm which tools are available.
-2. Extract all references and report the totals.
+1. Extract all references and report the totals.
+2. Say what it needs from you, including any missing skill that this text needs.
 3. Work through the source check category by category.
 
 For large manuscripts the work may span multiple sessions. Re-upload the same
@@ -137,7 +145,7 @@ state.
 
 - *Claude Cowork:* in Claude Desktop, go to **Customize → Plugins → Add
   marketplace**, enter `StianOby/claude-legal-tools`, find `kildesjekk` and click
-  **Install**. Also install each of the dependency plugins listed above —
+  **Install**. Also install the skills above that your texts need —
   Cowork does not install them automatically. Click **Update** on the
   marketplace later to get new versions.
 
@@ -147,7 +155,7 @@ state.
    [releases page](https://github.com/StianOby/claude-legal-tools/releases).
 2. In Claude Desktop, go to **Customize → Skills**, click **+** →
    **Create skill** → **Upload a skill**, and upload the zip.
-3. Repeat for each of the dependency skills listed above.
+3. Repeat for the skills above that your texts need.
 
 See [Use Skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude)
 for full details, including how to enable Skills on your plan.

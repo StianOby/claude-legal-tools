@@ -96,6 +96,17 @@ with the ICJ ones; RIAA pages are checked in unriaa only; and a paragraph that
 reports a party's argument does not support "the tribunal held". (pca and unriaa
 were linked in 1.14.0 and 1.15.0 and taken out in 1.16.0: linking is a separate step.)
 
+## Only the skills a text needs (2026-12-22, 1.17.0)
+
+Maintainer: few manuscripts cite ITLOS or arbitral awards, so the demand for every
+skill should be softened. kildesjekk now sorts the extracted references with a table
+of what citations look like (§1, "Which skills this text needs"), names only the
+missing skills that the text needs, and lets the user install them or go on without.
+Those rows are "source unavailable" with a fixed wording ("Not checked: needs /…,
+which is not installed"), so that a later session finds them again. The README has a
+core group and an as-needed group. A detection script was not made: Claude reads every
+reference anyway. A new skill needs a row in the table as well as in its step.
+
 ## New editions of books (2026-12-15, 1.10.0, issue #34)
 
 The maintainer wanted a brief check of the bibliography at the very end, not a
