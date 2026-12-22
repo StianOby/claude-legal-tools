@@ -1,0 +1,17 @@
+{
+  "name": "icsid",
+  "version": "0.1.0",
+  "description": "ICSID: investment arbitration cases, awards and decisions from icsid.worldbank.org",
+  "author": {
+    "name": "Stian Øby Johansen",
+    "url": "https://github.com/StianOby"
+  },
+  "homepage": "https://github.com/StianOby/claude-legal-tools/tree/main/plugins/icsid",
+  "repository": "https://github.com/StianOby/claude-legal-tools",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "legal",
+    "law",
+    "research"
+  ]
+}

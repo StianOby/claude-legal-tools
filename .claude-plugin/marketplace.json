@@ -101,6 +101,18 @@
       ]
     },
     {
+      "name": "icsid",
+      "source": "./plugins/icsid",
+      "description": "ICSID: investment arbitration cases, awards and decisions from icsid.worldbank.org",
+      "category": "legal-research",
+      "keywords": [
+        "icsid",
+        "arbitration",
+        "investment-law",
+        "international-law"
+      ]
+    },
+    {
       "name": "itlos",
       "source": "./plugins/itlos",
       "description": "ITLOS: case law of the International Tribunal for the Law of the Sea",

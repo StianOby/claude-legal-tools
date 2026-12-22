@@ -222,10 +222,10 @@ def bare_numbers(text: str, start: int = 0, end: Optional[int] = None) -> bool:
 def _checked(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[int, int]], bool]:
     out, bare = _chains(text, start, end)
     # Not its paragraphs: a stray list in a transcript or an unnumbered award,
-    # or a run with most numbers missing (page numbers, footnotes). In about
-    # 100 documents, real paragraphs had 83 % of the numbers or more, false
-    # ones 48 % or less.
-    if 4 * len(out) < text.count("\f", start, len(text) if end is None else end) or out and 2 * len(out) < out[-1][0]:
+    # or numbers without a full stop with most of them missing (page numbers,
+    # footnotes; 48 % or less were there, in about 100 documents). With a full
+    # stop they are real even so: published excerpts of an award leave out most.
+    if 4 * len(out) < text.count("\f", start, len(text) if end is None else end) or bare and 2 * len(out) < out[-1][0]:
         return [], False
     return out, bare
 
