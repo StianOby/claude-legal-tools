@@ -1,6 +1,6 @@
 {
   "name": "kildesjekk",
-  "version": "1.13.2",
+  "version": "1.14.0",
   "description": "Source-check an academic legal text against all retrieval skills; produces an .xlsx worklist",
   "author": {
     "name": "Stian Øby Johansen",
@@ -26,6 +26,7 @@
     "lovdata-pro",
     "nbno",
     "norges-traktater",
+    "pca",
     "untc"
   ]
 }

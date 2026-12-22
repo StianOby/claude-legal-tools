@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.itlos.org"
-USER_AGENT = "itlos-skill/0.2.0 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "itlos-skill/0.2.1 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 PAGES = {
     "en": {"list": "/en/main/cases/list-of-cases/", "docket": "/en/main/cases/docket/",

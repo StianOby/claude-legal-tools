@@ -117,6 +117,9 @@ Rules:
   outside its own folder. Edit only the canonical copy, then run
   `.github/scripts/check-shared.py --fix` and bump every plugin whose copy
   changed. The mapping lives in that script; CI fails if a copy differs.
+  `shared/pdf-text/pdf_text.py` (pca) extracts a PDF's text and
+  finds its numbered paragraphs and printed pages; itlos keeps its own version,
+  tuned to its scanned volumes.
   `shared/source-text/source_text.js` is embedded *inside* the browser
   helpers that use it (between its marker comments): after editing it, run
   `node .github/scripts/embed-source-text.js` and bump those helpers'
@@ -329,7 +332,7 @@ the Cowork docs (claude.com/docs/cowork/guide/plugins) and test in Cowork.
     `-layout` does neither, but indents and aligns with spaces. Measure all
     three on a sample of the source's PDFs (glued words, line-end hyphens)
     before choosing; for a new skill start with `-layout`.
-  - efta-court, eea-lex and nem-vedtak use `-raw`, and rightly so as far as
+  - pca uses `-layout` too (`docs/pca.md`). efta-court, eea-lex and nem-vedtak use `-raw`, and rightly so as far as
     measured: no lost spaces in 18 EFTA Court judgments, 12 EEA texts and lists and 3
     NEM decisions (2026-12-15).
   - Match labels loosely: "ffi" and "fi" can come out as a ligature character

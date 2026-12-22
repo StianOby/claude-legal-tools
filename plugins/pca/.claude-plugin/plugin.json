@@ -1,0 +1,17 @@
+{
+  "name": "pca",
+  "version": "0.1.0",
+  "description": "PCA: cases, awards and documents of the Permanent Court of Arbitration",
+  "author": {
+    "name": "Stian Øby Johansen",
+    "url": "https://github.com/StianOby"
+  },
+  "homepage": "https://github.com/StianOby/claude-legal-tools/tree/main/plugins/pca",
+  "repository": "https://github.com/StianOby/claude-legal-tools",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "legal",
+    "law",
+    "research"
+  ]
+}
