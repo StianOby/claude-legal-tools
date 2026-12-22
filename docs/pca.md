@@ -141,7 +141,8 @@ itlos.py (cache, paragraph finder, page marks).
 ## Links to the other skills
 
 - **itlos:** replace the pointers to the PCA's site with `pca`.
-- **kildesjekk:** a row in step 11, and `pca` in its list of skills.
+- **kildesjekk:** not linked; a separate step, when the maintainer asks. It was linked
+  in 1.14.0 and taken out in 1.16.0 (2026-12-22); the text is in commit f3d0f59.
 - **unriaa:** the volume and page of an inter-state award.
 - **Zotero:** waits, like itlos, for the open question on international cases
   in `docs/zotero-ready.md`.
