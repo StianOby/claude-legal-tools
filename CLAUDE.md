@@ -364,6 +364,14 @@ repo, whatever the task (a single `npm view`, so it costs nothing), compare
 user and, with their go-ahead, follow "Reviewing a new release" there. A
 release with only dependency bumps needs just the new version number.
 
+## unriaa waits for the UN's search
+
+The unriaa skill gets full-text search as soon as the UN's own search is back
+(down since the summer of 2025). At the start of a session in this repo, if
+"Last checked" in `docs/unriaa.md` is more than a month old, run the `curl` check
+given there ("The UN's full-text search"). Still down: update the date with the
+session's other changes. Back: tell the user and reopen #63.
+
 ## Zotero-ready output
 
 Several skills can make a Zotero item (an RDF file, or a direct import via
