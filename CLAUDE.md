@@ -104,6 +104,9 @@ Rules:
   checks every helper.
 - Never put `version` in the marketplace.json entries — it belongs in
   `plugin.json` only.
+- **Linking a new skill into kildesjekk is always a separate step** (maintainer,
+  2026-12-22), after the skill itself is built, tested and merged, and only when the
+  maintainer asks. A new skill's PR does not touch `plugins/kildesjekk/`.
 - Add new plugins to `.claude-plugin/marketplace.json` with
   `"source": "./plugins/<name>"` (explicit path; do not rely on
   `metadata.pluginRoot`, which needs a recent Claude Code and is not

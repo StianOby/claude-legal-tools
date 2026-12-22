@@ -1,6 +1,6 @@
 {
   "name": "kildesjekk",
-  "version": "1.16.0",
+  "version": "1.15.0",
   "description": "Source-check an academic legal text against all retrieval skills; produces an .xlsx worklist",
   "author": {
     "name": "Stian Øby Johansen",
@@ -21,7 +21,6 @@
     "eurlex",
     "hudoc",
     "icj",
-    "icsid",
     "itlos",
     "lovdata-api",
     "lovdata-pro",
