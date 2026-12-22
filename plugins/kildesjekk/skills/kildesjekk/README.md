@@ -2,7 +2,7 @@
 
 A Claude skill that verifies every reference and quotation in an academic legal
 text against the original sources. The skill checks sources across Zotero,
-Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, EFTA Court, UNTC, ETS, Norges traktater, the
+Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, UNRIAA, EFTA Court, UNTC, ETS, Norges traktater, the
 Council of the EU Treaties Office database, and Nasjonalbiblioteket, then
 produces an `.xlsx` worklist with per-reference status, severity-coded
 discrepancies, and a metadata sheet.
@@ -98,6 +98,7 @@ For the skill to work you need:
 | [`pca`](../pca/README.md) | Awards in cases at the Permanent Court of Arbitration, such as UNCLOS Annex VII and investor-state arbitrations |
 | [`regjeringen`](../regjeringen/README.md) | The government's documents (Prop., Meld. St., NOU, rundskriv) with printed pages, from regjeringen.no |
 | [`stortinget`](../stortinget/README.md) | Storting documents (Innst., Lovvedtak, Dok. 8, debates …) with printed pages, from stortinget.no |
+| [`unriaa`](../unriaa/README.md) | Awards in the UN's Reports of International Arbitral Awards (RIAA) |
 | [`untc`](../untc/README.md) | UN treaty database (UNTC/UNTS) |
 
 All skills are available in this repository. Install them alongside kildesjekk
