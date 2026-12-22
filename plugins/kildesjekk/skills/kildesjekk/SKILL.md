@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -33,7 +33,7 @@ Each step of the workflow is explained in detail below.
 
 **Before any command:** resolve `{SKILL_DIR}` ("Throughout these instructions, `{SKILL_DIR}` means …" below) and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`). The same holds for every skill this one calls.
 
-Verify that you have access to all the relevant tools:
+See which of these tools you have:
 	- MCP servers:
 		- zoteus MCP (Zotero; tools named `zotero_*`). Call `zotero_whoami` and confirm `localApi: true` (the Zotero desktop app answers) — reading PDFs depends on it. The tools are often deferred: load them all at once with one ToolSearch, query `zotero` and `max_results` 64, and go by the parameter names in the schemas that come back.
 		- eurlex MCP
@@ -46,21 +46,24 @@ Verify that you have access to all the relevant tools:
 		- eurlex
 		- hudoc
 		- icj
+		- icsid
 		- itlos
 		- lovdata-api
 		- lovdata-pro
 		- norges-traktater
 		- nbno
+		- pca
 		- regjeringen
 		- stortinget
 		- stortinget-historisk
+		- unriaa
 		- untc
 	
-Report which of these are missing. Not every manuscript needs every tool, so do not stop yet: the built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 and for the hudoc fallback in §11 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts) — and a manuscript without ICJ cases does not need /icj, nor one without ITLOS cases /itlos. If /stortinget or /regjeringen is missing, §7 uses /lovdata-pro for Storting or government documents instead; /stortinget-historisk is needed only for Storting documents before 1993–94, and for printed pages that neither stortinget.no nor regjeringen.no has (scans to 2005).
+No manuscript needs them all, so do not stop or ask for anything yet, and do not present the missing ones as a problem: which ones matter is settled once the references are extracted ("Which skills this text needs" below). The built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 and for the hudoc fallback in §11 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts).
 
 **Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§13) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: call `device_request_folder_access` with no path first, so that they can pick it themselves. Only if that call fails, ask which folder (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder") and request exactly that one.
 
-Once the references are extracted (below), stop and explain if a missing tool is needed by a category that actually occurs — say which rows it affects — and suggest a solution (a way to get the missing tool, never a substitute source). If nothing in the manuscript needs the missing tool, note it in your reply and continue. All skills mentioned are available in this GitHub repo: https://github.com/StianOby/claude-legal-tools. The MCP servers can be found here: zoteus MCP: https://github.com/oscardvs/zoteus — eurlex MCP: https://github.com/Honeyfield-Org/eurlex-mcp-server
+All skills mentioned are available in this GitHub repo: https://github.com/StianOby/claude-legal-tools. The MCP servers can be found here: zoteus MCP: https://github.com/oscardvs/zoteus — eurlex MCP: https://github.com/Honeyfield-Org/eurlex-mcp-server
 
 Throughout these instructions, **`{SKILL_DIR}`** means this skill's directory — substitute it when you run one of this skill's scripts. Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it. Use the printed path literally in later commands:
 ```bash
@@ -82,7 +85,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 |---|---|
 | `scripts/word_manuscript.py`, `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
-| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
 | stortinget-historisk (§7, Storting documents before 1993–94 and printed pages to 2005) | cloud sandbox (`Bash`) |
@@ -109,7 +112,7 @@ Ask for the manuscript if not already provided. Any format you can read will do:
 	- footnotes carry no printed number: number them in order of appearance, the way the compiled document does (watch for numbering restarted per chapter);
 	- citations by key resolve only through the bibliography file (`.bib`, `.yml`) and the citation style: ask for the bibliography file. If the user has the compiled PDF, ask for that too and take footnote numbers, pages and the printed form of each reference from it.
 
-If a worklist file (Kildesjekk_<documentname>.xlsx) already exists in the working directory, in the manuscript's folder or among the user's uploads, copy it to the working directory, and resume from it; do not start a new one. Before resuming, report current status counts (yes / no / source unavailable) and the next step that has un-checked rows, and confirm with the user before continuing. Derive <documentname> from the filename of the document you have just been given (without the extension) before checking for an existing worklist.
+If a worklist file (Kildesjekk_<documentname>.xlsx) already exists in the working directory, in the manuscript's folder or among the user's uploads, copy it to the working directory, and resume from it; do not start a new one. Before resuming, report current status counts (yes / no / source unavailable) and the next step that has un-checked rows, and confirm with the user before continuing. If rows say "Not checked: needs /…, which is not installed" and that skill is there now, include them in what remains, and check them. Derive <documentname> from the filename of the document you have just been given (without the extension) before checking for an existing worklist.
 
 Open the manuscript and extract all references from the text. Most references are in footnotes, but some references may appear in the main text. There will likely be references to not only literature, but also to legal sources such as cases, legislation, preparatory works, treaties, and so on.
 
@@ -155,6 +158,39 @@ Short forms are often used in the notes, particularly for literature references.
 **Every bibliography entry gets a row of its own**, keyed by the page it is on (`text p. 31a`, `text p. 31b` … under the letter rule in §2; by section for a manuscript without pages), even when it only serves to resolve short forms. For these rows, look the work up like any other literature reference and check the bibliographic details against the source itself: the title page and its verso, not only the Zotero record. Check author, title, edition, year, publisher, and for articles the journal, volume and page span. A mismatch is a "Citation format error". A scanned copy that is a later reprint of the cited edition is not a mismatch. Also flag, as "Uncited entry", any entry that no note or passage in the text cites, and any work cited in short form that is missing from the bibliography, as "Missing from bibliography" on the note's row.
 
 For chain references (ibid./op.cit./same work p. X), follow the chain back to the full reference in order to identify the source you are to look up. Write both what is actually stated in the reference (e.g. ibid.) and the full reference (e.g. Smith 1962 p. 149) in the "reference" column, separated by |. If the chain cannot be resolved unambiguously (e.g. multiple preceding references could be the antecedent of ibid.), record both candidates in the reference column separated by |, set discrepancy = yes, use the "Ambiguous reference" label, and flag this in the description column.
+
+## Which skills this text needs
+Do this when the references are extracted. Sort them by what the citation looks like; this needs none of the skills:
+
+| The text cites | Skill |
+|---|---|
+| lov, forskrift, "LOV-…", "FOR-…" in force | /lovdata-api |
+| Rt., HR-, LB-, TR-, ARD, Lovavdelingen; repealed or earlier versions of a law | /lovdata-pro |
+| NOU, Prop., Ot.prp., St.prp., Meld. St., St.meld., rundskriv | /regjeringen, else /lovdata-pro |
+| Innst., Lovvedtak, Dok. 8, Stortingstidende, from 1993–94 | /stortinget, else /lovdata-pro |
+| Storting documents before 1993–94; printed pages to 2005 that the two above lack | /stortinget-historisk |
+| CELEX, "C-131/12", "T-…", ECLI:EU, regulations, directives, OJ L | /eurlex and the eurlex MCP |
+| EØS-komiteen/JCD, the EEA status or dates of an EU act, EEA annexes | /eea-lex |
+| "E-1/94", EFTA Ct. Rep. | /efta-court |
+| ECtHR, EMD, "app. no. 14038/88", ECLI:CE:ECHR | /hudoc |
+| ICJ, PCIJ, I.C.J. Reports | /icj |
+| ITLOS, "ITLOS Case No. 25", ITLOS Reports | /itlos |
+| "PCA Case No. 2013-19", UNCLOS Annex VII arbitration | /pca |
+| "ICSID Case No. ARB/03/9", "ARB(AF)/99/1", "UNCT/14/2" | /icsid |
+| RIAA, R.I.A.A., UNRIAA | /unriaa |
+| ETS or CETS number, Council of Europe conventions | /ets |
+| UNTS, treaties registered with the UN | /untc |
+| Norway's treaties, the Norwegian text of a treaty | /norges-traktater |
+| The EU side of an agreement (ratification, entry into force) | /eu-agreements-treaties |
+| Norwegian books | /nbno |
+
+**A decision cited by name only,** or with a citation that fits more than one row (*Arctic Sunrise* is both an ITLOS order and Annex VII awards): go by what the text says about it (court, date, stage). If that does not settle it, treat it as unclear: name the skills it could belong to, and do not guess.
+
+**If a skill that the text needs is missing,** first use the other skill where the table names one. Otherwise put it in the message under "Ask for everything at once" (§2): which skill, and which rows it affects. Name no missing skill that the text does not need. The user chooses, skill by skill:
+	- **Install it:** give the link to the repo (§1). A new skill may show up only in a new session; the worklist lets you resume there.
+	- **Go on without it:** rows that turn up in Zotero (§5) are checked there as usual. The rest become "source unavailable", with "Not checked: needs /icsid, which is not installed" (the skill in question) in the description. Never use a substitute source. The final report lists these rows by skill, and says that they can be checked later with the same worklist.
+
+The same choice applies to a missing MCP server or the built-in browser. The connected folder has its own rule (**Local shell** above).
 
 # 2) Worklist and output initialization
 Write the extracted references to a JSON file, in the order of the rows, and let the bundled script make the worklist in the working directory (`pip install -c {SKILL_DIR}/scripts/requirements.txt openpyxl` first if the sandbox lacks it: the pinned version). The <documentname> in the file name is the manuscript's file name without its extension.
@@ -247,12 +283,13 @@ In addition to the main worksheet, create a second worksheet named "Metadata" in
 ## Ask for everything at once
 A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide. For points 2–4, first read the files of the steps they name (`references/step-05-zotero.md`, `step-13-nbno.md`, `step-11-international-courts.md`), if there are such rows:
 	1. **Connected folder:** needed if there are rows for Norwegian statutes, government documents or Norwegian books (**Local shell**, §1).
-	2. **Quick lookup in Zotero** (§5, "Finding the item"), only for the Norwegian books and the ICJ decisions after 16 October 2023: is the item there, with a PDF? Do not read or check anything yet.
+	2. **Quick lookup in Zotero** (§5, "Finding the item"), only for the Norwegian books, the ICJ decisions after 16 October 2023 and the arbitral awards: is the item there, with a PDF? Do not read or check anything yet.
 	3. **Books that are not there:** look them up with nbno's `nb_search.py` (§13), and note those that need a loan (`NB`).
-	4. **ICJ decisions that are not there:** find the links to download (§11).
+	4. **ICJ decisions and arbitral awards that are not there:** find the links to download (§11). For awards, first see whether /pca, /icsid or /unriaa has the document; the user is needed only for those that it lacks.
 	5. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
+	6. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take points 2–4 into account: a row whose source is in Zotero does not need the skill.
 
-Ask for all of it in one message, with the rows each item concerns; if nothing is needed, go straight on. A loan is short, so ask the user when it suits them to take it, and do those books first in §13, rather than having them take it now. Wait for the answer about the folder. For the rest, go on at once with every row that does not depend on the answer. A need can still turn up later (a Zotero PDF that proves to be only an excerpt): finish the steps that can be done without the user, then ask.
+Ask for all of it in one message, with the rows each item concerns; if nothing is needed, go straight on. A loan is short, so ask the user when it suits them to take it, and do those books first in §13, rather than having them take it now. Wait for the answer about the folder and about missing skills. For the rest, go on at once with every row that does not depend on the answer. A need can still turn up later (a Zotero PDF that proves to be only an excerpt): finish the steps that can be done without the user, then ask.
 
 ## The "footnote no./location in text" column
 **This column is the row's unique key.** Every row must have a different value, and you will use that value to find the row again when you fill in a result. If two rows share a location string, an update meant for one of them will silently land on the other — or on neither — so a duplicate is never acceptable, however natural it looks to describe seven references with the same words.
@@ -365,7 +402,7 @@ Proceed in the order set out in §§4–16 of the workflow: the internal cross-r
 
 Run the steps one after another without asking the user between them; after each step, give a short progress note (rows checked, discrepancies found) and go straight on to the next. Stop only where these instructions say so.
 
-Use only the tools specified below, and only in the manner specified. If a step needs a tool you do not have access to, stop before that step and explain what you do not have access to – and why (see §1: a missing tool matters only for categories that occur in the manuscript).
+Use only the tools specified below, and only in the manner specified. If a step turns out to need a tool you do not have, and the user has not already chosen to go on without it, finish the steps that can be done, and then ask as in §1 ("Which skills this text needs").
 
 At each of the following steps, look only at references whose checked value is still "no" and which fall within the source category that step covers. Skip references that belong to a different category — they will be handled in the step appropriate to their type.
 
@@ -408,7 +445,7 @@ Rows on EEA incorporation, EEA dates, Joint Committee Decisions, annexes and pro
 **Read `references/step-10-eea.md` before you check the first of these rows.**
 
 # 11) Check case law from international courts
-Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, and ITLOS, when not found in Zotero.
+Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals (PCA, ICSID, awards cited to the RIAA), when not found in Zotero.
 
 **Read `references/step-11-international-courts.md` before you check the first of these rows.**
 
@@ -445,7 +482,7 @@ One book per line: surname of one author or editor, title, year of the edition c
 Report the books with a newer edition in the chat (edition cited → newest edition, year), and name those not found. If there are any newer editions, add them to the .xlsx as a third sheet, "New editions", with the columns: book as cited, newest edition, year, ISBN. `worklist.py` has no command for this sheet: add it with `openpyxl`, the one exception to the script-only rule in §2, and touch no other sheet. For a chapter, give the book it is in, with the chapter's author in brackets. Do not change the worklist's rows or statistics: citing an older edition can be deliberate, so this is information, not a discrepancy. Say that the catalogue can miss an edition that is very recent, or that changed its title or authors. Do not look up whether the new edition still supports the text unless the user asks.
 
 # 16) Final verification
-Verify that no row has checked = "no". For any that remain, attempt one final lookup using the appropriate tool from §§5–13. If the source still cannot be retrieved, set checked = "source unavailable" and explain in description which tools were tried.
+Verify that no row has checked = "no". For any that remain, attempt one final lookup using the appropriate tool from §§5–13. Do the same for rows marked "Not checked: needs /…" if the skill has been installed in the meantime. If the source still cannot be retrieved, set checked = "source unavailable" and explain in description which tools were tried.
 
 At the very end, run the validator in its end-of-job mode:
 

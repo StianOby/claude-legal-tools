@@ -124,8 +124,7 @@ pca.py, with the shared `pdf_text.py` and `source_text.py`.
 ## Links to the other skills
 
 - **pca:** its pointer for ICSID cases goes to `icsid`.
-- **kildesjekk:** not linked yet; a separate step, when the maintainer asks (a row in
-  step 11, and `icsid` in its list of skills and dependencies).
+- **kildesjekk:** uses the skill in its step 11 since 1.17.0 (`docs/kildesjekk.md`).
 - **Zotero:** waits for the open question on international cases in
   `docs/zotero-ready.md`.
 

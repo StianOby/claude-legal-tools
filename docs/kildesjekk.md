@@ -86,6 +86,27 @@ once (how to reach them is in the icj skill), and for a verbatim quotation at th
 A new court needs one row. Books are now §13, "not found" §14, the final
 verification §15; step numbers in older notes and commits are the old ones.
 
+## Arbitral awards: pca, icsid and unriaa (2026-12-22, 1.17.0, issue #70)
+
+Three rows in the table of step 11, and a short list of rules for awards. The rules
+cover what a source check can get wrong: a case missing from the PCA's list is not
+an error, while an unknown ICSID case number is one, since ICSID lists every case;
+ICSID lacks many awards, so the user is asked for those PDFs at the start, together
+with the ICJ ones; RIAA pages are checked in unriaa only; and a paragraph that
+reports a party's argument does not support "the tribunal held". (pca and unriaa
+were linked in 1.14.0 and 1.15.0 and taken out in 1.16.0: linking is a separate step.)
+
+## Only the skills a text needs (2026-12-22, 1.17.0)
+
+Maintainer: few manuscripts cite ITLOS or arbitral awards, so the demand for every
+skill should be softened. kildesjekk now sorts the extracted references with a table
+of what citations look like (§1, "Which skills this text needs"), names only the
+missing skills that the text needs, and lets the user install them or go on without.
+Those rows are "source unavailable" with a fixed wording ("Not checked: needs /…,
+which is not installed"), so that a later session finds them again. The README has a
+core group and an as-needed group. A detection script was not made: Claude reads every
+reference anyway. A new skill needs a row in the table as well as in its step.
+
 ## New editions of books (2026-12-15, 1.10.0, issue #34)
 
 The maintainer wanted a brief check of the bibliography at the very end, not a
