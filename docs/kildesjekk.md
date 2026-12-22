@@ -86,6 +86,16 @@ once (how to reach them is in the icj skill), and for a verbatim quotation at th
 A new court needs one row. Books are now §13, "not found" §14, the final
 verification §15; step numbers in older notes and commits are the old ones.
 
+## Arbitral awards: pca, icsid and unriaa (2026-12-22, 1.17.0, issue #70)
+
+Three rows in the table of step 11, and a short list of rules for awards. The rules
+cover what a source check can get wrong: a case missing from the PCA's list is not
+an error, while an unknown ICSID case number is one, since ICSID lists every case;
+ICSID lacks many awards, so the user is asked for those PDFs at the start, together
+with the ICJ ones; RIAA pages are checked in unriaa only; and a paragraph that
+reports a party's argument does not support "the tribunal held". (pca and unriaa
+were linked in 1.14.0 and 1.15.0 and taken out in 1.16.0: linking is a separate step.)
+
 ## New editions of books (2026-12-15, 1.10.0, issue #34)
 
 The maintainer wanted a brief check of the bibliography at the very end, not a
