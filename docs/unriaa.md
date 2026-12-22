@@ -1,8 +1,9 @@
 # unriaa: maintainer notes
 
 Built as 0.1.0 (2026-12-22). Issue
-[#63](https://github.com/StianOby/claude-legal-tools/issues/63), which stays open
-until full-text search is added. The decisions below were made by the maintainer
+[#63](https://github.com/StianOby/claude-legal-tools/issues/63), closed
+2026-12-22 and reopened by a monthly check when the UN's search is back (decision
+1). The decisions below were made by the maintainer
 on 2026-12-22, before the build.
 
 ## What it is for
@@ -49,6 +50,12 @@ The Cowork cloud sandbox gets the same answers (one volume page, two PDFs).
   modern awards and often absent in older ones, where the page is the pinpoint.
 - **Search:** the site's own full-text search is out of service. The menu links
   to `/cod/search_unavailable.shtml`; the old dtSearch form is commented out.
+  It went down between 1 June 2025 (archived RIAA page still links to the form)
+  and 11 July 2025 (first archived copy of the notice); by 5 August 2025 the RIAA
+  page linked to the notice. These Wayback Machine dates show when the link
+  changed, so the search may have failed earlier; not every copy since was
+  checked. On 2026-12-22 the form still loaded, but its endpoint gave HTTP 500.
+  The form's fields and options are in a comment on #63.
 - **Period:** decisions from 1798 to 2018. Volume XXXIV was published in 2022.
 - **Languages:** the original, English or French. Headnotes may be in the other.
 - **UN terms of use:** downloading and copying for personal, non-commercial use
@@ -62,8 +69,10 @@ The Cowork cloud sandbox gets the same answers (one volume page, two PDFs).
    SKILL.md says that it cannot answer "which awards discuss X".
    - The search counts as back when the volume pages' "Full-text Search" link no
      longer goes to `search_unavailable.shtml`. The script reads those pages
-     anyway, so it prints a note when the link changes. Check it by hand too
-     when the build starts and whenever the skill is worked on.
+     anyway, so it prints a note when the link changes.
+     `.github/workflows/check-riaa-search.yml` checks the link on the 3rd of each
+     month and reopens #63 when it changes; the job fails if the page cannot be
+     read. Try a search by hand before building.
    - Then send the query as the site's form sends it (CLAUDE.md, "Prefer
      searching as the source searches").
    - Not chosen: search over a local copy (up to about 450 MB, and it needs a
