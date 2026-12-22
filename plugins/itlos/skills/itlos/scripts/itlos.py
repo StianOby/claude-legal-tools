@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.itlos.org"
-USER_AGENT = "itlos-skill/0.2.1 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "itlos-skill/0.2.2 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 PAGES = {
     "en": {"list": "/en/main/cases/list-of-cases/", "docket": "/en/main/cases/docket/",
@@ -76,7 +76,9 @@ def cache_dir() -> Path:
     else:
         p = Path.home() / ".cache" / "itlos"
     p.mkdir(parents=True, exist_ok=True)
-    return p
+    # Python from the Microsoft Store redirects AppData: other programs
+    # (pdftotext) find the files only under the real path.
+    return Path(os.path.realpath(p))
 
 
 def _write(p: Path, data: bytes) -> None:
@@ -338,6 +340,9 @@ def extract(pdf: Path) -> str:
     "non-appearance". The spaces -layout indents and aligns with go."""
     if shutil.which("pdftotext"):
         r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, check=False)
+        if r.returncode and not r.stdout.strip():  # not a scan: pdftotext could not read the file
+            why = r.stderr.decode("utf-8", "replace").strip() or f"exit code {r.returncode}"
+            raise SystemExit(f"NO TEXT: pdftotext could not read {pdf} ({why}). This does not mean that the PDF is a scan.")
         text = r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").translate(SPACES)
         return re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)(?:^|(?<=\f)) +| +$", "", re.sub(r" {2,}", " ", text)))
     try:

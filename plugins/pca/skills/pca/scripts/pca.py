@@ -38,7 +38,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 SITE = "https://pca-cpa.org"
 LIST = "/en/cases/"
 SEARCH = "https://pcacases.com/web/api/cases/searchByCaseProfileAndDocumentContent"
-USER_AGENT = "pca-skill/0.2.4 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "pca-skill/0.2.5 (+https://github.com/StianOby/claude-legal-tools)"
 HOSTS = ("pca-cpa.org", "www.pca-cpa.org", "files.pca-cpa.org", "docs.pca-cpa.org", "pcacases.com", "www.pcacases.com")
 PAGE_TTL = 86400
 GAP = 1.0            # seconds between requests
@@ -75,7 +75,9 @@ def cache_dir() -> Path:
     else:
         p = Path.home() / ".cache" / "pca"
     p.mkdir(parents=True, exist_ok=True)
-    return p
+    # Python from the Microsoft Store redirects AppData: other programs
+    # (pdftotext) find the files only under the real path.
+    return Path(os.path.realpath(p))
 
 
 def _write(p: Path, data: bytes) -> None:

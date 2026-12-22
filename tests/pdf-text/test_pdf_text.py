@@ -146,5 +146,13 @@ check("one paragraph", pt.dotted_text(CH, "4.2"), "[4.2, PDF page 2]\n4.2 The te
 check("last of a chapter", pt.dotted_text(CH, "4.12"), "[4.12, PDF page 2]\n4.12 The text of it.\nmore")
 check("unknown", pt.dotted_text(CH, "9.9").startswith("No line starts with 9.9"), True)
 
+print("a PDF that pdftotext cannot read")
+if pt.shutil.which("pdftotext"):
+    try:
+        got = pt.extract(Path("no-such-file.pdf"))
+    except SystemExit as e:
+        got = str(e)
+    check("an error, not a scan", got.startswith("NO TEXT: pdftotext could not read no-such-file.pdf ("), True)
+
 print("FAILED" if failures else "all ok")
 sys.exit(1 if failures else 0)

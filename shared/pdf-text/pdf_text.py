@@ -109,6 +109,9 @@ def spread(found: list[str], limit: int) -> tuple[list[str], list[str]]:
 def extract(pdf: Path) -> str:
     if shutil.which("pdftotext"):
         r = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, check=False)
+        if r.returncode and not r.stdout.strip():  # not a scan: pdftotext could not read the file
+            why = r.stderr.decode("utf-8", "replace").strip() or f"exit code {r.returncode}"
+            raise SystemExit(f"NO TEXT: pdftotext could not read {pdf} ({why}). This does not mean that the PDF is a scan.")
         text = r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").translate(SPACES)
         return re.sub(r"\n{3,}", "\n\n", re.sub(r"(?m)(?:^|(?<=\f)) +| +$", "", re.sub(r" {2,}", " ", text)))
     try:
