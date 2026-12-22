@@ -133,6 +133,11 @@ o = pt.para_text(W, 10, 10)
 check("the last paragraph stops at the next document's cover", ("Signed" in o, "DECISION" in o, "2 more pages" in o), (True, False, True))
 check("and gives no end page", "[para. 10, PDF page 10, printed page 10]" in o, True)
 
+T = "".join(f"{n}. Text {n}.\n{n}\n\f" for n in range(1, 9)) + "9. Text 9.\n9\n\fArguments about Historic Rights\n\n10. Text 10.\n10\n\f"
+check("a heading without a number", pt.excerpts(T, "historic rights", heads=True)[1][0].split(", PDF")[0], "[under: Arguments about Historic Rights] heading above para. 10")
+check("shown in a range", "[heading: Arguments about Historic Rights]\n[para. 10," in pt.para_text(T, 9, 10), True)
+check("the list of parts only once", "part 2" in pt.para_text(two, 7, 7, note=False), False)
+
 print("numbered by chapter")
 CH = "4.1 The Facts 3\n4.2 The Law 5\f" + "".join(f"{c}.{n} The text of it.\nmore\n" for c in range(1, 6) for n in range(1, 13)) + "\f"
 check("recognised", pt.chapter_numbered(CH), "5.12")

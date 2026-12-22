@@ -214,6 +214,12 @@ def _alone(text: str, a: int, own: set[int]) -> str:
     return joined if ok else ""
 
 
+def _above_paragraph(text: str, a: int, b: int, own: set[int]) -> bool:
+    """A title without a number of its own, right above a numbered paragraph."""
+    return (bool(re.search(r"(?:^|\n\s*\n|\f\s*)$", text[max(a - 40, 0):a]))
+            and re.compile(r"\s*").match(text, b).end() in own)  # type: ignore[union-attr]
+
+
 def headings(text: str, start: int, end: int, paras: list[tuple[int, int]]) -> list[tuple[int, str]]:
     """[(offset, heading)], guessed from the layout: a short line, capitalised
     as a title, with a letter or number of its own or all in capitals."""
@@ -222,7 +228,7 @@ def headings(text: str, start: int, end: int, paras: list[tuple[int, int]]) -> l
     before = -9
     for m in re.finditer(r"[^\n\f]+", text[start:end]):
         line, at = m.group(0).strip(), start + m.start() + len(m.group(0)) - len(m.group(0).lstrip())
-        if not 5 <= len(line) <= 110 or at in own or re.search(r"[.,;:]\W*$", line) or re.search(r"\D\d+$", line) and not re.search(r"(?i)\bno\. ?\d+$", line):
+        if not 5 <= len(line) <= 110 or at in own or ";" in line or re.search(r"[.,;:]\W*$", line) or re.search(r"\D\d+$", line) and not re.search(r"(?i)\bno\. ?\d+$", line):
             continue
         capitals, numbered = line.upper() == line, _HEADING.match(line)
         if _core(line) in running:
@@ -231,7 +237,7 @@ def headings(text: str, start: int, end: int, paras: list[tuple[int, int]]) -> l
             out[-1] = (out[-1][0], f"{out[-1][1]} {line}")
         elif numbered and (whole := _alone(text, at, own)):
             out.append((at, whole))
-        elif _titled(line) and (capitals or numbered):
+        elif _titled(line) and (capitals or numbered or _above_paragraph(text, at, start + m.end(), own)):
             out.append((at, line))
         else:
             continue
@@ -479,10 +485,11 @@ _LAST_PAGES = 3  # so far the last numbered paragraph may run; annexes and opini
 
 
 def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = None,
-              printed: Optional[list[Optional[int]]] = None, part: int = 0) -> str:
+              printed: Optional[list[Optional[int]]] = None, part: int = 0, note: bool = True) -> str:
     """Paragraphs lo-hi of text[start:end] with their place, or why they
     cannot be given. printed: the pages' numbers, if the caller knows better
-    than printed_pages(). part: which numbered part, if not the main one."""
+    than printed_pages(). part: which numbered part, if not the main one.
+    note: list the parts, if there are several (once per command is enough)."""
     runs = parts(text, start, end)
     if not runs:
         return NO_NUMBERS
@@ -494,7 +501,7 @@ def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = 
                           "No paragraph is given here, since it would be the wrong document's. Find the page by OCR or `grep`, and look at "
                           "it as an image (pdftoppm -r 110 -png)."] + _list_parts(text, runs, k))
     ps = runs[k]
-    heads = _list_parts(text, runs, k)
+    heads = _list_parts(text, runs, k) if note else []
     if lo > ps[-1][0]:
         return "\n".join([f"The last numbered paragraph is {ps[-1][0]}; there is no para. {lo}."] + heads)
     printed = printed or printed_pages(text)
@@ -509,12 +516,15 @@ def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = 
     if at < 0:
         out.append(f"[the first number recognised is {ps[0][0]}]")
     shown = [i for i, (n, _) in enumerate(ps) if i == at or lo <= n <= hi]
+    titles = headings(text, ps[shown[0]][1], ps[shown[-1]][1], ps) if len(shown) > 1 else []
     for i in shown:
         a = ps[i][1]
         if i + 1 < len(ps):
             stop = _own_end(text, a, ps[i + 1][1])
             out.append(f"[{locate(text, a, ps, printed)}{_until(text, a, stop, printed)}]\n"
                        + show_pages(text[a:stop], text.count("\f", 0, a) + 1) + ("\n" if i != shown[-1] else ""))
+            if i != shown[-1]:  # a heading on a page that was cut off above
+                out += [f"[heading: {h}]" for p, h in titles if stop <= p < ps[i + 1][1]]
             continue
         # the last paragraph: what follows it, but not the annexes and opinions
         whole = len(text) if end is None else end

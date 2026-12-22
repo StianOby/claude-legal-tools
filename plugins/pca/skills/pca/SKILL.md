@@ -119,10 +119,14 @@ It sends the query to the PCA's own document search.
   Then offer a sample: `cases` for candidates by party, awards the user or the
   literature names, and `grep` in each. Say that it is a sample of the documents you
   opened, name them, and say which candidates come from memory.
-- `--excerpts` opens the first 5 documents (at most 10), and they count towards
+- `--excerpts` opens the first 5 documents (`--excerpts 10` is the most), and they count towards
   the hourly limit. Leave it out when a list is enough.
 - **"No hits" is not proof** that no tribunal has said it: only what the PCA has
-  published is there, and scans may lack text. Say which phrases you tried.
+  published is there, and scans may lack text. **The PCA's index also lacks some
+  published documents,** even an award (*Ukraine v. Russia*, 22 April 2026). With
+  `--case`, the CLI lists the case's decisions that gave no hit: `grep` those that
+  matter. In a search of all cases, do the same for any award you would expect to
+  find. Say which phrases you tried.
 
 ## What the PCA publishes, and what it does not
 

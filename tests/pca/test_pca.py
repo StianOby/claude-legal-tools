@@ -178,6 +178,10 @@ check("timeout", run("search", "historic")[1].startswith("SEARCH FAILED"), True)
 pca.request = real
 check("given up before the server's 120 s", pca.SEARCH_TIMEOUT < 100, True)
 
+o = run("search", "historic", "--case", "2013-19", "--since", "2016")[0]
+check("decisions without a hit are named", ("WITHOUT a hit" in o, "[4] Dissenting Opinion" in o, "[2] Award |" in o), (True, True, False))
+check("not in a search of all cases", "WITHOUT a hit" in run("search", "historic")[0], False)
+
 print("grep")
 o = run("grep", "2013-19", "historic", "rights", "--limit", "2")[0]
 check("over a line break", "5 occurrences" in o and "2 shown" in o and "para. 2, PDF page 1" in o, True)
