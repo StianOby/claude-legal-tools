@@ -38,7 +38,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 SITE = "https://pca-cpa.org"
 LIST = "/en/cases/"
 SEARCH = "https://pcacases.com/web/api/cases/searchByCaseProfileAndDocumentContent"
-USER_AGENT = "pca-skill/0.2.3 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "pca-skill/0.2.4 (+https://github.com/StianOby/claude-legal-tools)"
 HOSTS = ("pca-cpa.org", "www.pca-cpa.org", "files.pca-cpa.org", "docs.pca-cpa.org", "pcacases.com", "www.pcacases.com")
 PAGE_TTL = 86400
 GAP = 1.0            # seconds between requests
@@ -438,7 +438,13 @@ def cmd_search(a: argparse.Namespace) -> None:
             elif n > len(ex):
                 print(f"  ({pt.times(n)} in all" + ("; --occurrences 0 shows every paragraph)" if a.occurrences else ")"))
         elif a.excerpts and i == min(a.excerpts, MAX_EXCERPTS):
-            print("  --- no excerpts from here on ---")
+            print(f"  --- no excerpts from here on (--excerpts N opens more, at most {MAX_EXCERPTS}) ---")
+    if case:
+        found = {absolute(u) for u in seen}  # before --since and --until
+        silent = [d for d in load_case(case)["docs"] if d["type"] == "decision" and absolute(d["url"]) not in found]
+        if silent:
+            print("\nDecisions in this case WITHOUT a hit. The PCA's index lacks some documents, so check the ones that matter with "
+                  f"`grep {case['no']} --doc N <phrase>`:\n" + "\n".join(map(doc_line, silent)))
     if len(sel) > len(shown):
         print(f"\n{len(sel) - len(shown)} more: raise --limit, or narrow with --since, --case or a longer phrase.")
 
@@ -535,8 +541,8 @@ def cmd_para(a: argparse.Namespace) -> None:
         raise SystemExit(f"This document numbers its paragraphs by chapter, up to {last}: ask for them as 4.12, one at a time.")
     if wanted and pt.bare_numbers(text):
         print(BARE)
-    for lo, hi in wanted:
-        print("\n" + pt.para_text(text, lo, hi, part=a.part))
+    for i, (lo, hi) in enumerate(wanted):
+        print("\n" + pt.para_text(text, lo, hi, part=a.part, note=not i))
 
 
 def cmd_page(a: argparse.Namespace) -> None:
@@ -561,7 +567,7 @@ def cmd_grep(a: argparse.Namespace) -> None:
     _, text = open_doc(a, None if a.file else a.target[0])
     n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
     ex, groups = pt.spread(found, a.limit)
-    print(f"\n{pt.times(n)} of {phrase!r} in this document, in {len(found)} paragraphs or pages"
+    print(f"\n{pt.times(n)} of {phrase!r} in this document, in {len(found)} paragraph{'s' * (len(found) != 1)} or page{'s' * (len(found) != 1)}"
           + (f"; {len(ex)} shown, spread over the headings (--limit N shows more):" if len(found) > len(ex) else ":"))
     for g in groups[:40]:
         print(f"    {g}")

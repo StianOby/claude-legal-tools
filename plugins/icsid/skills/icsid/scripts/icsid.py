@@ -38,7 +38,7 @@ CASE = "/cases/case-database/case-detail?CaseNo="
 TABLES = "/cases/content/tables-of-decisions/"
 FILES = "icsidfiles.worldbank.org"
 PROBE = f"https://{FILES}/icsid/ICSIDBLOBS/OnlineAwards/C13/DC1270_En.pdf"  # 62 KB; the host's root gives 403
-USER_AGENT = "icsid-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "icsid-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 GAP = 0.5
 BULK_LIMIT, BULK_PAUSE = 60, 2.0  # more PDFs than this in an hour needs the user's word (--bulk)
@@ -570,8 +570,8 @@ def cmd_para(a: argparse.Namespace) -> None:
         raise SystemExit(f"This document numbers its paragraphs by chapter, up to {last}: ask for them as 4.12, one at a time.")
     if wanted and pt.bare_numbers(text):
         print(BARE)
-    for lo, hi in wanted:
-        print("\n" + pt.para_text(text, lo, hi, part=a.part))
+    for i, (lo, hi) in enumerate(wanted):
+        print("\n" + pt.para_text(text, lo, hi, part=a.part, note=not i))
     if wanted and not a.part:
         other_language(a, text)
 
@@ -597,7 +597,7 @@ def cmd_grep(a: argparse.Namespace) -> None:
     _, text = open_doc(a, None if a.file else a.target[0])
     n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
     ex, groups = pt.spread(found, a.limit)
-    print(f"\n{pt.times(n)} of {phrase!r} in this document, in {len(found)} paragraphs or pages"
+    print(f"\n{pt.times(n)} of {phrase!r} in this document, in {len(found)} paragraph{'s' * (len(found) != 1)} or page{'s' * (len(found) != 1)}"
           + (f"; {len(ex)} shown, spread over the headings (--limit N shows more):" if len(found) > len(ex) else ":"))
     for g in groups[:40]:
         print(f"    {g}")

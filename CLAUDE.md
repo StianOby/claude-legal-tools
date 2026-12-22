@@ -376,14 +376,6 @@ The unriaa skill gets full-text search as soon as the UN's own search is back
 given there ("The UN's full-text search"). Still down: update the date with the
 session's other changes. Back: tell the user and reopen #63.
 
-## To do: test pca's search when the PCA's search is back
-
-The PCA's document search was out of order on 2026-12-22, so pca 0.2.0's
-`search` has only been tested offline. At the start of a session in this repo,
-run the check in `docs/pca.md` ("To do: test the search"). Still down: go on, no
-need to mention it more than briefly. Back: tell the user and give them the test
-prompt there. Remove this section when the test has passed.
-
 ## Zotero-ready output
 
 Several skills can make a Zotero item (an RDF file, or a direct import via
