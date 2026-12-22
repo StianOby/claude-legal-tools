@@ -1,7 +1,7 @@
-# icsid: spec (draft)
+# icsid: spec
 
-Issue [#70](https://github.com/StianOby/claude-legal-tools/issues/70). Not built. The
-points under "To decide" are the maintainer's.
+Issue [#70](https://github.com/StianOby/claude-legal-tools/issues/70). Not built
+yet.
 
 ## What it is for
 
@@ -62,35 +62,24 @@ The Cowork cloud sandbox has not been tested.
   numbered by chapter (7.1), which `para` already handles. Two have no numbered
   paragraphs.
 
-## To decide
+## Decisions (maintainer, 2026-12-22)
 
-1. **Download limit.** The terms allow downloads, unlike the PCA's robots.txt.
-   - **A (recommended): as unriaa and itlos.** 60 PDFs an hour, then a stop until
-     the user agrees (`--bulk`). Claude declines to mirror the collection.
-   - B: as pca. 40 an hour, with no way past it. Safer, but stricter than the
-     terms ask for.
-2. **Awards that ICSID does not have.** They are often on italaw, whose terms
-   restrict automated access, or Jus Mundi, which reserves text and data mining.
-   - **A (recommended):** say that ICSID has not published it, give the link that
-     ICSID's page gives, if any, and read the PDF the user downloads (`--file`).
-   - B: A, plus a prompt to use a connector for arbitration.org or Jus Mundi when the
-     user has one. Useful, but neither connector has been tried.
-3. **Searching the text of awards.** The site cannot do it.
-   - **A (recommended):** none across cases. The skill says so, finds cases by treaty,
-     party and topic table, and has `grep` within one document.
-   - B: a local copy in a connected folder. Several thousand PDFs, for a collection
-     that lacks most awards.
-4. **Which documents.**
-   - **A (recommended): all, awards and decisions first,** as in pca. Orders and
-     pleadings must be asked for.
-   - B: awards, decisions and opinions only. Simpler, but leaves out most of what
-     ICSID publishes.
-5. **When to build.** arbitration.org's own connector for AI assistants may cover
-   the same awards, and more, with search.
-   - **A (recommended): try that connector first.** If it is good, a small guide
-     skill may be worth more than this one, which would still be the official
-     source for case data and for checking a quotation.
-   - B: build now.
+1. **Download limit:** 60 PDFs an hour, then a stop until the user agrees
+   (`--bulk`), as in unriaa and itlos; the terms allow downloads. Claude declines
+   to mirror the collection. Not chosen: pca's 40 with no way past it.
+2. **Awards that ICSID does not have:** say that ICSID has not published the award,
+   give the link that ICSID's page gives, if any, and read the PDF the user
+   downloads (`--file`). italaw's terms restrict automated access and Jus Mundi
+   reserves text and data mining, so the script never fetches from them. Not
+   chosen: pointing to a connector for arbitration.org or Jus Mundi, since neither has
+   been tried.
+3. **No search of the text across cases.** The skill says so, finds cases by treaty,
+   party and topic table, and has `grep` within one document. Not chosen: a local
+   copy, several thousand PDFs for a collection that lacks most awards.
+4. **All documents, awards and decisions first,** as in pca. Orders and pleadings
+   must be asked for.
+5. **Build now,** without waiting for a test of arbitration.org's own connector for
+   AI assistants, which may cover more awards, with search.
 
 ## Fixed parts
 
