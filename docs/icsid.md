@@ -1,7 +1,8 @@
-# icsid: spec
+# icsid: maintainer notes
 
-Issue [#70](https://github.com/StianOby/claude-legal-tools/issues/70). Not built
-yet.
+Issue [#70](https://github.com/StianOby/claude-legal-tools/issues/70). Built as
+0.1.0 (2026-12-22). The decisions below were made by the maintainer the same day,
+before the build.
 
 ## What it is for
 
@@ -50,12 +51,16 @@ The Cowork cloud sandbox has not been tested.
   opinions, and pleadings and annexes, the latter mostly from a few cases.
 - **Search:** `/api/cases?keyword=` searches the case data, not the documents:
   "Energy Charter Treaty" gives 120 cases, "expropriation" and "necessity" none.
-  There is no full-text search. The site's list also has filters for treaty,
-  sector, arbitrator, nationality, outcome and more; how they are sent remains
-  to be checked.
+  It covers parties, treaty, arbitrators, counsel, nationality, sector and type of
+  proceeding, and a case must have all the words ("Argentina Germany" gives the same
+  4 cases as "BIT Germany - Argentina 1991"). So the skill uses it (`--data`) instead
+  of the site's filters. There is no full-text search.
 - **Tables of decisions** by topic, kept by the Secretariat, with links:
   manifest lack of legal merit, disqualification, provisional measures,
-  non-disputing party participation, place of arbitration, annulment.
+  non-disputing party participation, place of arbitration, annulment. The annulment
+  table states the result (rejected, annulled in part or in full), which the case
+  page often does not.
+- **An unknown case number** gives 200 and a page without a title.
 - **Text (14 PDFs, poppler 24.02, `pdf_text.py`):** all have a text layer. Of the 11
   with whole-number paragraphs, 9 were complete; one lacked 2 of 198, and one
   exhibit-heavy file with 104 pages without text lacked 41 of 88. One award is
@@ -88,15 +93,15 @@ pca.py, with the shared `pdf_text.py` and `source_text.py`.
 
 | Command | Does |
 |---|---|
-| `cases [words]` `[--pending] [--treaty T]` | the live case list, by party or number, or by treaty through the site's keyword search |
-| `case <number or words>` `[--docs TYPE] [--full]` | case data, proceedings, and a numbered document list |
-| `get <case>` `[--doc N] [--file PDF]` | the text of a document, or of a PDF the user downloaded |
+| `cases [words]` `[--data WORDS] [--pending] [--since Y] [--until Y]` | the live case list by party, or through the site's keyword search in the case data |
+| `case <number or words>` `[--docs TYPE] [--full] [--history]` | case data, proceedings, and a numbered document list |
+| `get <case>` `[--doc N] [--match W] [--lang L] [--file PDF]` | the text of a document, or of a PDF the user downloaded |
 | `para <case> <55-58>` | numbered paragraphs with their page |
 | `page <case> <40-42>` | pages of the PDF |
 | `grep <case> <phrase>` | passages in one document, with the nearest heading |
 | `table <topic>` | the Secretariat's table of decisions on a topic |
 
-- **The case number is the key** (`ARB/03/9`, `ARB(AF)/99/1`, `UNCT/14/1`), in any
+- **The case number is the key** (`ARB/03/9`, `ARB(AF)/99/1`, `UNCT/14/2`), in any
   form the user writes it.
 - **Three things must never be mixed up:** an award, a decision by the tribunal
   before it (jurisdiction, liability), and a decision by the *ad hoc* committee in
@@ -118,13 +123,32 @@ pca.py, with the shared `pdf_text.py` and `source_text.py`.
 ## Links to the other skills
 
 - **pca:** its pointer for ICSID cases goes to `icsid`.
-- **kildesjekk:** a row in step 11, and `icsid` in its list of skills.
+- **kildesjekk:** not linked yet; a separate step, when the maintainer asks (a row in
+  step 11, and `icsid` in its list of skills and dependencies).
 - **Zotero:** waits for the open question on international cases in
   `docs/zotero-ready.md`.
 
-## Check before building
+## Measured in the build
 
-- The two hosts from the Cowork cloud sandbox.
-- How the list's filters are sent, above all the one for treaties.
-- `paragraphs()` on 25 awards, old ones included (the oldest cases may be scans).
-- Whether every document type can be told from its title: the page gives no type.
+- **Parser:** on 37 saved case pages, every document link was found. "Published
+  Decisions" and "Available on the ICSID Website" are two lists that overlap; what is
+  only in the first is shown as published elsewhere, with its link or the journal.
+- **Types of document** are read from the title (`_TYPE`): about 100 different
+  titles sorted, no wrong ones left.
+- **Text:** 49 awards and decisions from 1990 to 2026 (84 cases). Paragraph numbers were
+  complete in most. The exceptions:
+  - *Excerpts* leave numbers out (150 of 426 are there in ARB/08/13). Because of
+    them, `pdf_text.py` rejects a run with most numbers missing only when the numbers
+    have no full stop.
+  - *Churchill Mining* (ARB/12/40), award: the numbers are on the page but not in the
+    PDF's text.
+  - Old awards (ARB/87/3, ARB/95/2) are scans of a journal in two columns, and the lines
+    of the columns are mixed. The script does not detect it; SKILL.md sends Claude to
+    the page image.
+  - Two short orders are scans without text.
+
+## Not done
+
+- A test from the Cowork cloud sandbox.
+- Detecting two-column scans.
+- Searching the text across cases (decision 3).

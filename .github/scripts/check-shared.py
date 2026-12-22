@@ -28,10 +28,10 @@ SHARED = {
         "scripts/norwegian_bill.py",
     ),
     "shared/source-text/source_text.py": (
-        ["efta-court", "ets", "hudoc", "icj", "itlos", "kildesjekk", "lovdata-api", "nem-vedtak", "pca", "regjeringen", "stortinget", "unriaa"],
+        ["efta-court", "ets", "hudoc", "icj", "icsid", "itlos", "kildesjekk", "lovdata-api", "nem-vedtak", "pca", "regjeringen", "stortinget", "unriaa"],
         "scripts/source_text.py",
     ),
-    "shared/pdf-text/pdf_text.py": (["pca", "unriaa"], "scripts/pdf_text.py"),
+    "shared/pdf-text/pdf_text.py": (["icsid", "pca", "unriaa"], "scripts/pdf_text.py"),
     "shared/browser-paste/paste.py": (
         ["eu-agreements-treaties", "hudoc", "lovdata-pro", "norges-traktater"],
         "scripts/browser/paste.py",

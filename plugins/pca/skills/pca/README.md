@@ -55,5 +55,5 @@ Add marketplace**, enter `StianOby/claude-legal-tools`, find `pca` and click
 
 ## Related skills
 
-`unriaa` for the UN's *Reports of International Arbitral Awards*, `itlos` for
+`icsid` for investment cases at ICSID, `unriaa` for the UN's *Reports of International Arbitral Awards*, `itlos` for
 the Law of the Sea Tribunal, `icj` for the International Court of Justice.

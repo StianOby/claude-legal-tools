@@ -14,6 +14,7 @@ These skills each connect Claude to a single legal database. Install the ones yo
 | [`eurlex`](plugins/eurlex/skills/eurlex/README.md) | EU legislation and case law from EUR-Lex (usage guide for the [eurlex MCP server](https://github.com/Honeyfield-Org/eurlex-mcp-server), which must be installed, plus full-text search of case law) |
 | [`hudoc`](plugins/hudoc/skills/hudoc/README.md) | European Court of Human Rights judgments from HUDOC |
 | [`icj`](plugins/icj/skills/icj/README.md) | ICJ and PCIJ case law, jurisdiction data, and Article 36(2) declarations |
+| [`icsid`](plugins/icsid/skills/icsid/README.md) | Investment arbitration at ICSID: every case with its data, and the awards, decisions, orders and pleadings that ICSID publishes, with paragraph pinpoints |
 | [`itlos`](plugins/itlos/skills/itlos/README.md) | Case law of the International Tribunal for the Law of the Sea (ITLOS): decisions, opinions, pleadings, full-text search, the Digest by topic, whether one State could sue another |
 | [`lovdata-api`](plugins/lovdata-api/skills/lovdata-api/README.md) | Norwegian legislation from Lovdata (free content) |
 | [`lovdata-pro`](plugins/lovdata-pro/skills/lovdata-pro/README.md) | Norwegian case law and preparatory works from Lovdata Pro |

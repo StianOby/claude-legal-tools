@@ -12,7 +12,7 @@ description: |
   Ecuador"; "what did the tribunal say in para. 278", "pending PCA cases",
   "PCA awards that mention historic rights". Full-text search, paragraph and
   page pinpoints. Prefer it over recall. Do NOT use for: ICJ or PCIJ (icj);
-  ITLOS (itlos); ICSID, ICC or SCC cases that the PCA does not administer; the
+  ITLOS (itlos); ICSID cases (icsid); ICC or SCC cases; the
   volume and page in the UN's Reports of International Arbitral Awards
   (unriaa); principal component analysis.
 ---
@@ -166,6 +166,6 @@ Never fill the gap from memory or a web search without saying so.
 
 ## Not covered
 
-Cases of other institutions (ICSID, ICC, SCC) that the PCA does not administer;
+ICSID cases (`icsid`); cases of other institutions (ICC, SCC);
 ICJ (`icj`), ITLOS (`itlos`), other awards in the UN's reports (`unriaa`); the
 text of UNCLOS and declarations (`untc`). There is no Zotero export yet.

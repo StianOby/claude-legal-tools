@@ -104,6 +104,9 @@ Rules:
   checks every helper.
 - Never put `version` in the marketplace.json entries — it belongs in
   `plugin.json` only.
+- **Linking a new skill into kildesjekk is always a separate step** (maintainer,
+  2026-12-22), after the skill itself is built, tested and merged, and only when the
+  maintainer asks. A new skill's PR does not touch `plugins/kildesjekk/`.
 - Add new plugins to `.claude-plugin/marketplace.json` with
   `"source": "./plugins/<name>"` (explicit path; do not rely on
   `metadata.pluginRoot`, which needs a recent Claude Code and is not
@@ -117,7 +120,7 @@ Rules:
   outside its own folder. Edit only the canonical copy, then run
   `.github/scripts/check-shared.py --fix` and bump every plugin whose copy
   changed. The mapping lives in that script; CI fails if a copy differs.
-  `shared/pdf-text/pdf_text.py` (pca, unriaa) extracts a PDF's text and
+  `shared/pdf-text/pdf_text.py` (icsid, pca, unriaa) extracts a PDF's text and
   finds its numbered paragraphs and printed pages; itlos keeps its own version,
   tuned to its scanned volumes.
   `shared/source-text/source_text.js` is embedded *inside* the browser
@@ -332,7 +335,7 @@ the Cowork docs (claude.com/docs/cowork/guide/plugins) and test in Cowork.
     `-layout` does neither, but indents and aligns with spaces. Measure all
     three on a sample of the source's PDFs (glued words, line-end hyphens)
     before choosing; for a new skill start with `-layout`.
-  - pca and unriaa use `-layout` too. efta-court, eea-lex and nem-vedtak use `-raw`, and rightly so as far as
+  - icsid, pca and unriaa use `-layout` too. efta-court, eea-lex and nem-vedtak use `-raw`, and rightly so as far as
     measured: no lost spaces in 18 EFTA Court judgments, 12 EEA texts and lists and 3
     NEM decisions (2026-12-15).
   - Match labels loosely: "ffi" and "fi" can come out as a ligature character

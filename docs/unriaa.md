@@ -163,7 +163,9 @@ cache, paragraph finder and page marks from itlos.py.
 
 - **pca:** each sends to the other, `pca` for documents and recent cases,
   `unriaa` for the volume and page.
-- **kildesjekk:** a row in step 11. `cite` checks a RIAA reference directly.
+- **kildesjekk:** not linked; a separate step, when the maintainer asks. It was linked
+  in 1.15.0 and taken out in 1.16.0 (2026-12-22); the text is in commit 0cae61c.
+  `cite` checks a RIAA reference directly.
 - **Zotero:** waits for the open question on international cases in
   `docs/zotero-ready.md`.
 

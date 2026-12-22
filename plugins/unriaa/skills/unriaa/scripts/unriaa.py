@@ -30,7 +30,7 @@ from pdf_text import norm  # noqa: E402
 from source_text import SPACES  # noqa: E402
 
 SITE = "https://legal.un.org/riaa/"
-USER_AGENT = "unriaa-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "unriaa-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 BULK_LIMIT, BULK_PAUSE = 60, 2.0  # more PDFs than this in an hour needs the user's word (--bulk)
 # Volumes that hold only decisions of claims commissions and the like, and
