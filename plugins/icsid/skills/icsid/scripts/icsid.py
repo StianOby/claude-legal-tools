@@ -18,6 +18,7 @@ import html
 import json
 import os
 import re
+import shlex
 import sys
 import time
 import urllib.error
@@ -37,7 +38,7 @@ CASE = "/cases/case-database/case-detail?CaseNo="
 TABLES = "/cases/content/tables-of-decisions/"
 FILES = "icsidfiles.worldbank.org"
 PROBE = f"https://{FILES}/icsid/ICSIDBLOBS/OnlineAwards/C13/DC1270_En.pdf"  # 62 KB; the host's root gives 403
-USER_AGENT = "icsid-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "icsid-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 GAP = 0.5
 BULK_LIMIT, BULK_PAUSE = 60, 2.0  # more PDFs than this in an hour needs the user's word (--bulk)
@@ -352,6 +353,12 @@ def no_docs(case: dict) -> str:
             "with --file." + ("\n" + e if (e := elsewhere(case)) else ""))
 
 
+def example(a: argparse.Namespace, no: str, n: int) -> str:
+    """The command to run next, ready to copy."""
+    rest = getattr(a, "target", [])[1:]
+    return "\nFor example: " + shlex.join([a.cmd, no, *rest, "--doc", str(n)])
+
+
 def pick(case: dict, a: argparse.Namespace) -> dict:
     docs = case["docs"]
     if not docs:
@@ -377,7 +384,15 @@ def pick(case: dict, a: argparse.Namespace) -> dict:
         return sel[0]
     kinds = Counter(d["type"] for d in docs)
     print("\n".join(map(doc_line, sel[:60])) or "No match. The case has: " + ", ".join(f"{k} ({kinds[k]})" for k in DOC_TYPES if kinds[k]))
-    raise SystemExit(f"\n{len(sel) or 'No'} documents match; choose one with --doc N, or by --type and --match.")
+    raise SystemExit(f"\n{len(sel) or 'No'} documents match; choose one with --doc N, or by --type and --match."
+                     + (example(a, case["no"], sel[0]["n"]) if sel else ""))
+
+
+def other_language(a: argparse.Namespace, text: str) -> None:
+    """An original in another language can have the numbers that this one lacks."""
+    if (others := getattr(a, "others", [])) and not pt.has_own_numbers(text) and not pt.chapter_numbered(text):
+        note(f"Try the other language too, whose text may have the numbers: --lang {others[0].split()[0].lower()}. The paragraph then "
+             "shows roughly where to look in this one.")
 
 
 def pick_file(d: dict, lang: str | None) -> tuple[str, str]:
@@ -409,7 +424,8 @@ def open_doc(a: argparse.Namespace, query: str | None) -> tuple[Path, str]:
         language, url = pick_file(d, a.lang)
         pdf, text = fetch(url, a.bulk)
         print(f"{case['title']}\n{d['proceeding']}: {d['title']}" + (f", {d['date']}" if d["date"] else "") + f"\n{language}\nURL: {url}")
-        if others := [t for t, _ in d["files"] if t != language]:
+        a.others = others = [t for t, _ in d["files"] if t != language]
+        if others:
             print(f"Also in: {', '.join(others)} (--lang)")
         if "translat" in language.lower():
             print("A TRANSLATION, not the original.")
@@ -529,6 +545,7 @@ def cmd_get(a: argparse.Namespace) -> None:
         print(f"Paragraphs numbered by chapter, up to {last}: ask for them as `para <case> 4.12`, one at a time.")
     else:
         print(pt.numbering(text))
+        other_language(a, text)
         if pt.bare_numbers(text):
             print(BARE)
 
@@ -555,6 +572,8 @@ def cmd_para(a: argparse.Namespace) -> None:
         print(BARE)
     for lo, hi in wanted:
         print("\n" + pt.para_text(text, lo, hi, part=a.part))
+    if wanted and not a.part:
+        other_language(a, text)
 
 
 def cmd_page(a: argparse.Namespace) -> None:
@@ -578,7 +597,7 @@ def cmd_grep(a: argparse.Namespace) -> None:
     _, text = open_doc(a, None if a.file else a.target[0])
     n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
     ex, groups = pt.spread(found, a.limit)
-    print(f"\n{n} occurrences of {phrase!r} in this document, in {len(found)} paragraphs or pages"
+    print(f"\n{pt.times(n)} of {phrase!r} in this document, in {len(found)} paragraphs or pages"
           + (f"; {len(ex)} shown, spread over the headings (--limit N shows more):" if len(found) > len(ex) else ":"))
     for g in groups[:40]:
         print(f"    {g}")
@@ -670,6 +689,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("words", nargs="*", help="only rows with these words")
     p.add_argument("--limit", type=int, default=40)
     add("status", cmd_status, "version, cache, and whether ICSID's hosts answer")
+    ap.commands = sub.choices
     return ap
 
 
@@ -678,7 +698,12 @@ def main(argv: list[str] | None = None) -> int:
     for s in (sys.stdout, sys.stderr):
         if hasattr(s, "reconfigure"):
             s.reconfigure(encoding="utf-8", errors="replace")
-    a = build_parser().parse_args(argv)
+    ap, argv = build_parser(), sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ap.commands:  # options may stand anywhere, also between the case and the number
+        a = ap.commands[argv[0]].parse_intermixed_args(argv[1:])
+        a.cmd = argv[0]
+    else:
+        a = ap.parse_args(argv)
     REFRESH = a.refresh
     a.fn(a)
     return 0

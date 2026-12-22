@@ -20,6 +20,7 @@ import html
 import json
 import os
 import re
+import shlex
 import sys
 import time
 import urllib.error
@@ -37,7 +38,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 SITE = "https://pca-cpa.org"
 LIST = "/en/cases/"
 SEARCH = "https://pcacases.com/web/api/cases/searchByCaseProfileAndDocumentContent"
-USER_AGENT = "pca-skill/0.2.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "pca-skill/0.2.3 (+https://github.com/StianOby/claude-legal-tools)"
 HOSTS = ("pca-cpa.org", "www.pca-cpa.org", "files.pca-cpa.org", "docs.pca-cpa.org", "pcacases.com", "www.pcacases.com")
 PAGE_TTL = 86400
 GAP = 1.0            # seconds between requests
@@ -280,6 +281,12 @@ _NOT_THE_AWARD = re.compile(r"\b(opinion|declaration of|dissent\w*|separate|conc
                             r"appendix|appendices|map|press|translation|extracts?|summary|communication|stipulation)\b")
 
 
+def example(a: argparse.Namespace, no: str, n: int) -> str:
+    """The command to run next, ready to copy."""
+    rest = getattr(a, "target", [])[1:]
+    return "\nFor example: " + shlex.join([a.cmd, no, *rest, "--doc", str(n)])
+
+
 def pick(case: dict, a: argparse.Namespace) -> dict:
     docs = case["docs"]
     if a.doc:
@@ -299,7 +306,8 @@ def pick(case: dict, a: argparse.Namespace) -> dict:
     shown = sel[:60]
     print("\n".join(map(doc_line, shown)) or "No match. The case has: " + ", ".join(f"{k} ({n})" for k, n in kinds.items()))
     more = f" ({len(sel) - len(shown)} more: narrow with --match)" if len(sel) > len(shown) else ""
-    raise SystemExit(f"\n{len(sel) or 'No'} documents match{more}; choose one with --doc N, or by --type and --match.")
+    raise SystemExit(f"\n{len(sel) or 'No'} documents match{more}; choose one with --doc N, or by --type and --match."
+                     + (example(a, case["no"], sel[0]["n"]) if sel else ""))
 
 
 NO_DOCS = ("The PCA has published no documents in Case No. {}. Tell the user; do not fill the gap from memory. An award may be "
@@ -428,7 +436,7 @@ def cmd_search(a: argparse.Namespace) -> None:
             if not n:
                 print("  - not found in the extracted text (a page break inside the phrase, or a scan): try one word of it")
             elif n > len(ex):
-                print(f"  ({n} occurrences in all" + ("; --occurrences 0 shows every paragraph)" if a.occurrences else ")"))
+                print(f"  ({pt.times(n)} in all" + ("; --occurrences 0 shows every paragraph)" if a.occurrences else ")"))
         elif a.excerpts and i == min(a.excerpts, MAX_EXCERPTS):
             print("  --- no excerpts from here on ---")
     if len(sel) > len(shown):
@@ -553,7 +561,7 @@ def cmd_grep(a: argparse.Namespace) -> None:
     _, text = open_doc(a, None if a.file else a.target[0])
     n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
     ex, groups = pt.spread(found, a.limit)
-    print(f"\n{n} occurrences of {phrase!r} in this document, in {len(found)} paragraphs or pages"
+    print(f"\n{pt.times(n)} of {phrase!r} in this document, in {len(found)} paragraphs or pages"
           + (f"; {len(ex)} shown, spread over the headings (--limit N shows more):" if len(found) > len(ex) else ":"))
     for g in groups[:40]:
         print(f"    {g}")
@@ -628,6 +636,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help=f"passages from the first N documents (default 5, at most {MAX_EXCERPTS})")
     p.add_argument("--occurrences", type=int, default=3, metavar="N", help="paragraphs shown per document (0 = all)")
     add("status", cmd_status, "cache and download count")
+    ap.commands = sub.choices
     return ap
 
 
@@ -636,7 +645,12 @@ def main(argv: list[str] | None = None) -> int:
     for s in (sys.stdout, sys.stderr):
         if hasattr(s, "reconfigure"):
             s.reconfigure(encoding="utf-8", errors="replace")
-    a = build_parser().parse_args(argv)
+    ap, argv = build_parser(), sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ap.commands:  # options may stand anywhere, also between the case and the number
+        a = ap.commands[argv[0]].parse_intermixed_args(argv[1:])
+        a.cmd = argv[0]
+    else:
+        a = ap.parse_args(argv)
     REFRESH = a.refresh
     a.fn(a)
     return 0

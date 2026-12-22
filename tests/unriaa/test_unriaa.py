@@ -178,8 +178,9 @@ check("range past the end", "p. 833 is outside this file" in run("page", "2", "8
 check("award para. 5", "PDF page 4, printed page 3]\n5. The Award's fifth." in run("para", "34", "1", "5")[0], True)
 check("dissent para. 5", "PDF page 8, printed page 7]\n5. The dissent's fifth." in run("para", "34", "5", "5")[0], True)
 check("grep, over a divided word", "PDF page 4, printed page 831" in run("grep", "II", "829", "independence")[0], True)
-check("grep in the dissent only", "1 occurrences of 'disagree' in Dissenting Opinion" in run("grep", "34", "5", "disagree")[0]
+check("grep in the dissent only", "1 occurrence of 'disagree' in Dissenting Opinion" in run("grep", "34", "5", "disagree")[0]
       and "0 occurrences" in run("grep", "34", "1", "disagree")[0], True)
+check("options anywhere", run("grep", "34", "--pick", "1", "5", "disagree")[1], "")
 o = run("get", "IV", "15")[0]
 check("several on one page", "[2] Flora Palmas" in o, True)
 check("--pick", "Contents page: PART I: General Claims Commission > Decisions > Flora" in run("get", "IV", "15", "--pick", "2")[0], True)

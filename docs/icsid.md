@@ -165,10 +165,18 @@ pca.py, with the shared `pdf_text.py` and `source_text.py`.
 - **The letters of the proceedings** differ on ICSID's own page: the document list
   counts only proceedings with documents. The case data's letters are used.
 
+**The re-test** (0.1.2): options may stand anywhere in a command (all three scripts);
+a range of paragraphs gets a header for each, with its own pages; the last
+paragraph stops at the cover of the next document; headings over two or three lines
+are joined. Not taken up: marking the headings that look like the tribunal's own
+analysis, a guess at just what the reader has to judge.
+
 ## Not done
 
 - **Reading paragraph numbers that are images** (*Philip Morris v. Uruguay*,
   *Churchill Mining*). It could be done with `pdftoppm` and `tesseract` on the left
-  margin, halving the range of pages. For now SKILL.md tells Claude how.
+  margin, halving the range of pages. Decided 2026-12-22: wait and see how often it
+  comes up. For now SKILL.md tells Claude how, and the script suggests another
+  original language.
 - Detecting two-column scans.
 - Searching the text across cases (decision 3).

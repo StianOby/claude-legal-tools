@@ -30,7 +30,7 @@ from pdf_text import norm  # noqa: E402
 from source_text import SPACES  # noqa: E402
 
 SITE = "https://legal.un.org/riaa/"
-USER_AGENT = "unriaa-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "unriaa-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 BULK_LIMIT, BULK_PAUSE = 60, 2.0  # more PDFs than this in an hour needs the user's word (--bulk)
 # Volumes that hold only decisions of claims commissions and the like, and
@@ -606,7 +606,7 @@ def cmd_grep(a: argparse.Namespace) -> None:
     phrase = " ".join(a.phrase)
     a0, b0, row = section(d, p)
     n, ex = pt.excerpts(d.text, phrase, a.limit, a0, b0, d.numbers, heads=d.node.vol > LAST_SCAN)
-    print(f"\n{n} occurrences of {phrase!r} in " + (f"{row.title} ({row.pages()})" if row else "this award")
+    print(f"\n{pt.times(n)} of {phrase!r} in " + (f"{row.title} ({row.pages()})" if row else "this award")
           + (f", {len(ex)} passages shown (one per paragraph or page; --limit N shows more):" if n > len(ex) else ":"))
     for x in ex:
         print(f"  - {x}")
@@ -661,6 +661,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("phrase", nargs="+")
     p.add_argument("--limit", type=int, default=10)
     add("status", cmd_status, "cache location and size")
+    ap.commands = sub.choices
     return ap
 
 
@@ -669,7 +670,12 @@ def main(argv: list[str] | None = None) -> int:
     for s in (sys.stdout, sys.stderr):
         if hasattr(s, "reconfigure"):
             s.reconfigure(encoding="utf-8", errors="replace")
-    a = build_parser().parse_args(argv)
+    ap, argv = build_parser(), sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ap.commands:  # options may stand anywhere, also between the case and the number
+        a = ap.commands[argv[0]].parse_intermixed_args(argv[1:])
+        a.cmd = argv[0]
+    else:
+        a = ap.parse_args(argv)
     REFRESH = a.refresh
     a.fn(a)
     return 0
