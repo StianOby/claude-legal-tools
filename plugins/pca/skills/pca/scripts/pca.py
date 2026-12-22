@@ -37,7 +37,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 SITE = "https://pca-cpa.org"
 LIST = "/en/cases/"
 SEARCH = "https://pcacases.com/web/api/cases/searchByCaseProfileAndDocumentContent"
-USER_AGENT = "pca-skill/0.2.1 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "pca-skill/0.2.2 (+https://github.com/StianOby/claude-legal-tools)"
 HOSTS = ("pca-cpa.org", "www.pca-cpa.org", "files.pca-cpa.org", "docs.pca-cpa.org", "pcacases.com", "www.pcacases.com")
 PAGE_TTL = 86400
 GAP = 1.0            # seconds between requests
@@ -501,14 +501,10 @@ def cmd_get(a: argparse.Namespace) -> None:
     print(f"PDF:  {pdf}\nText: {out}  ({text.count(chr(12))} pages, {len(text.split())} words)")
     if last := pt.chapter_numbered(text):
         print(f"Paragraphs numbered by chapter, up to {last}: ask for them as `para <case> 4.12`, one at a time.")
-    elif ps := pt.paragraphs(text):
-        lost = pt.missing(ps)
-        print(f"Numbered paragraphs: 1-{ps[-1][0]}"
-              + (f"; number not recognised: {', '.join(map(str, lost[:40]))}{' ...' if len(lost) > 40 else ''}" if lost else ""))
+    else:
+        print(pt.numbering(text))
         if pt.bare_numbers(text):
             print(BARE)
-    else:
-        print("No numbered paragraphs recognised: use `page`, or search the text file.")
 
 
 def split_target(a: argparse.Namespace) -> tuple[str | None, str]:
@@ -532,7 +528,7 @@ def cmd_para(a: argparse.Namespace) -> None:
     if wanted and pt.bare_numbers(text):
         print(BARE)
     for lo, hi in wanted:
-        print("\n" + pt.para_text(text, lo, hi))
+        print("\n" + pt.para_text(text, lo, hi, part=a.part))
 
 
 def cmd_page(a: argparse.Namespace) -> None:
@@ -555,9 +551,12 @@ def cmd_grep(a: argparse.Namespace) -> None:
         raise SystemExit("Give the case and the phrase (put a title of several words in quotation marks); with --file, the phrase only.")
     phrase = " ".join(words)
     _, text = open_doc(a, None if a.file else a.target[0])
-    n, ex = pt.excerpts(text, phrase, a.limit, heads=True)
-    print(f"\n{n} occurrences of {phrase!r} in this document"
-          + (f", {len(ex)} passages shown (one per paragraph or page; --limit N shows more):" if n > len(ex) else ":"))
+    n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
+    ex, groups = pt.spread(found, a.limit)
+    print(f"\n{n} occurrences of {phrase!r} in this document, in {len(found)} paragraphs or pages"
+          + (f"; {len(ex)} shown, spread over the headings (--limit N shows more):" if len(found) > len(ex) else ":"))
+    for g in groups[:40]:
+        print(f"    {g}")
     for x in ex:
         print(f"  - {x}")
     if ex:
@@ -610,6 +609,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("case", nargs="?")
     p = add("para", cmd_para, "print numbered paragraphs", doc)
     p.add_argument("target", nargs="+", metavar="CASE 55-58")
+    p.add_argument("--part", type=int, default=0, help="another numbered part of the same PDF, as `get` lists them")
     p = add("page", cmd_page, "print pages of the PDF", doc)
     p.add_argument("target", nargs="+", metavar="CASE 40-42")
     p = add("grep", cmd_grep, "passages with a phrase in one document", doc)

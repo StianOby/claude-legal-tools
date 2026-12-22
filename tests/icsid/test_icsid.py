@@ -51,6 +51,7 @@ LIST = {"data": {"GetAllCasesResult": [
     row("ARB/03/9", "Aland Casualty Company", "Republic of Beland", "Concluded", "5/22/2003"),
     row("ARB(AF)/99/1", "Person A", "United Celand States", "Concluded", "5/27/1999"),
     row("ARB/12/40 and 12/14", "Mining Plc", "Republic of Deland", "Concluded", "6/22/2012"),
+    row("ARB/12/14 and 12/40", "Mining Plc, formerly", "Republic of Deland", "Concluded", "6/21/2012"),
     row("ARB/24/38", "Aland Energy B.V.", "Kingdom of Eland", "Pending", "10/1/2024"),
     row("UNCT/14/1", "Fish AS", "Kingdom of Eland", "Concluded", "1/2/2014")]}, "method": "x"}
 F = "https://icsidfiles.worldbank.org/icsid/ICSIDBLOBS/OnlineAwards/"
@@ -107,6 +108,8 @@ def fake_request(url, timeout=60):
         return json.dumps([{"caseno": "ARB/03/9"}] if "BIT" in path else []).encode()
     if path.startswith(i.TABLES):
         return TABLE.encode()
+    if path == "/robots.txt":
+        return b"User-agent: *"
     return {i.LIST: json.dumps(LIST), i.CASE + "ARB/03/9": NO_AWARD, i.CASE + "ARB/12/40%20and%2012/14": AWARD, i.CASE + "ARB/24/38": EMPTY}[path].encode()
 
 
@@ -117,8 +120,9 @@ i.pt.textless_pages = lambda pdf, text: []
 print("list and case numbers")
 cases = i.case_list()
 for q, want in (("ARB/03/9", "ARB/03/9"), ("ICSID Case No. ARB/03/9", "ARB/03/9"), ("arb/03/09", "ARB/03/9"), ("ARB 03 9", "ARB/03/9"),
-                ("Caso CIADI No. ARB/03/9", "ARB/03/9"), ("ARB(AF)/99/1", "ARB(AF)/99/1"), ("ARB/12/14", "ARB/12/40 and 12/14"),
-                ("unct/14/1", "UNCT/14/1"), ("Aland Casualty v. Beland", "ARB/03/9"), ("mining", "ARB/12/40 and 12/14")):
+                ("Caso CIADI No. ARB/03/9", "ARB/03/9"), ("ARB(AF)/99/1", "ARB(AF)/99/1"), ("ARB/12/14", "ARB/12/14 and 12/40"), ("ARB/12/40", "ARB/12/40 and 12/14"),
+                ("ARB/12/40 and 12/14", "ARB/12/40 and 12/14"), ("ICSID Case No. ARB/12/14 and 12/40", "ARB/12/14 and 12/40"),
+                ("unct/14/1", "UNCT/14/1"), ("Aland Casualty v. Beland", "ARB/03/9"), ("mining formerly", "ARB/12/14 and 12/40")):
     check(q, i.resolve_case(q, cases)["no"], want)
 check("ARB is not ARB(AF)", run("case", "ARB/99/1")[1].startswith("No case ARB/99/1"), True)
 check("several", run("case", "aland")[1].startswith("2 cases match"), True)
@@ -143,7 +147,7 @@ check("history", "May 22, 2003 | A request is registered." in run("case", "ARB/0
 for t, want in {"Award of the Tribunal": "award", "Final Award": "award", "REDACTED Award": "award", "Excerpts of the Award": "award", "Laudo": "award",
                 "Partial Award on Jurisdiction": "award", "Award and Dissenting Opinion by arbitrator X": "award",
                 "Dissenting Opinion (Attached to the Award)": "opinion", "Partial Dissenting Opinion": "opinion", "Decision on Annulment": "decision",
-                "Amended Decision on X": "decision", "Order Taking Note of the Discontinuance": "decision", "Decisi\u00f3n sobre la Solicitud": "decision",
+                "Amended Decision on X": "decision", "Ad hoc Committee\u2019s Decision on the Hearing": "decision", "Order Taking Note of the Discontinuance": "decision", "Decisi\u00f3n sobre la Solicitud": "decision",
                 "Procedural Order No. 3": "order", "Annex A to Procedural Order No. 3": "order", "Annexes (Attached to the Award)": "other",
                 "Expert Report of Person B": "pleading", "Claimants\u2019 Letter regarding corrections": "pleading", "Submission of Aland": "pleading",
                 "Request for Arbitration": "pleading", "Hearing on Jurisdiction - Day 1": "transcript", "Introductory Note": "other"}.items():
@@ -157,11 +161,11 @@ check("the exact title wins", "Decision on Annulment, September 16, 2011" in o a
 check("English original first", "DC2_En.pdf" in o and "Also in: Spanish (Original), French (Translated)" in o, True)
 check("--lang, a translation", "A TRANSLATION" in run("get", "ARB/03/9", "--doc", "2", "--lang", "fr")[0], True)
 check("language not there", run("get", "ARB/03/9", "--doc", "1", "--lang", "es")[1].startswith("Not in es"), True)
-o = run("get", "mining")[0]
+o = run("get", "ARB/12/40")[0]
 check("the award; excerpts, annulment", all(x in o for x in ("EXCERPTS ONLY", "LATER PROCEEDINGS", "`table annulment <party>`", "(b) Annulment Proceeding: September 16, 2011", "paragraphs: 1-5")), True)
-check("a pleading", "NOT A DECISION" in run("get", "mining", "--type", "pleading")[0], True)
+check("a pleading", "NOT A DECISION" in run("get", "ARB/12/40", "--type", "pleading")[0], True)
 check("nothing published", "ICSID has no documents on its site in ARB/24/38" in run("get", "ARB/24/38")[1], True)
-check("grep", "5 occurrences" in run("grep", "mining", "fair", "treatment")[0], True)
+check("grep", "5 occurrences" in run("grep", "ARB/12/40", "fair", "treatment")[0], True)
 f = Path(os.environ["ICSID_CACHE_DIR"]) / "mine.pdf"
 f.write_bytes(b"%PDF-1.4")
 check("--file", "3. Paragraph 3" in run("para", "--file", str(f), "3")[0], True)
@@ -172,18 +176,22 @@ for u in ("http://www.italaw.com/a.pdf", "https://icsidfiles.worldbank.org.examp
     except SystemExit as e:
         check(f"{u} refused", "Not a PDF on ICSID's own site" in str(e), True)
 
+case = i.parse_case(NO_AWARD.replace(ANNUL, "<h3>(b) Rectification Proceeding</h3>" + ANNUL.replace("(b)", "(c)")))
+check("the case data's letters", {d["proceeding"] for d in case["docs"]}, {"(c) Annulment Proceeding"})
+check("status asks both hosts", run("status")[0].count(": answers"), 2)
+
 print("tables")
 o = run("table", "annulment", "deland")[0]
-check("row, marked", "- Mining Plc v. Deland (ICSID Case No. ARB/12/40) | Award (English) | 2016 [on ICSID's site]" in o and "1 rows" in o, True)
+check("row, marked", "- Mining Plc v. Deland (ICSID Case No. ARB/12/40) | Award (English) | 2016 [PDF linked]" in o and "1 rows" in o, True)
 check("no heading row", "2 rows" in run("table", "annulment")[0], True)
 
 print("limits, version")
 log = Path(os.environ["ICSID_CACHE_DIR"]) / "downloads.log"
 log.write_text("\n".join([str(int(time.time()))] * i.BULK_LIMIT))
-check("stops", run("get", "mining", "--doc", "1")[1].startswith("STOPPED"), True)
-check("cached documents still work", "2. Paragraph 2" in run("para", "mining", "2")[0], True)
+check("stops", run("get", "ARB/12/40", "--doc", "1")[1].startswith("STOPPED"), True)
+check("cached documents still work", "2. Paragraph 2" in run("para", "ARB/12/40", "2")[0], True)
 i.BULK_PAUSE = 0
-check("--bulk", run("get", "mining", "--doc", "1", "--bulk")[1], "")
+check("--bulk", run("get", "ARB/12/40", "--doc", "1", "--bulk")[1], "")
 version = json.loads((ROOT / "plugins" / "icsid" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
 check("User-Agent", i.USER_AGENT.startswith(f"icsid-skill/{version} (+https://"), True)
 

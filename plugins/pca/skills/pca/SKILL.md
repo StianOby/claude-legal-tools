@@ -71,14 +71,19 @@ script stops at 40 documents an hour. Never work around that, or around a
   writes a `.txt`, prints both paths and the numbered paragraphs it has. Without
   a choice it takes the award, and lists the candidates if there are several.
   `--match` looks in title, date and language.
-- **`para <case> <55 | 55-58 | 55,60>`**, same options: the paragraphs with
-  their PDF page and printed page. Some tribunals number by chapter: `para
+- **`para <case> <55 | 55-58 | 55,60>`** `[--part N]`, same options: the paragraphs
+  with their PDF page and printed page. A PDF can hold several documents that each start
+  from para. 1 (an opinion, an annexed decision): the CLI lists the parts and says which
+  one it used. Check that it is the one you mean. `THE DOCUMENT'S OWN PARAGRAPH NUMBERS
+  ARE NOT IN THE TEXT` means that only an annex has readable numbers: never cite those as
+  the award's, but look at the page image. Some tribunals number by chapter: `para
   2009-23 7.12`, one at a time. A printed page in quotation marks ("Part VII –
   Page 3") is the page's own label, in a document whose page numbers start again
   in each part: cite it whole.
 - **`grep <case> <phrase>`**, same options and `[--limit N]`: the passages with a
   phrase in one document, also across line breaks, with paragraph and page. `[under:
-  ...]` is the nearest heading above, guessed from the layout.
+  ...]` is the nearest heading above, guessed from the layout. When there are more hits
+  than shown, they are spread over the headings; raise `--limit` before you choose.
 - **`page <case> <40-42>`**, same options: pages counted as in the PDF, at most 20.
   For documents without numbered paragraphs (older awards, transcripts).
 - **`search <phrase>`** `[--type T] [--all-docs] [--case C] [--since YEAR]
