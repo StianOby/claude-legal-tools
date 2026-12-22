@@ -169,3 +169,32 @@ itlos.py (cache, paragraph finder, page marks).
 - A treaty filter for the case list (it would need all 297 case pages).
 - Following links in the case description.
 - Excerpts for transcripts by page and line.
+
+## To do: test the search
+
+The PCA's document search was down on 2026-12-22 (see "The search breaks down
+silently"), so `search` in 0.2.0 has only been tested offline. To check:
+
+```bash
+curl -s -m 60 -A 'pca-skill (+https://github.com/StianOby/claude-legal-tools)' \
+  'https://pcacases.com/web/api/cases/searchByCaseProfileAndDocumentContent?text=%22nine-dash+line%22&resultOrder=date' | head -c 300
+```
+
+Results within seconds: it is back. A timeout or `[]`: still down. By hand: "Full
+text document search" at <https://pca-cpa.org/en/cases/>.
+
+When it is back, run `search historic rights --excerpts 2`, the same with `--case
+2013-19`, and a phrase that no document has (must give "0 documents", not `SEARCH
+FAILED`). Then the maintainer runs this in Cowork:
+
+```
+Use the pca skill only, not memory or the web.
+
+1. Which PCA awards mention "historic rights"? Show passages from two of them, and say whether each is the tribunal's own reasoning or a party's argument.
+2. Search for "historic rights" within case 2013-19 only.
+3. Search for a phrase that no award is likely to contain, such as "purple bicycle treaty". What does the skill report?
+
+List the commands you ran, how long each search took, and anything that failed or was unclear.
+```
+
+When it has passed, remove this section and the one in CLAUDE.md.
