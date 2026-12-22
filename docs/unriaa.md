@@ -1,10 +1,10 @@
 # unriaa: maintainer notes
 
 Built as 0.1.0 (2026-12-22). Issue
-[#63](https://github.com/StianOby/claude-legal-tools/issues/63), closed
-2026-12-22 and reopened by a monthly check when the UN's search is back (decision
-1). The decisions below were made by the maintainer
-on 2026-12-22, before the build.
+[#63](https://github.com/StianOby/claude-legal-tools/issues/63) was closed the
+same day, with full-text search still missing; reopen it when the UN's search is
+back (see "The UN's full-text search"). The decisions below were made by the
+maintainer on 2026-12-22, before the build.
 
 ## What it is for
 
@@ -48,19 +48,62 @@ The Cowork cloud sandbox gets the same answers (one volume page, two PDFs).
 - **Text:** all 10 samples, volumes II to XXXII, have a text layer. Older volumes
   are OCR with errors ("xxxvm." for XXXVIII). Paragraph numbers are common in
   modern awards and often absent in older ones, where the page is the pinpoint.
-- **Search:** the site's own full-text search is out of service. The menu links
-  to `/cod/search_unavailable.shtml`; the old dtSearch form is commented out.
-  It went down between 1 June 2025 (archived RIAA page still links to the form)
-  and 11 July 2025 (first archived copy of the notice); by 5 August 2025 the RIAA
-  page linked to the notice. These Wayback Machine dates show when the link
-  changed, so the search may have failed earlier; not every copy since was
-  checked. On 2026-12-22 the form still loaded, but its endpoint gave HTTP 500.
-  The form's fields and options are in a comment on #63.
+- **Search:** the site's own full-text search is out of service; see the next
+  section.
 - **Period:** decisions from 1798 to 2018. Volume XXXIV was published in 2022.
 - **Languages:** the original, English or French. Headnotes may be in the other.
 - **UN terms of use:** downloading and copying for personal, non-commercial use
   is allowed; redistributing, compiling and derivative works are not. So nothing
   from the site is checked in, not even an index of titles.
+
+## The UN's full-text search
+
+**Last checked: 2026-12-22, down.** Check about once a month (CLAUDE.md, "unriaa
+waits for the UN's search"):
+
+```bash
+curl -s -A 'unriaa-skill (+https://github.com/StianOby/claude-legal-tools)' \
+  https://legal.un.org/riaa/ | grep -i 'full-text search'
+```
+
+It is still down while the link that is not commented out goes to
+`search_unavailable.shtml` ("Due to technical issues the search feature is
+temporarily unavailable"). Then just update the date above. When the link
+changes, try a search by hand, tell the maintainer and reopen #63.
+
+**Down since the summer of 2025** (Wayback Machine): on 1 June 2025 the RIAA page
+still linked to the form; the notice was first archived on 11 July 2025; by
+5 August 2025 the RIAA page linked to the notice. The dates show when the link
+changed, so the search may have failed earlier. Not every copy since then was
+checked.
+
+**The old form still loads** (2026-12-22):
+<https://legal.un.org/riaa/dtSearch/Search_Forms/dtSearch.html>, a frameset around
+`dtSearch_form.html` in the same folder. A search for "necessity" with the form's
+own fields gives HTTP 500, and so does the endpoint without a query, so the fault
+is on the server. If the same system comes back, the form sends
+`POST https://legal.un.org/dtSearch/dtisapi6.dll` with:
+
+| Field | Value |
+|---|---|
+| `request` | the query, at most 200 characters |
+| `index` | `D:\sites\legal\riaa\dtSearch\Indexes\RIAACases` ("Vols I-XXXIV") |
+| `searchType` | `phrase` (default), `anywords`, `allwords`, `bool` |
+| `stemming` | `Yes` (on by default) |
+| `fuzzy` | `Yes` (off by default) |
+| `maxFiles` | 10 (default), 25, 50, 100, 200, 500, 1000 |
+| `cmd` | `search` |
+| `SearchForm` | `%%SearchForm%%` |
+| `OrigSearchForm` | `D:\sites\legal\riaa\dtSearch\Search_Forms\dtSearch_form.html` |
+| `fuzziness`, `autoTermWeight`, `autoStopLimit` | `4`, `yes`, `5000` |
+
+What the results look like is unknown, since no search has succeeded.
+
+**To do when it is back:**
+
+- Add a `search` command that sends the query as the site's own form does.
+- Remove the note in `SKILL.md` that the skill cannot search the text of the
+  awards.
 
 ## Decisions (maintainer, 2026-12-22)
 
@@ -70,9 +113,6 @@ The Cowork cloud sandbox gets the same answers (one volume page, two PDFs).
    - The search counts as back when the volume pages' "Full-text Search" link no
      longer goes to `search_unavailable.shtml`. The script reads those pages
      anyway, so it prints a note when the link changes.
-     `.github/workflows/check-riaa-search.yml` checks the link on the 3rd of each
-     month and reopens #63 when it changes; the job fails if the page cannot be
-     read. Try a search by hand before building.
    - Then send the query as the site's form sends it (CLAUDE.md, "Prefer
      searching as the source searches").
    - Not chosen: search over a local copy (up to about 450 MB, and it needs a
