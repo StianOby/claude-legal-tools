@@ -1,6 +1,6 @@
 {
   "name": "eurlex",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "EU legislation, preparatory works, Commission guidelines and case law from EUR-Lex (requires the eurlex MCP server, installed separately)",
   "author": {
     "name": "Stian Øby Johansen",

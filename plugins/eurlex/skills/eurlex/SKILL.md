@@ -193,6 +193,7 @@ SELECT DISTINCT ?celex ?type ?date WHERE {
       cdm:resource_legal_contains_ep_opinion_on_resource_legal cdm:resource_legal_contains_eesc_opinion_on_resource_legal
       cdm:resource_legal_contains_cor_opinion_on_resource_legal }
     ?act cdm:resource_legal_adopts_resource_legal ?p . ?x ?rel ?p }
+  UNION { ?act cdm:resource_legal_adopts_resource_legal ?p . ?p cdm:work_related_to_work ?x }
   ?x cdm:resource_legal_id_celex ?celex .
   OPTIONAL { ?x cdm:work_has_resource-type ?type }
   OPTIONAL { ?x cdm:work_date_document ?date }
