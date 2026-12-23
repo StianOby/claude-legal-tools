@@ -127,6 +127,12 @@ Hence three SPARQL queries in SKILL.md. Measured 2026-12-22:
   and `amends`, all pointing at the proposal. The query gave 3 to 9 documents for
   each of the 16 acts, in 0.1-0.3 s. `work_cites_work` is left out: it
   brings in unrelated documents (76 rows for the AI Act, against 9).
+- **Impact assessments, both directions (1.5.1, 2026-12-23):** `work_related_to_work`
+  usually points from the impact assessment to the proposal, but for some acts
+  from the proposal to the assessment, so the query follows it both ways. Of 20
+  acts tried, that added the assessment and its summary for three (32016R0679,
+  32011L0083, 32013R0604) and the amended proposal for one (32014R0596), with
+  nothing irrelevant and no loss of speed.
 - **Guidelines by link:** `based_on` / `related_to`, limited to `XC` and `DC`:
   precise, but not complete (nothing for Directive 2004/38, whose guidance is
   52009DC0313 and 52023XC01392). `work_cites_work` is mostly noise there.
