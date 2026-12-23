@@ -1,0 +1,85 @@
+# un-doc: findings and decisions
+
+UN documents: resolutions, treaty body material, the ILC. In progress
+(started 2026-12-23): the search of the treaty bodies' views comes first.
+
+## Access: decided (maintainer, 2026-12-23)
+
+- **Research lookups only, never crawling or mass lookup**, with the caps of
+  `docs/pca.md`: 1 s between requests, 40 documents an hour, no bulk command,
+  no way past them. The script never works around a block.
+- **legal.un.org** (ILC): no robots.txt.
+- **documents.un.org**, by symbol
+  (`/api/symbol/access?s=<symbol>&l=en&t=pdf`): robots.txt disallows `/api`,
+  `/doc` and `/access`. An unknown symbol gives a 200 HTML page, not a 404. The
+  UN's own viewer (docs.un.org) loads its PDFs from the same path.
+- **juris.ohchr.org** and **docstore.ohchr.org** (its files): `Disallow: /`.
+  Searches are allowed with a cap above one at a time: 20 an hour, at most 10
+  decisions opened from each.
+- **UN Digital Library:** links only. Its terms are reported to bar automated
+  downloads without the Library's approval (seen in a search summary; the page
+  itself is behind a challenge).
+- **Terms:** the UN's general terms allow downloading for personal,
+  non-commercial use, not redistribution or compilation. So no UN documents or
+  indexes in the repo. Views also name individuals.
+
+The cloud sandbox reached all of these hosts on 2026-12-23, one request each;
+the search itself is not yet tested there.
+
+## The search on juris.ohchr.org
+
+There is no search API. The site is a Blazor Server app with WebSockets off:
+the form lives on the server, and the browser talks to it over long-polling HTTP
+on `/_blazor` (SignalR, MessagePack, binary render batches). `blazor.py` is a
+client for that; `juris.py` drives the advanced form. Measured 2026-12-23:
+
+| Search | Hits | Time |
+|---|---|---|
+| Full text: refoulement | 644 | 27-33 s |
+| The same, committee CCPR | 188 | 21 s |
+| Full text: climate change | 39 | 7 s (with start-up) |
+| Subject index: non-refoulement | 939 | 2 s |
+| Page 2 of a result | 10 | 0.2-1.4 s |
+
+- **Load:** the cost is the full-text search itself, not the pages. So all pages
+  are read in one session, results are cached for 24 hours, and SKILL.md should send
+  Claude to the subject index first. A search takes 40-80 small requests, with
+  all filters about 125.
+- **The index is incomplete:** some decisions have no subjects or articles (CAT
+  428/2010).
+- **Full text** joins the words with AND, anywhere in the document.
+
+Pitfalls, each met in testing:
+
+- **Calls that need a real answer.** `initMediaQuery` (true or false) and
+  `getLocationHost` (a string): otherwise the server ends the session.
+  `supportsTouchEvents` (false): otherwise the page rebuilds itself for ever
+  (354 requests in 20 s). `console.error` therefore stops the client, and
+  `MAX_REQUESTS` is a backstop.
+- **Event handlers are replaced** after the first render. An event sent to an
+  old one is ignored silently, and the search runs without its words. So the
+  result is trusted only when the site repeats the words and filters under
+  "SEARCH DETAILS".
+- **"0 results found"** stands on the page while the search runs. It is a
+  result only when the page's own loading marker is gone; the results table has
+  a second marker, always there and hidden.
+- **In a real browser** the first visit crashes until a reload: the Telerik
+  script (5.7 MB) arrives after the page has started.
+- Document links hold a token that differs from session to session.
+
+- **Dates:** with only one end given, the site leaves the date out of the
+  search details (not checked whether it also ignores it), so both ends are
+  always sent. The dates are those of adoption.
+- **Articles:** the tree is there only once a committee is chosen, and its
+  branches load when opened. Ticking an article ticks the paragraphs below it.
+  Ticked articles are joined with OR (CAT, Norway: article 3 gives the hits of
+  3(1) and one more).
+- **Case pages:** the download link's `id` in a result row (`download2731`) is the
+  case's number: `/casedetails/2731/en-US`, an ordinary HTML page with the UN symbol,
+  articles and subjects.
+- **Search details are cut short** for long lists ("Articles 3,3 (1) AND 1
+  more"); the check allows for that.
+- **"listcount"** in the results is the site's placeholder for a decision on
+  several communications.
+
+Not built: sorting, regions, sessions, exact phrase.

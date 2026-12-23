@@ -1,0 +1,256 @@
+"""Offline tests of the un-doc skill: the Blazor client and the search's safeguards."""
+import io
+import os
+import struct
+import sys
+import tempfile
+import time
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "un-doc" / "skills" / "un-doc" / "scripts"))
+import blazor  # noqa: E402
+import juris  # noqa: E402
+import un_doc  # noqa: E402
+
+
+def batch(diffs, frames, gone=()):
+    """A render batch as RenderBatchWriter makes it. diffs: [(component, [(edit, sibling, arg)])]"""
+    strings, out = [], b""
+
+    def s(x):
+        if x is None:
+            return -1
+        strings.append(x)
+        return len(strings) - 1
+    at = []
+    for cid, edits in diffs:
+        at.append(len(out))
+        out += struct.pack("<2i", cid, len(edits))
+        for kind, sib, arg in edits:
+            out += struct.pack("<4i", kind, sib, s(arg) if isinstance(arg, str) else arg, 0)
+    p_diffs = len(out)
+    out += struct.pack("<i", len(at)) + b"".join(struct.pack("<i", x) for x in at)
+    p_refs = len(out)
+    out += struct.pack("<i", len(frames))
+    for f in frames:
+        if f[0] == "el":
+            out += struct.pack("<5i", 1, f[2], s(f[1]), 0, 0)
+        elif f[0] == "text":
+            out += struct.pack("<5i", 2, s(f[1]), 0, 0, 0)
+        elif f[0] == "attr":
+            out += struct.pack("<3iQ", 3, s(f[1]), s(f[2]), f[3])
+        elif f[0] == "comp":
+            out += struct.pack("<5i", 4, 1, f[1], 0, 0)
+        elif f[0] == "region":
+            out += struct.pack("<5i", 5, f[1], 0, 0, 0)
+        elif f[0] == "markup":
+            out += struct.pack("<5i", 8, s(f[1]), 0, 0, 0)
+    p_gone = len(out)
+    out += struct.pack("<i", len(gone)) + b"".join(struct.pack("<i", g) for g in gone)
+    p_events = len(out)
+    out += struct.pack("<i", 0)
+    offsets = []
+    for x in strings:
+        d = x.encode()
+        offsets.append(len(out))
+        n, head = len(d), b""
+        while True:
+            low, n = n & 127, n >> 7
+            head += bytes([low | (128 if n else 0)])
+            if not n:
+                break
+        out += head + d
+    p_strings = len(out)
+    out += b"".join(struct.pack("<i", o) for o in offsets)
+    return out + struct.pack("<5i", p_diffs, p_refs, p_gone, p_events, p_strings)
+
+
+class MessagePack(unittest.TestCase):
+    def test_round_trip(self):
+        m = [1, {}, None, "Zażółć – 中文", [True, False, 0, 127, 128, 70000, -5, "x" * 300, list(range(20))]]
+        self.assertEqual(list(blazor.from_frames(blazor.to_frame(m) + blazor.to_frame([6]))), [m, [6]])
+
+
+class RenderTree(unittest.TestCase):
+    def setUp(self):
+        self.t = blazor.Tree()
+        self.t.apply(batch([(0, [(1, 0, 0)])], [
+            ("el", "div", 9), ("attr", "class", "box", 0),
+            ("el", "input", 3), ("attr", "id", "q", 0), ("attr", "onchange", None, 1),
+            ("region", 3), ("text", "one"), ("text", "two"), ("comp", 7)]))
+        self.box = self.t.component(0).children[0]
+
+    def test_first_render(self):
+        self.assertEqual(self.box.attrs, {"class": "box"})
+        self.assertEqual([c.kind for c in self.box.children], ["element", "text", "text", "component"])
+        self.assertEqual(self.box.children[0].events, {"change": 1})
+
+    def test_an_event_handler_is_replaced(self):
+        # The site gives the field a new handler after the first render; an
+        # event sent to the old one is ignored and the search runs without words.
+        self.t.apply(batch([(0, [(6, 0, 0), (3, 0, 0), (7, 0, 0)])], [("attr", "onchange", None, 16)]))
+        self.assertEqual(self.box.children[0].events, {"change": 16})
+
+    def test_edits(self):
+        self.t.apply(batch([(0, [(6, 0, 0), (5, 1, 0), (2, 2, 0), (4, 0, "id"), (7, 0, 0)]), (7, [(1, 0, 1)])],
+                           [("text", "ONE"), ("markup", "<b>hi</b><svg><p>no</p></svg>")]))
+        self.assertEqual(self.box.content(), "ONE hi")
+        self.assertNotIn("id", self.box.children[0].attrs)
+
+    def test_reordering(self):
+        self.t.apply(batch([(0, [(6, 0, 0), (9, 1, 2), (9, 2, 1), (10, 0, 0), (7, 0, 0)])], []))
+        self.assertEqual([c.text for c in self.box.children[1:3]], ["two", "one"])
+
+
+def element(name, cls="", *children, **attrs):
+    n = blazor.Node("element", name)
+    n.attrs = {"class": cls, **attrs}
+    for c in children:
+        c = blazor.Node("text", text=c) if isinstance(c, str) else c
+        c.parent = n
+        n.children.append(c)
+    return n
+
+
+class FakePage(blazor.Page):
+    def __init__(self, *nodes):  # noqa: super().__init__ would connect
+        self.tree, self.roots, self.objects = blazor.Tree(), [0], {}
+        root = self.tree.component(0)
+        for n in nodes:
+            n.parent = root
+            root.children.append(n)
+
+    def wait(self, ready, seconds, quiet=0.0):
+        if not ready():
+            raise blazor.BlazorError("no answer")
+
+    def fire(self, *a, **k):
+        pass
+
+
+def search_on(*nodes):
+    s = juris.Search.__new__(juris.Search)
+    s.page = FakePage(element("input", id="inputEnterText"), element("button", "btn-form-search"), *nodes)
+    return s
+
+
+class SearchSafeguards(unittest.TestCase):
+    def test_the_tables_own_marker_is_not_loading(self):
+        grid = element("div", "telerik-blazor k-grid", element("div", "k-loader-container x"))
+        s = search_on(element("p", "", 'SEARCH DETAILS Keywords Contains "torture" Edit New 0 results found'), grid)
+        self.assertEqual(s.run("torture", {}), 0)
+
+    def test_zero_while_loading_is_not_a_result(self):
+        s = search_on(element("p", "", "SEARCH DETAILS Keywords x Edit New 0 results found"), element("div", "k-loader-container x"))
+        self.assertRaises(blazor.BlazorError, s.run, "x", {})
+
+    def test_words_the_site_did_not_take(self):
+        s = search_on(element("p", "", "SEARCH DETAILS All Document Edit New 0 results found"))
+        with self.assertRaisesRegex(blazor.BlazorError, "something else"):
+            s.run("torture", {})
+
+
+    def test_both_dates_are_always_sent(self):
+        s = search_on(element("p", "", "SEARCH DETAILS Date 01 January 1970 - 31 December 2001 Edit New 4 results found"))
+        sent = []
+        s.set_date = lambda field, day: sent.append((field, day.isoformat()))
+        s.run("", {"until": "2001-12-31"})
+        self.assertEqual(sent, [("From Date", "1970-01-01"), ("To Date", "2001-12-31")])
+
+    def test_a_list_the_site_cut_short(self):
+        for text, ok in (("Articles 3,3 (1) AND 1 more", True), ("Articles 3", False)):
+            s = search_on(element("p", "", f"SEARCH DETAILS {text} Edit New 4 results found"))
+            s.choose_article = lambda a: ["3", "3 (1)", "3 (2)"]
+            if ok:
+                self.assertEqual(s.run("", {"article": ["3"]}), 4)
+            else:
+                self.assertRaises(blazor.BlazorError, s.run, "", {"article": ["3"]})
+
+
+class ArticleTree(unittest.TestCase):
+    def item(self, label, level, *below):
+        box = element("input")
+        box.events = {"change": 1}
+        return element("li", "k-treeview-item ", box, element("span", "k-treeview-leaf-text", label), *below, **{"aria-level": level})
+
+    def setUp(self):
+        tree = self.item("ICCPR", "1", self.item("7", "2"), self.item("9", "2", self.item("9 (1)", "3"), self.item("9 (3)", "3")),
+                         self.item("19", "2"))
+        self.field = element("input", placeholder="Articles")
+        self.s = search_on(self.field, tree, self.item("OP-ICCPR", "1", self.item("5", "2")))
+        self.ticked = []
+
+        def fire(node, event, args=None):
+            label = next(n for n in node.parent.walk() if n.attrs.get("class") == "k-treeview-leaf-text").content()
+            self.field.attrs["value"] = label
+        self.s.page.fire = fire
+        self.s._settle = lambda *a: None
+
+    def test_found(self):
+        for wanted, got in (("7", "7"), ("9(3)", "9 (3)"), ("9 (3)", "9 (3)"), ("ICCPR 9", "9"), ("OP-ICCPR 5", "5")):
+            self.field.attrs["value"] = ""
+            self.assertEqual(self.s.choose_article(wanted), [got], wanted)
+
+    def test_not_found(self):
+        for wanted in ("99", "9(8)", "ICESCR 2"):
+            self.assertRaises(juris.Unknown, self.s.choose_article, wanted)
+
+
+class Views(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        env = mock.patch.dict(os.environ, {"UN_DOC_CACHE_DIR": self.dir.name})
+        env.start()
+        self.addCleanup(env.stop)
+        self.hit = dict.fromkeys(juris.COLUMNS, "x") | {"url": "https://docstore.example/1"}
+
+    def run_views(self, *argv):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(sys, "stdout", out), mock.patch.object(out, "reconfigure", create=True):
+            un_doc.main(["views", *argv])
+        return out.getvalue()
+
+    def answer(self, total, hits):
+        return {"total": total, "details": "d", "hits": [self.hit] * hits, "seconds": 1, "requests": 50}
+
+    def test_a_repeated_search_is_not_sent_again(self):
+        with mock.patch.object(juris, "search", return_value=self.answer(25, 25)) as m:
+            self.run_views("torture")
+            self.assertIn("[from the cache]", self.run_views("Torture", "--pages", "1"))
+            self.assertEqual(m.call_count, 1)
+
+    def test_more_pages_than_kept_search_again(self):
+        with mock.patch.object(juris, "search", return_value=self.answer(90, 10)) as m:
+            self.assertIn("The first 10 of 90", self.run_views("torture", "--pages", "1"))
+            self.run_views("torture", "--pages", "2")
+            self.assertEqual(m.call_count, 2)
+
+    def test_dates_and_type(self):
+        with mock.patch.object(juris, "search", return_value=self.answer(1, 1)) as m:
+            self.run_views("--committee", "ccpr", "--article", "7", "--since", "2015", "--until", "2019", "--type", "merits")
+        f = m.call_args.args[2]
+        self.assertEqual((f["since"], f["until"], f["type"]), ("2015-01-01", "2019-12-31", "Decision on merits"))
+
+    def test_article_needs_a_committee(self):
+        with self.assertRaisesRegex(SystemExit, "exactly one --committee"):
+            self.run_views("--article", "7")
+
+    def test_hourly_limit(self):
+        now = time.time()
+        Path(self.dir.name, "searches.log").write_text("\n".join([str(now - 4000)] + [str(now - 60)] * un_doc.MAX_SEARCHES))
+        with mock.patch.object(juris, "search") as m, self.assertRaisesRegex(SystemExit, "STOPPED"):
+            self.run_views("torture")
+        m.assert_not_called()
+
+    def test_a_failure_is_not_no_hits(self):
+        with mock.patch.object(juris, "search", side_effect=blazor.BlazorError("changed")), \
+                self.assertRaisesRegex(SystemExit, "does not mean that there are no hits"):
+            self.run_views("torture")
+
+
+if __name__ == "__main__":
+    unittest.main()
