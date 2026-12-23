@@ -18,6 +18,11 @@ a parenthesis, such as `52016XC0719(05)`. That is most Commission notices from
 before October 2023, and Council positions. Claude finds them, but can then only
 give you the link.
 
+For a judgment, Claude can also look up the language of the case, the referring
+decision, later decisions in the national court, and the Court's own list of
+case notes and articles. The last two are incomplete, above all for recent
+judgments.
+
 The server cannot search inside the texts. For case law, a small script fills
 that gap with a full-text search in the Court's
 [InfoCuria](https://infocuria.curia.europa.eu/). It is used only when a question
@@ -25,6 +30,10 @@ needs full-text search, and only to find cases: they are read and quoted through
 the MCP server. The service behind InfoCuria is undocumented, so this search may
 stop working without notice; Claude then says so. Full-text search of
 legislation is not covered.
+
+The same script finds pending cases on an act, an article or a topic, by searching
+the requests for a preliminary ruling and the other documents in them. A new case can be found this way
+only once its documents are published, two to three months after it was lodged.
 
 ## Requirements
 
@@ -58,7 +67,7 @@ legislation is not covered.
 eurlex/
   SKILL.md    # trigger description + MCP usage guide
   README.md   # this file
-  scripts/case_law_search.py   # full-text search of case law
+  scripts/case_law_search.py   # full-text search of case law and pending cases
 ```
 
 ## Installing as a Claude skill

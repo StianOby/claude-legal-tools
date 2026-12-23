@@ -2,6 +2,7 @@
 """Full-text search of EU case law, through the backend of InfoCuria.
 
     case_law_search.py '"abuse of rights" garlic' --type judgment --from 2010-01-01
+    case_law_search.py '"2016/679" "article 6"' --pending
 
 The backend is undocumented (docs/eurlex.md in the repository). Anything
 unexpected is therefore an error (exit 1), never "no hits"; and since an
@@ -19,7 +20,7 @@ import sys
 import urllib.error
 import urllib.request
 
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 USER_AGENT = f"eurlex-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 URL = "https://infocuriaws.curia.europa.eu/elastic-connector/search"
 LANGUAGES = ("BG CS DA DE EL EN ES ET FI FR GA HR HU IT LT LV MT NL PL PT RO "
@@ -30,6 +31,13 @@ TYPES = {
     "order": ["ORD", "ORD_NP", "ORD_DR"],
 }
 COURTS = ("C", "T", "F")
+PENDING = {"field": "affairStateCode", "values": ["ENC"]}  # "Affaire pendante"
+NATURES = {"RP": "preliminary reference", "PV": "appeal", "PVR": "appeal"}
+DOCUMENTS = {  # what a case's documents are called in the output, by type code
+    "DDP": "request for a preliminary ruling", "DDP_COMM": "OJ notice",
+    "REQ_COMM": "OJ notice", "PV_COMM": "OJ notice", "CONCL": "AG opinion",
+    "ORD": "order", "ORD_NP": "order",
+}
 TIMEOUT = 60
 WINDOW = 200  # characters of context on each side of the first match
 MARK = chr(1)  # stands for the start of a highlighted match
@@ -39,7 +47,8 @@ class SearchError(Exception):
     pass
 
 
-def build_payload(query, language="EN", filters=None, page=1, size=20, sort="SCORE"):
+def build_payload(query, language="EN", filters=None, page=1, size=20, sort="SCORE",
+                  tab="jurisprudence"):
     return {
         "multiSearchTerms": [], "searchTerm": query, "ecli": "", "publishedId": "",
         "usualName": "", "logicDocId": "",
@@ -48,7 +57,7 @@ def build_payload(query, language="EN", filters=None, page=1, size=20, sort="SCO
         "filtersValue": filters or [], "advancedFiltersValue": [],
         "language": language, "isSearchExact": True,
         "searchSources": ["document", "metadata"],
-        "tabName": "jurisprudence", "isAllTabsRequest": False,
+        "tabName": tab, "isAllTabsRequest": False,
     }
 
 
@@ -60,6 +69,17 @@ def build_filters(kind=None, court=None, date_from=None, date_to=None):
         out.append({"field": "affairJurisdictionCode", "values": [court]})
     if date_from or date_to:
         out.append({"field": "docDate", "values": [
+            date_from or "1953-01-01", date_to or datetime.date.today().isoformat()]})
+    return out
+
+
+def build_pending_filters(court=None, date_from=None, date_to=None):
+    """Filters of the cases tab: other field names, and the date is the lodging."""
+    out = [PENDING]
+    if court:
+        out.append({"field": "jurisdiction", "values": [court]})
+    if date_from or date_to:
+        out.append({"field": "introductionDate", "values": [
             date_from or "1953-01-01", date_to or datetime.date.today().isoformat()]})
     return out
 
@@ -106,6 +126,45 @@ def parse(data, language="EN"):
     return total, data.get("totalHitsRelation") == "EQUAL_TO", list(hits.values())
 
 
+def parse_pending(data, language="EN"):
+    """The same for the cases tab: one hit per case, with the passages found in
+    the case's own documents."""
+    try:
+        total, raw = data["totalHits"], data["searchHits"]
+        if type(total) is not int or not isinstance(raw, list):
+            raise TypeError
+        hits = {}
+        for h in raw:
+            c = h["content"]
+            if c["affairStateCode"] != PENDING["values"][0]:
+                raise SearchError("InfoCuria no longer filters on pending cases")
+            hit = {
+                "case": c["publishedAffId"], "name": pick_name(c.get("usualNameML"), language),
+                "nature": NATURES.get(c.get("natureCode"), "direct action or other"),
+                "lodged": c["introductionDate"], "notice": notice_celex(c["publishedAffId"]),
+                "passages": [],
+            }
+            documents = ((h.get("innerHits") or {}).get("document") or {}).get("searchHits") or []
+            for d in documents:
+                text = snippet(d)
+                if text:
+                    code = d["content"]["docTypeCode"]
+                    hit["passages"].append((DOCUMENTS.get(code, code), d["content"]["docDate"], text))
+            hits.setdefault(hit["case"], hit)
+    except (KeyError, TypeError, AttributeError) as e:
+        raise SearchError("InfoCuria's answer has changed form") from e
+    return total, data.get("totalHitsRelation") == "EQUAL_TO", list(hits.values())
+
+
+def notice_celex(case):
+    """C-323/26 -> 62026CN0323, the OJ notice of the new case (it may not be out)."""
+    m = re.match(r"([CT])-(\d{1,4})/(\d\d)\b", case)
+    if not m:
+        return ""
+    year = int(m[3])
+    return f"6{1900 + year if year > 52 else 2000 + year}{m[1]}N{int(m[2]):04d}"
+
+
 def is_notice(hit):
     """A summary notice ("Judgment (Information)"), not the decision itself."""
     return hit["type"].endswith("_DR")
@@ -113,11 +172,15 @@ def is_notice(hit):
 
 def case_name(hit, language):
     procedures = ((hit.get("innerHits") or {}).get("procedure") or {}).get("searchHits") or []
+    return pick_name([entry for p in procedures
+                      for entry in p["content"].get("usualNameML") or []], language)
+
+
+def pick_name(entries, language):
     names = {}
-    for p in procedures:
-        for entry in p["content"].get("usualNameML") or []:
-            for lang, name in entry.items():
-                names.setdefault(lang, name)
+    for entry in entries or []:
+        for lang, name in entry.items():
+            names.setdefault(lang, name)
     return names.get(language.lower()) or names.get("fr") or ""
 
 
@@ -152,6 +215,19 @@ def check_zero(query, language, filters):
     return "A control search passed, so the search itself works."
 
 
+def check_zero_pending(query, language, filters):
+    if len(filters) > 1:
+        total, _, _ = parse_pending(post(build_payload(
+            query, language, [PENDING], size=1, tab="affair")), language)
+        if total:
+            return (f"Without --court and the dates there are {total} pending cases. If 0 "
+                    "is surprising, rerun without them.")
+    total, _, _ = parse_pending(post(build_payload("", "EN", [PENDING], size=1, tab="affair")))
+    if not total:
+        raise SearchError("a control search for pending cases, which must have hits, gave none")
+    return "A control search passed, so the search itself works."
+
+
 def iso_date(text):
     try:
         return datetime.date.fromisoformat(text).isoformat()
@@ -164,6 +240,8 @@ def arguments(argv):
     p.add_argument("query", help='words (all must occur), "exact phrase"')
     p.add_argument("--language", default="EN", type=str.upper, choices=LANGUAGES)
     p.add_argument("--type", choices=sorted(TYPES), dest="kind")
+    p.add_argument("--pending", action="store_true",
+                   help="search pending cases; --from, --to and --newest then go by lodging date")
     p.add_argument("--court", choices=COURTS, type=str.upper,
                    help="C Court of Justice, T General Court, F Civil Service Tribunal")
     p.add_argument("--from", dest="date_from", type=iso_date)
@@ -174,6 +252,8 @@ def arguments(argv):
     a = p.parse_args(argv)
     if not a.query.strip():
         p.error("the query is empty")
+    if a.pending and a.kind:
+        p.error("--type does not apply to --pending")
     if a.page < 1 or not 1 <= a.size <= 50:
         p.error("--page must be at least 1 and --size 1-50")
     return a
@@ -184,21 +264,30 @@ def main(argv=None):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     a = arguments(argv)
-    filters = build_filters(a.kind, a.court, a.date_from, a.date_to)
+    if a.pending:
+        filters = build_pending_filters(a.court, a.date_from, a.date_to)
+        read, check, tab, newest = parse_pending, check_zero_pending, "affair", "INTRODUCTION_DATE"
+    else:
+        filters = build_filters(a.kind, a.court, a.date_from, a.date_to)
+        read, check, tab, newest = parse, check_zero, "jurisprudence", "DOC_DATE"
     try:
-        total, exact, hits = parse(post(build_payload(
+        total, exact, hits = read(post(build_payload(
             a.query, a.language, filters, a.page, a.size,
-            "DOC_DATE" if a.newest else "SCORE")), a.language)
+            newest if a.newest else "SCORE", tab)), a.language)
         if not hits and (a.page - 1) * a.size < total:
             raise SearchError("InfoCuria reports hits but returned none")
-        note = "" if total else check_zero(a.query, a.language, filters)
+        note = "" if total else check(a.query, a.language, filters)
     except SearchError as e:
         print(f"SEARCH FAILED: {e}. This is not a negative result.", file=sys.stderr)
         return 1
-    print(f"{'' if exact else 'at least '}{total} hits (texts in {a.language}), "
+    what = "pending cases" if a.pending else f"hits (texts in {a.language})"
+    print(f"{'' if exact else 'at least '}{total} {what}, "
           f"page {a.page} of {-(-total // a.size)}")
     if note:
         print(note)
+    if a.pending:
+        print_pending(hits)
+        return 0
     for h in hits:
         print(f"\n{h['celex'] or '(no CELEX)'} | {h['case']} {h['name']} | {h['type']} | "
               f"{h['date']} | {h['ecli'] or '(no ECLI)'}")
@@ -208,6 +297,16 @@ def main(argv=None):
         if h["snippet"]:
             print(f"   {h['snippet']}")
     return 0
+
+
+def print_pending(hits):
+    for h in hits:
+        print(f"\n{h['case']} {h['name']} | {h['nature']} | lodged {h['lodged']}"
+              + (f" | OJ notice, if published: {h['notice']}" if h["notice"] else ""))
+        for document, date, text in h["passages"]:
+            print(f"   [{document}, {date}] {text}")
+        if not h["passages"]:
+            print("   [no passage: the match is in the case's name or data]")
 
 
 if __name__ == "__main__":
