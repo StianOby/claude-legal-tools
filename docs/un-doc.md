@@ -23,8 +23,9 @@ UN documents: resolutions, treaty body material, the ILC. In progress
   non-commercial use, not redistribution or compilation. So no UN documents or
   indexes in the repo. Views also name individuals.
 
-The cloud sandbox reached all of these hosts on 2026-12-23, one request each;
-the search itself is not yet tested there.
+The cloud sandbox reached all of these hosts on 2026-12-23, one request each.
+The first cloud test of the search failed on timing, not on a block (see the
+pitfalls); the fix is not yet tested there.
 
 ## The search on juris.ohchr.org
 
@@ -56,6 +57,16 @@ Pitfalls, each met in testing:
   `supportsTouchEvents` (false): otherwise the page rebuilds itself for ever
   (354 requests in 20 s). `console.error` therefore stops the client, and
   `MAX_REQUESTS` is a backstop.
+- **A silence is not "ready".** The form's filters are registered some messages
+  after the form is drawn. The first version waited for 0.7 s of silence, which
+  worked at home and failed in the cloud; delaying each request by 0.8 s
+  reproduced it. Each step now waits for the server's confirmation
+  (`JS.EndInvokeDotNet`) and for its visible effect. Checked live with delays of
+  0.8 s (all filters: 104 s) and 1.5 s.
+- **Refused calls** come back as `EndInvokeDotNet` with `false`. Ignoring them hid
+  a call that never worked, so they now stop the search.
+- **A list closes after each choice** and is opened again for the next. The
+  field's `aria-controls` names its own list.
 - **Event handlers are replaced** after the first render. An event sent to an
   old one is ignored silently, and the search runs without its words. So the
   result is trusted only when the site repeats the words and filters under

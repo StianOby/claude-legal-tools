@@ -255,6 +255,8 @@ class Page:
         self.base, self.answers, self.timeout = base, answers, timeout
         self.tree, self.roots, self.location = Tree(), [], base + path
         self.interop, self.calls, self.requests, self._stop = 1, 0, 0, False
+        self.pending: set[str] = set()  # calls the server has not confirmed yet
+        self.delay = 0.0  # the slowest recent round trip, in seconds
         self.objects: dict[str, tuple[str, int]] = {}  # JavaScript component id -> (init call, .NET object)
         self._in: queue.Queue = queue.Queue()
         self._open = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -292,7 +294,9 @@ class Page:
             self._in.put(d)
 
     def _send(self, *messages):
+        t = time.time()
         self._http(self._url, b"".join(to_frame([1, {}, i, target, args]) for i, target, args in messages))
+        self.delay = max(time.time() - t, 0.8 * self.delay)
 
     def _handle(self, d):
         if isinstance(d, Exception):
@@ -306,7 +310,11 @@ class Page:
             target, a = m[3], m[4]
             if target == "JS.Error":
                 raise BlazorError(f"the server stopped the page: {a[0]}")
-            if target == "JS.AttachComponent":
+            if target == "JS.EndInvokeDotNet":
+                self.pending.discard(a[0])
+                if a[1] is False:
+                    raise BlazorError(f"the page refused an action: {str(a[2])[:200]}")
+            elif target == "JS.AttachComponent":
                 self.roots.append(a[0])
             elif target == "JS.RenderBatch":
                 self.tree.apply(a[1])
@@ -328,18 +336,21 @@ class Page:
         if replies:
             self._send(*replies)
 
-    def wait(self, ready, seconds: float, quiet: float = 0.0):
-        """Take in what the server sends until ready() is true (and nothing
-        more came for `quiet` seconds). Returns ready()'s value, or raises."""
+    def wait(self, ready, seconds: float, quiet: float = 0.0, what: str = "an answer"):
+        """Take in what the server sends until ready() is true, every call is
+        confirmed, and nothing more came for `quiet` seconds (longer on a slow
+        connection). Returns ready()'s value, or raises. Never let a silence
+        alone stand for "ready": from the cloud the pauses are longer."""
         end, last = time.time() + seconds, time.time()
         while True:
-            got = ready()
-            if got and time.time() - last >= quiet:
+            got = None if self.pending else ready()
+            if got and time.time() - last >= (max(quiet, 3 * self.delay) if quiet else 0):
                 return got
             if time.time() > end:
                 if got:
                     return got
-                raise BlazorError(f"no answer within {seconds:.0f} s")
+                raise BlazorError(f"waited {seconds:.0f} s for {what} (round trip {self.delay:.1f} s): the connection may be "
+                                  "slow, or the page may have changed")
             try:
                 d = self._in.get(timeout=0.1)
             except queue.Empty:
@@ -349,6 +360,7 @@ class Page:
 
     def call(self, obj: int, method: str, args: list):
         self.calls += 1
+        self.pending.add(str(self.calls))
         self._send([None, "BeginInvokeDotNetFromJS", [str(self.calls), None, method, obj, json.dumps(args)]])
 
     def fire(self, node: Node, event: str, args: dict | None = None):

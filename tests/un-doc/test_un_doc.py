@@ -1,9 +1,11 @@
 """Offline tests of the un-doc skill: the Blazor client and the search's safeguards."""
 import io
 import os
+import queue
 import struct
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from contextlib import redirect_stdout
@@ -123,9 +125,11 @@ class FakePage(blazor.Page):
             n.parent = root
             root.children.append(n)
 
-    def wait(self, ready, seconds, quiet=0.0):
-        if not ready():
-            raise blazor.BlazorError("no answer")
+    def wait(self, ready, seconds, quiet=0.0, what=""):
+        got = ready()
+        if not got:
+            raise blazor.BlazorError(f"no {what}")
+        return got
 
     def fire(self, *a, **k):
         pass
@@ -135,6 +139,54 @@ def search_on(*nodes):
     s = juris.Search.__new__(juris.Search)
     s.page = FakePage(element("input", id="inputEnterText"), element("button", "btn-form-search"), *nodes)
     return s
+
+
+def ROW():
+    return element("tr", "k-table-row k-master-row", *[element("td", "", "x") for _ in juris.COLUMNS])
+
+
+class SlowConnection(unittest.TestCase):
+    """The first cloud test failed because a silence was taken for "ready"."""
+
+    def page(self):
+        p = blazor.Page.__new__(blazor.Page)
+        p.tree, p.roots, p.objects, p.pending = blazor.Tree(), [0], {}, set()
+        p.delay, p.interop, p.calls, p.answers = 0.0, 1, 0, lambda name, args: None
+        p._in, p.sent = queue.Queue(), []
+        p._send = lambda *m: p.sent.extend(m)
+        return p
+
+    def later(self, p, seconds, *message):
+        threading.Timer(seconds, p._in.put, [blazor.to_frame([1, {}, None, *message])]).start()
+
+    def test_a_step_waits_for_its_confirmation(self):
+        p, t = self.page(), time.time()
+        p.call(5, "MultiSelect_Click", [{}])
+        self.later(p, 0.5, "JS.EndInvokeDotNet", ["1", True, None])
+        p.wait(lambda: True, 5)
+        self.assertGreater(time.time() - t, 0.4)
+
+    def test_a_refused_step(self):
+        p = self.page()
+        p.call(5, "MultiSelect_Click", [{}])
+        self.later(p, 0, "JS.EndInvokeDotNet", ["1", False, "no such method"])
+        with self.assertRaisesRegex(blazor.BlazorError, "refused"):
+            p.wait(lambda: True, 5)
+
+    def test_a_filter_registered_late(self):
+        s = juris.Search.__new__(juris.Search)
+        s.page = p = self.page()
+        field = element("input", **{"data-id": "abc"})
+        self.later(p, 0.5, "JS.BeginInvokeJS", [3, "TelerikBlazor.initMultiSelect", '["abc", {"dotNetInstance": {"__dotNetObject": 9}}]'])
+        self.assertEqual(s._object(field), 9)
+
+    def test_never_ready_says_so(self):
+        with self.assertRaisesRegex(blazor.BlazorError, "waited 0 s for the results.*slow"):
+            self.page().wait(lambda: False, 0.2, what="the results")
+
+    def test_a_missing_filter_is_another_error(self):
+        with self.assertRaisesRegex(blazor.BlazorError, "has changed"):
+            search_on()._fields()
 
 
 class SearchSafeguards(unittest.TestCase):
@@ -154,7 +206,7 @@ class SearchSafeguards(unittest.TestCase):
 
 
     def test_both_dates_are_always_sent(self):
-        s = search_on(element("p", "", "SEARCH DETAILS Date 01 January 1970 - 31 December 2001 Edit New 4 results found"))
+        s = search_on(element("p", "", "SEARCH DETAILS Date 01 January 1970 - 31 December 2001 Edit New 4 results found"), ROW())
         sent = []
         s.set_date = lambda field, day: sent.append((field, day.isoformat()))
         s.run("", {"until": "2001-12-31"})
@@ -162,12 +214,44 @@ class SearchSafeguards(unittest.TestCase):
 
     def test_a_list_the_site_cut_short(self):
         for text, ok in (("Articles 3,3 (1) AND 1 more", True), ("Articles 3", False)):
-            s = search_on(element("p", "", f"SEARCH DETAILS {text} Edit New 4 results found"))
+            s = search_on(element("p", "", f"SEARCH DETAILS {text} Edit New 4 results found"), ROW())
             s.choose_article = lambda a: ["3", "3 (1)", "3 (2)"]
             if ok:
                 self.assertEqual(s.run("", {"article": ["3"]}), 4)
             else:
                 self.assertRaises(blazor.BlazorError, s.run, "", {"article": ["3"]})
+
+
+class Lists(unittest.TestCase):
+    def setUp(self):
+        """A list that closes after each choice, as the site's does."""
+        self.s = s = search_on(element("input", id="multiselectCountry", **{"aria-controls": "L"}),
+                               element("ul", "", element("li", "k-list-item", "Decoy"), id="other"))
+        root, self.opened = s.page.tree.component(0), 0
+        s._registered = lambda node: 7
+
+        def add(n):
+            n.parent = root
+            root.children.append(n)
+
+        def call(obj, method, args):
+            if method == "MultiSelect_Click":
+                self.opened += 1
+                add(element("ul", "", *[element("li", "k-list-item", x) for x in ("Norway", "Sweden")], id="L"))
+
+        def fire(node, event, args=None):
+            root.children[:] = [c for c in root.children if c.attrs.get("id") != "L"]
+            add(element("div", "telerik-blazor k-chip", node.content()))
+        s.page.call, s.page.fire = call, fire
+
+    def test_two_choices_in_one_list(self):
+        self.assertEqual(self.s.choose("state", ["norway", "Sweden"]), ["Norway", "Sweden"])
+        self.assertEqual(self.opened, 2)
+
+    def test_only_the_fields_own_list(self):
+        with self.assertRaisesRegex(juris.Unknown, "Close: Norway"):
+            self.s.choose("state", ["Norwya"])
+        self.assertRaises(juris.Unknown, self.s.choose, "state", ["Decoy"])
 
 
 class ArticleTree(unittest.TestCase):
@@ -187,7 +271,6 @@ class ArticleTree(unittest.TestCase):
             label = next(n for n in node.parent.walk() if n.attrs.get("class") == "k-treeview-leaf-text").content()
             self.field.attrs["value"] = label
         self.s.page.fire = fire
-        self.s._settle = lambda *a: None
 
     def test_found(self):
         for wanted, got in (("7", "7"), ("9(3)", "9 (3)"), ("9 (3)", "9 (3)"), ("ICCPR 9", "9"), ("OP-ICCPR 5", "5")):
