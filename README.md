@@ -11,7 +11,7 @@ These skills each connect Claude to a single legal database. Install the ones yo
 | [`efta-court`](plugins/efta-court/skills/efta-court/README.md) | EFTA Court judgments |
 | [`ets`](plugins/ets/skills/ets/README.md) | Council of Europe treaty series |
 | [`eu-agreements-treaties`](plugins/eu-agreements-treaties/skills/eu-agreements-treaties/README.md) | EU-side treaty status (ratification, entry into force, declarations) from the Council of the EU Treaties Office database |
-| [`eurlex`](plugins/eurlex/skills/eurlex/README.md) | EU legislation, preparatory works, Commission guidelines and case law from EUR-Lex (usage guide for the [eurlex MCP server](https://github.com/Honeyfield-Org/eurlex-mcp-server), which must be installed, plus full-text search of case law) |
+| [`eurlex`](plugins/eurlex/skills/eurlex/README.md) | EU legislation, preparatory works, Commission guidelines and case law from EUR-Lex (usage guide for the [eurlex MCP server](https://github.com/Honeyfield-Org/eurlex-mcp-server), which must be installed, plus full-text search of case law and pending cases) |
 | [`hudoc`](plugins/hudoc/skills/hudoc/README.md) | European Court of Human Rights judgments from HUDOC |
 | [`icj`](plugins/icj/skills/icj/README.md) | ICJ and PCIJ case law, jurisdiction data, and Article 36(2) declarations |
 | [`icsid`](plugins/icsid/skills/icsid/README.md) | Investment arbitration at ICSID: every case with its data, and the awards, decisions, orders and pleadings that ICSID publishes, with paragraph pinpoints |

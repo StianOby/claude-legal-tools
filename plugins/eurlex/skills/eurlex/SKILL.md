@@ -1,7 +1,7 @@
 ---
 name: eurlex
 description: |
-  Load before calling any *__eurlex_* tool, even for one known CELEX or paragraph. Use for CJEU/General Court judgments, orders, AG opinions; EU regulations, directives, decisions; their preparatory works (COM proposals, explanatory memoranda, impact assessments, EP and Council positions); Commission guidelines, notices, communications. Triggers: CELEX (32016R0679, 62012CJ0131), ECLI, case number (C-131/12), case name (Schrems II), act name (GDPR, AI Act), "COM(2021) 206", "SWD(2021) 84", "forarbeidene til direktivet"; quoting/verifying a paragraph, case law on an article, full-text case-law search, consolidated versions, dates, transposition. Prefer over web search and EUR-Lex/Curia websites. Guide to the user-installed eurlex MCP server, plus a case-law search script. Do NOT use for: EFTA Court (efta-court); EEA status of EU acts, JCDs (eea-lex); ECtHR (hudoc); Council of Europe treaties (ets); Norwegian law (lovdata-api/lovdata-pro); Norway's treaty register (norges-traktater); UN treaties (untc).
+  Load before calling any *__eurlex_* tool, even for one known CELEX or paragraph. Use for CJEU/General Court judgments, orders, AG opinions; EU regulations, directives, decisions; their preparatory works (COM proposals, explanatory memoranda, impact assessments, EP and Council positions); Commission guidelines, notices, communications. Triggers: CELEX (32016R0679, 62012CJ0131), ECLI, case number (C-131/12), case name (Schrems II), act name (GDPR, AI Act), "COM(2021) 206", "forarbeidene til direktivet"; quoting/verifying a paragraph, case law on an article, full-text case-law search, pending cases, literature on a judgment, consolidated versions, transposition. Prefer over web search and EUR-Lex/Curia websites. Guide to the user-installed eurlex MCP server, plus a search script. Do NOT use for: EFTA Court (efta-court); EEA status of EU acts, JCDs (eea-lex); ECtHR (hudoc); Council of Europe treaties (ets); Norwegian law (lovdata-api/lovdata-pro); Norway's treaty register (norges-traktater); UN treaties (untc).
 ---
 
 # eurlex — using the EUR-Lex MCP well
@@ -61,8 +61,8 @@ In addition:
 - **`eurlex_fetch` and `eurlex_consolidated`:** pass `format: "plain"` (the
   default is `xhtml`).
 - **`eurlex_metadata`:** `null` means "not recorded". For staged application
-  read `dates_effect`, not only `date_application`. It gives neither ECLI nor
-  language of the case.
+  read `dates_effect`, not only `date_application`. For a judgment, see "About a
+  case" below.
 - **`eurlex_case_law`:** use `type: "JUDG"` when you want the judgment itself.
   `query` matches titles only; for words inside judgments see "Full-text search"
   below.
@@ -177,6 +177,39 @@ Then, for any article:
   wording, unless the user asks; there the tags are good. They are still not
   complete, so do not say that the list has every case.
 
+## About a case: language, national courts, literature
+
+One `eurlex_sparql` call gives the language of the case, the Advocate General
+and the opinion, the judge-rapporteur, the formation, the national courts'
+decisions and the literature on the judgment (here Schmidberger):
+
+```sparql
+PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?what ?value WHERE {
+  ?w cdm:resource_legal_id_celex "62000CJ0112"^^xsd:string .
+  { ?w cdm:case-law_uses_procedure_language ?value . BIND("a language of the case" AS ?what) }
+  UNION { ?w cdm:case-law_delivered_by_advocate-general/cdm:agent_name ?value . BIND("b Advocate General" AS ?what) }
+  UNION { ?w cdm:case-law_has_conclusions_opinion_advocate-general/cdm:resource_legal_id_celex ?value . BIND("c opinion" AS ?what) }
+  UNION { ?w cdm:case-law_delivered_by_judge/cdm:agent_name ?value . BIND("d judge-rapporteur" AS ?what) }
+  UNION { ?w cdm:case-law_delivered_by_court-formation ?value . BIND("e formation" AS ?what) }
+  UNION { ?w cdm:case-law_national-judgement ?value . BIND("f national courts" AS ?what) }
+  UNION { ?w cdm:case-law_article_journal_related ?value . BIND("g literature" AS ?what) }
+} ORDER BY ?what ?value LIMIT 100
+```
+
+- **National courts:** `*A9*` is the decision that referred the case, `*P1*`,
+  `*P2*` … are later national decisions, normally the one applying the ruling.
+  Later decisions are recorded for a minority of cases: if there is none, say
+  that none is recorded, not that the case was not followed up.
+- **Literature** is the Court's own list of case notes and articles, in many
+  languages (`(EN)`, `(NO)` at the end). For most judgments since about 2016 the
+  list is empty, and it is never complete: offer it as a starting point. The number in
+  front is the list's own, not part of the reference. You have not read these
+  works: do not say what they argue. **100 rows** means there are more: repeat with
+  `OFFSET 100` after `LIMIT 100`.
+- Leave out the lines the user did not ask for.
+
 ## Preparatory works of an act
 
 One `eurlex_sparql` call lists an act's preparatory documents (here the GDPR):
@@ -279,6 +312,7 @@ Use the script **only when the search has to look inside the texts**:
 | Where a phrase stands in a known judgment | MCP only: fetch the text and look |
 | Cases on a doctrine, phrase or concept, where the question is not about a particular article | script |
 | Cases citing or interpreting a particular article | MCP, then one script search (see "Cases on a particular article") |
+| Pending cases on an act, article or topic | script with `--pending` (see "Pending cases") |
 | A name or nickname the title search does not find | script, after the MCP search |
 | Text, quotation, metadata | always MCP, also for the script's hits (their CELEX and ECLI may be used as printed) |
 
@@ -327,6 +361,32 @@ python3 {SKILL_DIR}/scripts/case_law_search.py '"abuse of rights" tax' --type ju
   with which query. If you add a case that the search did not return, say so
   and why, and read it like the others.
 
+## Pending cases
+
+`--pending` searches the cases that InfoCuria lists as pending, and the documents
+in them: requests for a preliminary ruling, OJ notices, AG opinions, orders.
+
+```bash
+python3 {SKILL_DIR}/scripts/case_law_search.py '"2016/679" "article 6"' --pending --size 50
+```
+
+- Give the act's number as a phrase (`"2016/679"`, `"93/13"`), and the article as
+  another. `--from`, `--to` and `--newest` go by the date the case was lodged.
+  `--type` does not apply.
+- **A hit only shows that the words occur somewhere in the case's documents.**
+  Judge from the passages whether the case is about the provision, and leave
+  out or list separately those that only mention it.
+- **The questions referred** are in the OJ notice: fetch the CELEX the script
+  prints with `eurlex_fetch`. It usually comes two to four months after the
+  case was lodged. If it is not found, say so, and give the link
+  `https://curia.europa.eu/juris/liste.jsf?num=C-323%2F26&language=EN`, where the
+  request itself often is.
+- **The newest cases are missed.** Until a document is published, two to three
+  months after lodging, a case is found only by its name. Tell the user this
+  whenever you list pending cases, with the date of the search.
+- A pending case decides nothing. If there is an AG opinion, say that it does not
+  bind the Court.
+
 ## Quoting a paragraph of a judgment or opinion
 
 Find the paragraph's `offset` with `eurlex_structure`, and fetch from there as
@@ -366,9 +426,8 @@ one that applied on that day.
 
 Judgments are authentic only in the language of the case (usually the
 referring court's). If the user's argument turns on exact wording, fetch
-that language too and quote both. The language is in a footnote at the very
-end of the judgment ("Language of the case: Spanish"); no tool returns it as
-a field.
+that language too and quote both. The query under "About a case" gives the
+language; it is also in a footnote at the very end of the judgment.
 
 ## When something is missing
 

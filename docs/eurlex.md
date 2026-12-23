@@ -143,6 +143,50 @@ Hence three SPARQL queries in SKILL.md. Measured 2026-12-22:
 - **No XHTML or HTML** for some old proposals (51992PC0422).
 - **EDPB guidelines:** no document with the EDPB as author was found in Cellar.
 
+## About a case, and pending cases (1.6.0, 2026-12-23)
+
+The idea came from [cjeu-py](https://github.com/niccoloridi/cjeu-py) (MIT), a
+toolkit for empirical research on the CJEU. Only the Cellar properties and the
+name of the InfoCuria tab were taken from it, no code.
+
+**About a case:** one SPARQL query; the letters in `?what` keep the literature
+last, so that the 100-row limit cuts only that (C-131/12 has 148 entries,
+Bosman 180). Share of the Court of Justice's judgments (CELEX `CJ`) with data, by
+date of judgment, measured 2026-12-23:
+
+| Year | Judgments | Literature | Later national decision | Language |
+|---|---|---|---|---|
+| 1995 | 172 | 133 | 56 | 172 |
+| 2005 | 281 | 218 | 76 | 281 |
+| 2012 | 637 | 322 | 122 | 637 |
+| 2016 | 791 | 376 | 162 | 791 |
+| 2019 | 1414 | 378 | 228 | 1414 |
+| 2022 | 1366 | 359 | 167 | 1366 |
+| 2024 | 1434 | 377 | 143 | 1434 |
+| 2025 | 1282 | 338 | 114 | 1248 |
+
+Not used: the case-law directory (`fd_578`), which about a third of the judgments
+since 2012 have, and whose labels take 7-20 s to search.
+
+**Pending cases:** the script's search on InfoCuria's cases tab (`tabName`
+`affair`) with `affairStateCode` = `ENC`. As probed 2026-12-23:
+
+| Point | Evidence |
+|---|---|
+| States | `ENC` pending 3,237, `CLOTPUB` closed 56,784 |
+| Filter fields differ from the case-law tab | `jurisdiction`, `introductionDate`, `natureCode`; `affairJurisdictionCode` gives 0 |
+| Sort by lodging date | `INTRODUCTION_DATE`; `DOC_DATE` does not sort cases |
+| Searches the case's documents, in all languages | `innerHits.document`; French, English and Swedish phrases for personal data 126, 116, 121, all with `language` EN |
+| Which documents | 50 GDPR hits: 30 requests (PDF), 22 OJ notices of requests, 13 orders, 11 opinions, 8 other notices |
+| Recall by article | every pending case tagged in Cellar with GDPR Art. 6, 15, 82, InfoSoc Art. 3, 5, 93/13 Art. 4, 6 was found by act number + article, among the cases found by the act number |
+| The OJ notice follows the case by two to four months | C-1113/26: 14 Oct to 14 Dec 2026; C-829/26: 28 July to 16 Nov |
+| New cases have no documents | pending references with "article" in a document, by month lodged in 2026: December 0/73, second half of November 0/41, first half 7/48, October 41/87, September 29/79, July 112/134 |
+
+Cellar alone cannot do this: it has the OJ notices (`CN`), tagged by article, but
+no state of the case. Judging it by a missing judgment (`CJ`/`CO` under the
+same number) is wrong for joined cases: for InfoSoc 13 open, against 10 in
+InfoCuria.
+
 ## Full-text search of case law (1.3.0, 2026-11-24)
 
 **Why:** the server works on Cellar, whose SPARQL endpoint holds metadata; the
