@@ -165,6 +165,10 @@ date of judgment, measured 2026-12-23:
 | 2024 | 1434 | 377 | 143 | 1434 |
 | 2025 | 1282 | 338 | 114 | 1248 |
 
+Proposed upstream as fields of `eurlex_metadata` on 2026-12-23,
+[#128](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/128). If it is
+built, drop the query from SKILL.md.
+
 Not used: the case-law directory (`fd_578`), which about a third of the judgments
 since 2012 have, and whose labels take 7-20 s to search.
 
