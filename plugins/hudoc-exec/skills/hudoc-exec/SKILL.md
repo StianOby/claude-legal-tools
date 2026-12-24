@@ -120,7 +120,8 @@ Every document has a tag. Attribute accordingly:
   the Committee's decision and does not bind it. **These texts also report what the authorities,
   applicants and NGOs have said.** In Notes, only the part headed "Analysis by the Secretariat" (or "of
   the") is its own assessment; "Status of execution" is mostly the authorities' account. `grep` shows
-  the part first: `[under: Analysis by the Secretariat > General measures]`. Elsewhere, look for who is speaking ("the authorities indicated") and name them.
+  the part first: `[under: Analysis by the Secretariat > General measures]`. It always
+  shows every passage in that part, whatever the limit, and says which parts it left passages out of. Elsewhere, look for who is speaking ("the authorities indicated") and name them.
   A memorandum can cover one kind of measure only: read its introduction before you say that it is
   silent on something.
 - **THE STATE'S VIEW**: action plans and reports. "The Government considers that no further measures

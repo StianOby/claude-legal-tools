@@ -126,4 +126,6 @@ Decided by `execcontentstoretype`:
   type.
 - **Language:** English, plus the French rows of what others send in, which mostly
   exists in one language. A pair is shown once.
-- Not built: Zotero items, kildesjekk (separate steps).
+- **kildesjekk only mentions the skill** in its ECtHR step (maintainer, 2026-12-24):
+  these documents are rarely cited, so there is no step or table row for them.
+- Not built: Zotero items.

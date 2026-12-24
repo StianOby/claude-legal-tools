@@ -34,7 +34,7 @@ from coe_html import html_to_text  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 SITE = "https://hudoc.exec.coe.int"
-USER_AGENT = "hudoc-exec-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "hudoc-exec-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
 RANKING = "44444444-b0a6-44c9-bb6b-5886b928f985"
 # What the site itself searches: its own records, and the Committee's
 # resolutions, which are kept in HUDOC
@@ -1017,8 +1017,21 @@ def cmd_grep(a: argparse.Namespace) -> None:
         note("only this form of the words was looked for: try another form, or one word of it.")
 
 
+def choose(found: list[str], parts_: list[str], limit: int) -> tuple[list[str], str]:
+    """(passages to show, what is left out). The Secretariat's analysis comes
+    last in the Notes, so the limit must not hide it."""
+    keep = {i for i, p in enumerate(parts_) if i < limit or p.lower().startswith("analys")}
+    left: dict[str, int] = {}
+    for i, p in enumerate(parts_):
+        if i not in keep:
+            k = p.rstrip(" :") or "no part"
+            left[k] = left.get(k, 0) + 1
+    return [found[i] for i in sorted(keep)], "; ".join(f"{n} under {k}" for k, n in left.items())
+
+
 def grep_one(a: argparse.Namespace, ref: str | None, phrase: str, limit: int) -> int:
     r, _, text = open_doc(a, ref)
+    parts_: list[str] = []
     if "\f" in text:
         if pt.is_scan(text):
             raise SystemExit("A scan without text cannot be searched.")
@@ -1037,9 +1050,11 @@ def grep_one(a: argparse.Namespace, ref: str | None, phrase: str, limit: int) ->
             if k := len(pat.findall(norm(b))):
                 n += k
                 found.append(f"{place_of(blocks, i, paras)}\n    {b}".strip())
+                parts_.append(part_of(blocks, i))
+    shown, left = choose(found, parts_, limit) if any(parts_) else (found[:limit], "")
     print(f"\n{pt.times(n)} of {phrase!r} in this document"
-          + (f"; {limit} of {len(found)} passages shown (--limit N shows more):" if len(found) > limit else ":" if found else "."))
-    for x in found[:limit]:
+          + (f"; {len(shown)} of {len(found)} passages shown (--limit N shows more{'; left out: ' + left if left else ''}):" if len(found) > len(shown) else ":" if found else "."))
+    for x in shown:
         print(f"  - {x}")
     return n
 
