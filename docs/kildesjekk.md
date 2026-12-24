@@ -96,6 +96,17 @@ with the ICJ ones; RIAA pages are checked in unriaa only; and a paragraph that
 reports a party's argument does not support "the tribunal held". (pca and unriaa
 were linked in 1.14.0 and 1.15.0 and taken out in 1.16.0: linking is a separate step.)
 
+## UN documents and the ILC: un-doc and ilc (2026-12-24, 1.18.0)
+
+Step 11 has a second file, `step-11-un-documents.md`, read only when a text cites these
+sources. They are neither court decisions nor treaties, and a step of their own would
+have renumbered all the later ones. The rules cover what a check can get wrong: an
+individual opinion or a party's argument given as the Committee's, a Special
+Rapporteur's view or a first-reading draft given as the ILC's, article against
+commentary, and pages of the Yearbook against those of the report. `NOT FOUND` is
+never an error in the manuscript by itself. Since the PDFs' text has no italics,
+emphasis is settled on the page image.
+
 ## Only the skills a text needs (2026-12-22, 1.17.0)
 
 Maintainer: few manuscripts cite ITLOS or arbitral awards, so the demand for every

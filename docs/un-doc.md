@@ -117,4 +117,6 @@ Not built: sorting, regions, sessions, exact phrase.
 - A/56/10 is not in the document system; ILC documents are sent to `ilc`.
 - `reader.py` and `columns.py` are shared with `ilc` (`shared/un-documents/`).
 
-Not built: Zotero items, kildesjekk, topic search outside the views.
+kildesjekk uses the skill in its step 11 since 1.18.0 (`docs/kildesjekk.md`).
+
+Not built: Zotero items, topic search outside the views.
