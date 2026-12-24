@@ -222,6 +222,16 @@ check("the heading of a passage", "[under: 2.1.2 Selectivity] para. 4" in esa.pt
 letter = "".join(f"{n}. Please explain this\n" + "word " * 300 + "\n" for n in range(1, 6)) + "\f"
 check("questions are not paragraphs", (esa.pt.paragraphs(letter), "numbers 1-5" in esa.other_numbers(letter)), ([], True))
 
+late = "word " * 900 + "\n" + "".join(f"{n}. a quoted item\n" for n in range(1, 9)) + "word " * 300 + "\f"
+check("a list late in the text is not paragraphs", (esa.pt.paragraphs(late), "numbers 1-8" in esa.other_numbers(late)), ([], True))
+real = "".join(f"({n}) The Authority finds this.\n" + {3: "2.1.3.7 25% tax on new buildings\n", 5: "Was a bidding procedure followed - or comparable?\n",
+                                                       7: "Total amount NOK 34 285\n"}.get(n, "") for n in range(1, 31)) + "\f"
+heads = [h for _, h in esa.pt.headings(real, 0, len(real), esa.pt.paragraphs(real))]
+check("headings with a figure or a question mark, not a sum", heads, ["2.1.3.7 25% tax on new buildings", "Was a bidding procedure followed - or comparable?"])
+plain = "Text.\n\n6 Conclusion\n\nThe State has failed.\n\n7 Case C-1/14, para. 5.\n\f"
+check("a heading with a number and no full stop", [h for _, h in esa.pt.headings(plain, 0, len(plain), [])], ["6 Conclusion"])
+check("the heading is not in the paragraph", "bidding" in esa.pt.para_text(real, 5, 5).split("[heading")[0], False)
+
 print("news")
 out, _ = run("news", "reasoned opinion")
 check("a list", ("widgets" in out, "/updates/old" in out), (True, True))
