@@ -37,7 +37,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.eftasurv.int"
 API = SITE + "/cms/api/node"
-USER_AGENT = "esa-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "esa-skill/0.1.5 (+https://github.com/StianOby/claude-legal-tools)"
 DOCS = "/esa-at-a-glance/publications/public-access-to-documents/public-documents"
 AID = "/state-aid/state-aid-register"
 COMP = "/competition/competition-cases"
@@ -824,8 +824,6 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
 
 # What pdf_text.py needs to know about ESA's documents.
 #
-# Paragraphs are numbered "(85)": let one begin at its bracket. Otherwise the
-# bracket ends the paragraph before, and a heading above it is not seen.
 # Section headings are "2.1.2 Selectivity" or "II. ASSESSMENT"; a line that
 # opens with "5)" or "(e)" is an item in a list and must not pass for one.
 # In letters and older decisions the only numbers are those of sections, of
@@ -833,7 +831,7 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
 
 pt._HEADING = re.compile(r"(?!pp?\.)(?:[IVXL]{1,6}\.|[A-Za-z]\.|\d{1,2}(?:\.\d{1,2})+\.?|\d{1,2}\.)\s+\S")
 pt._CAPITAL = re.compile(r"\W*[\w.]+\W+[^\W\d_a-z\u00DF-\u00F6\u00F8-\u00FF]")
-_chains, _checked, _headings, _own_end = pt._chains, pt._checked, pt.headings, pt._own_end
+_checked, _headings, _own_end = pt._checked, pt.headings, pt._own_end
 _SECTION = re.compile(r"(?:\d{1,2}(?:\.\d{1,2})*\.?|[IVXL]{1,6}\.)\s+[^\W\d_a-z]\w|\d{1,2}(?:\.\d{1,2})+\.?\s+\d+ ?%?\s+[^\W\d_]")
 # A heading without a number: a capital first, no digit or full stop last, and
 # above it the end of a sentence (perhaps with a footnote mark) or nothing.
@@ -842,11 +840,6 @@ _BARE_HEADING = re.compile(r"(?!(?:Table|Figure|Total)\b)[^\W\d_a-z].{3,}[^\W\d_
 # but end in a full stop or a figure, or fill the line and go on below.
 _PLAIN_NUMBER = re.compile(r"(?m)(?:(?<=\n\n)|(?<=\f))\d{1,2} [^\W\d_a-z](?:[^\n.;:,]{3,70}[^\W\d_][?)]?(?=\n\n)|[^\n.;:,]{3,45}[^\W\d_][?)]?(?=\n[^\W\d_a-z]))")
 _SENTENCE_END = re.compile(r"[.?!:][\"”')\]]*\s?\d{0,3}$")
-
-
-def _from_bracket(text, start, end):
-    out, bare = _chains(text, start, end)
-    return [(n, p - 1 if p > start and text[p - 1] in "([" else p) for n, p in out], bare
 
 
 def _only_paragraphs(text, start, end):
@@ -906,7 +899,7 @@ def _without_next_heading(text, a, b):
 
 
 pt._own_end = _without_next_heading
-pt._chains, pt._checked, pt.headings = _from_bracket, _only_paragraphs, _with_sections
+pt._checked, pt.headings = _only_paragraphs, _with_sections
 
 
 def other_numbers(text: str) -> str:
