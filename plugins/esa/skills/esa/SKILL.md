@@ -40,7 +40,7 @@ Run everything as `python3 {SKILL_DIR}/scripts/esa.py <command>` in `Bash`
 | "Decision 068/25/COL" | `decision 068/25/COL`, then `get` or `para` with the doc number |
 | "Para. 40 of ESA's decision 160/22/COL" | `para 160/22/COL 40` |
 | "ESA's reasoned opinions against Norway since 2024" | `find --type reasoned-opinion --country NO --since 2024`, `find reasoned opinion --country NO --since 2024`, and `news reasoned opinion --since 2024` |
-| "What has ESA said about NAV?" | `find NAV --word`, `find social security`, `find trygd`; then `case N` for the cases that matter |
+| "What has ESA said about NAV?" | `find NAV --word`, then the subject in several ways: `find sickness benefit`, `find disability`, `find unemployment benefit`, `find social security`, `find 883/2004`, `find trygd`; `news` with the same words; then `case N` for the cases that matter |
 | "The history of ESA Case 91314" | `case 91314` |
 | "State aid to Hurtigruten" | `stateaid Hurtigruten`, then `decision N` for each |
 | "ESA decisions that found unlawful aid" | `stateaid --decision negative --country NO` |
@@ -58,7 +58,8 @@ Run everything as `python3 {SKILL_DIR}/scripts/esa.py <command>` in `Bash`
   [--word] [--limit N]`: the public document database, newest first. `--word`
   leaves out hits inside other words (navigation for NAV). See "How search works".
 - **`news [phrase]`** `[--year Y] [--since Y]`: ESA's press releases and other
-  news, by words in the title and the text. One hit, or `news <link>`, shows the text.
+  news, by words in the title and the text. `--word` as in `find`, but it opens
+  every hit and can take a minute. One hit, or `news <link>`, shows the text.
 - **`case <number>`** `[--esa-only]`: every public document in a case, oldest first.
 - **`decision <N/YY/COL>`**: a College decision by its number, in the document
   database and the state aid register.
@@ -77,7 +78,7 @@ Run everything as `python3 {SKILL_DIR}/scripts/esa.py <command>` in `Bash`
   letters and older decisions, which mostly have no paragraph numbers.
 - **`grep <doc>[,<doc>...] <phrase>`** `[--limit N]`: passages with a phrase in one
   document, or in several (no space after the comma).
-- `cache`: where the files are. The site's answers are kept six hours;
+- `cache`: the skill's version, and where the files are. The site's answers are kept six hours;
   `--refresh` asks again.
 
 Types for `find`: `decision`, `closure`, `reasoned-opinion`, `formal-notice`,
@@ -95,9 +96,11 @@ It sends the query to the filters on ESA's own pages.
   ("landsvirk" finds Landsvirkjun). Use one or two words, and try synonyms,
   the act's number ("2016/679") and the Norwegian or Icelandic word.
 - **Metadata is uneven.** Nearly a third of the documents have the type
-  "General", and some have no country. `--type` and `--country` leave those out,
+  "General", and some have no country or the wrong one (a letter from a Norwegian
+  ministry filed under Iceland). `--type` and `--country` leave those out,
   so run the phrase without them too before you say that nothing is there. One in
-  seven has no date: with `--since` or `--year` they come last, under `UNDATED`.
+  seven has no date: with `--since` or `--year` they come last, under `UNDATED`; the
+  document's first page mostly has the date.
 - **"READ SO FAR"** means that there are more hits than were read: never give
   that number as a total.
 
@@ -182,7 +185,8 @@ question is about them.
    database's date can differ. Add the OJ reference if the register has one, but
    compare it with its link: the two can disagree. For
    letters give the document number: Reasoned opinion of 16 September 2026, Case
-   93059, Document No 1601636, p. 4.
+   93059, Document No 1601636, p. 4. If the first page prints another document
+   number than the database, cite the printed one and give the link.
 6. `NO NUMBERED PARAGRAPHS`: the numbers in the document are sections, questions
    or a list. Never write "para. 3"; cite "section 3" or "question 3", and the page.
 7. `SCAN WITHOUT TEXT` or `PAGES WITHOUT TEXT`: render those pages (`pdftoppm`)
@@ -194,6 +198,11 @@ question is about them.
 offer to read the PDF they download (`--file`). If a command says that the site
 has changed, tell the user that the skill needs an update. Never fill the gap
 from memory or a web search without saying so.
+
+**A decision without a PDF** on ESA's site gets a link to the Official Journal.
+Neither this skill nor `eurlex` can read it there (`eurlex` does not take the
+E-numbers of EFTA documents). Give the user the link, say that you have not read
+the decision, and offer `--file` if they download it.
 
 ## Not covered
 

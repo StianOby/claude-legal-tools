@@ -108,6 +108,8 @@ def answer(url, timeout=60, tries=3):
         return json.dumps(REGISTER[3] | {"decisionOjReference": '<a href="https://example.org/?uri=CELEX:E2006C1221(04)">C 314 p. 115</a>'}).encode()
     if path == "/newsroom/updates/widgets":
         return json.dumps(NEWS[0] | {"number": "PR(25)1", "body": "<p>ESA has delivered a <strong>reasoned opinion</strong>.</p>"}).encode()
+    if path == "/newsroom/updates/old":
+        return json.dumps(NEWS[1] | {"body": "<p>Text.</p>"}).encode()
     if path == esa.NEWS:
         rows = filtered(NEWS, s, {"q": lambda r: r["title"] + r["summary"]})
     elif path == esa.DOCS:
@@ -179,7 +181,7 @@ out, _ = run("case", "90001")
 check("only that number, also in a list of numbers", ("1000007" in out, "1000008" in out, "6 public documents" in out), (True, False, True))
 check("oldest first", out.index("doc 1000001") < out.index("doc 1000002") < out.index("doc 1000003"), True)
 out, _ = run("case", "ESA Case 90001", "--esa-only")
-check("--esa-only", ("doc 1000001" in out, "doc 1000002" in out), (False, True))
+check("--esa-only", ("doc 1000001" in out, "doc 1000002" in out, f"{out.count('    doc ')} public documents from ESA by type, of 6 in all" in out), (False, True, True))
 check("a decision number is refused", "use `decision`" in run("case", "068/25/COL")[1], True)
 
 print("decision")
@@ -213,6 +215,9 @@ check("a paragraph begins at its bracket", [text[p:p + 3] for _, p in esa.pt.par
 check("headings, not list items", [h for _, h in esa.pt.headings(text, 0, len(text), esa.pt.paragraphs(text))],
       ["I. FACTS", "1. Procedure", "5.5 Selectivity and competitive distortions", "2. Assessment", "2.1.2 Selectivity"])
 check("no bracket left behind", esa.pt.para_text(text, 1, 2).count("(\n"), 0)
+para = esa.pt.para_text(text, 2, 4)
+check("a heading is marked, not left in the paragraph", ("[heading: 5.5 Selectivity and competitive distortions]" in para, "end.\n5.5" in para,
+                                                         "[heading: 2. Assessment]\n[heading: 2.1.2 Selectivity]" in para), (True, False, True))
 check("the heading of a passage", "[under: 2.1.2 Selectivity] para. 4" in esa.pt.excerpts(text, "selective", heads=True)[1][0], True)
 letter = "".join(f"{n}. Please explain this\n" + "word " * 300 + "\n" for n in range(1, 6)) + "\f"
 check("questions are not paragraphs", (esa.pt.paragraphs(letter), "numbers 1-5" in esa.other_numbers(letter)), ([], True))
@@ -221,6 +226,7 @@ print("news")
 out, _ = run("news", "reasoned opinion")
 check("a list", ("widgets" in out, "/updates/old" in out), (True, True))
 check("one hit shows the text", "ESA has delivered a **reasoned opinion**." in run("news", "reasoned opinion", "--since", "2025")[0], True)
+check("--word", (": 2" in run("news", "opinion", "--word")[0], ": 0" in run("news", "opinio", "--word")[0]), (True, True))
 check("a link", "PR(25)1" in run("news", "https://www.eftasurv.int/newsroom/updates/widgets")[0], True)
 check("nothing asked", "Give a word" in run("news")[1], True)
 

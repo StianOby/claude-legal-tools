@@ -27,6 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -36,7 +37,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.eftasurv.int"
 API = SITE + "/cms/api/node"
-USER_AGENT = "esa-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "esa-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
 DOCS = "/esa-at-a-glance/publications/public-access-to-documents/public-documents"
 AID = "/state-aid/state-aid-register"
 COMP = "/competition/competition-cases"
@@ -45,6 +46,7 @@ ACTS = "/internal-market/implementing-eea-law-national-law/implementation-status
 PAGE_TTL = 6 * 3600
 GAP = 0.3            # seconds between requests
 MAX_PAGES = 12       # pages of one listing (50 documents each) read for one question
+MAX_READ = 100       # press releases opened for one `news --word`
 WORDS_PER_NUMBER = 250  # more than this between two numbers: not paragraphs (docs/esa.md)
 
 COUNTRIES = {"NO": "Norway", "IS": "Iceland", "LI": "Liechtenstein"}
@@ -376,6 +378,10 @@ def show_docs(found: list[dict], limit: int, case: bool = True, narrow: str = ",
         print(f"\n{len(found) - limit} more: raise --limit{narrow}.")
 
 
+def whole_word(phrase: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<!\w){re.escape(norm(phrase))}(?!\w)")
+
+
 def undated_hits(params: dict) -> list[dict]:
     """The hits without a date. They come last, so the listing is read from
     its end; the site's year filter would leave them out."""
@@ -438,7 +444,7 @@ def cmd_find(a: argparse.Namespace) -> None:
     if a.since:
         found = [r for r in found if year(r) >= a.since]
     if a.word:
-        whole = re.compile(rf"(?<!\w){re.escape(norm(phrase))}(?!\w)")
+        whole = whole_word(phrase)
         found, bare = ([r for r in x if whole.search(norm(f"{r.get('title') or ''} | {r.get('caseName') or ''}"))] for x in (found, bare))
     what = " ".join(filter(None, (f'"{phrase}" {"as a whole word " if a.word else ""}in the title or the case name' if phrase else "", f"type ~ {params['type']!r}" if a.type else "",
                                   COUNTRIES.get(a.country, ""), str(a.year or ""), f"since {a.since}" if a.since else "")))
@@ -457,7 +463,8 @@ def cmd_find(a: argparse.Namespace) -> None:
         note("many documents have the type \"General\" or a misspelt one: search the titles too (`find reasoned opinion "
              "--country NO`, without --type).")
     if a.country:
-        note("some documents have no country in the database, and --country leaves them out.")
+        note("some documents have no country in the database, some a wrong one (that of another State than the letter's author): "
+             "search without --country too.")
     if not found:
         note(NOT_COMPLETE)
 
@@ -474,12 +481,13 @@ def cmd_case(a: argparse.Namespace) -> None:
         note(NOT_COMPLETE + " An older state aid case may still be in the register: `stateaid <words>`.")
         return
     names = list(dict.fromkeys(inline(r.get("caseName")) for r in found if r.get("caseName")))
-    dated, undated = [r for r in found if r.get("date")][::-1], [r for r in found if not r.get("date")]
-    print(f"ESA Case {no}: {' / '.join(names[:3])}\n{len(found)} public document{'s' * (len(found) != 1)}, oldest first"
-          + (f"; {len(undated)} undated at the end" if undated else "") + "\n")
+    everything = len(found)
     if a.esa_only:
-        dated, undated = ([r for r in x if author(r) == ESA] for x in (dated, undated))
-        print("(--esa-only: only those whose type says that they are from ESA)\n")
+        found = [r for r in found if author(r) == ESA]
+    dated, undated = [r for r in found if r.get("date")][::-1], [r for r in found if not r.get("date")]
+    print(f"ESA Case {no}: {' / '.join(names[:3])}\n{len(found)} public document{'s' * (len(found) != 1)}"
+          + (f" from ESA by type, of {everything} in all" if a.esa_only else "") + ", oldest first"
+          + (f"; {len(undated)} undated at the end" if undated else "") + "\n")
     show_docs(dated + undated, a.limit, case=False, narrow="")
     print()
     note("only the documents that are public, not the whole file. Whether the case is closed shows only from a closure decision "
@@ -515,7 +523,7 @@ def show_related(o: dict) -> None:
         print(f"  {inline(x.get('description'))}\n    {absolute(x['url'])}")
     if not rel and not att:
         print("\nNo document on this page. Look for it with `find` or `decision`; otherwise tell the user that ESA has not put it "
-              "online here" + (", and give the link to the Official Journal above (the eurlex skill may have the text)." if oj_lines(o) else "."))
+              "online here" + (", and give the link to the Official Journal above: only the user can open it." if oj_lines(o) else "."))
     more = [f"  {inline(x.get('title')) or 'link'} | {x['url']}" for x in o.get("relatedLinks") or [] if x.get("url")]
     more += [f"  {day(x)} {inline(x.get('title'))} | {SITE}{x['alias']}" for x in o.get("relatedContent") or [] if x.get("alias")]
     if more:
@@ -604,7 +612,15 @@ def cmd_news(a: argparse.Namespace) -> None:
     got, total = listing(NEWS, params, a.since)
     cut = len(got) < total and not (a.since and year(got[-1]) < a.since)
     found = [r for r in got if not a.since or year(r) >= a.since]
-    print(f"ESA's press releases and other news{f', {phrase!r}' if phrase else ''}: {len(found)}"
+    if a.word:
+        if not phrase:
+            raise SystemExit("--word needs a word to look for.")
+        cut |= len(found) > MAX_READ
+        whole = whole_word(phrase)
+        # the word can stand in the text only, which the list does not give
+        found = [r for r in found[:MAX_READ] if whole.search(norm(f"{r.get('title') or ''} | {r.get('summary') or ''}"))
+                 or whole.search(norm(text_of_html(node(r["alias"]).get("body", ""))))]
+    print(f"ESA's press releases and other news{f', {phrase!r}' if phrase else ''}{' as a whole word' if a.word else ''}: {len(found)}"
           + (" READ SO FAR; there are more, so do not give this as a total. Narrow the search" if cut else "") + "\n")
     if len(found) == 1:
         return show_news(node(found[0]["alias"]))
@@ -729,7 +745,7 @@ def resolve(ref: str) -> dict:
             raise SystemExit("\nThe register links to these documents, but none names the decision's number in its title. Choose by doc number.")
         if pages and not files and (oj := [x for o in pages for x in oj_lines(o)]):
             raise SystemExit(f"ESA's site has no PDF of {c[0]:03d}/{c[1]}/COL, but the decision is in the Official Journal:\n  "
-                             + "\n  ".join(oj) + "\nGive the user the link, or read the text with the eurlex skill, if installed.")
+                             + "\n  ".join(oj) + "\nThe eurlex skill cannot fetch ESA decisions. Give the user the link; if they download the PDF, read it with --file.")
         raise SystemExit((f"The register has {len(files)} files for it; open one by its link:\n"
                           + "\n".join("  " + absolute(x["url"]) for x in files)) if files else
                          f"No document found for {c[0]:03d}/{c[1]}/COL. Try `decision`. {NOT_COMPLETE}")
@@ -801,7 +817,7 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
 
 pt._HEADING = re.compile(r"(?!pp?\.)(?:[IVXL]{1,6}\.|[A-Za-z]\.|\d{1,2}(?:\.\d{1,2})+\.?|\d{1,2}\.)\s+\S")
 pt._CAPITAL = re.compile(r"\W*[\w.]+\W+[^\W\d_a-z\u00DF-\u00F6\u00F8-\u00FF]")
-_chains, _checked, _headings = pt._chains, pt._checked, pt.headings
+_chains, _checked, _headings, _own_end = pt._chains, pt._checked, pt.headings, pt._own_end
 _SECTION = re.compile(r"(?:\d{1,2}(?:\.\d{1,2})*\.?|[IVXL]{1,6}\.)\s+[^\W\d_a-z]\w")
 
 
@@ -840,6 +856,23 @@ def _with_sections(text, start, end, paras):
     return sorted(found.items())
 
 
+@lru_cache(maxsize=4)
+def _all_headings(text: str) -> tuple[tuple[int, str], ...]:
+    return tuple(pt.headings(text, 0, len(text), [x for run in pt.parts(text) for x in run]))
+
+
+def _without_next_heading(text, a, b):
+    """A paragraph ends before the headings of the next one: pdf_text.py then
+    prints them apart, as "[heading: ...]"."""
+    b = _own_end(text, a, b)
+    for p, h in reversed([x for x in _all_headings(text) if a < x[0] < b]):
+        if " ".join(text[p:b].split()) != h:
+            break
+        b = p
+    return b
+
+
+pt._own_end = _without_next_heading
 pt._chains, pt._checked, pt.headings = _from_bracket, _only_paragraphs, _with_sections
 
 
@@ -991,6 +1024,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("words", nargs="*")
     p.add_argument("--year", type=int)
     p.add_argument("--since", type=int, metavar="YEAR")
+    p.add_argument("--word", action="store_true", help="only whole words; opens each hit, so it can take a minute")
     p = add("case", cmd_case, "every public document in a case, in order of date", limit=100)
     p.add_argument("number")
     p.add_argument("--esa-only", action="store_true", help="only documents whose type says that they are from ESA")
