@@ -441,7 +441,7 @@ class Citations(unittest.TestCase):
         text = "8. A heading in the contents\n" + "".join(f"{c}.{i} Text of {c}.{i}.\n" for c in range(1, 8) for i in range(1, 7)) \
                + "\n8. The Committee is of the view\nthat there is no violation.\f"
         self.assertIn("The Committee is of the view\nthat there is no violation.", reader.whole_paragraph(text, 8))
-        opinion = text.replace("violation.\\f", "violation.\\n\\fAnnex\\nIndividual opinion of a member\\nI disagree.\\f")
+        opinion = text.replace("violation.\f", "violation.\n\fAnnex\nIndividual opinion of a member\nI disagree.\f")
         self.assertNotEqual(opinion, text)
         self.assertNotIn("disagree", reader.whole_paragraph(opinion, 8))
         self.assertIn("7.1 to 7.6", reader.whole_paragraph(text, 7))
