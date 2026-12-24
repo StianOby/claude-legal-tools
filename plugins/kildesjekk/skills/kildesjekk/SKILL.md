@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, the ILC, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, the ILC, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -17,7 +17,7 @@ You will look up each and every reference in the text, check/assess it, and docu
 7) Check Norwegian preparatory works
 8) Check Norwegian case law
 9) Check EU legal sources
-10) Check EEA status and EEA texts
+10) Check EEA status, EEA texts and ESA documents
 11) Check case law from international courts, UN documents and ILC texts
 12) Check treaties
 13) Check books at Nasjonalbiblioteket (nb.no)
@@ -35,12 +35,13 @@ Each step of the workflow is explained in detail below.
 
 See which of these tools you have:
 	- MCP servers:
-		- zoteus MCP (Zotero; tools named `zotero_*`). Call `zotero_whoami` and confirm `localApi: true` (the Zotero desktop app answers) — reading PDFs depends on it. The tools are often deferred: load them all at once with one ToolSearch, query `zotero` and `max_results` 64, and go by the parameter names in the schemas that come back.
+		- zoteus MCP (Zotero; tools named `zotero_*`). Call `zotero_whoami` and confirm `localApi: true` (the Zotero desktop app answers) — reading PDFs depends on it. If it is `false`, put it under "Ask for everything at once" (§2): the user should start Zotero on the computer. Then call `zotero_whoami` again before §5. If it stays `false`, search all the same, but read step 5 on what the searches then do. The tools are often deferred: load the six this check uses with one ToolSearch, query `+zotero whoami search_items get_item get_fulltext pdf_images export` and `max_results` 8 (another one by name if a step needs it), and go by the parameter names in the schemas that come back.
 		- eurlex MCP
 		- Claude Desktop's built-in browser (its tools are found with ToolSearch `Claude_Browser`; see **Browser tools** below).
 	- Skills:
 		- eea-lex
 		- efta-court
+		- esa
 		- ets
 		- eu-agreements-treaties
 		- eurlex
@@ -69,7 +70,7 @@ All skills mentioned are available in this GitHub repo: https://github.com/Stian
 
 Throughout these instructions, **`{SKILL_DIR}`** means this skill's directory — substitute it when you run one of this skill's scripts. Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it. Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/kildesjekk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/kildesjekk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/kildesjekk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/kildesjekk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 This skill ships three: `scripts/word_manuscript.py`, which reads a Word manuscript (below); `scripts/worklist.py`, which fills in and validates the worklist (§2, §16; it needs `openpyxl`, which you will be installing anyway); and `scripts/new_editions.py`, used in §15.
 
@@ -87,7 +88,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 |---|---|
 | `scripts/word_manuscript.py`, `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
-| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, ILC, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, ILC, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
 | stortinget-historisk (§7, Storting documents before 1993–94 and printed pages to 2005) | cloud sandbox (`Bash`) |
@@ -174,6 +175,7 @@ Do this when the references are extracted. Sort them by what the citation looks 
 | CELEX, "C-131/12", "T-…", ECLI:EU, regulations, directives, OJ L | /eurlex and the eurlex MCP |
 | EØS-komiteen/JCD, the EEA status or dates of an EU act, EEA annexes | /eea-lex |
 | "E-1/94", EFTA Ct. Rep. | /efta-court |
+| EFTA Surveillance Authority, ESA, EFTAs overvåkningsorgan, "Decision No 160/22/COL", its reasoned opinions (grunngitt uttalelse) and letters of formal notice (åpningsbrev); whether an EEA State has implemented an act | /esa |
 | ECtHR, EMD, "app. no. 14038/88", ECLI:CE:ECHR | /hudoc |
 | ICJ, PCIJ, I.C.J. Reports | /icj |
 | ITLOS, "ITLOS Case No. 25", ITLOS Reports | /itlos |
@@ -197,7 +199,7 @@ Do this when the references are extracted. Sort them by what the citation looks 
 The same choice applies to a missing MCP server or the built-in browser. The connected folder has its own rule (**Local shell** above).
 
 # 2) Worklist and output initialization
-Write the extracted references to a JSON file, in the order of the rows, and let the bundled script make the worklist in the working directory (`pip install -c {SKILL_DIR}/scripts/requirements.txt openpyxl` first if the sandbox lacks it: the pinned version). The <documentname> in the file name is the manuscript's file name without its extension.
+Write the extracted references to a JSON file, in the order of the rows, and let the bundled script make the worklist in the working directory (`pip install -c {SKILL_DIR}/scripts/requirements.txt openpyxl` first if the sandbox lacks it: the pinned version). The <documentname> in the file name is the manuscript's file name without its extension. A text pasted into the chat has none: make up a short name (`ESA-text`) and use the same one in the file name and after `--document`.
 
 ```bash
 python {SKILL_DIR}/scripts/worklist.py init Kildesjekk_<documentname>.xlsx --from rows.json --document "<manuscript file name>"
@@ -262,7 +264,7 @@ Read what a clean report means and what it does not. It says the worklist is *we
 | 5 | If `discrepancy = yes`: `severity` is `high`/`medium`/`low`, `type of discrepancy` and `description` are both non-empty, and the row colour matches the severity. |
 | 6 | `quoted text` is non-empty whenever `type of discrepancy = "Quotation not verbatim"`. |
 | 7 | If `checked = yes`: the "link/reference to the source you have consulted" column names the source you opened. A checked row without it cannot be audited by the user. |
-| 8 | If `checked = source unavailable`: `description` says which tools were tried (§2, "description" column). |
+| 8 | If `checked = source unavailable`: `description` says which tools were tried (§2, "description" column). If an error shows without the source (a claim that this kind of document cannot support, an impossible date), the description opens with "Visible without the source:" and the error, and the final report lists the row; the discrepancy columns stay empty (invariant 3). |
 | 9 | `reference` is never empty, and neither `reference` nor `quoted text` holds a result (`yes`, `no`, a severity, a discrepancy label). If one does, restore it from the manuscript. |
 
 Invariant 3 is the one most often broken, because "source unavailable" is a plausible-looking value for a column it does not belong in. Written out, a correct pair of rows looks like this:
@@ -285,13 +287,14 @@ In addition to the main worksheet, create a second worksheet named "Metadata" in
 `worklist.py init` fills in the Metadata sheet. Report the totals to the user, and then go through "Ask for everything at once" below before you start on §4.
 
 ## Ask for everything at once
-A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide. For points 2–4, first read the files of the steps they name (`references/step-05-zotero.md`, `step-13-nbno.md`, `step-11-international-courts.md`), if there are such rows:
+A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide. For points 2–5, first read the files of the steps they name (`references/step-05-zotero.md`, `step-13-nbno.md`, `step-11-international-courts.md`, `step-10-esa.md`), if there are such rows:
 	1. **Connected folder:** needed if there are rows for Norwegian statutes, government documents or Norwegian books (**Local shell**, §1).
 	2. **Quick lookup in Zotero** (§5, "Finding the item"), only for the Norwegian books, the ICJ decisions after 16 October 2023 and the arbitral awards: is the item there, with a PDF? Do not read or check anything yet.
 	3. **Books that are not there:** look them up with nbno's `nb_search.py` (§13), and note those that need a loan (`NB`).
 	4. **ICJ decisions and arbitral awards that are not there:** find the links to download (§11). For awards, first see whether /pca, /icsid or /unriaa has the document; the user is needed only for those that it lacks.
-	5. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
-	6. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take points 2–4 into account: a row whose source is in Zotero does not need the skill.
+	5. **ESA decisions published only in the *Official Journal*:** run `/esa decision` for each ESA decision cited, and note those that have no PDF on ESA's site. The user can download them (§10).
+	6. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
+	7. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take points 2–5 into account: a row whose source is in Zotero does not need the skill.
 
 Ask for all of it in one message, with the rows each item concerns; if nothing is needed, go straight on. A loan is short, so ask the user when it suits them to take it, and do those books first in §13, rather than having them take it now. Wait for the answer about the folder and about missing skills. For the rest, go on at once with every row that does not depend on the answer. A need can still turn up later (a Zotero PDF that proves to be only an excerpt): finish the steps that can be done without the user, then ask.
 
@@ -340,6 +343,8 @@ Leave this column blank if discrepancy = no or if checked = source unavailable.
 
 ## The "description" column
 Should contain a very short explanation (preferably 1–3 sentences) of what is wrong/inaccurate. Feel free to suggest how the discrepancy might be corrected.
+
+On a "source unavailable" row, what you did find (a register entry, a catalogue record, a press release) also goes here, with its address. The "link/reference to the source you have consulted" column stays empty, since the source itself was not opened.
 
 Here are examples of such short descriptions of discrepancies (with contextual additional information given in parentheses for clarity):
 	- the quotation is not verbatim (explain the discrepancy between the quotation and the source text)
@@ -443,10 +448,14 @@ Rows for EU legislation, EU case law not found in Zotero, and the text of agreem
 
 **Read `references/step-09-eu-sources.md` before you check the first of these rows.**
 
-# 10) Check EEA status and EEA texts
+# 10) Check EEA status, EEA texts and ESA documents
 Rows on EEA incorporation, EEA dates, Joint Committee Decisions, annexes and protocols, and Norwegian or Icelandic wording of EU acts: /eea-lex.
 
 **Read `references/step-10-eea.md` before you check the first of these rows.**
+
+Rows for decisions, letters and cases of the EFTA Surveillance Authority, and for a State's implementation of an EEA act according to ESA, when not found in Zotero: /esa.
+
+**Read `references/step-10-esa.md` before you check the first of these rows.**
 
 # 11) Check case law from international courts, UN documents and ILC texts
 Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals (PCA, ICSID, awards cited to the RIAA), when not found in Zotero.
@@ -492,22 +501,16 @@ Report the books with a newer edition in the chat (edition cited → newest edit
 # 16) Final verification
 Verify that no row has checked = "no". For any that remain, attempt one final lookup using the appropriate tool from §§5–13. Do the same for rows marked "Not checked: needs /…" if the skill has been installed in the meantime. If the source still cannot be retrieved, set checked = "source unavailable" and explain in description which tools were tried.
 
-At the very end, run the validator in its end-of-job mode:
-
-```
-python {SKILL_DIR}/scripts/worklist.py validate Kildesjekk_<documentname>.xlsx --final
-```
-
-`--final` adds the rule that no row may be left at checked = "no". The run must end with no violations. It covers the mechanical checks — permitted values, unique keys, empty discrepancy columns on "source unavailable" rows, descriptions and severities on findings, quoted text on a "Quotation not verbatim" row, row colours, and the Metadata counts. Work through whatever it reports, re-run it, and repeat until it is clean. If duplicate keys are reported, say so in the chat: they mean either that two rows describe the same reference, or that a batch of updates reached only one of them, and both need looking at before the file is handed over.
-
-Then check by hand the two things no script can see:
+Check by hand the two things no script can see:
 	- That every non-blank quoted text was really compared verbatim against the source — not merely that the column is filled in.
 	- That every "checked = yes" rests on a source you actually opened, never on a citation of it in another work (§3).
 
-Correct any errors and shortcomings found by the checks above, and report in the chat what was corrected. Then close the worklist:
+Correct what you find, and report in the chat what was corrected. Then close the worklist:
 
 ```
 python {SKILL_DIR}/scripts/worklist.py finish Kildesjekk_<documentname>.xlsx
 ```
 
-It validates once more, writes the statistics to the Metadata sheet and prints them. Give them in the chat as well: total references, checked = yes, source unavailable, and discrepancies by severity and by type.
+It first runs the validator with `--final`, which adds the rule that no row may be left at checked = "no". If that reports violations, nothing is written: work through them and run `finish` again until it is clean. If duplicate keys are reported, say so in the chat: they mean either that two rows describe the same reference, or that a batch of updates reached only one of them, and both need looking at before the file is handed over.
+
+When clean, it writes the statistics to the Metadata sheet and prints them. Give them in the chat as well: total references, checked = yes, source unavailable, and discrepancies by severity and by type.

@@ -349,8 +349,9 @@ the Cowork docs (claude.com/docs/cowork/guide/plugins) and test in Cowork.
   `~/.claude/plugins/…/<name>/skills/<name>/`. An uploaded `.zip`, which is how
   new versions are tested, sits at `~/.claude/skills/synced/<id>/<name>/`. The
   "Skill directory" snippet should search for `*/<name>/SKILL.md`, which finds
-  both; the older `*/skills/<name>/SKILL.md` finds only the plugin. Use itlos's
-  snippet in new skills. In the older ones this is minor: correct it when the
+  both; the older `*/skills/<name>/SKILL.md` finds only the plugin. Files in the
+  synced plugin folder are all dated 1980-01-01, so esa's snippet also compares
+  the versions in `plugin.json`. Use esa's snippet in new skills. In the older ones this is minor: correct it when the
   skill is next changed, not as a round of its own.
 
 ## Lovdata Pro terms

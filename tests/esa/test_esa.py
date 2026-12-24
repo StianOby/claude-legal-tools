@@ -222,6 +222,16 @@ check("the heading of a passage", "[under: 2.1.2 Selectivity] para. 4" in esa.pt
 letter = "".join(f"{n}. Please explain this\n" + "word " * 300 + "\n" for n in range(1, 6)) + "\f"
 check("questions are not paragraphs", (esa.pt.paragraphs(letter), "numbers 1-5" in esa.other_numbers(letter)), ([], True))
 
+late = "word " * 900 + "\n" + "".join(f"{n}. a quoted item\n" for n in range(1, 9)) + "word " * 300 + "\f"
+check("a list late in the text is not paragraphs", (esa.pt.paragraphs(late), "numbers 1-8" in esa.other_numbers(late)), ([], True))
+real = "".join(f"({n}) The Authority finds this.\n" + {3: "2.1.3.7 25% tax on new buildings\n", 5: "Was a bidding procedure followed - or comparable?\n",
+                                                       7: "Total amount NOK 34 285\n"}.get(n, "") for n in range(1, 31)) + "\f"
+heads = [h for _, h in esa.pt.headings(real, 0, len(real), esa.pt.paragraphs(real))]
+check("headings with a figure or a question mark, not a sum", heads, ["2.1.3.7 25% tax on new buildings", "Was a bidding procedure followed - or comparable?"])
+plain = "Text.\n\n6 Conclusion\n\nThe State has failed.\n\n7 Case C-1/14, para. 5.\n\f"
+check("a heading with a number and no full stop", [h for _, h in esa.pt.headings(plain, 0, len(plain), [])], ["6 Conclusion"])
+check("the heading is not in the paragraph", "bidding" in esa.pt.para_text(real, 5, 5).split("[heading")[0], False)
+
 print("news")
 out, _ = run("news", "reasoned opinion")
 check("a list", ("widgets" in out, "/updates/old" in out), (True, True))
@@ -230,12 +240,18 @@ check("--word", (": 2" in run("news", "opinion", "--word")[0], ": 0" in run("new
 check("a link", "PR(25)1" in run("news", "https://www.eftasurv.int/newsroom/updates/widgets")[0], True)
 check("nothing asked", "Give a word" in run("news")[1], True)
 
+print("date on the first page")
+check("a College Decision", esa.first_page_date("Dec No: 1/14/COL\n\nEFTA SURVEILLANCE AUTHORITY DECISION\n\nof 8 May 2014\n\nconcerning"), "8 May 2014")
+check("not a decision", esa.first_page_date("Letter referring to a decision of 8 May 2014"), "")
+
 print("acts")
 check("95/46 is not 95/467", "0 acts" in run("acts", "95/46")[0], True)
 out, _ = run("acts", "1996/71")
 check("1996/71 finds 96/71", "31996L0071" in out, True)
 check("measures, without empty labels", ("Widget Act" in out, "original language" in out), (True, False))
 check("FUL in Liechtenstein, a directive", "directly applicable" in out, False)
+one, _ = run("acts", "1996/71", "--country", "NO")
+check("--country shows one State", ("  Norway:" in one, "  Iceland:" in one, "  Liechtenstein:" in one), (True, False, False))
 check("status filter", "31995D0467" in run("acts", "--iceland", "non")[0], False)
 check("nothing asked", "Give an act" in run("acts")[1], True)
 

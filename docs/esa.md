@@ -1,6 +1,6 @@
 # esa: maintainer notes
 
-Built as 0.1.0 and revised as 0.1.1 and 0.1.2 after two Desktop tests (all 2026-12-24). Issue
+Built as 0.1.0 and revised as 0.1.1 and 0.1.2 after two Desktop tests, and as 0.1.3 and 0.1.4 after two kildesjekk runs (all 2026-12-24). Issue
 [#81](https://github.com/StianOby/claude-legal-tools/issues/81). The maintainer
 approved the design below on 2026-12-24, before the build.
 
@@ -18,6 +18,8 @@ approved the design below on 2026-12-24, before the build.
 5. **Correspondence is included but tagged**, so that a letter from a State or a
    complainant is never cited as ESA's view.
 6. **No Zotero** in the first version.
+
+kildesjekk uses the skill in its step 10 since 1.19.0 (`docs/kildesjekk.md`).
 
 ## The site (probed 2026-12-24, residential IP, honest User-Agent)
 
@@ -86,6 +88,14 @@ no numbers, so they are cited by page. 4 of about 80 opened PDFs were scans with
   paragraphs had at most 186 words per number, and headings, questions and lists 266 or more
   (one list within a letter had 162, one letter with sub-numbered questions still passes).
 
+- A run of fewer than 25 numbers that begins after 40 % of the words is a quoted list, questions, an enclosure
+  or an operative part (`LATE`). In 99 sampled PDFs, 33 had runs: all 5 that began that late were
+  of this kind, and the decisions' own numbering began within the first 18 %. Before 0.1.4 a list
+  quoted in doc 1469846 made ESA's conclusion "para. 8".
+- Headings also count without a full stop after the number ("6 Conclusion"), with a figure first ("2.1.3.7 25% ..."),
+  or without a number, right above a numbered paragraph ("Was a bidding procedure followed?").
+
 **Decisions only in the Official Journal** (215/06/COL, 721/07/COL): eurlex-mcp-server 2.5.4 refuses their
-CELEX numbers (`E2006C1221(04)`), since its pattern wants a digit first. If a later release takes them, change the message
+CELEX numbers (`E2006C1221(04)`), since its pattern wants a digit first
+(reported as [issue #130](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/130)). If a later release takes them, change the message
 in `resolve` and "When it does not work" in SKILL.md.

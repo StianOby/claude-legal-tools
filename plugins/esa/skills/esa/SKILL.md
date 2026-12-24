@@ -26,7 +26,7 @@ One CLI, `scripts/esa.py` (stdlib only), asks ESA's own website live.
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/esa}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/esa/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/esa}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/esa/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 If it prints "SKILL.md not found", use the base directory given with this skill, provided that `ls <it>/scripts/esa.py` works in `Bash`.
 
@@ -68,7 +68,8 @@ Run everything as `python3 {SKILL_DIR}/scripts/esa.py <command>` in `Bash`
   OJ reference, EFTA Court case, documents, press releases.
 - **`competition [words]`**: the cases that have a page of their own on ESA's site.
 - **`acts <CELEX | 2016/679 | words>`** `[--norway FUL|PAR|NON|NAN]` (also
-  `--iceland`, `--liechtenstein`) `[--year Y] [--measures]`: implementation status.
+  `--iceland`, `--liechtenstein`) `[--country NO|IS|LI] [--year Y] [--measures]`:
+  implementation status. `--country` shows only that State.
 - **`get <doc>`**: downloads the PDF, writes a `.txt`, prints both paths and the
   numbered paragraphs it has. `<doc>` is a document number as `find` prints it
   (`1504424`; `1618475#2` when files share a number), a decision number, or a link
@@ -200,8 +201,8 @@ has changed, tell the user that the skill needs an update. Never fill the gap
 from memory or a web search without saying so.
 
 **A decision without a PDF** on ESA's site gets a link to the Official Journal.
-Neither this skill nor `eurlex` can read it there (`eurlex` does not take the
-E-numbers of EFTA documents). Give the user the link, say that you have not read
+Neither this skill nor `eurlex` can read it there (`eurlex_search`
+may find its title and date, but `eurlex_fetch` rejects the E-numbers of EFTA documents). Give the user the link, say that you have not read
 the decision, and offer `--file` if they download it.
 
 ## Not covered

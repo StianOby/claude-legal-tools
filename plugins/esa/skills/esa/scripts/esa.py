@@ -37,7 +37,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.eftasurv.int"
 API = SITE + "/cms/api/node"
-USER_AGENT = "esa-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "esa-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
 DOCS = "/esa-at-a-glance/publications/public-access-to-documents/public-documents"
 AID = "/state-aid/state-aid-register"
 COMP = "/competition/competition-cases"
@@ -48,6 +48,7 @@ GAP = 0.3            # seconds between requests
 MAX_PAGES = 12       # pages of one listing (50 documents each) read for one question
 MAX_READ = 100       # press releases opened for one `news --word`
 WORDS_PER_NUMBER = 250  # more than this between two numbers: not paragraphs (docs/esa.md)
+LATE = 0.4  # a short run that begins after this share of the words: a list, not paragraphs (docs/esa.md)
 
 COUNTRIES = {"NO": "Norway", "IS": "Iceland", "LI": "Liechtenstein"}
 OLD_STATES = {"AT": "Austria", "FI": "Finland", "SE": "Sweden"}  # in the state aid register, 1994
@@ -653,6 +654,8 @@ def act_params(words: list[str]) -> tuple[str, dict]:
 
 
 def cmd_acts(a: argparse.Namespace) -> None:
+    if a.country and a.country not in COUNTRIES:
+        raise SystemExit("The database covers Norway, Iceland and Liechtenstein only: --country NO, IS or LI.")
     what, params = act_params(a.words)
     for key, v in (("impl_status_nor", a.norway), ("impl_status_icel", a.iceland), ("impl_status_liech", a.liechtenstein), ("year", a.year)):
         if v:
@@ -673,6 +676,8 @@ def cmd_acts(a: argparse.Namespace) -> None:
         print(f"{r['eftasurvEuReference']} | CELEX {r['eftasurvCelexNumber']} | {r.get('eftasurvActType') or ''} | EEA compliance date "
               f"{r.get('eftasurvComplianceDate') or 'not given'}\n  {inline(r['title'])}")
         for land, short in (("Norway", "Nor"), ("Iceland", "Ice"), ("Liechtenstein", "Lie")):
+            if a.country and land != COUNTRIES[a.country]:
+                continue
             code = r.get(f"eftasurvImplStatus{land}") or ""
             print(f"  {land}: {code or 'no status given'}" + (f", {STATUS[code]}" if code in STATUS else "")
                   + (" (or a regulation, directly applicable there)" if code == "FUL" and land == "Liechtenstein" and r.get("eftasurvActType") == "Regulation" and not r.get("eftasurvNationalMeasuresLie") else ""))
@@ -771,6 +776,15 @@ def fetch(url: str) -> tuple[Path, str]:
     return pdf, text_of(pdf, txt)
 
 
+_DECISION_HEAD = re.compile(r"EFTA\s+SURVEILLANCE\s+AUTHORITY\s+DECISION\s+of\s+(\d{1,2}\s+[A-Z][a-z]+\s+\d{4})")
+
+
+def first_page_date(text: str) -> str:
+    """The date in the head of a College Decision, or ""."""
+    m = _DECISION_HEAD.search(text[:1500])
+    return " ".join(m.group(1).split()) if m else ""
+
+
 def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
     """Fetch and introduce a document (or the user's own PDF)."""
     if a.file:
@@ -787,11 +801,13 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
         r = resolve(ref)
         pdf, text = fetch(url_of(r))
         print(inline(r["title"]))
+        dated = "" if r.get("date") else first_page_date(text)
         if not r.get("from_url"):
-            print(" | ".join(x for x in (" ".join(r["type"].split()), day(r), f"case {inline(r['caseNumber'])}" if r.get("caseNumber") else "",
+            print(" | ".join(x for x in (" ".join(r["type"].split()), "" if dated else day(r), f"case {inline(r['caseNumber'])}" if r.get("caseNumber") else "",
                                          f"Document No {number(r)}" if number(r) else "") if x))
         print(f"URL: {absolute(url_of(r))}\n"
-              + AUTHOR_LINE["letter" if author(r) == ESA and _LETTER.search(" ".join(r["type"].split())) else author(r)])
+              + (f"Decision of {dated}, from its first page. " if dated else "")
+              + AUTHOR_LINE[ESA if dated and author(r) == UNKNOWN else "letter" if author(r) == ESA and _LETTER.search(" ".join(r["type"].split())) else author(r)])
         if x := disagrees(r):
             print(f"TITLE AND DATABASE DISAGREE: {x}. Go by the document itself, and tell the user.")
         if annexed(r):
@@ -818,7 +834,14 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
 pt._HEADING = re.compile(r"(?!pp?\.)(?:[IVXL]{1,6}\.|[A-Za-z]\.|\d{1,2}(?:\.\d{1,2})+\.?|\d{1,2}\.)\s+\S")
 pt._CAPITAL = re.compile(r"\W*[\w.]+\W+[^\W\d_a-z\u00DF-\u00F6\u00F8-\u00FF]")
 _chains, _checked, _headings, _own_end = pt._chains, pt._checked, pt.headings, pt._own_end
-_SECTION = re.compile(r"(?:\d{1,2}(?:\.\d{1,2})*\.?|[IVXL]{1,6}\.)\s+[^\W\d_a-z]\w")
+_SECTION = re.compile(r"(?:\d{1,2}(?:\.\d{1,2})*\.?|[IVXL]{1,6}\.)\s+[^\W\d_a-z]\w|\d{1,2}(?:\.\d{1,2})+\.?\s+\d+ ?%?\s+[^\W\d_]")
+# A heading without a number: a capital first, no digit or full stop last, and
+# above it the end of a sentence (perhaps with a footnote mark) or nothing.
+_BARE_HEADING = re.compile(r"(?!(?:Table|Figure|Total)\b)[^\W\d_a-z].{3,}[^\W\d_][?)]?$")
+# "6 Conclusion": a line of its own, after a blank line. Footnotes look alike,
+# but end in a full stop or a figure, or fill the line and go on below.
+_PLAIN_NUMBER = re.compile(r"(?m)(?:(?<=\n\n)|(?<=\f))\d{1,2} [^\W\d_a-z](?:[^\n.;:,]{3,70}[^\W\d_][?)]?(?=\n\n)|[^\n.;:,]{3,45}[^\W\d_][?)]?(?=\n[^\W\d_a-z]))")
+_SENTENCE_END = re.compile(r"[.?!:][\"”')\]]*\s?\d{0,3}$")
 
 
 def _from_bracket(text, start, end):
@@ -832,6 +855,8 @@ def _only_paragraphs(text, start, end):
         between = len(text[out[0][1]:out[-1][1]].split()) / max(len(out) - 1, 1)
         if between > WORDS_PER_NUMBER or len(out) < 8 and len(text[start:end].split()) / len(out) > WORDS_PER_NUMBER:
             return [], False
+        if len(out) < 25 and len(text[start:out[0][1]].split()) > LATE * len(text[start:end].split()):
+            return [], False  # a quoted list, questions, an enclosure or the operative part
     return out, bare
 
 
@@ -839,11 +864,19 @@ def _with_sections(text, start, end, paras):
     """Also the headings right above a numbered paragraph with no blank line
     before them, several in a row, or over two lines."""
     found, own = dict(_headings(text, start, end, paras)), {p for _, p in paras}
+    for m in _PLAIN_NUMBER.finditer(text, start, end):
+        if m.start() not in own:
+            found.setdefault(m.start(), m.group(0))
     for _, p in paras:
         if not start <= p <= end:
             continue
         below: list[str] = []
         at = p
+        above = text[max(start, p - 700):p].rstrip().split("\n")
+        line, before = above[-1].strip(), above[-2].strip() if len(above) > 1 else "."
+        begin = text.rfind(above[-1], 0, p) + len(above[-1]) - len(above[-1].lstrip())
+        if len(line) <= 110 and "\f" not in above[-1] and begin not in own and _BARE_HEADING.match(line) and (not before or _SENTENCE_END.search(before)):
+            found.setdefault(begin, line)
         for line in reversed(text[max(start, p - 700):p].rstrip().split("\n")):
             at = text.rfind(line, 0, at)
             words, begin = line.strip(" \f"), at + len(line) - len(line.lstrip())
@@ -879,7 +912,7 @@ pt._chains, pt._checked, pt.headings = _from_bracket, _only_paragraphs, _with_se
 def other_numbers(text: str) -> str:
     """What to say when the text has numbers, but not of paragraphs."""
     run = _checked(text, 0, None)[0]
-    return (f"NO NUMBERED PARAGRAPHS: the numbers {run[0][0]}-{run[-1][0]} that open lines here are section headings, questions or a list. "
+    return (f"NO NUMBERED PARAGRAPHS: the numbers {run[0][0]}-{run[-1][0]} that open lines here are section headings, questions, a list or the operative part. "
             "Never cite them as \"para.\"; cite by section or question and page (`page`)." if run else
             "No numbered paragraphs, as in most reasoned opinions and letters: cite by section and page (`page`).")
 
@@ -971,7 +1004,8 @@ def grep_one(a: argparse.Namespace, ref: str | None, phrase: str, limit: int) ->
         raise SystemExit("A scan without text cannot be searched.")
     n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
     ex, groups = pt.spread(found, limit)
-    print(f"\n{pt.times(n)} of {phrase!r} in this document" + (f"; {len(ex)} of {len(found)} passages shown (--limit N shows more):"
+    print(f"\n{pt.times(n)} of {phrase!r} in this document" + (f", in {len(found)} passage{'s' * (len(found) != 1)} (those in one paragraph count as one)"
+                                                              if len(found) < n and len(ex) == len(found) else "") + (f"; {len(ex)} of {len(found)} passages shown (--limit N shows more):"
                                                               if len(found) > len(ex) else ":" if ex else "."))
     for x in groups[:40]:
         print(f"    {x}")
@@ -1039,6 +1073,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("words", nargs="*", help="CELEX number, EU number or words of the title")
     for land in ("norway", "iceland", "liechtenstein"):
         p.add_argument(f"--{land}", choices=list(STATUS), type=str.upper)
+    p.add_argument("--country", type=country, metavar="NO|IS|LI", help="show only this State")
     p.add_argument("--year", type=int, help="year of the act")
     p.add_argument("--measures", action="store_true", help="show the national measures also in a long list")
     p = add("get", cmd_get, "download a document and its text", doc)
