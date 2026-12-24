@@ -123,6 +123,12 @@ correct implementation, section or question numbers cited as paragraphs, and err
 own database. Decisions that are only in the Official Journal are read from PDFs the user
 downloads, until eurlex-mcp-server takes E-numbers (its issue #130).
 
+A Desktop run of 1.18.1 (not 1.19.0) on seven ESA references found all the planted errors by using
+/esa outside the instructions. Its other findings went into 1.19.0: "Visible without the source:" in
+the description of a "source unavailable" row whose error shows anyway (the discrepancy columns stay
+empty, so invariant 3 and the statistics hold), what to do when `localApi` is `false`, a name for
+pasted text, and one final validation (`finish`) instead of two.
+
 ## Only the skills a text needs (2026-12-22, 1.17.0)
 
 Maintainer: few manuscripts cite ITLOS or arbitral awards, so the demand for every

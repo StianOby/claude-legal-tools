@@ -6,7 +6,7 @@ Zotero first (§5), as for any source. For the rest, /esa:
 | College decisions, state aid decisions included ("Decision No 160/22/COL") | `decision`, then `para 160/22/COL 100` | The register gives the type of decision and the OJ reference |
 | Letters of formal notice, reasoned opinions, closures, correspondence | `case 91314`, `find`, then `page` | Mostly without paragraph numbers |
 | Competition cases | `competition`, `case` | |
-| Whether a State has implemented an act, according to ESA | `acts 32004L0038` | |
+| Whether a State has implemented an act, according to ESA | `acts 32004L0038 --country NO` | |
 | Press releases | `news` | Only when the manuscript cites the press release itself |
 
 EFTA Court cases are in §11, EEA status and dates in the other file of this step. For the national rules themselves, see §§6–7.
@@ -26,6 +26,6 @@ The claim:
 	- **Implementation status** is what the State has notified. `FUL` supports "Norway has notified full implementation", not "Norway has implemented the directive correctly". Give the date of the lookup in the description.
 
 When it is not there:
-	- **Not found is not wrong.** ESA's database holds only what ESA has published or released. Look for a slip in the number or year first; otherwise the row is "source unavailable". A press release about a document that is not public does not replace it.
+	- **Not found is not wrong.** ESA's database holds only what ESA has published or released. Look for a slip in the number or year first; otherwise the row is "source unavailable". A press release about a document that is not public does not replace it. If the claim goes further than the stage allows (above), open the description with "Visible without the source:" and say so.
 	- **No PDF, only a link to the *Official Journal*:** ask the user once, for all of these rows together, to download the PDFs, and read them with `--file`. Without them the rows are "source unavailable".
 	- `BLOCKED`: the same. Do not search the web.

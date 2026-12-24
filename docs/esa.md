@@ -1,6 +1,6 @@
 # esa: maintainer notes
 
-Built as 0.1.0 and revised as 0.1.1 and 0.1.2 after two Desktop tests (all 2026-12-24). Issue
+Built as 0.1.0 and revised as 0.1.1 and 0.1.2 after two Desktop tests, and as 0.1.3 after a kildesjekk run (all 2026-12-24). Issue
 [#81](https://github.com/StianOby/claude-legal-tools/issues/81). The maintainer
 approved the design below on 2026-12-24, before the build.
 
