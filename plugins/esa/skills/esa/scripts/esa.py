@@ -36,14 +36,16 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.eftasurv.int"
 API = SITE + "/cms/api/node"
-USER_AGENT = "esa-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "esa-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
 DOCS = "/esa-at-a-glance/publications/public-access-to-documents/public-documents"
 AID = "/state-aid/state-aid-register"
 COMP = "/competition/competition-cases"
+NEWS = "/newsroom/updates"
 ACTS = "/internal-market/implementing-eea-law-national-law/implementation-status-database"
 PAGE_TTL = 6 * 3600
-GAP = 0.7            # seconds between requests
+GAP = 0.3            # seconds between requests
 MAX_PAGES = 12       # pages of one listing (50 documents each) read for one question
+WORDS_PER_NUMBER = 250  # more than this between two numbers: not paragraphs (docs/esa.md)
 
 COUNTRIES = {"NO": "Norway", "IS": "Iceland", "LI": "Liechtenstein"}
 OLD_STATES = {"AT": "Austria", "FI": "Finland", "SE": "Sweden"}  # in the state aid register, 1994
@@ -64,8 +66,17 @@ _IN = re.compile(r"^(re?ply|rely) (to|from)|^corr?\w* inn?1?$|^cin$|^complaint|^
 _ESA = re.compile(r"college|^closure|^reasoned opinion|^(preliminary )?request for information|^letter of formal notice|"
                   r"^pre.article 31|^referral to efta court|^corr?\w* out$|^cou$|^comments (by|from) esa|"
                   r"^acknowledgement|^letter of acknowledgement|^letter from the president|^access (denied|given)")
-_ANY_COL = re.compile(r"(?i)\d[\s/_-]*\d\d[\s/_-]*COL")
+_ANY_COL = re.compile(r"(?i)\d[\s/_-]*\d\d[\s/_-]*COL(?![a-z])")
 IN, ESA, INTERNAL, UNKNOWN = "incoming", "esa", "internal", "unknown"
+# ESA's own pleadings: what the applicant files in "ESA v State", what the
+# defendant files in "X v ESA", and observations that the title calls ESA's
+_ESA_NAME = r"(?:the )?(?:EFTA Surveillance Authority|ESA)\b"
+_ESA_SUES = re.compile(rf"(?i){_ESA_NAME}\s+v")
+_ESA_SUED = re.compile(rf"(?i)\bvs?\.? {_ESA_NAME}|application for annulment")
+_ESA_WROTE = re.compile(r"(?i)\bESA['\u2019]?s? written observations")
+# "General", but by its title a College Decision itself
+_COLLEGE = re.compile(r"(?i)college[\s_-]*decision")
+_ABOUT = re.compile(r"(?i)comments|observations|reply|request|appeal|response|letter from")
 AUTHOR_LINE = {
     IN: "NOT ESA'S VIEW: a document sent to ESA. It states the view of its author (a government, a complainant, a company).",
     ESA: "From ESA.",
@@ -237,9 +248,38 @@ def author(r: dict) -> str:
     # GBER sheets are the States' own reports, also those filed as "Correspondence Out"
     if _IN.search(t) or (r.get("title") or "").startswith("GBER"):
         return IN
-    if _ESA.search(t) or "decision" in t and _ANY_COL.search(r.get("title") or ""):
+    title = r.get("title") or ""
+    if _ESA.search(t) or "decision" in t and _ANY_COL.search(title):
+        return ESA
+    names = f"{title} | {r.get('caseName') or ''}"
+    if (t in ("application", "reply") and _ESA_SUES.search(names) or t in ("defence", "rejoinder") and _ESA_SUED.search(names)
+            or t == "written observations" and _ESA_WROTE.search(title)):
+        return ESA
+    if t == "general" and _COLLEGE.search(title) and _ANY_COL.search(title) and not annexed(r) and not _ABOUT.search(title):
         return ESA
     return INTERNAL if t.startswith("internal") else UNKNOWN
+
+
+def annexed(r: dict) -> bool:
+    """By its title an annex to a decision. "Annex VI - Social Security" in a
+    letter's title is an annex to the EEA Agreement."""
+    title = r.get("title") or ""
+    if not _ANY_COL.search(title):
+        title = re.sub(r"\bAnnex(es)?\s+[IVXL]+\b", "", title)
+    return bool(_ANNEXED.search(title))
+
+
+def disagrees(r: dict) -> str:
+    """Where the title and the database's own fields name different cases or States."""
+    title, out = r.get("title") or "", []
+    m = re.search(r"(?i)\bcase (\d{5,6})\b[\s:-]*college", title)
+    if m and m.group(1) not in re.findall(r"\d+", r.get("caseNumber") or m.group(1)):
+        out.append(f"the title says Case {m.group(1)}, the database Case {inline(r['caseNumber'])}")
+    named = [x for x in COUNTRIES.values() if re.search(rf"\b{x}\b", title)]
+    land = (r.get("country") or {}).get("name")
+    if land and len(named) == 1 and land != named[0]:
+        out.append(f"the title says {named[0]}, the database {land}")
+    return "; ".join(out)
 
 
 def ref_of(r: dict, among: list[dict]) -> str:
@@ -257,6 +297,8 @@ def doc_lines(r: dict, among: list[dict], case: bool = True) -> str:
         out += f" | case {inline(r.get('caseNumber'))}" + (f": {name}" if name and name not in inline(r.get("title")) else "")
     if not url_of(r).lower().endswith(".pdf"):
         out += f" | not a PDF: {absolute(url_of(r))}"
+    if x := disagrees(r):
+        out += f"\n    CHECK THE DOCUMENT: {x}."
     return out
 
 
@@ -290,25 +332,35 @@ def col_number(s: str) -> tuple[int, str] | None:
 def col_pattern(n: int, yy: str) -> re.Pattern[str]:
     """The number as titles write it: 068/25/COL, 68-25-COL, 068 25 COL,
     06825COL, 068/2025/COL."""
-    return re.compile(rf"(?<!\d)0*{n}[\s/_-]*(?:19|20)?{yy}[\s/_-]*COL", re.I)
+    return re.compile(rf"(?<!\d)0*{n}[\s/_-]*(?:19|20)?{yy}[\s/_-]*COL(?![a-z])", re.I)
 
 
-_ANY_NO = re.compile(r"(?i)(?<!\d)\d{1,4}[\s/_-]*(?:19|20)?\d\d[\s/_-]*COL")
+_ANY_NO = re.compile(r"(?i)(?<!\d)\d{1,4}[\s/_-]*((?:19|20)?\d\d)[\s/_-]*COL(?![a-z])")
 _ANNEXED = re.compile(r"(?i)\bannex|accompanying text|comments by")
 
 
+def century(yy: str) -> str:
+    return "19" if int(yy) > 90 else "20"
+
+
 def decision_docs(n: int, yy: str) -> list[dict]:
-    pat, found = col_pattern(n, yy), []
-    for form in (f"{n}/{yy}/COL", f"{n} {yy} COL", f"{n}-{yy}-COL", f"{n}{yy}COL"):
-        found += [r for r in listing(DOCS, {"name": form})[0]
-                  if pat.search(r.get("title") or "") or pat.search(r.get("collegeDecision") or "")]
+    """Every document that names the decision. The usual forms are all asked
+    for: a corrigendum or a consolidated version can be written in another
+    form than the decision. The rare ones only if those give nothing."""
+    pat, long = col_pattern(n, yy), century(yy) + yy
+    for forms in ((f"{n}/{yy}/COL", f"{n} {yy} COL", f"{n}-{yy}-COL", f"{n}{yy}COL"),
+                  (f"{n}_{yy}_COL", f"{n}_{long}_COL", f"{n}/{long}/COL")):
+        found = [r for form in forms for r in listing(DOCS, {"name": form})[0]
+                 if pat.search(r.get("title") or "") or pat.search(r.get("collegeDecision") or "")]
+        if found:
+            break
     return unique(found)
 
 
 def register_entries(n: int, yy: str) -> list[dict]:
     pat = re.compile(rf"\s*0*{n}/(?:19|20)?{yy}\b")
     found = {}
-    for form in (f"{n}/{yy}", f"{n}/{'19' if int(yy) > 90 else '20'}{yy}"):
+    for form in (f"{n}/{yy}", f"{n}/{century(yy)}{yy}"):
         found |= {r["alias"]: r for r in listing(AID, {"q": form})[0] if pat.match(r.get("number") or "")}
     return list(found.values())
 
@@ -324,27 +376,80 @@ def show_docs(found: list[dict], limit: int, case: bool = True, narrow: str = ",
         print(f"\n{len(found) - limit} more: raise --limit{narrow}.")
 
 
+def undated_hits(params: dict) -> list[dict]:
+    """The hits without a date. They come last, so the listing is read from
+    its end; the site's year filter would leave them out."""
+    params = {k: v for k, v in params.items() if k != "year"}
+    out: list[dict] = []
+    p = first = None
+    while p != 0 and (p is None or first - p < MAX_PAGES):
+        data = node(DOCS, params | ({"page": p} if p and p > 1 else {}))["listing"]["data"]
+        if p is None:
+            p = first = max(1, -(-data["nodesCount"] // data["nodesPerPage"]))
+            if p > 1:
+                continue
+        out += (bare := [r for r in data["nodes"] if not r.get("date")])
+        if len(bare) < len(data["nodes"]):
+            break
+        p -= 1
+    return out
+
+
+def title_year(r: dict) -> int:
+    """The year in the decision number of an undated document's title, or 0."""
+    m = _ANY_NO.search(r.get("title") or "")
+    return int(century(m.group(1)[-2:]) + m.group(1)[-2:]) if m else 0
+
+
+def show_undated(rows: list[dict], a: argparse.Namespace) -> None:
+    rows = unique(rows)
+    if not rows:
+        return
+    can = [r for r in rows if not (y := title_year(r)) or (y == a.year if a.year else y >= a.since)]
+    print(f"\nUNDATED: {len(rows)} more hit{'s' * (len(rows) != 1)} without a date in the database. "
+          + (f"{len(can)} of them can be from the period; read the date in the document:" if can else
+             "The decision numbers in their titles are all from other years."))
+    for r in can[:15]:
+        print(doc_lines(r, can))
+    if len(can) > 15:
+        print(f"  ... and {len(can) - 15} more: the same search without --since and --year lists them last.")
+
+
+NEWS_TOO = {"reasoned opinion": "reasoned opinion", "formal notice": "formal notice", "referral": "EFTA Court", "efta court": "EFTA Court"}
+
+
 def cmd_find(a: argparse.Namespace) -> None:
     phrase = " ".join(" ".join(a.words).split())
     if a.type and a.type not in TYPES and len(a.type) < 3:
         raise SystemExit("Give a longer --type.")
     params = {k: v for k, v in (("type", TYPES.get(a.type, a.type)), ("country", a.country), ("year", a.year)) if v}
+    if a.word and not phrase:
+        raise SystemExit("--word needs a word to look for.")
     if not phrase and not params:
         raise SystemExit("Give a word or phrase, or one of --type, --country, --year.")
-    found, cut = [], False
+    found, cut, bare = [], False, []
     for q in ([{"name": phrase}, {"caseName": phrase}] if phrase else [{}]):
         got, total = listing(DOCS, q | params, a.since)
         cut |= len(got) < total and not (a.since and got and year(got[-1]) < a.since)
         found += got
+        if a.since or a.year:
+            bare += undated_hits(q | params)
     found = unique(found)
     if a.since:
         found = [r for r in found if year(r) >= a.since]
-    what = " ".join(filter(None, (f'"{phrase}" in the title or the case name' if phrase else "", f"type ~ {params['type']!r}" if a.type else "",
+    if a.word:
+        whole = re.compile(rf"(?<!\w){re.escape(norm(phrase))}(?!\w)")
+        found, bare = ([r for r in x if whole.search(norm(f"{r.get('title') or ''} | {r.get('caseName') or ''}"))] for x in (found, bare))
+    what = " ".join(filter(None, (f'"{phrase}" {"as a whole word " if a.word else ""}in the title or the case name' if phrase else "", f"type ~ {params['type']!r}" if a.type else "",
                                   COUNTRIES.get(a.country, ""), str(a.year or ""), f"since {a.since}" if a.since else "")))
     print(f"ESA's public document database, {what}: {len(found)} document{'s' * (len(found) != 1)}"
           + (" READ SO FAR; there are more, so do not give this as a total. Narrow the search" if cut else "") + "\n")
     show_docs(found, a.limit)
+    show_undated(bare, a)
     print()
+    if topic := next((v for k, v in NEWS_TOO.items() if k in norm(f"{phrase} {params.get('type', '')}")), ""):
+        note("NOT A COMPLETE LIST of the steps ESA has taken: some are announced only in a press release. Compare with "
+             f"`news {topic}" + (f" --since {a.since}" if a.since else f" --year {a.year}" if a.year else "") + "` before you give a list or a number.")
     if phrase:
         note("only titles and case names are searched, never the documents' text, and the words count as one phrase in that "
              "order. " + ("" if found else "Try one word, another form of it, or the Norwegian or Icelandic word."))
@@ -353,8 +458,6 @@ def cmd_find(a: argparse.Namespace) -> None:
              "--country NO`, without --type).")
     if a.country:
         note("some documents have no country in the database, and --country leaves them out.")
-    if a.year or a.since:
-        note(f"about one document in seven has no date in the database, and --{'year' if a.year else 'since'} leaves them out.")
     if not found:
         note(NOT_COMPLETE)
 
@@ -412,11 +515,16 @@ def show_related(o: dict) -> None:
         print(f"  {inline(x.get('description'))}\n    {absolute(x['url'])}")
     if not rel and not att:
         print("\nNo document on this page. Look for it with `find` or `decision`; otherwise tell the user that ESA has not put it "
-              "online here.")
+              "online here" + (", and give the link to the Official Journal above (the eurlex skill may have the text)." if oj_lines(o) else "."))
     more = [f"  {inline(x.get('title')) or 'link'} | {x['url']}" for x in o.get("relatedLinks") or [] if x.get("url")]
     more += [f"  {day(x)} {inline(x.get('title'))} | {SITE}{x['alias']}" for x in o.get("relatedContent") or [] if x.get("alias")]
     if more:
         print("\nPress releases and links:\n" + "\n".join(more))
+
+
+def oj_lines(o: dict) -> list[str]:
+    v = inline(o.get("decisionOjReference"))
+    return [f"OJ: {v}" + "".join(f" | {u}" for u in links(o["decisionOjReference"]))] if v and v != "-" else []
 
 
 def show_register(e: dict) -> None:
@@ -424,7 +532,9 @@ def show_register(e: dict) -> None:
     print(f"State aid register: {inline(o.get('title'))}\nDecision: {number(o)}, {day(o)}"
           + (f", {c}" if (c := (o.get("country") or {}).get("name")) else "")
           + f"\nType of decision: {inline(o.get('decisionType')) or 'not given'}")
-    for key, name in (("decisionOjReference", "OJ"), ("decisionEeaSupplement", "EEA Supplement"), ("decisionEftaProcedure", "EFTA Court")):
+    for x in oj_lines(o):
+        print(x)
+    for key, name in (("decisionEeaSupplement", "EEA Supplement"), ("decisionEftaProcedure", "EFTA Court")):
         v = inline(o.get(key))
         if v and v != "-":
             print(f"{name}: {v}" + "".join(f" | {u}" for u in links(o[key])))
@@ -484,6 +594,35 @@ def cmd_competition(a: argparse.Namespace) -> None:
     note("a selection of cases that ESA has put on a page of its own, not all of them. For others: `find <company>`.")
 
 
+def cmd_news(a: argparse.Namespace) -> None:
+    phrase = " ".join(" ".join(a.words).split())
+    if m := re.fullmatch(r"(?:https?://(?:www\.)?eftasurv\.int)?(/newsroom/updates/[^?#\s]+)", phrase):
+        return show_news(node(m.group(1)))
+    params = {k: v for k, v in (("q", phrase), ("year", a.year)) if v}
+    if not params and not a.since:
+        raise SystemExit("Give a word or phrase, --year or --since.")
+    got, total = listing(NEWS, params, a.since)
+    cut = len(got) < total and not (a.since and year(got[-1]) < a.since)
+    found = [r for r in got if not a.since or year(r) >= a.since]
+    print(f"ESA's press releases and other news{f', {phrase!r}' if phrase else ''}: {len(found)}"
+          + (" READ SO FAR; there are more, so do not give this as a total. Narrow the search" if cut else "") + "\n")
+    if len(found) == 1:
+        return show_news(node(found[0]["alias"]))
+    for r in found[:a.limit]:
+        print(f"  {day(r)} | {inline(r.get('title'))}\n    {inline(r.get('summary'))[:230]}\n    {SITE}{r['alias']}")
+    if len(found) > a.limit:
+        print(f"\n{len(found) - a.limit} more: raise --limit, or narrow.")
+    print()
+    note("the words count as one phrase, looked for in the title and the text. A hit may only mention the words: read it (`news <link>`)."
+         if found else "the words count as one phrase: try one word. Case numbers are mostly not in the press releases.")
+
+
+def show_news(o: dict) -> None:
+    print(f"{inline(o.get('title'))}\n{day(o)}" + (f" | {inline(o.get('number'))}" if o.get("number") else "")
+          + f"\nURL: {SITE}{o.get('alias') or ''}\n\n{text_of_html(o.get('body', ''))}\n")
+    note("a press release sums up ESA's view and is not the decision: look for the document with `find <subject>`, and say so if it is not public.")
+
+
 # ---------------------------------------------------------------------------
 # Implementation status
 
@@ -531,8 +670,10 @@ def cmd_acts(a: argparse.Namespace) -> None:
     if total > a.limit:
         print(f"{total - a.limit} more: raise --limit, or narrow.\n")
     if found:
-        note("the status is what the State has NOTIFIED to ESA. FUL does not mean that ESA has found the implementation correct, "
-             "and NON does not prove a breach: compare the compliance date, and check for a case with `find`.")
+        note("the status is what the State has NOTIFIED to ESA. FUL does not mean that the implementation is right: ESA or the EFTA "
+             "Court can have found a breach all the same. NON does not prove a breach either: compare the compliance date.")
+        note("before you say that an act is correctly implemented, look for cases: `find <act number>`, then `find <subject>` (titles "
+             "often name the subject and not the act), and the EFTA Court's judgments on the act with the efta-court skill.")
     else:
         note("only acts in force that are part of the EEA Agreement are here. Whether an act has been incorporated: the eea-lex "
              "skill. An EU reference is written as in the act's own number (2016/679, 96/71, 261/2004); a CELEX number is safer.")
@@ -563,11 +704,14 @@ def resolve(ref: str) -> dict:
                              + "\n".join(f"  {m.group(1)}#{i}  {inline(r['title'])} | {url_of(r).rsplit('/', 1)[-1]}" for i, r in enumerate(found, 1)))
         raise SystemExit(f"No document {m.group(1)} in the database. Is it a case number? Then: `case {m.group(1)}`. {NOT_COMPLETE}")
     if c := col_number(ref):
-        docs = decision_docs(*c)
+        docs, pages = decision_docs(*c), []
+        if not docs:  # newer entries in the state aid register have their file as a related document
+            pages = [node(e["alias"]) for e in register_entries(*c)]
+            docs = unique([r for o in pages for r in o.get("relatedDocuments") or [] if col_pattern(*c).search(r.get("title") or "")])
         # the first number in the title is the document's own: a corrigendum
         # and an amendment name the decision that they change second
         own = [r for r in docs if (m := _ANY_NO.search(r["title"])) and col_pattern(*c).match(r["title"], m.start())]
-        main = [r for r in own if not re.search(r"(?i)consolidated|corrigendum", r["title"]) and not _ANNEXED.search(r["title"]) and author(r) != IN]
+        main = [r for r in own if not re.search(r"(?i)consolidated|corrigendum", r["title"]) and not annexed(r) and author(r) != IN]
         if len(main) == 1:
             if rest := [r for r in docs if r is not main[0]]:
                 print("Other documents that name this decision (a corrigendum, an amendment or a consolidated version may matter):\n"
@@ -576,9 +720,16 @@ def resolve(ref: str) -> dict:
         if docs:
             print("\n".join(doc_lines(r, docs) for r in docs))
             raise SystemExit("\nMore than one document names this decision; choose by its doc number.")
-        files = [x for e in register_entries(*c) for x in node(e["alias"]).get("attachments") or []]
+        files = [x for o in pages for x in o.get("attachments") or []]
         if len(files) == 1:
             return {"title": files[0].get("description") or "", "attachment": {"url": files[0]["url"]}, "type": "College Decision"}
+        others = unique([r for o in pages for r in o.get("relatedDocuments") or []])
+        if others and not files:
+            print("\n".join(doc_lines(r, others) for r in others))
+            raise SystemExit("\nThe register links to these documents, but none names the decision's number in its title. Choose by doc number.")
+        if pages and not files and (oj := [x for o in pages for x in oj_lines(o)]):
+            raise SystemExit(f"ESA's site has no PDF of {c[0]:03d}/{c[1]}/COL, but the decision is in the Official Journal:\n  "
+                             + "\n  ".join(oj) + "\nGive the user the link, or read the text with the eurlex skill, if installed.")
         raise SystemExit((f"The register has {len(files)} files for it; open one by its link:\n"
                           + "\n".join("  " + absolute(x["url"]) for x in files)) if files else
                          f"No document found for {c[0]:03d}/{c[1]}/COL. Try `decision`. {NOT_COMPLETE}")
@@ -625,7 +776,9 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
                                          f"Document No {number(r)}" if number(r) else "") if x))
         print(f"URL: {absolute(url_of(r))}\n"
               + AUTHOR_LINE["letter" if author(r) == ESA and _LETTER.search(" ".join(r["type"].split())) else author(r)])
-        if _ANNEXED.search(r["title"]):
+        if x := disagrees(r):
+            print(f"TITLE AND DATABASE DISAGREE: {x}. Go by the document itself, and tell the user.")
+        if annexed(r):
             print("By its title an annex or an accompanying text, not the decision itself.")
     if pt.is_scan(text):
         print("SCAN WITHOUT TEXT: this PDF has no usable text layer. Read its pages as images (pdftoppm -r 110 -png), or give the "
@@ -635,6 +788,67 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
         print(f"PAGES WITHOUT TEXT: PDF page {', '.join(map(str, bare[:30]))}{more} (scanned or blacked out). Their content is "
               "missing below: look at them as images (pdftoppm -r 110 -png -f N -l N).")
     return pdf, text
+
+
+# What pdf_text.py needs to know about ESA's documents.
+#
+# Paragraphs are numbered "(85)": let one begin at its bracket. Otherwise the
+# bracket ends the paragraph before, and a heading above it is not seen.
+# Section headings are "2.1.2 Selectivity" or "II. ASSESSMENT"; a line that
+# opens with "5)" or "(e)" is an item in a list and must not pass for one.
+# In letters and older decisions the only numbers are those of sections, of
+# questions or of a list: they are not paragraphs.
+
+pt._HEADING = re.compile(r"(?!pp?\.)(?:[IVXL]{1,6}\.|[A-Za-z]\.|\d{1,2}(?:\.\d{1,2})+\.?|\d{1,2}\.)\s+\S")
+pt._CAPITAL = re.compile(r"\W*[\w.]+\W+[^\W\d_a-z\u00DF-\u00F6\u00F8-\u00FF]")
+_chains, _checked, _headings = pt._chains, pt._checked, pt.headings
+_SECTION = re.compile(r"(?:\d{1,2}(?:\.\d{1,2})*\.?|[IVXL]{1,6}\.)\s+[^\W\d_a-z]\w")
+
+
+def _from_bracket(text, start, end):
+    out, bare = _chains(text, start, end)
+    return [(n, p - 1 if p > start and text[p - 1] in "([" else p) for n, p in out], bare
+
+
+def _only_paragraphs(text, start, end):
+    out, bare = _checked(text, start, end)
+    if out:
+        between = len(text[out[0][1]:out[-1][1]].split()) / max(len(out) - 1, 1)
+        if between > WORDS_PER_NUMBER or len(out) < 8 and len(text[start:end].split()) / len(out) > WORDS_PER_NUMBER:
+            return [], False
+    return out, bare
+
+
+def _with_sections(text, start, end, paras):
+    """Also the headings right above a numbered paragraph with no blank line
+    before them, several in a row, or over two lines."""
+    found, own = dict(_headings(text, start, end, paras)), {p for _, p in paras}
+    for _, p in paras:
+        if not start <= p <= end:
+            continue
+        below: list[str] = []
+        at = p
+        for line in reversed(text[max(start, p - 700):p].rstrip().split("\n")):
+            at = text.rfind(line, 0, at)
+            words, begin = line.strip(" \f"), at + len(line) - len(line.lstrip())
+            if not words or begin in own or "\f" in line or re.search(r"[.,;:]\W*$", words) or len(below) > 2:
+                break
+            below.insert(0, words)
+            if _SECTION.match(words):
+                found[begin] = " ".join(below)
+                below = []
+    return sorted(found.items())
+
+
+pt._chains, pt._checked, pt.headings = _from_bracket, _only_paragraphs, _with_sections
+
+
+def other_numbers(text: str) -> str:
+    """What to say when the text has numbers, but not of paragraphs."""
+    run = _checked(text, 0, None)[0]
+    return (f"NO NUMBERED PARAGRAPHS: the numbers {run[0][0]}-{run[-1][0]} that open lines here are section headings, questions or a list. "
+            "Never cite them as \"para.\"; cite by section or question and page (`page`)." if run else
+            "No numbered paragraphs, as in most reasoned opinions and letters: cite by section and page (`page`).")
 
 
 BARE = ("CHECK THE NUMBERS: they have no full stop or bracket here, so they may be footnotes or line numbers instead of paragraphs. "
@@ -654,7 +868,7 @@ def cmd_get(a: argparse.Namespace) -> None:
         if pt.bare_numbers(text):
             print(BARE)
     else:
-        print("No numbered paragraphs, as in most reasoned opinions and letters: cite by section and page (`page`).")
+        print(other_numbers(text))
 
 
 def split_target(a: argparse.Namespace) -> tuple[str | None, str]:
@@ -670,6 +884,8 @@ def cmd_para(a: argparse.Namespace) -> None:
     ref, spec = split_target(a)
     wanted = pt.ranges(spec)
     _, text = open_doc(a, ref)
+    if not pt.paragraphs(text):
+        raise SystemExit("\n" + other_numbers(text))
     if pt.bare_numbers(text):
         print(BARE)
     for i, (lo, hi) in enumerate(wanted):
@@ -694,20 +910,41 @@ def cmd_grep(a: argparse.Namespace) -> None:
     phrase = " ".join(a.target if a.file else a.target[1:])
     if not norm(phrase):
         raise SystemExit("Give the document and the phrase; with --file, the phrase only.")
-    _, text = open_doc(a, None if a.file else a.target[0])
-    n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
-    ex, groups = pt.spread(found, a.limit)
-    print(f"\n{pt.times(n)} of {phrase!r} in this document" + (f"; {len(ex)} of {len(found)} passages shown (--limit N shows more):"
-                                                              if len(found) > len(ex) else ":"))
-    for x in groups[:40]:
-        print(f"    {x}")
-    for x in ex:
-        print(f"  - {x}")
-    if ex:
+    refs = [None] if a.file else [x for x in a.target[0].split(",") if x]
+    limit, hits, failed = a.limit or (10 if len(refs) == 1 else 4), 0, []
+    for ref in refs:
+        if len(refs) > 1:
+            print(f"\n=== {ref}")
+        try:
+            hits += grep_one(a, ref, phrase, limit)
+        except SystemExit as e:
+            if len(refs) == 1 or str(e).startswith("BLOCKED"):
+                raise
+            print(e)
+            failed.append(ref)
+    print()
+    if failed:
+        note(f"NOT SEARCHED: {', '.join(failed)}. Say so to the user.")
+    if hits:
         note("[under: ...] is the nearest heading above, guessed from the layout. Decisions give the arguments of the State and the "
              "complainant at length: read upwards before you say whose view it is.")
     else:
         note("only this form of the words was looked for: try another form, or one word of it.")
+
+
+def grep_one(a: argparse.Namespace, ref: str | None, phrase: str, limit: int) -> int:
+    _, text = open_doc(a, ref)
+    if pt.is_scan(text):
+        raise SystemExit("A scan without text cannot be searched.")
+    n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
+    ex, groups = pt.spread(found, limit)
+    print(f"\n{pt.times(n)} of {phrase!r} in this document" + (f"; {len(ex)} of {len(found)} passages shown (--limit N shows more):"
+                                                              if len(found) > len(ex) else ":" if ex else "."))
+    for x in groups[:40]:
+        print(f"    {x}")
+    for x in ex:
+        print(f"  - {x}")
+    return n
 
 
 def cmd_cache(a: argparse.Namespace) -> None:
@@ -749,6 +986,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("find", cmd_find, "the public document database, by title or case name", when, limit=20)
     p.add_argument("words", nargs="*")
     p.add_argument("--type", help="one of: " + ", ".join(TYPES) + "; or a part of the type's name")
+    p.add_argument("--word", action="store_true", help="only whole words: NAV, but not navigation")
+    p = add("news", cmd_news, "ESA's press releases, by words in the title and text; or one by its link", limit=20)
+    p.add_argument("words", nargs="*")
+    p.add_argument("--year", type=int)
+    p.add_argument("--since", type=int, metavar="YEAR")
     p = add("case", cmd_case, "every public document in a case, in order of date", limit=100)
     p.add_argument("number")
     p.add_argument("--esa-only", action="store_true", help="only documents whose type says that they are from ESA")
@@ -772,8 +1014,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--part", type=int, default=0, help="another numbered part of the same PDF, as `get` lists them")
     p = add("page", cmd_page, "print pages of the PDF", doc)
     p.add_argument("target", nargs="+", metavar="DOC 4-6")
-    p = add("grep", cmd_grep, "passages with a phrase in one document", doc, limit=10)
-    p.add_argument("target", nargs="+", metavar="DOC phrase")
+    p = add("grep", cmd_grep, "passages with a phrase in one document or several", doc)
+    p.add_argument("--limit", type=int, default=0, help="passages per document (10; 4 when several)")
+    p.add_argument("target", nargs="+", metavar="DOC[,DOC] phrase")
     add("cache", cmd_cache, "where the downloaded files are")
     ap.commands = sub.choices
     return ap

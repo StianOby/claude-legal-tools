@@ -1,14 +1,15 @@
 # esa: maintainer notes
 
-Built as 0.1.0 (2026-12-24). Issue
+Built as 0.1.0 and revised as 0.1.1 after the first Desktop test (both 2026-12-24). Issue
 [#81](https://github.com/StianOby/claude-legal-tools/issues/81). The maintainer
 approved the design below on 2026-12-24, before the build.
 
 ## Decisions
 
 1. **Scope:** the public document database, the state aid register, the
-   competition cases and the Implementation Status Database. Press releases only
-   where a case links to them; state aid guidelines perhaps later.
+   competition cases and the Implementation Status Database. Press releases
+   were at first left out; `news` was added after the first Desktop test, since some
+   formal steps are only announced there. State aid guidelines perhaps later.
 2. **Implementation status is here, not in eea-lex**, since the data is ESA's.
    eea-lex has a pointer.
 3. **The site's own filters, live, and no stored index.** An index would go stale,
@@ -24,7 +25,8 @@ A React front on a JSON interface: `/cms/api/node?url=<path>&search=<query strin
 where `search` is the page's own query string, encoded once more. 200 with no
 challenge, about 0.3-1 s. robots.txt disallows only `/?source=pwa` and `/?fbclid=*`. Every page
 also carries the same JSON as `window.SERVER_DATA`. Not tested from the Cowork
-cloud when this was written.
+cloud when this was written; the first Desktop test (2026-12-24) showed that the
+cloud sandbox gets the same answers, with nothing blocked.
 
 | Listing | Records | Filters (names from the page's script) |
 |---|---|---|
@@ -43,18 +45,29 @@ cloud when this was written.
 - **The site search (`/search?q=`) does not read the PDFs:** none of 23 rare words
   taken from sampled PDFs found its document. The skill does not use it.
 
+- **`/newsroom/updates`** (1,833 items) takes `q` (title and text, one phrase),
+  `theme`, `language` and `year`. It has no case numbers to search for.
+- **`year` leaves undated documents out**, and they come last without it. `find` reads the end of
+  the listing to show them.
+- `_` is not a wildcard in the filters.
+
 ## The data (whole listing read once, 2026-12-24)
 
 - 969 documents have no date (they sort last), 1,027 no country, 2,045 the type "General".
 - Types are typed by hand: "Correspondance out", "Corespondenec out", "Rely to LFN and RDO".
 - The 6,943 files have 6,872 different document numbers, hence `1618475#2`.
 - **Decision numbers in titles** are written 068/25/COL, 077 23 COL, 065-19-COL and
-  14626COL. `decision` sends four forms and checks the hits.
+  14626COL. `decision` sends four forms and checks the hits. The rarer 072_2018_COL and
+  7/2025/COL are asked for only if those find nothing. All four are always sent, though it takes
+  3-4 seconds: a consolidated version or a corrigendum can be written in another form than the decision.
 - **Author tags** come from the type, checked against 36 opened documents: right, except the
   GBER information sheets. 131 of them are filed as "Correspondence Out" but are the
   States' own reports, so a title that starts with GBER counts as incoming. "Reply" can be
   a State's answer or ESA's pleading before the Court, and "Written Observations"
-  need not be ESA's: both are left as "author not given".
+  need not be ESA's: both are left as "author not given" unless the title or case name shows that
+  ESA wrote it ("ESA v Norway", "ESA Written Observations"). "General" counts as ESA's when the title is a
+  College Decision's own (26 documents).
+- **Title and record can disagree**: 12 documents name another case or State in the title.
 - State aid register: older decisions have their file as an attachment on the
   register page, newer ones as a related document. 2 of 15 sampled had neither.
 
@@ -63,3 +76,12 @@ cloud when this was written.
 `shared/pdf-text/pdf_text.py` with poppler 24.02 `-layout` found the paragraphs in all 8 sampled
 state aid and competition decisions (numbered "(12)" or "3)"). Reasoned opinions and most letters have
 no numbers, so they are cited by page. 4 of about 80 opened PDFs were scans without text.
+
+`esa.py` adapts that module to ESA's documents at run time ("What pdf_text.py needs to know"):
+- A paragraph "(85)" begins at its bracket. The shared code starts it at the digit, so the bracket ended the
+  paragraph before and headings above it were missed. The same fix belongs in `shared/`, but icsid, ilc, pca,
+  un-doc and unriaa use that file too and would need a test first.
+- Section headings are "2.1.2 Selectivity"; "5)" and "(e)" are list items.
+- Numbers with more than 250 words between them are not paragraphs. In 26 documents, real
+  paragraphs had at most 186 words per number, and headings, questions and lists 266 or more
+  (one list within a letter had 162, one letter with sub-numbered questions still passes).

@@ -39,21 +39,26 @@ Run everything as `python3 {SKILL_DIR}/scripts/esa.py <command>` in `Bash`
 |---|---|
 | "Decision 068/25/COL" | `decision 068/25/COL`, then `get` or `para` with the doc number |
 | "Para. 40 of ESA's decision 160/22/COL" | `para 160/22/COL 40` |
-| "ESA's reasoned opinions against Norway since 2024" | `find --type reasoned-opinion --country NO --since 2024`, and `find reasoned opinion --country NO --since 2024` |
-| "What has ESA said about NAV?" | `find NAV`, `find social security`, `find trygd`; then `case N` for the cases that matter |
+| "ESA's reasoned opinions against Norway since 2024" | `find --type reasoned-opinion --country NO --since 2024`, `find reasoned opinion --country NO --since 2024`, and `news reasoned opinion --since 2024` |
+| "What has ESA said about NAV?" | `find NAV --word`, `find social security`, `find trygd`; then `case N` for the cases that matter |
 | "The history of ESA Case 91314" | `case 91314` |
 | "State aid to Hurtigruten" | `stateaid Hurtigruten`, then `decision N` for each |
 | "ESA decisions that found unlawful aid" | `stateaid --decision negative --country NO` |
 | "The Telenor case" | `competition Telenor` |
-| "Has Norway implemented Directive 2004/38?" | `acts 32004L0038` |
+| "Has Norway implemented Directive 2004/38?" | `acts 32004L0038`; then `find 2004/38`, `find residence` and `efta-court` for breaches |
 | "Acts Iceland has not implemented" | `acts --iceland NON --year 2024` |
-| "Where does ESA discuss selectivity?" | `grep <doc> selective`, then `para` |
+| "Where does the decision discuss selectivity?" | `grep <doc> selectiv`, then `para` |
+| "Has ESA discussed selectivity in Icelandic tax cases?" | See "Has ESA discussed X?" below |
+| "What did ESA announce about port security?" | `news port security` |
 | The user has the PDF | `get --file decision.pdf`, `para --file decision.pdf 40-42` |
 
 ## Commands
 
 - **`find [phrase]`** `[--type T] [--country NO|IS|LI] [--year Y] [--since Y]
-  [--limit N]`: the public document database, newest first. See "How search works".
+  [--word] [--limit N]`: the public document database, newest first. `--word`
+  leaves out hits inside other words (navigation for NAV). See "How search works".
+- **`news [phrase]`** `[--year Y] [--since Y]`: ESA's press releases and other
+  news, by words in the title and the text. One hit, or `news <link>`, shows the text.
 - **`case <number>`** `[--esa-only]`: every public document in a case, oldest first.
 - **`decision <N/YY/COL>`**: a College decision by its number, in the document
   database and the state aid register.
@@ -70,7 +75,8 @@ Run everything as `python3 {SKILL_DIR}/scripts/esa.py <command>` in `Bash`
 - **`para <doc> <40 | 40-42 | 40,45>`**: paragraphs with PDF page and printed page.
 - **`page <doc> <4-6>`**: pages, counted as in the PDF. For reasoned opinions,
   letters and older decisions, which mostly have no paragraph numbers.
-- **`grep <doc> <phrase>`** `[--limit N]`: passages with a phrase in one document.
+- **`grep <doc>[,<doc>...] <phrase>`** `[--limit N]`: passages with a phrase in one
+  document, or in several (no space after the comma).
 - `cache`: where the files are. The site's answers are kept six hours;
   `--refresh` asks again.
 
@@ -89,17 +95,29 @@ It sends the query to the filters on ESA's own pages.
   ("landsvirk" finds Landsvirkjun). Use one or two words, and try synonyms,
   the act's number ("2016/679") and the Norwegian or Icelandic word.
 - **Metadata is uneven.** Nearly a third of the documents have the type
-  "General", one in seven has no date, some have no country. `--type`,
-  `--year` and `--country` leave those out, so run the phrase without them too
-  before you say that nothing is there.
+  "General", and some have no country. `--type` and `--country` leave those out,
+  so run the phrase without them too before you say that nothing is there. One in
+  seven has no date: with `--since` or `--year` they come last, under `UNDATED`.
 - **"READ SO FAR"** means that there are more hits than were read: never give
   that number as a total.
+
+**"Has ESA discussed X?"** Only the documents' own text can answer:
+
+1. List the decisions that can be relevant: `stateaid tax --country IS`,
+   `find tax --country IS --type decision`, and other words for the subject.
+2. Search them together: `grep 193/14/COL,261/12/COL selectiv`.
+3. Read the passages with `para`, and tell the user which decisions you
+   searched. No hit there does not show that ESA has never discussed it.
 
 ## What the database holds, and what it does not
 
 - Documents that ESA has published or released after a request for access,
   1994 to now. **Not found does not mean that it does not exist.** Say so, and
   mention that the user can ask ESA for access to a document.
+- **Even formal steps that ESA has announced can be missing**, such as a
+  reasoned opinion. Before you list or count reasoned opinions, letters of
+  formal notice or referrals, compare with `news`, and name the ones known only
+  from a press release.
 - **It is not a list of open cases.** To say that a case is open or closed you
   need the latest document, and the date you looked. For new cases, give what the
   documents show, not a conclusion about the status.
@@ -115,6 +133,8 @@ ESA's own. Every hit has a tag, and `get` prints a line about it:
   nothing about ESA's conclusion.
 - **NOT ESA'S VIEW**: sent to ESA. Attribute it to its author ("the Norwegian
   Government argued"), never to ESA. GBER information sheets are the State's own.
+- `CHECK THE DOCUMENT` / `TITLE AND DATABASE DISAGREE`: the title and the
+  database name different cases or States. Go by the document's first page.
 - **author not given**: open the document and read the head and the signature
   first.
 
@@ -135,7 +155,11 @@ question is about them.
 
 - **This is what the State has notified to ESA.** `FUL` does not mean that ESA
   has checked that the implementation is right, and `NON` alone does not prove a
-  breach: compare the EEA compliance date, and look for a case with `find`.
+  breach: compare the EEA compliance date.
+- **Never stop at `FUL`.** The EFTA Court has found breaches in acts that are
+  `FUL`. Look for cases: `find` the act's number, then its subject, since
+  titles often name only that ("children's residence rights"); then the
+  EFTA Court's judgments on the act (`efta-court`).
 - Only acts in force in the EEA Agreement are listed. For whether an act has been
   taken in at all, and when, use `eea-lex`. A repealed act is not there.
 - Give the date you looked. For Norwegian rules, check the named lov or forskrift
@@ -155,10 +179,13 @@ question is about them.
    before you quote the decision.
 5. **Citing:** EFTA Surveillance Authority, Decision No 160/22/COL of 6 July 2022,
    Case 85218 (*Sandnes Ulf*), para. 100. Take the date from the document: the
-   database's date can differ. Add the OJ reference if the register has one. For
+   database's date can differ. Add the OJ reference if the register has one, but
+   compare it with its link: the two can disagree. For
    letters give the document number: Reasoned opinion of 16 September 2026, Case
    93059, Document No 1601636, p. 4.
-6. `SCAN WITHOUT TEXT` or `PAGES WITHOUT TEXT`: render those pages (`pdftoppm`)
+6. `NO NUMBERED PARAGRAPHS`: the numbers in the document are sections, questions
+   or a list. Never write "para. 3"; cite "section 3" or "question 3", and the page.
+7. `SCAN WITHOUT TEXT` or `PAGES WITHOUT TEXT`: render those pages (`pdftoppm`)
    and read them as images, or give the user the link.
 
 ## When it does not work
@@ -172,6 +199,5 @@ from memory or a web search without saying so.
 
 EFTA Court cases (`efta-court`), the EEA Agreement and Joint Committee Decisions
 (`eea-lex`), the Commission's state aid decisions (`eurlex`). ESA's state aid
-guidelines and press releases are not searched; give the user the page
-https://www.eftasurv.int/state-aid/state-aid-guidelines or
-https://www.eftasurv.int/newsroom/updates. There is no Zotero export yet.
+guidelines are not searched; give the user the page
+https://www.eftasurv.int/state-aid/state-aid-guidelines. There is no Zotero export yet.

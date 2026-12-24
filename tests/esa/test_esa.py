@@ -69,7 +69,11 @@ REGISTER = [
     {"title": "Aid to widgets", "alias": "/r/widgets", "number": "068/25/COL", "date": 1740000000, "decisionType": "Negative"},
     {"title": "Aid to gadgets", "alias": "/r/gadgets", "number": " 168/1995/COL ", "date": 800000000, "decisionType": "No objections",
      "decisionEftaProcedure": "<p>E-1/96</p>"},
+    {"title": "Aid to coasts", "alias": "/r/coasts", "number": "072/18/COL", "date": 1530000000},
+    {"title": "Aid to ships", "alias": "/r/ships", "number": "215/06/COL", "date": 1150000000},
 ]
+NEWS = [{"title": "ESA tells Norway about widgets", "alias": "/newsroom/updates/widgets", "summary": "A reasoned opinion.", "date": 1760000000},
+        {"title": "ESA tells Iceland about widgets", "alias": "/newsroom/updates/old", "summary": "A reasoned opinion.", "date": 1600000000}]
 ACTS = [
     {"eftasurvEuReference": "95/467/D", "eftasurvCelexNumber": "31995D0467", "eftasurvActType": "Decision", "title": "Decision X",
      "eftasurvImplStatusIceland": "NAN", "eftasurvImplStatusLiechtenstein": "NAN", "eftasurvImplStatusNorway": "NAN"},
@@ -98,7 +102,15 @@ def answer(url, timeout=60, tries=3):
     if path == "/r/widgets":
         return json.dumps(REGISTER[0] | {"decisionOjReference": '<a href="https://example.org/oj?a=1&amp;b=2">L 1 p. 1</a>', "country": {"name": "Norway"},
                                          "body": "<p>ESA <em>found</em> aid.</p>", "relatedDocuments": [DOCUMENTS[2]]}).encode()
-    if path == esa.DOCS:
+    if path == "/r/coasts":
+        return json.dumps(REGISTER[2] | {"relatedDocuments": [doc("1000020", "College Decision 072.2018 - 72-18-COL", "General")]}).encode()
+    if path == "/r/ships":
+        return json.dumps(REGISTER[3] | {"decisionOjReference": '<a href="https://example.org/?uri=CELEX:E2006C1221(04)">C 314 p. 115</a>'}).encode()
+    if path == "/newsroom/updates/widgets":
+        return json.dumps(NEWS[0] | {"number": "PR(25)1", "body": "<p>ESA has delivered a <strong>reasoned opinion</strong>.</p>"}).encode()
+    if path == esa.NEWS:
+        rows = filtered(NEWS, s, {"q": lambda r: r["title"] + r["summary"]})
+    elif path == esa.DOCS:
         rows = filtered(DOCUMENTS, s, {"name": lambda r: r["title"], "caseName": lambda r: r["caseName"], "caseNumber": lambda r: r["caseNumber"],
                                        "number": lambda r: r["number"], "type": lambda r: r["type"], "country": lambda r: (r.get("country") or {}).get("code")})
     elif path == esa.AID:
@@ -133,8 +145,17 @@ for t, title, want in (("Correspondence In1", "", esa.IN), ("Corresondence in", 
                        ("Correspondance out", "", esa.ESA), ("Correspondence Out", "GBER 1/2025/ENV", esa.IN), ("Reasoned opinion ", "", esa.ESA),
                        ("Reply from NOR re. Letter of Formal Notice", "", esa.IN), ("Reply", "", esa.UNKNOWN), ("Written Observations", "", esa.UNKNOWN),
                        ("Decision", "207-15-COL", esa.ESA), ("Decision", "Ministry decision", esa.UNKNOWN), ("Request for Information", "", esa.ESA),
-                       ("Request for access to document(s)", "", esa.IN), ("Internal Memorandum", "", esa.INTERNAL), ("General", "College Decision 1/20/COL", esa.UNKNOWN)):
+                       ("Request for access to document(s)", "", esa.IN), ("Internal Memorandum", "", esa.INTERNAL), ("General", "College Decision 1/20/COL", esa.ESA),
+                       ("General", "Annex I to College Decision 1/20/COL", esa.UNKNOWN), ("Written Observations", "Case E-1/20 - ESA Written Observations", esa.ESA),
+                       ("Reply", "Case E-1/20 - ESA v Norway - Reply", esa.ESA), ("Rejoinder", "Case E-1/20 - ESA v Norway", esa.UNKNOWN),
+                       ("Defence", "Case E-1/20 - Widgets AS v ESA", esa.ESA), ("Application", "Case E-1/20 - Widgets AS v ESA", esa.UNKNOWN)):
     check(f"{t} / {title}", esa.author({"type": t, "title": title}), want)
+
+check("title and record", (esa.disagrees(doc("1", "Case 90002: College Decision 1/25/COL - Iceland", "Reasoned opinion")),
+                          esa.disagrees(doc("1", "Case 90001: College Decision 1/25/COL - Norway", "Reasoned opinion"))),
+      ("the title says Case 90002, the database Case 90001; the title says Iceland, the database Norway", ""))
+check("annexes", [esa.annexed({"title": t}) for t in ("Annex I to College Decision 1/25/COL", "Case 1: College Decision 1/25/COL - Annex II - Methodology",
+                                                     "Follow-up letter - Annex VI - Social Security")], [True, True, False])
 
 print("find")
 out, _ = run("find", "R&D")
@@ -144,7 +165,9 @@ check("every page is read, once per file", out.count("    doc "), 10)
 check("files that share a number", ("doc 1000005#1" in out, "doc 1000005#2" in out), (True, True))
 check("undated last", out.rfind("undated") > out.rfind("2020-09-13"), True)
 out, _ = run("find", "aland", "--since", "2025")
-check("--since", ("1000002" in out, "1000001" in out, "has no date" in out), (True, False, True))
+check("--since", ("1000002" in out, "1000001" in out, "1 of them can be from the period" in out, out.count("1000007")), (True, False, True, 1))
+check("--word", (": 0 documents" in run("find", "widget", "--word")[0], ": 0 documents" in run("find", "widgets", "--word")[0]), (True, False))
+check("formal steps point to the news", "`news reasoned opinion --since 2025`" in run("find", "--type", "reasoned-opinion", "--since", "2025")[0], True)
 most, esa.MAX_PAGES = esa.MAX_PAGES, 1
 check("a cut search says so", "READ SO FAR" in run("find", "aland", "--refresh")[0], True)
 esa.MAX_PAGES = most
@@ -164,6 +187,9 @@ out, _ = run("decision", "68/25/COL")
 check("the register and every form of the title", [n in out for n in ("Negative", "1000002", "1000003", "1000004", "1000012", "1000009")], [True] * 5 + [False])
 check("OJ link unescaped, description kept", ("https://example.org/oj?a=1&b=2" in out, "ESA *found* aid." in out), (True, True))
 check("a year of four digits in the register", [e["alias"] for e in esa.register_entries(168, "95")], ["/r/gadgets"])
+check("the register's related document, when no title search finds it", "Document No 1000020" in run("get", "72/18/COL")[0], True)
+check("only in the Official Journal", "E2006C1221(04)" in run("get", "215/06/COL")[1], True)
+check("a case number before 'College' is no decision number", bool(esa.col_pattern(923, "24").search("Case 92324 College letter")), False)
 check("unknown", "No College Decision 999/25/COL" in run("decision", "999/25/COL")[0], True)
 
 print("documents")
@@ -175,6 +201,28 @@ check("a number that two files share", "1000005#2" in run("get", "1000005")[1], 
 check("the second of them", "ENV_2" in run("get", "1000005#2")[0], True)
 check("another site is refused", "Only files on eftasurv.int" in run("get", "https://example.org/cms/sites/x.pdf")[1], True)
 check("a case number", "case 90001" in run("get", "90001")[1], True)
+
+check("several documents, one missing", [x in run("grep", "1000001,999999,1000002", "aid")[0] for x in ("=== 1000001", "NOT SEARCHED: 999999", "=== 1000002")], [True] * 3)
+check("a comma list keeps the phrase", run("grep", "1000001", "ESA finds")[0].count("1 occurrence of 'ESA finds'"), 1)
+
+print("numbers and headings in the text")
+body = "word " * 40
+text = ("I. FACTS\n1. Procedure\n(1) " + body + "\nsuch as:\n4) Land fee\n5) Zoning fee\n(2) " + body + "end.\n5.5 Selectivity and competitive\ndistortions\n(3) " + body
+        + "\n\n2. Assessment\n2.1.2 Selectivity\n(4) The measure is selective. " + body + "\n\f")
+check("a paragraph begins at its bracket", [text[p:p + 3] for _, p in esa.pt.paragraphs(text)], ["(1)", "(2)", "(3)", "(4)"])
+check("headings, not list items", [h for _, h in esa.pt.headings(text, 0, len(text), esa.pt.paragraphs(text))],
+      ["I. FACTS", "1. Procedure", "5.5 Selectivity and competitive distortions", "2. Assessment", "2.1.2 Selectivity"])
+check("no bracket left behind", esa.pt.para_text(text, 1, 2).count("(\n"), 0)
+check("the heading of a passage", "[under: 2.1.2 Selectivity] para. 4" in esa.pt.excerpts(text, "selective", heads=True)[1][0], True)
+letter = "".join(f"{n}. Please explain this\n" + "word " * 300 + "\n" for n in range(1, 6)) + "\f"
+check("questions are not paragraphs", (esa.pt.paragraphs(letter), "numbers 1-5" in esa.other_numbers(letter)), ([], True))
+
+print("news")
+out, _ = run("news", "reasoned opinion")
+check("a list", ("widgets" in out, "/updates/old" in out), (True, True))
+check("one hit shows the text", "ESA has delivered a **reasoned opinion**." in run("news", "reasoned opinion", "--since", "2025")[0], True)
+check("a link", "PR(25)1" in run("news", "https://www.eftasurv.int/newsroom/updates/widgets")[0], True)
+check("nothing asked", "Give a word" in run("news")[1], True)
 
 print("acts")
 check("95/46 is not 95/467", "0 acts" in run("acts", "95/46")[0], True)
