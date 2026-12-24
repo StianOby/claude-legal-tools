@@ -206,14 +206,22 @@ appendix after the last opinion counts as part of it, and a PDF-only text
 cannot be split.
 
 Cite a separate opinion as such: *Strand Lobben and Others v. Norway* [GC],
-no. 37283/13, 10 September 2019, concurring opinion of Judge Ranzoni, § 10.
+no. 37283/13, 10 September 2019, concurring opinion of Judge Ranzoni, § 10. When the same judges signed more than
+one, add the subject from the heading: joint dissenting opinion of Judges
+Koskelo and Nordén on the question of the first applicant's right to represent
+the second applicant, § 10.
 
 Some opinions have no paragraph numbers, or only numbers that may belong to a
 list, a quotation or a section; a `note` in the output says so. Never count
 paragraphs yourself or give a "§" the text does not have: name the section
 heading the passage stands under, if there is one ("dissenting opinion of Judge Pinto de Albuquerque, under
 'Conclusion'"), and, if a closer pinpoint is needed, the page of HUDOC's PDF,
-said to be that (it is not the page of the printed Reports).
+said to be that (it is not the page of the printed Reports). Give the page
+number printed on the page, which can differ from the sheet number in the file;
+only if none is printed, give the sheet number and say so. To find the page,
+`fetch <ref> --format pdf`, run `pdftotext -layout -f <n> -l <n> <file> -` for one
+sheet at a time and search for one or two distinctive words: a longer phrase can
+break across lines.
 
 ### The user wants the PDF
 
@@ -531,7 +539,9 @@ no. 161; `Reports 1996-II` is *Reports of Judgments and Decisions* 1996-II;
 `Reports of Judgments and Decisions 2003-VIII` is what the Court cites as ECHR
 2003-VIII ("(extracts)" stays). It is the reference of that one document: a
 decision, a judgment on the merits and one on just satisfaction in the same case
-each have their own. French rows have `Recueil des arrêts et décisions 2018`. An empty
+each have their own. French rows have the French
+form: `Recueil des arrêts et décisions 2012 (extraits)` is cited as ECHR 2012
+(extracts) in English and CEDH 2012 (extraits) in French. An empty
 field does not by itself show that a cited reference is wrong: it is normal for
 judgments that were not reported. The last document with a reference is from
 20 March 2018 (checked 2026-12-24), so later judgments are cited by date; a
