@@ -46,17 +46,19 @@ Run everything as `python3 {SKILL_DIR}/scripts/hudoc_exec.py <command>` in `Bash
 | "Para. 3 of CM/Del/Dec(2025)1537/H46-24" | `para "CM/Del/Dec(2025)1537/H46-24" 3` |
 | "Where does the action report discuss contact rights?" | `grep "DH-DD(2025)726-rev" contact rights`, then `page` |
 | "How have other States dealt with prisoners' voting?" | `cases voting prisoners`, `docs "right to vote" prisoners --type report` |
-| "Leading cases on hate speech under enhanced supervision" | `cases --theme "hate speech" --supervision enhanced --type leading` |
+| "Leading cases on hate speech under enhanced supervision" | Both `cases --theme "hate speech" --supervision enhanced --type leading` and the same with the words `"hate speech"` instead of `--theme`; then read the records (see "Finding cases on a subject") |
 | The user has the PDF | `get --file plan.pdf`, `page --file plan.pdf 4-6` |
 
 ## Commands
 
 - **`case <application number | name | 004-54045>`** `[--group] [--limit N]`: status, group, and
-  the whole file in date order. For a repetitive case, the leading case's documents are included.
+  the whole file in date order. For a closed case it names the resolution that closed it. For a
+  repetitive case, the leading case's documents are included; `--limit 5` keeps that list short.
   `--group` adds what is filed only under other cases in the group.
 - **`cases [words]`** `[--state S] [--pending | --closed] [--supervision enhanced|standard|new]
   [--type leading|repetitive|friendly-settlement] [--theme T] [--since Y] [--until Y]`: case
-  records, newest judgment first. Dates are when the judgment became final.
+  records, newest judgment first. Dates are when the judgment became final. All dates are given as
+  `2025` or `2025-10-01`.
 - **`docs [words]`** `[--type T] [--state S] [--appno N] [--meeting N] [--theme T] [--since Y]
   [--until Y] [--title] [--lang fre]`: full-text search in the documents, newest first. Each
   argument is a word or a phrase and all must be there: `docs "child welfare" adoption`.
@@ -67,10 +69,19 @@ Run everything as `python3 {SKILL_DIR}/scripts/hudoc_exec.py <command>` in `Bash
 - **`para <doc> <3 | 3-5 | 3,5>`**, **`page <doc> <4-6>`** (PDFs, counted as in the PDF),
   **`grep <doc>[,<doc>...] <phrase>`**.
 - `codes themes|states|violations|meetings [word]`: the site's lists, meetings with dates.
-- `--refresh` asks the site again; answers are otherwise kept six hours.
+- `--refresh` asks the site again; answers are otherwise kept six hours. `--version` prints the
+  skill's version.
 
 Types for `docs`: `plan`, `report`, `communication` (all senders), `applicant`, `government`,
 `ngo`, `nhri`, `igo`, `unhcr`, `decision`, `notes`, `memorandum`, `information`, `resolution`.
+
+## Finding cases on a subject
+
+The site's themes are broad: one of them is "Hate speech, defamation", so most of its cases are about
+defamation or the press. Cases on hate speech can also be filed under discrimination or freedom of
+assembly only. Word search in the records misses less but finds more that is irrelevant, because
+records in a group share text. So run both, read the records (`get`), and tell the user which cases
+you left out and why. Never present the hits of one search as the full list.
 
 ## Status: what to check before you state it
 
@@ -78,6 +89,8 @@ Types for `docs`: `plan`, `report`, `communication` (all senders), `applicant`, 
   pending. `case` warns about this: tell the user, and look at the pending case.
 - **Most of a group's documents are filed under the leading case.** `docs --appno` with a repetitive
   case's number therefore finds little. Use `case`.
+- **`NO CLOSING RESOLUTION LISTED`**: tell the user. The case's own record can promise a final
+  resolution that the database does not have. Do not infer one from the group.
 - Closed means that the Committee has ended its supervision, as set out in a resolution
   (CM/ResDH). An *interim* resolution does not close a case: it is a strong form of pressure.
   Closing is not a finding by the Court, and does not rule out new violations of the same kind.
@@ -96,7 +109,11 @@ Every document has a tag. Attribute accordingly:
   state the Committee's position. The wording is graded ("noted with interest", "urged", "deeply
   regretted"): quote it, do not paraphrase it into something stronger or weaker.
 - **The Secretariat**: Notes on the Agenda, H/Exec memoranda, case records. Its analysis prepares
-  the Committee's decision and does not bind it.
+  the Committee's decision and does not bind it. **These texts also report what the authorities,
+  applicants and NGOs have said.** In Notes, only the part headed "Analysis by the Secretariat" is its
+  own assessment. Elsewhere, look for who is speaking ("the authorities indicated") and name them.
+  A memorandum can cover one kind of measure only: read its introduction before you say that it is
+  silent on something.
 - **THE STATE'S VIEW**: action plans and reports. "The Government considers that no further measures
   are needed" is not the Committee's view.
 - **THE APPLICANT'S / NGO'S / NHRI'S VIEW**: submissions under Rule 9, published at the sender's
@@ -119,15 +136,18 @@ Belgium, Italy, Switzerland and Luxembourg. `--lang fre` gives the French versio
 2. **Decisions**: CM/Del/Dec(2025)1537/H46-24 (17 September 2025), para. 2. Each numbered paragraph
    continues "The Deputies".
 3. **Action plans, reports, communications**: DH-DD(2025)726-rev, Revised action report by Norway
-   (21 July 2025), p. 13. Say whether a page number is the PDF's or the printed one. The database's
-   date is when it was published; the document's own date is in its title.
-4. **Notes and memoranda** mostly have no paragraph numbers: cite the heading.
-5. `No numbered paragraphs`: never write "para." The numbers in such a document are of sections or a
+   (21 July 2025), p. 13. Say whether a page number is the PDF's or the printed one. Headings that
+   `grep` shows for a PDF are only the main ones: open the page to find the subsection.
+4. **Dates.** The lists show the document's own date where its title gives it; for decisions and
+   Notes that is the last day of the meeting. `(database date)` can be some days off: before you cite
+   such a date, take it from the document's first lines (`get`).
+5. **Notes and memoranda** mostly have no paragraph numbers: cite the heading.
+6. `No numbered paragraphs`: never write "para." The numbers in such a document are of sections or a
    list.
-6. PDF text keeps the PDF's lines and has no italics. Join lines, and drop a hyphen that only
+7. PDF text keeps the PDF's lines and has no italics. Join lines, and drop a hyphen that only
    divides a word. In text from Word documents, `*…*` is italics, `[fn N]` a footnote, and ` | `
    divides a table's cells.
-7. `SCAN WITHOUT TEXT` or `PAGES WITHOUT TEXT`: render those pages (`pdftoppm`) and read them as
+8. `SCAN WITHOUT TEXT` or `PAGES WITHOUT TEXT`: render those pages (`pdftoppm`) and read them as
    images, or give the user the link. Annexes are often scans.
 
 **Resolutions** are listed here, but their text is in HUDOC: use the `hudoc` skill with the number

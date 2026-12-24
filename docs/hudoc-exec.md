@@ -1,8 +1,8 @@
 # hudoc-exec: probe findings (issue #88)
 
 Built 2026-12-24 (0.1.0). All probes ran from a home connection with the honest
-User-Agent; none was challenged. **Not yet tested: the Cowork cloud sandbox.**
-If it is challenged there, a browser fallback has to be considered. The word
+User-Agent; none was challenged. The Cowork cloud sandbox was not challenged
+either (maintainer's Desktop test, 2026-12-24), so there is no browser fallback. The word
 counts below come from Xpdf 4.06; the skill itself was tested with poppler 24.02.
 
 The query form comes from [echr-py](https://github.com/niccoloridi/echr-py)
@@ -67,6 +67,20 @@ Decided by `execcontentstoretype`:
   report of 2026-12-11. A leading case's status is not the group's.
 - **Use `=`, not `:`,** for codes and numbers: `execappno:"1/10"` gives 729
   rows, `execappno="1/10"` 5. The same as in `hudoc`.
+- **Themes are the exception.** `execthemedomain` is the only list stored with
+  `"; "` between the values, and the site treats it as one string: `="39"`
+  misses "39; 76", and `:"5"` finds "45". So `--theme` asks with `:` and
+  compares the codes itself (`by_theme`). `exectype`, `execclassindicator` and
+  `execappno` use `";"`, and `=` works on them.
+- **Friendly settlements have two codes,** `FS` and `FSU` (with undertakings).
+- **`execpublisheddate` is not the document's date.** Decisions and Notes bear
+  the date of the meeting's last day (88 of 90 sampled; two Notes were a day later), while the database can
+  be a day or more earlier. Of some 9,000 plans, reports and communications, 277 were
+  published more than 30 days after the date in their title (median 3-7 days).
+  `own_date` reads the title. Sorting and `--since` in `docs` still use the database's.
+- **A closed case may have no resolution.** *A.L. and Others v. Norway*
+  (45889/18) is closed, its record refers to a final resolution, and none is
+  listed (2026-12-24); 4 of 47 closed Norwegian cases are like that. `case` says so.
 - **Two languages:** pair rows on `execidentifier` without its final `E`/`F`
   (`-ENG`/`-FRE` for memoranda; strip trailing spaces). Case records have
   consecutive numbers instead (004-54045/004-54046): pair on `execappno`.

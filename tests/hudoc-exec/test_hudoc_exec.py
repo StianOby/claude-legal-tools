@@ -91,10 +91,14 @@ ROWS = [
     {"execidentifier": "001-7", "execresolutionnumber": "CM/ResDH(2011)293;", "execdocumenttypecollection": "EXECUTION;res;all",
      "exectitle": "THIRD", "execappno": "901/10", "execpublisheddate": "2011-03-03T00:00:00", "execlanguage": "ENG", "contentsitename": "ECHR"},
 ]
+ROWS[0]["execthemedomain"], ROWS[4]["execthemedomain"], ROWS[5]["execthemedomain"] = "8; 31", "38", "8"
+ROWS[2].update(execshortstatusexecution="2", execapstatus="2")
+ROWS[5]["exectype"] = "L;R"
 CODES = [("Country Codes", "NOR", "Norway"), ("Country Codes", "ISL", "Iceland"), ("Country Codes", "GBR", "United Kingdom"),
          ("Supervision", "STAND", "Standard Procedure"), ("Supervision", "CLOSED", "Closed"), ("Type", "L", "Leading"),
          ("Type", "R", "Repetitive"), ("ThemeDomain", "31", "Inter-State"), ("ThemeDomain", "38", "Family life: care"),
-         ("Language Codes", "ENG", "English"), ("Language Codes", "FRE", "French")]
+         ("ThemeDomain", "8", "Enforcement"), ("ShortStatusExecution", "2", "Action plan/report awaited"),
+         ("APStatus", "2", "Action Plan/Report Received"), ("Language Codes", "ENG", "English"), ("Language Codes", "FRE", "French")]
 DECISION = ("<style>.a { font-weight:bold } .i { font-style:italic }</style><table><tr><td><p>Decisions</p></td><td><p>CM/Del</p></td></tr></table>"
             "<p>The Deputies</p><p><span class=\"i\">As regards individual measures</span></p><p>1.&#xa0;noted <i>Aland</i>;</p>"
             "<p><span class=\"i\">As regards general measures</span></p><p>2. urged the authorities;</p><p>3. decided to close.</p>")
@@ -107,7 +111,7 @@ def fits(r, clause):
         field, op, value = m.group(1), m.group(2), m.group(3)
         have = str(r.get(field) or "")
         if op == "=":
-            return str(value in have.split(";") or value == have)
+            return str(value in have.split(";"))  # "8; 31" is one value, as on the site
         if op == ":":
             return str(value.lower() in have.lower())
         return str(have >= value if op == ">=" else have <= value)
@@ -148,8 +152,9 @@ check("one case, though it has an English and a French record", "ALAND AND OTHER
 check("closed", "Status: CLOSED" in out)
 check("a pending case in a closed group is flagged", "pending: BELAND v. Norway (200/20), standard procedure" in out and "THE GROUP STILL HAS PENDING CASES" in out)
 check("the file has each document once", "The file: 6 documents" in out)
-check("in date order", [out.index(x) for x in ("DH-DD(2021)10", "DH-DD(2022)20-rev", "HEXEC(2022)5", "CM/Del/Dec(2022)", "CM/ResDH(2023)7")]
-      == sorted(out.index(x) for x in ("DH-DD(2021)10", "DH-DD(2022)20-rev", "HEXEC(2022)5", "CM/Del/Dec(2022)", "CM/ResDH(2023)7")))
+body = out.split("The file:")[1]
+check("in date order", [body.index(x) for x in ("DH-DD(2021)10", "DH-DD(2022)20-rev", "HEXEC(2022)5", "CM/Del/Dec(2022)", "CM/ResDH(2023)7")]
+      == sorted(body.index(x) for x in ("DH-DD(2021)10", "DH-DD(2022)20-rev", "HEXEC(2022)5", "CM/Del/Dec(2022)", "CM/ResDH(2023)7")))
 check("a document only in French is kept and marked", "THE NGO'S VIEW | in French" in out)
 check("whose text", "Action plan | THE STATE'S VIEW" in out and "Decision | THE COMMITTEE OF MINISTERS" in out)
 check("a resolution points to hudoc", "text with the hudoc skill: 001-9" in out)
@@ -187,6 +192,39 @@ run("docs", "--type", "plan", "--since", "2024", "--until", "2025-06-30")
 check("period", 'execpublisheddate>="2024-01-01T00:00:00.0Z") AND (execpublisheddate<="2025-06-30T23:59:59.0Z"' in asked[-1]["query"])
 check("bad date", "Give a date as" in run("docs", "--since", "June")[1])
 
+out, _ = run("cases", "--theme", "enforcement")
+check("a theme among several, and 8 is not 38", "2 cases" in out and "ALAND" in out and "no. 2" in out and "CELAND" not in out)
+check("... with a warning about themes", "themes are broad" in out)
+check("the limit still gives the full number", "2 cases, the 1 newest" in run("cases", "--theme", "enforcement", "--limit", "1")[0])
+check("leading and repetitive explained", '"Leading, Repetitive"' in run("cases", "--type", "leading", "--state", "NO")[0])
+run("cases", "--type", "friendly-settlement")
+check("friendly settlements with undertakings too", 'exectype="FS" OR exectype="FSU"' in asked[-1]["query"])
+
+print("closing resolution, dates")
+out, _ = run("case", "100/10")
+check("what closed the case", "Closed by: CM/ResDH(2023)7 (2023-03-03; text with the hudoc skill: 001-9)" in out)
+check("violations missing are not passed over", "Violations found (Articles): not given in this record" in out)
+out, _ = run("case", "1200/20")
+check("closed without a resolution", "NO CLOSING RESOLUTION LISTED" in out and "Closed by" not in out)
+out, _ = run("case", "200/20")
+check("pending: neither line", "RESOLUTION LISTED" not in out and "Closed by" not in out)
+check("awaited and received explained", "do not contradict each other" in out)
+
+
+def when(coll, title, db):
+    return h.dated(paper("X", "X", coll, title, "1/10", db))
+
+
+check("a letter's own date, and the late one", when("nhri;obs", "1500th meeting (September 2026) (DH) - Communication (24/06/2026) in the case", "2026-09-17"),
+      "2026-06-24 (in the database: 2026-09-17)")
+check("a few days are not worth telling", when("acp", "Action Plan (05/01/2026)", "2026-01-12"), "2026-01-05")
+check("a reply: its date, not that of the letter", when("obs", "Reply (07/12/2026) following a communication (22/10/2026)", "2026-12-08"), "2026-12-07")
+check("a decision: the meeting's last day", when("CMDEC", "1443rd meeting (DH) (20-22 September 2022) - H46-18", "2022-09-21"), "2022-09-22")
+check("... in French", when("CMDEC", "1537e réunion (15-17 septembre 2025) (DH)", "2025-09-17"), "2025-09-17")
+check("... without the days", when("CMDEC", "1483rd meeting (December 2023) (DH)", "2023-12-06"), "2023-12-06 (database date)")
+check("a slip in the title", when("acp", "Action Plan (220/01/2026)", "2026-01-22"), "2026-01-22 (database date)")
+check("a date after publication", when("acp", "Action Plan (05/01/2027)", "2026-01-12"), "2026-01-12 (database date)")
+
 print("documents")
 out, _ = run("get", "CM/Del/Dec(2022)1500/H46-1")
 check("a decision is printed", "Whose text: THE COMMITTEE OF MINISTERS" in out and "2. urged the authorities;" in out and "Numbered paragraphs: 1-3" in out)
@@ -220,6 +258,9 @@ print("paragraph numbers in PDFs")
 listing = "\f".join(["words " * 900] * 4) + "\n\n" + "\n".join(f"{n}. Annex {n}" for n in range(1, 9)) + "\f"
 check("a list of annexes at the end is not paragraphs", h.dense(listing), [])
 check("numbered paragraphs", len(h.dense(PLAN)), 12)
+
+toc = "[under: X] PDF page 4: ...Contact rights ................ 14 Research .............. 15..."
+check("a table of contents is known by its dots", bool(h.CONTENTS.search(toc)) and not h.CONTENTS.search("the parents ... had 14 visits ... and 3"))
 
 print("html")
 t = html_to_text('<p>a <span class="hasVerticalAlignSuper" style="vertical-align:super">2</span></p><table><tr><td><p>Case</p></td><td><p>Date</p><p>final</p></td></tr>'

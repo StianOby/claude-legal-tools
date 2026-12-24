@@ -25,6 +25,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -33,7 +34,7 @@ from coe_html import html_to_text  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 SITE = "https://hudoc.exec.coe.int"
-USER_AGENT = "hudoc-exec-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "hudoc-exec-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
 RANKING = "44444444-b0a6-44c9-bb6b-5886b928f985"
 # What the site itself searches: its own records, and the Committee's
 # resolutions, which are kept in HUDOC
@@ -43,6 +44,8 @@ CODES_TTL = 30 * 86400
 GAP = 0.3             # seconds between requests
 PAGE = 500            # rows asked for at a time
 MAX_ROWS = 3000       # rows read for one question
+MAX_THEME = 10000     # ... with --theme, which is sorted out here
+LATE = 30             # days between a document and its database date worth telling
 WORDS_PER_NUMBER = 400  # more than this between two numbers: not paragraphs
 SHORT = 1500          # words; a case record or decision up to this is printed whole
 
@@ -59,7 +62,7 @@ TYPES = {"plan": "acp", "report": "acr", "communication": "obs", "applicant": "a
 # Sent in by others, mostly in one language only. The rest is in English and French.
 ONE_LANGUAGE = ("acp", "acr", "obs")
 SUPERVISION = {"enhanced": "ENHA", "standard": "STAND", "new": "NEW"}
-CASE_TYPES = {"leading": "L", "repetitive": "R", "friendly-settlement": "FS"}
+CASE_TYPES = {"leading": ("L",), "repetitive": ("R",), "friendly-settlement": ("FS", "FSU")}  # FSU: with undertakings
 
 # (what it is, whose text it is), the most precise collection first
 KINDS = [
@@ -216,6 +219,40 @@ def day(r: dict, k: str = "execpublisheddate") -> str:
     return d if re.fullmatch(r"\d{4}-\d\d-\d\d", d) and d > "0001-01-01" else "undated"
 
 
+MONTHS = {m: i % 12 + 1 for i, m in enumerate(
+    "january february march april may june july august september october november december "
+    "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split())}
+_MEETING = re.compile(r"(?i)\b\d{1,2}\s*[-–]\s*(\d{1,2})\s+(" + "|".join(MONTHS) + r")\s+(\d{4})")
+
+
+def own_date(r: dict) -> str:
+    """The date the document itself bears, as far as the title tells, else "".
+    The database's date is often some days off, and at times months."""
+    title, k, db = val(r, "exectitle"), kind(r)[0], day(r)
+    d = None
+    if k in ("CMDEC", "CMNOT"):  # both bear the date of the meeting's last day
+        if m := _MEETING.search(title):
+            d = (int(m.group(3)), MONTHS[m.group(2).lower()], int(m.group(1)))
+    elif k not in ("CEC", "res", "HEXEC", "CMINF"):  # the first one: a reply also gives the date of what it answers
+        if m := re.search(r"\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b", title):
+            d = (int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    try:
+        own = date(*d).isoformat() if d else ""
+    except ValueError:
+        return ""
+    # later than its publication: a slip in the title (a meeting may end after it)
+    return "" if own > db != "undated" and k not in ("CMDEC", "CMNOT") else own
+
+
+def dated(r: dict) -> str:
+    """The date to show, marked where it is only the database's."""
+    own, db = own_date(r), day(r)
+    if not own:
+        return db if kind(r)[0] in ("CEC", "res") or db == "undated" else f"{db} (database date)"
+    late = db != "undated" and abs((date.fromisoformat(db) - date.fromisoformat(own)).days) > LATE
+    return own + (f" (in the database: {db})" if late else "")
+
+
 INTERIM = re.compile(r"(?i)\s*\((?:interim resolution|r[eé]solution int[eé]rimaire)\)\s*")
 
 
@@ -300,6 +337,21 @@ def state_code(s: str) -> str:
     return hit[0]
 
 
+def themes(r: dict) -> set[str]:
+    return set(listed(r, "execthemedomain"))
+
+
+def by_theme(clause: str, codes_: list[str], sort: str, limit: int) -> tuple[list[dict], int]:
+    """query() for a theme. The site keeps "39; 76" as one value, so `=` misses
+    every record with more than one theme, and `:` finds 5 in 45: ask with `:`
+    and compare here."""
+    rows, total = query(clause + " AND (" + " OR ".join(f"execthemedomain:{quoted(c)}" for c in codes_) + ")", sort, MAX_THEME)
+    if total > len(rows):
+        note(f"INCOMPLETE: only {len(rows)} of {total} candidates were read. Add a filter, such as --state or --since.")
+    rows = [r for r in rows if themes(r) & set(codes_)]
+    return rows[:limit], len(rows)
+
+
 def theme_codes(s: str) -> list[str]:
     hit = [c for c, name in codes("ThemeDomain").items() if norm(s) in norm(name)]
     if not hit:
@@ -371,7 +423,7 @@ def doc_line(r: dict, own: list[str] | None = None) -> str:
     where = ""
     if own is not None and not set(own) & set(listed(r, "execappno")):
         where = f" | filed under {', '.join(listed(r, 'execappno')[:3])}"
-    return (f"  {day(r)} | {what} | {whose}{lang}{where}\n    {val(r, 'exectitle')}\n    doc {ref_of(r)}"
+    return (f"  {dated(r)} | {what} | {whose}{lang}{where}\n    {val(r, 'exectitle')}\n    doc {ref_of(r)}"
             + (f" | text with the hudoc skill: {val(r, 'execidentifier')}" if kind(r)[0] == "res" else ""))
 
 
@@ -423,7 +475,7 @@ def cmd_case(a: argparse.Namespace) -> None:
             ("Type", ", ".join(codes("Type").get(x, x) for x in listed(r, "exectype"))),
             ("Indicator", ", ".join(codes("Class Indicator").get(x, x) for x in listed(r, "execclassindicator"))),
             ("Theme", "; ".join(codes("ThemeDomain").get(x, x) for x in listed(r, "execthemedomain"))),
-            ("Violations found (Articles)", val(r, "execviolationsfromechr").replace(";", ", ")),
+            ("Violations found (Articles)", val(r, "execviolationsfromechr").replace(";", ", ") or "not given in this record; see the judgment"),
             ("About", val(r, "execshortdesc"))):
         if text:
             print(f"{label}: {text}")
@@ -433,6 +485,15 @@ def cmd_case(a: argparse.Namespace) -> None:
                                    ("Just satisfaction", "PaymentStatus", "execpaymentstatus")):
             if val(r, field):
                 print(f"{label}: {codes(name).get(val(r, field), val(r, field))}")
+        if val(r, "execapstatus") == "2" and "awaited" in codes("ShortStatusExecution").get(val(r, "execshortstatusexecution"), ""):
+            print("  (Stage and plan do not contradict each other: one has been received, and another, such as an updated one, is awaited.)")
+    if status_line(r) == "CLOSED":
+        ends = [x for x in one_language(query(f"{collection('res')} AND {is_('execappno', *own)}")[0], lang) if not kind(x)[1].startswith("INTERIM")]
+        if ends:
+            print("Closed by: " + "; ".join(f"{ref_of(x)} ({day(x)}; text with the hudoc skill: {val(x, 'execidentifier')})" for x in ends))
+        else:
+            print(f"NO CLOSING RESOLUTION LISTED: HUDOC-EXEC marks the case as closed, but has no final resolution under {', '.join(own)}. Tell "
+                  "the user. The resolution may be missing or filed otherwise: do not name another case's resolution as the one that closed it.")
     print(f"Record: {val(r, 'execidentifier')} (`get {val(r, 'execidentifier')}` gives the Secretariat's account of the status)\nURL: {url_of(r)}")
 
     if follows:
@@ -452,7 +513,7 @@ def cmd_case(a: argparse.Namespace) -> None:
     if a.group:
         appnos += [x for m in group for x in listed(m, "execappno")]
     appnos = list(dict.fromkeys(appnos))
-    docs = sorted(one_language(file_of(appnos), lang), key=lambda x: (day(x) != "undated", day(x), val(x, "execidentifier")))
+    docs = sorted(one_language(file_of(appnos), lang), key=lambda x: (day(x) != "undated", own_date(x) or day(x), val(x, "execidentifier")))
     limit = a.limit or 60
     print(f"\nThe file: {len(docs)} document{'s' * (len(docs) != 1)}, oldest first"
           + (f"; the {limit} newest are shown (--limit)" if len(docs) > limit else "") + "\n")
@@ -489,22 +550,28 @@ def cmd_cases(a: argparse.Namespace) -> None:
     if a.supervision:
         c.append(is_("execsupervision", SUPERVISION[a.supervision]))
     if a.type:
-        c.append(is_("exectype", CASE_TYPES[a.type]))
-    if a.theme:
-        c.append(is_("execthemedomain", *theme_codes(a.theme)))
+        c.append(is_("exectype", *CASE_TYPES[a.type]))
     c += period("execfinaljudgmentdate", a.since, a.until)
-    if len(c) == 2:
+    if len(c) == 2 and not a.theme:
         raise SystemExit("Give --state, words, or another filter.")
     limit = a.limit or 40
-    rows, total = query(" AND ".join(c), "execfinaljudgmentdate Descending", max(limit, 1))
+    if a.theme:
+        rows, total = by_theme(" AND ".join(c), theme_codes(a.theme), "execfinaljudgmentdate Descending", limit)
+    else:
+        rows, total = query(" AND ".join(c), "execfinaljudgmentdate Descending", max(limit, 1))
     print(f"HUDOC-EXEC, case records: {total} case{'s' * (total != 1)}" + (f", the {len(rows)} newest judgments shown (--limit)" if total > len(rows) else "") + "\n")
     for r in rows:
         print(case_lines(r))
     print()
     if a.words:
         note("the words are looked for in the case record (its title, description and status), not in the documents: `docs` searches those.")
+    if a.theme:
+        note("themes are broad, and each case has only those the Secretariat chose. For a narrower subject, also search by words "
+             "(`cases \"hate speech\"`), and read the records before you call a case one of that kind.")
+    if any({"L", "R"} <= set(listed(r, "exectype")) for r in rows):
+        note('"Leading, Repetitive": the record is classified as both, so --type leading and --type repetitive both find it.')
     if total:
-        note(f"read on {time.strftime('%Y-%m-%d')}. One judgment is one case here, repetitive cases included; --type leading counts the leading ones.")
+        note(f"read on {time.strftime('%Y-%m-%d')}. One judgment is one case here, repetitive cases included; --type leading leaves out those that are only repetitive.")
     else:
         note("no hit: drop a filter, or try another word.")
 
@@ -517,10 +584,8 @@ def cmd_docs(a: argparse.Namespace) -> None:
         c.append(is_("execstate", state_code(a.state)))
     if a.meeting:
         c.append(is_("execcmmeetingnumber", a.meeting))
-    if a.theme:
-        c.append(is_("execthemedomain", *theme_codes(a.theme)))
     c += period("execpublisheddate", a.since, a.until)
-    if not c and not a.type:
+    if not c and not a.type and not a.theme:
         raise SystemExit("Give words, or a filter such as --state, --type or --meeting.")
     c.append(collection(TYPES[a.type]) if a.type else collection(*dict.fromkeys(("acp", "acr", "obs", "CMDEC", "CMNOT", "HEXEC", "CMINF", "res"))))
     if a.lang:
@@ -529,12 +594,17 @@ def cmd_docs(a: argparse.Namespace) -> None:
         # English, and what exists only in French among the documents sent in
         c.append(f"({is_('execlanguage', 'ENG')} OR ({collection(*ONE_LANGUAGE)} AND {is_('execlanguage', 'FRE')}))")
     limit = a.limit or 25
-    rows, total = query(" AND ".join(c), "execpublisheddate Descending", max(limit, 1))
+    if a.theme:
+        rows, total = by_theme(" AND ".join(c), theme_codes(a.theme), "execpublisheddate Descending", limit)
+    else:
+        rows, total = query(" AND ".join(c), "execpublisheddate Descending", max(limit, 1))
     found = one_language(rows, a.lang or "ENG")
     print(f"HUDOC-EXEC, documents: {total} hit{'s' * (total != 1)}" + (f", the {len(rows)} newest shown (--limit)" if total > len(rows) else "")
           + (f"; {len(rows) - len(found)} of these are the French version of another hit, left out" if len(found) < len(rows) else "") + "\n")
     show_docs(found, limit)
     print()
+    if total > 1 or a.since or a.until:
+        note("sorted, and filtered by --since and --until, on the database's date; the date shown is the document's own where its title gives it.")
     if a.words and not a.title:
         note("the documents' text was searched, each argument as a word or phrase. Where the words stand: `grep <doc> <phrase>`.")
     if a.meeting and not a.type:
@@ -641,7 +711,7 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[dict, Path, str]:
             raise SystemExit("Give the document, or --file with a PDF.")
         r = resolve(ref, a.lang)
         code, what, whose = kind(r)
-        print(f"{val(r, 'exectitle')}\n{what} | {day(r)} | {ref_of(r)} | {codes('Language Codes').get(val(r, 'execlanguage'), val(r, 'execlanguage'))}\n"
+        print(f"{val(r, 'exectitle')}\n{what} | {dated(r)} | {ref_of(r)} | {codes('Language Codes').get(val(r, 'execlanguage'), val(r, 'execlanguage'))}\n"
               f"URL: {url_of(r)}\nWhose text: {whose}")
         if code == "res":
             raise SystemExit(f"The text of resolutions is in HUDOC, not here: use the hudoc skill with {val(r, 'execidentifier')}, or give "
@@ -781,6 +851,9 @@ def cmd_page(a: argparse.Namespace) -> None:
             print(f"\n[PDF page {n}{f', printed page {p}' if p else ''}]\n{pages[n - 1].strip()}")
 
 
+CONTENTS = re.compile(r"\.{6,}\s*\d+\s.*\.{6,}")  # dotted lines to page numbers
+
+
 def cmd_grep(a: argparse.Namespace) -> None:
     phrase = " ".join(a.target if a.file else a.target[1:])
     if not norm(phrase):
@@ -810,6 +883,10 @@ def grep_one(a: argparse.Namespace, ref: str | None, phrase: str, limit: int) ->
         if pt.is_scan(text):
             raise SystemExit("A scan without text cannot be searched.")
         n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
+        body = [x for x in found if not CONTENTS.search(x)]
+        if body and len(body) < len(found):
+            print(f"\n[note] {len(found) - len(body)} passage(s) in the table of contents left out.")
+            found = body
         if not dense(text):  # numbers of sections or lists: do not offer them as paragraphs
             found = [re.sub(r"\b(?:para\. \d+[^,\]:]*|no paragraph number in the text|before the first numbered paragraph|"
                             r"after the last numbered paragraph[^,]*), (?=PDF page)", "", x, count=1) for x in found]
@@ -857,6 +934,7 @@ def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--refresh", action="store_true", help="ask the site again instead of using the cache")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], parents=[common])
+    ap.add_argument("--version", action="version", version=USER_AGENT.split(" ")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, help_):
