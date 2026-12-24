@@ -279,14 +279,14 @@ def search(user_agent: str, words: str, filters: dict, pages: int) -> dict:
     t, s = time.time(), Search(user_agent)
     try:
         total = s.run(words, filters)
-        took, hits = time.time() - t, s.rows()
+        hits = s.rows()
         for n in range(2, min(pages, (total + 9) // 10) + 1):
             time.sleep(0.5)
             s.turn_to(n)
             hits += s.rows()
         if total and not hits:
             raise BlazorError(f"{total} hits, but none could be read: the results page has changed")
-        return {"total": total, "details": s.details(), "hits": hits, "seconds": round(took, 1),
+        return {"total": total, "details": s.details(), "hits": hits, "seconds": round(time.time() - t, 1),
                 "requests": s.page.requests}
     finally:
         s.close()

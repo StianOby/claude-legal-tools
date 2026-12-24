@@ -110,7 +110,10 @@ def cmd_views(a) -> None:
     print(f"{r['total']} hits on juris.ohchr.org for: {r['details']}" + (" [from the cache]" if r["cached"] else
           f" [{r['seconds']} s, {r['requests']} requests]"))
     for i, h in enumerate(shown, 1):
-        print(f"[{i}] {h['author']} v. {h['state']} | {h['committee']} {h['communication']} | {h['date']} | {h['type']}"
+        # The site lists every state involved (also the one of return), the respondent unmarked.
+        several = "," in h["state"]
+        who = f"{h['author']} | states: {h['state'].replace(',', ', ')}" if several else f"{h['author']} v. {h['state']}"
+        print(f"[{i}] {who} | {h['committee']} {h['communication']} | {h['date']} | {h['type']}"
               + "".join(f" | {k}: {h[k]}" for k in ("issues", "articles")
                         if h[k] and not h[k].startswith("List of")))
         if a.links:
@@ -118,6 +121,8 @@ def cmd_views(a) -> None:
     if len(shown) < r["total"]:
         print(f"[note] The first {len(shown)} of {r['total']}. Narrow the search before reading on (--issue, --article, "
               f"--committee, --state, --since), or --pages N (at most {MAX_PAGES}).")
+    if any("," in h["state"] for h in shown):
+        print("[note] Several states: not all are respondents. The case page and the decision say who is.")
     if words:
         print("[note] Full text: every word occurs somewhere in the document, not necessarily together.")
     if a.issue or a.article:

@@ -14,6 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "un-doc" / "skills" / "un-doc" / "scripts"))
 import blazor  # noqa: E402
+import columns  # noqa: E402
 import juris  # noqa: E402
 import un_doc  # noqa: E402
 
@@ -312,6 +313,13 @@ class Views(unittest.TestCase):
             self.run_views("torture", "--pages", "2")
             self.assertEqual(m.call_count, 2)
 
+    def test_several_states_are_not_all_respondents(self):
+        self.hit |= {"author": "Israil", "state": "China,Kazakhstan"}
+        with mock.patch.object(juris, "search", return_value=self.answer(1, 1)):
+            out = self.run_views("torture")
+        self.assertIn("Israil | states: China, Kazakhstan", out)
+        self.assertNotIn("v. China", out)
+
     def test_dates_and_type(self):
         with mock.patch.object(juris, "search", return_value=self.answer(1, 1)) as m:
             self.run_views("--committee", "ccpr", "--article", "7", "--since", "2015", "--until", "2019", "--type", "merits")
@@ -333,6 +341,74 @@ class Views(unittest.TestCase):
         with mock.patch.object(juris, "search", side_effect=blazor.BlazorError("changed")), \
                 self.assertRaisesRegex(SystemExit, "does not mean that there are no hits"):
             self.run_views("torture")
+
+
+def words(x, y, text, size=11.5):
+    """The words of a line; "^12" is raised, " | " a wide gap."""
+    out = []
+    for w in text.split():
+        if w == "|":
+            x += 12
+            continue
+        s, top, w = (0.75 * size, y - 1.2, w[1:]) if w.startswith("^") else (size, y, w)
+        end = x + 4.5 * len(w)
+        out.append(f'<word xMin="{x:.1f}" yMin="{top:.1f}" xMax="{end:.1f}" yMax="{top + s:.1f}">{w}</word>')
+        x = end + 3
+    return '<line xMin="0">' + "".join(out) + "</line>"
+
+
+def bbox(*pages):
+    return "".join(f'<page width="600.0" height="840.0">{"".join(p)}</page>' for p in pages)
+
+
+LEFT, RIGHT = 47, 310
+
+
+class Columns(unittest.TestCase):
+    def body(self, x, name, n=6, y=100):
+        return [words(x, y + 13 * i, f"{name}{i} aaaa bbbb cccc dddd eeee ffff") for i in range(n)]
+
+    def test_left_then_right_with_head_and_notes(self):
+        page = [words(280, 42, "Responsibility 69", 9.5), *self.body(RIGHT, "right"), *self.body(LEFT, "left"),
+                words(LEFT, 178, "was upon Brown”. ^295 It went"), words(RIGHT, 178, "see article 295 of inter-"),
+                words(LEFT + 8, 700, "^295 Robert Brown, p. 120.", 9.3)]
+        out = columns.from_bbox(bbox(page))
+        self.assertTrue(out.startswith("Responsibility 69\n\nleft0"))
+        self.assertLess(out.index("left5"), out.index("right0"))
+        self.assertIn("Brown”.[fn 295] It went", out)
+        self.assertIn("see article 295 of inter-", out)  # a number in the text is not a marker
+        self.assertTrue(out.endswith("\n\n[fn 295] Robert Brown, p. 120.\f"))
+
+    def test_a_marker_at_the_end_of_a_short_line(self):
+        out = columns.from_bbox(bbox([*self.body(LEFT, "l"), *self.body(RIGHT, "r"), words(LEFT, 178, "sibility. ^64")]))
+        self.assertIn("sibility.[fn 64]", out)
+
+    def test_lines_the_scan_joined(self):
+        joined = [words(LEFT, 100 + 13 * i, f"left{i} aaaa bbbb cccc dddd eeee ffff gggg hhhh i | right{i} aaaa bbbb cccc dddd") for i in range(8)]
+        out = columns.from_bbox(bbox(joined))
+        self.assertLess(out.index("left7"), out.index("right0"))
+
+    def test_a_title_across_both_columns(self):
+        page = [*self.body(LEFT, "l"), *self.body(RIGHT, "r"), words(150, 200, "A long title that runs across both of the columns here"),
+                *self.body(LEFT, "m", y=230), *self.body(RIGHT, "s", y=230)]
+        out = columns.from_bbox(bbox(page))
+        at = [out.index(x) for x in ("l0", "r0", "A long title", "m0", "s0")]
+        self.assertEqual(at, sorted(at))
+
+    def test_one_column(self):
+        page = [words(60, 100 + 13 * i, f"n{i} " + "word " * 18) for i in range(10)]
+        out = columns.from_bbox(bbox(page))
+        self.assertEqual([m for m in out.split() if m.startswith("n")], [f"n{i}" for i in range(10)])
+
+    def test_quotation_is_not_a_note_but_a_continued_note_is(self):
+        quote = [words(RIGHT, 640 + 11 * i, f"quoted{i} words in small type", 9.3) for i in range(3)]
+        out = columns.from_bbox(bbox([*self.body(LEFT, "l"), words(LEFT + 8, 700, "^6 Done.", 9.3), *self.body(RIGHT, "r"), *quote,
+                                      words(RIGHT + 8, 690, "^7 A note.", 9.3), words(RIGHT, 701, "Its end.", 9.3)]))
+        self.assertLess(out.index("quoted2"), out.index("[fn 6] Done."))
+        self.assertTrue(out.endswith("[fn 6] Done.\n[fn 7] A note.\nIts end.\f"))
+        note = words(LEFT + 8, 700, "^7 A note that is left unfinished in", 9.3)
+        page = [*self.body(LEFT, "l"), note, *self.body(RIGHT, "r"), words(RIGHT, 700, "the first column.", 9.3)]
+        self.assertTrue(columns.from_bbox(bbox(page)).endswith("[fn 7] A note that is left unfinished in\nthe first column.\f"))
 
 
 if __name__ == "__main__":
