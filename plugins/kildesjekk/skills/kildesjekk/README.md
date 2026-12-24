@@ -2,7 +2,8 @@
 
 A Claude skill that verifies every reference and quotation in an academic legal
 text against the original sources. The skill checks sources across Zotero,
-Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, EFTA Court, UNTC, ETS, Norges traktater, the
+Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents,
+the ILC, EFTA Court, UNTC, ETS, Norges traktater, the
 Council of the EU Treaties Office database, and Nasjonalbiblioteket, then
 produces an `.xlsx` worklist with per-reference status, severity-coded
 discrepancies, and a metadata sheet.
@@ -104,9 +105,11 @@ For the skill to work you need:
 | [`eu-agreements-treaties`](../eu-agreements-treaties/README.md) | EU-side status of agreements concluded by or with the EU (signature, ratification, entry into force, declarations) from the Council of the EU Treaties Office database |
 | [`icj`](../icj/README.md) | ICJ and PCIJ case law |
 | [`icsid`](../icsid/README.md) | Awards and decisions in investment arbitrations at ICSID |
+| [`ilc`](../ilc/README.md) | The International Law Commission: articles with commentaries, reports, Yearbooks |
 | [`itlos`](../itlos/README.md) | ITLOS case law |
 | [`pca`](../pca/README.md) | Awards in cases at the Permanent Court of Arbitration, such as UNCLOS Annex VII and investor-state arbitrations |
 | [`stortinget-historisk`](../stortinget-historisk/README.md) | Storting documents before 1993–94, and scanned printed pages to 2005 |
+| [`un-doc`](../un-doc/README.md) | UN resolutions, general comments, and views of the human rights treaty bodies |
 | [`unriaa`](../unriaa/README.md) | Awards in the UN's Reports of International Arbitral Awards (RIAA) |
 
 All skills are available in this repository (see below). You do not need all of

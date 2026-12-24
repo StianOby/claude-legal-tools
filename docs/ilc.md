@@ -4,6 +4,8 @@ Built 2026-12-24 beside `un-doc` (`docs/un-doc.md`), whose access rules apply: r
 lookups, 1 s between requests, 40 documents an hour, no UN documents or indexes in
 the repo. legal.un.org has no robots.txt, and answers without a challenge.
 
+kildesjekk uses the skill in its step 11 since 1.18.0 (`docs/kildesjekk.md`).
+
 ## The site
 
 - `guide/gfra.shtml` lists the topics; each has a number (`9_6`) and three pages:
