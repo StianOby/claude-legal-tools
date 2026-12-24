@@ -114,6 +114,21 @@ text keeps its own row also when the note cites it (maintainer: two rows are bet
 a more complex rule). Changes in 1.18.1: a replaced general comment has a type and a
 severity, and the four skills missing from `dependencies` were added.
 
+## ESA: esa (2026-12-24, 1.19.0)
+
+Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA
+Surveillance Authority. It is in step 10, not 11, since ESA is not a court. The rules cover what a check can get wrong: the State's or complainant's
+argument given as ESA's, a provisional step given as a finding, `FUL` given as
+correct implementation, section or question numbers cited as paragraphs, and errors in ESA's
+own database. Decisions that are only in the Official Journal are read from PDFs the user
+downloads, until eurlex-mcp-server takes E-numbers (its issue #130).
+
+A Desktop run of 1.18.1 (not 1.19.0) on seven ESA references found all the planted errors by using
+/esa outside the instructions. Its other findings went into 1.19.0: "Visible without the source:" in
+the description of a "source unavailable" row whose error shows anyway (the discrepancy columns stay
+empty, so invariant 3 and the statistics hold), what to do when `localApi` is `false`, a name for
+pasted text, and one final validation (`finish`) instead of two.
+
 ## Only the skills a text needs (2026-12-22, 1.17.0)
 
 Maintainer: few manuscripts cite ITLOS or arbitral awards, so the demand for every

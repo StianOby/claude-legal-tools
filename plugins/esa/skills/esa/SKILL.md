@@ -68,7 +68,8 @@ Run everything as `python3 {SKILL_DIR}/scripts/esa.py <command>` in `Bash`
   OJ reference, EFTA Court case, documents, press releases.
 - **`competition [words]`**: the cases that have a page of their own on ESA's site.
 - **`acts <CELEX | 2016/679 | words>`** `[--norway FUL|PAR|NON|NAN]` (also
-  `--iceland`, `--liechtenstein`) `[--year Y] [--measures]`: implementation status.
+  `--iceland`, `--liechtenstein`) `[--country NO|IS|LI] [--year Y] [--measures]`:
+  implementation status. `--country` shows only that State.
 - **`get <doc>`**: downloads the PDF, writes a `.txt`, prints both paths and the
   numbered paragraphs it has. `<doc>` is a document number as `find` prints it
   (`1504424`; `1618475#2` when files share a number), a decision number, or a link
@@ -200,8 +201,8 @@ has changed, tell the user that the skill needs an update. Never fill the gap
 from memory or a web search without saying so.
 
 **A decision without a PDF** on ESA's site gets a link to the Official Journal.
-Neither this skill nor `eurlex` can read it there (`eurlex` does not take the
-E-numbers of EFTA documents). Give the user the link, say that you have not read
+Neither this skill nor `eurlex` can read it there (`eurlex_search`
+may find its title and date, but `eurlex_fetch` rejects the E-numbers of EFTA documents). Give the user the link, say that you have not read
 the decision, and offer `--file` if they download it.
 
 ## Not covered

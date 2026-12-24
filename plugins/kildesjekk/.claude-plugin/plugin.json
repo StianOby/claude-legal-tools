@@ -1,6 +1,6 @@
 {
   "name": "kildesjekk",
-  "version": "1.18.1",
+  "version": "1.19.0",
   "description": "Source-check an academic legal text against all retrieval skills; produces an .xlsx worklist",
   "author": {
     "name": "Stian Øby Johansen",
@@ -17,6 +17,7 @@
   "dependencies": [
     "eea-lex",
     "efta-court",
+    "esa",
     "ets",
     "eu-agreements-treaties",
     "eurlex",

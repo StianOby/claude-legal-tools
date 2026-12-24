@@ -37,7 +37,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.eftasurv.int"
 API = SITE + "/cms/api/node"
-USER_AGENT = "esa-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "esa-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
 DOCS = "/esa-at-a-glance/publications/public-access-to-documents/public-documents"
 AID = "/state-aid/state-aid-register"
 COMP = "/competition/competition-cases"
@@ -653,6 +653,8 @@ def act_params(words: list[str]) -> tuple[str, dict]:
 
 
 def cmd_acts(a: argparse.Namespace) -> None:
+    if a.country and a.country not in COUNTRIES:
+        raise SystemExit("The database covers Norway, Iceland and Liechtenstein only: --country NO, IS or LI.")
     what, params = act_params(a.words)
     for key, v in (("impl_status_nor", a.norway), ("impl_status_icel", a.iceland), ("impl_status_liech", a.liechtenstein), ("year", a.year)):
         if v:
@@ -673,6 +675,8 @@ def cmd_acts(a: argparse.Namespace) -> None:
         print(f"{r['eftasurvEuReference']} | CELEX {r['eftasurvCelexNumber']} | {r.get('eftasurvActType') or ''} | EEA compliance date "
               f"{r.get('eftasurvComplianceDate') or 'not given'}\n  {inline(r['title'])}")
         for land, short in (("Norway", "Nor"), ("Iceland", "Ice"), ("Liechtenstein", "Lie")):
+            if a.country and land != COUNTRIES[a.country]:
+                continue
             code = r.get(f"eftasurvImplStatus{land}") or ""
             print(f"  {land}: {code or 'no status given'}" + (f", {STATUS[code]}" if code in STATUS else "")
                   + (" (or a regulation, directly applicable there)" if code == "FUL" and land == "Liechtenstein" and r.get("eftasurvActType") == "Regulation" and not r.get("eftasurvNationalMeasuresLie") else ""))
@@ -771,6 +775,15 @@ def fetch(url: str) -> tuple[Path, str]:
     return pdf, text_of(pdf, txt)
 
 
+_DECISION_HEAD = re.compile(r"EFTA\s+SURVEILLANCE\s+AUTHORITY\s+DECISION\s+of\s+(\d{1,2}\s+[A-Z][a-z]+\s+\d{4})")
+
+
+def first_page_date(text: str) -> str:
+    """The date in the head of a College Decision, or ""."""
+    m = _DECISION_HEAD.search(text[:1500])
+    return " ".join(m.group(1).split()) if m else ""
+
+
 def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
     """Fetch and introduce a document (or the user's own PDF)."""
     if a.file:
@@ -787,11 +800,13 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
         r = resolve(ref)
         pdf, text = fetch(url_of(r))
         print(inline(r["title"]))
+        dated = "" if r.get("date") else first_page_date(text)
         if not r.get("from_url"):
-            print(" | ".join(x for x in (" ".join(r["type"].split()), day(r), f"case {inline(r['caseNumber'])}" if r.get("caseNumber") else "",
+            print(" | ".join(x for x in (" ".join(r["type"].split()), "" if dated else day(r), f"case {inline(r['caseNumber'])}" if r.get("caseNumber") else "",
                                          f"Document No {number(r)}" if number(r) else "") if x))
         print(f"URL: {absolute(url_of(r))}\n"
-              + AUTHOR_LINE["letter" if author(r) == ESA and _LETTER.search(" ".join(r["type"].split())) else author(r)])
+              + (f"Decision of {dated}, from its first page. " if dated else "")
+              + AUTHOR_LINE[ESA if dated and author(r) == UNKNOWN else "letter" if author(r) == ESA and _LETTER.search(" ".join(r["type"].split())) else author(r)])
         if x := disagrees(r):
             print(f"TITLE AND DATABASE DISAGREE: {x}. Go by the document itself, and tell the user.")
         if annexed(r):
@@ -1039,6 +1054,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("words", nargs="*", help="CELEX number, EU number or words of the title")
     for land in ("norway", "iceland", "liechtenstein"):
         p.add_argument(f"--{land}", choices=list(STATUS), type=str.upper)
+    p.add_argument("--country", type=country, metavar="NO|IS|LI", help="show only this State")
     p.add_argument("--year", type=int, help="year of the act")
     p.add_argument("--measures", action="store_true", help="show the national measures also in a long list")
     p = add("get", cmd_get, "download a document and its text", doc)
