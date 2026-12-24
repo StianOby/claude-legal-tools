@@ -284,7 +284,8 @@ Both ideas come from a review of echr-py (github.com/niccoloridi/echr-py, MIT;
 - **Not taken:** citation networks, embeddings, the judge roster, and the
   citation list itself (`www.echr.coe.int/documents/d/echr/case_law_references_eng`,
   a PDF that downloads without a challenge), which could check citation forms
-  if that is ever needed. HUDOC-EXEC is issue #88.
+  if that is ever needed. HUDOC-EXEC has a skill of its own, `hudoc-exec`
+  (`docs/hudoc-exec.md`).
 - **Cowork test of 1.6.0 (2026-12-24)**: six questions right, script and browser
   alike. 1.6.1 followed from its notes: errors list the value to pass as
   `--in`, an unnumbered opinion is said to be so, SKILL.md says how to cite one,

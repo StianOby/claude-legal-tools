@@ -1,0 +1,17 @@
+{
+  "name": "hudoc-exec",
+  "version": "0.1.0",
+  "description": "HUDOC-EXEC: how judgments of the European Court of Human Rights are executed (status, action plans, Committee of Ministers decisions)",
+  "author": {
+    "name": "Stian Øby Johansen",
+    "url": "https://github.com/StianOby"
+  },
+  "homepage": "https://github.com/StianOby/claude-legal-tools/tree/main/plugins/hudoc-exec",
+  "repository": "https://github.com/StianOby/claude-legal-tools",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "legal",
+    "law",
+    "research"
+  ]
+}
