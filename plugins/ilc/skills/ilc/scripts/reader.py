@@ -132,7 +132,16 @@ def fetch(name: str, url: str) -> tuple[Path, str] | None:
         tmp = pdf.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_bytes(data)
         os.replace(tmp, pdf)
-    return pdf, text_of(pdf, txt)
+    text = text_of(pdf, txt)
+    if len(text) < 1500 and _NO_SUCH.search(text):
+        pdf.unlink()
+        txt.unlink()
+        return None
+    return pdf, text
+
+
+# The document system sometimes answers with a PDF that says this.
+_NO_SUCH = re.compile(r"does not exist in the Official\s+Document\s+System")
 
 
 def text_of(pdf: Path, txt: Path) -> str:
@@ -186,10 +195,36 @@ def cmd_para(a) -> None:
         print("\n" + pt.dotted_text(text, spec))
         return
     wanted = pt.ranges(spec)
-    if last := pt.chapter_numbered(text):
-        note(f"this document also numbers its paragraphs by chapter, up to {last}: ask for those as 9.11, one at a time.")
+    if pt.chapter_numbered(text):
+        for lo, hi in wanted:
+            for n in range(lo, hi + 1):
+                print("\n" + whole_paragraph(text, n))
+        return
     for i, (lo, hi) in enumerate(wanted):
         print("\n" + pt.para_text(text, lo, hi, part=a.part, note=not i))
+
+
+def whole_paragraph(text: str, n: int) -> str:
+    """Paragraph 8 of a document that otherwise numbers 7.1, 7.2 ...: often the
+    last one, with the outcome."""
+    top = r"(?m)(?:^|(?<=\f))"
+    below = re.findall(rf"{top}({n}\.\d{{1,3}})\.? ", text)
+    if below:
+        return f"Paragraph {n} is divided: {below[0]} to {below[-1]}. Ask for them one at a time."
+    before = [m.start() for m in re.finditer(rf"{top}{n - 1}(?:\.\d{{1,3}})?\.? ", text)]
+    hits = [m.start() for m in re.finditer(rf"{top}{n}\. +(?=[A-Z\u00c0-\u00dd\u0410-\u042f\u201c(])", text) if not before or m.start() > before[-1]]
+    if not hits:
+        return f"No paragraph {n} was found. The document's numbers end at {pt.chapter_numbered(text)} or go on without a mark: see the last pages."
+    a = hits[0]
+    m = re.compile(rf"{top}{n + 1}(?:\.\d{{1,3}})?\.? ").search(text, a)
+    page_end = text.find("\f", text.find("\f", a) + 1)
+    b = min(m.start() if m else len(text), page_end if page_end > 0 else len(text))
+    # an individual opinion after it is not the Committee's text
+    if other := re.compile(rf"{top}[ ]*(?:Annex|Appendix|(?:Individual|Joint|Dissenting|Concurring|Separate)\b[^\n]{{0,40}}\bopinion)", re.I).search(text, a, b):
+        b = other.start()
+    pg, printed = text.count("\f", 0, a) + 1, pt.printed_pages(text)
+    name = pt.page_name(text, a, printed)
+    return f"[para. {n}, PDF page {pg}{f', printed page {name}' if name else ''}]\n{pt.show_pages(text[a:b], pg)}"
 
 
 def cmd_page(a) -> None:

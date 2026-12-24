@@ -21,7 +21,8 @@ python3 scripts/un_doc.py views --issue non-refoulement --state Norway
   from some of the addresses used. The skill therefore fetches at most 40
   documents and makes at most 20 searches an hour, and refuses bulk downloads.
 - The database of views has gaps in its index of subjects and articles, so a
-  list can miss relevant decisions.
+  list can miss relevant decisions. Claude checks more than the index, but ask it
+  how complete a list is.
 - Full-text searches take 20-50 seconds.
 - Old resolutions are scans with recognition errors.
 - The UN allows downloads for personal, non-commercial use.

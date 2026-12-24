@@ -47,7 +47,9 @@ client for that; `juris.py` drives the advanced form. Measured 2026-12-23:
   Claude to the subject index first. A search takes 40-80 small requests, with
   all filters about 125.
 - **The index is incomplete:** some decisions have no subjects or articles (CAT
-  428/2010).
+  428/2010). In the Desktop test (2026-12-24) it had 6 of 11 non-refoulement cases
+  against Norway, without *Eftekhary* (CAT 312/2007), the only one where return would
+  breach the Convention. Hence SKILL.md lists all of a small State's cases.
 - **Full text** joins the words with AND, anywhere in the document.
 
 Pitfalls, each met in testing:
@@ -104,6 +106,10 @@ Not built: sorting, regions, sessions, exact phrase.
 - Text comes from `columns.py` (see `docs/ilc.md`), which marks footnotes; numbered
   paragraphs from the shared `pdf_text.py`. General Comment 36: 70 of 70
   paragraphs; S/RES/1973: 29 of 29; views by chapter (9.11).
+- **No such document:** the system answers with an HTML page, or with a one-page PDF
+  that says so (CAT/C/23/D/121/1998). Both count as not found.
+- Views number by chapter (7.1), but the last paragraph, with the outcome, is
+  often a whole number (8): `whole_paragraph` in `reader.py`.
 - A/56/10 is not in the document system; ILC documents are sent to `ilc`.
 - `reader.py` and `columns.py` are shared with `ilc` (`shared/un-documents/`).
 

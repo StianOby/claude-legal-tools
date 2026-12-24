@@ -42,7 +42,7 @@ seconds.
 |---|---|
 | "ARSIWA art. 4, commentary para. 3" | `article 9_6 4 --para 3` |
 | "The text of draft article 25 on State responsibility" | `article 9_6 25` |
-| "What does the ILC say on opinio juris?" | `topic customary`; `article A/73/10 9`, or `grep A/73/10 opinio juris` |
+| "What does the ILC say on opinio juris?" | `article A/73/10 9` lists that report's four, so `article A/73/10 9 --nth 2 --para 2`; or `grep A/73/10 opinio juris` |
 | "Travaux to article 31 VCLT" | `article 1_1 27` (the numbers of 1966 differ), then the reports: `topic 1_1 --docs interpretation` |
 | "Yearbook 2001, vol. II (Part Two), p. 40" | `page "Yearbook 2001 vol II part 2" 40 --printed` |
 | "Crawford's third report" | `topic 9_6 --docs "crawford third"`, then `get`/`para` with the link or number |

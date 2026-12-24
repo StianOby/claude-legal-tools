@@ -430,6 +430,23 @@ class Citations(unittest.TestCase):
         self.assertTrue(symbols.printed("CCPR/C/GC/36", "United Nations CCPR /C/GC/36\f"))
         self.assertFalse(symbols.printed("CCPR/C/GC/36", "United Nations CCPR/C/GC/35\f"))
 
+    def test_a_pdf_that_says_there_is_none(self):
+        gone = "The document you are looking for does not exist in the Official Document System (ODS). Please\n"
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"UN_DOC_CACHE_DIR": d}), \
+                mock.patch.object(reader, "request", return_value=b"%PDF-1.5"), mock.patch.object(reader.columns, "extract", return_value=gone), \
+                self.assertRaisesRegex(SystemExit, "(?s)NOT FOUND.*case page"):
+            un_doc.find_document("CAT/C/23/D/121/1998", "en")
+
+    def test_the_whole_numbered_last_paragraph(self):
+        text = "8. A heading in the contents\n" + "".join(f"{c}.{i} Text of {c}.{i}.\n" for c in range(1, 8) for i in range(1, 7)) \
+               + "\n8. The Committee is of the view\nthat there is no violation.\f"
+        self.assertIn("The Committee is of the view\nthat there is no violation.", reader.whole_paragraph(text, 8))
+        opinion = text.replace("violation.\\f", "violation.\\n\\fAnnex\\nIndividual opinion of a member\\nI disagree.\\f")
+        self.assertNotEqual(opinion, text)
+        self.assertNotIn("disagree", reader.whole_paragraph(opinion, 8))
+        self.assertIn("7.1 to 7.6", reader.whole_paragraph(text, 7))
+        self.assertIn("No paragraph 9", reader.whole_paragraph(text, 9))
+
     def test_an_error_page_is_not_a_document(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"UN_DOC_CACHE_DIR": d}), \
                 mock.patch.object(reader, "request", return_value=b"<!doctype html><title>Official Document System"), \

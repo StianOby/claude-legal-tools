@@ -51,7 +51,9 @@ Digital Library (digitallibrary.un.org); give the user its links.
 | "General Comment 36, para. 62" | `para "CCPR General Comment 36" 62` |
 | "Resolution 1973, all necessary measures" | `grep "S/RES/1973 (2011)" all necessary measures` |
 | "Para. 9.11 of Teitiota" | `views --communication 2728/2016`, `case N`, then `para "<symbol>" 9.11` |
-| "Views on non-refoulement against Norway" | `views --issue non-refoulement --state Norway` |
+| "Views against Norway on non-refoulement" | `views --state Norway --pages 10 --links`, then `case N` for the likely ones: see "Neither is complete" |
+| "Views on non-refoulement" | `views --issue non-refoulement --since 2020` |
+| "What was the outcome?" | the last paragraph: `para "<symbol>" 8`, or `10`, as `get` says |
 | "Article 9(3) ICCPR, merits, since 2015" | `views --committee CCPR --article "9(3)" --type merits --since 2015` |
 | "Views on climate change" | `views climate change --since 2010`, then read the likely hits |
 | The user has the PDF | `get --file x.pdf`, `para --file x.pdf 12` |
@@ -86,10 +88,13 @@ the case page's address, from `--links`) for the symbol, articles and subjects.
 - **Use `--issue` before words.** It is the site's subject index and answers at
   once; words search the full text, which takes 20-30 seconds for common ones
   and loads the UN's server. An unknown term lists the close ones.
-- **Neither is complete.** Some decisions have no subjects or articles entered,
-  and some are filed under another article than one expects. When the user needs
-  all of them, combine an `--issue` search, an `--article` search and words, and
-  say that the list may still have gaps.
+- **Neither is complete.** Many decisions have no subjects or articles entered, or
+  others than one expects: of eleven non-refoulement cases against Norway, the
+  index has six, and lacks the only one where return would breach the Convention
+  (*Eftekhary*). So **never build a State's cases on `--issue` or `--article`
+  alone**. For a State with few cases, list them all (`--state` only, with enough
+  `--pages`) and look at the case pages of the possible ones. Otherwise combine
+  `--issue`, `--article` and words. Say that the list may still have gaps.
 - **Words** are found anywhere in the document, not together: open a hit before
   you say what it is about. At most 10 for one question.
 - `--issue`, `--state` and `--committee` can be repeated; `--article` needs one
