@@ -256,3 +256,32 @@ Text cached by 1.2.x (recognised by the `judgment.docx` beside it) is
 rebuilt from the HTML on the next `fetch`. A Cloudflare challenge on the
 HTML request is reported as such and never triggers the PDF fallback: the
 HTML exists, and the PDF's text is weaker and would stay cached.
+
+## Parts of a judgment, and the report reference (1.6.0)
+
+Both ideas come from a review of echr-py (github.com/niccoloridi/echr-py, MIT;
+2026-12-24), a toolkit for quantitative research on HUDOC; no code was copied.
+
+- **Whose paragraph.** Separate opinions restart their numbering: in *Strand
+  Lobben* [GC], "10." starts a block in the judgment and in three opinions.
+  `parts()` splits the text at the operative part and at the opinions'
+  headings. Up to 1.5.4 the browser helper's `grep()` gave a hit in a dissent
+  the number of "the judgment paragraph it falls in", and its `paragraph()`
+  returned an opinion's paragraph when the judgment had none with that number.
+- **Heading rules** were written from 53 judgments (1976–2026, English and
+  French, three per period and language plus five known ones). A heading starts
+  its block ("JOINT DISSENTING OPINION OF JUDGES …", "OPINION DISSIDENTE DE
+  M^me^ LA JUGE …", sometimes after a bullet or over several lines) and does not
+  end in punctuation; the judgment's own list of opinions starts with "(a)" or
+  a dash. The split is by headings only: an appendix after the last opinion
+  counts as part of it. The rules exist twice, in `hudoc.py` and `hudoc.js`,
+  tested against one fixture (`tests/hudoc/fixtures/opinions.json`).
+- **`publishedby`** is the report reference. Compared with the Court's list of
+  case-law references (as packaged in echr-py) on key cases and older
+  judgments: 546 of 574 pairings agreed; the 25 others looked at were a
+  different document in the same case (decision, just satisfaction). Empty
+  from about 2018.
+- **Not taken:** citation networks, embeddings, the judge roster, and the
+  citation list itself (`www.echr.coe.int/documents/d/echr/case_law_references_eng`,
+  a PDF that downloads without a challenge), which could check citation forms
+  if that is ever needed. HUDOC-EXEC is issue #88.

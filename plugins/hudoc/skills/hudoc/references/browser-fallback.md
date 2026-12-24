@@ -14,7 +14,7 @@ the same text the script would have cached — same paragraph breaks, same
    `request_access {url: "https://hudoc.echr.coe.int/", scope: "site"}`.
 2. Run `python3 {SKILL_DIR}/scripts/browser/paste.py
    {SKILL_DIR}/scripts/browser/hudoc.js` in Bash; it writes a copy without
-   comments or indentation (about 34,000 characters instead of 47,000) and
+   comments or indentation (about 37,000 characters instead of 51,000) and
    prints its path. Read that file and send **all** of it via
    `javascript_tool` (if `paste.py` fails, paste `hudoc.js` itself). Never
    trim or shorten it. Idempotent; an older helper from before a skill update is replaced
@@ -44,15 +44,17 @@ Lucene clause) and the same options (`{doctype: "ADMISSIBILITY"}`,
 | `search '<lucene>'` | `await __hd.search('(article="8") AND (respondent="NOR")', {length: 20})` — compact fields; `{select: "full"}` for all, or a list (`{select: ["itemid", "appno", "kpdate"]}`); `{sort: ""}` ranks by relevance; `{law: '"best interests"'}` (and `facts`, `reasons`, `opinion` …) for a section |
 | `fetch <ref> --format text` | `await __hd.load("Soering v. UK")` → `{itemid, totalChars, …}`; then read it: |
 | `grep -n "^88\." judgment.txt` | `await __hd.paragraph("001-57619", 88)` (`, 88, 3)` for 88–90) |
-| `grep "phrase" judgment.txt` | `await __hd.grep("001-57619", "inhuman or degrading")` — literal; hits carry their paragraph number |
+| `paragraph <ref> 10 --in ranzoni` | `await __hd.paragraph("001-195909", 10, 1, "ranzoni")` |
+| `opinions <ref>` | `await __hd.opinions("001-195909")` — each with its `offset` for `page()` |
+| `grep "phrase" judgment.txt` | `await __hd.grep("001-57619", "inhuman or degrading")` — literal; hits carry their `part` (`judgment`, `operative part`, an opinion's heading, `footnotes`) and paragraph number |
 | reading the file | `await __hd.page("001-57619", offset)` — follow `next` until `null` |
 
 Every call returns at most 45 000 characters. The text lives in the tab, not
 the sandbox: quote from what `paragraph()`/`grep()`/`page()` return, and
-cite `source_url` as usual. `paragraph(n)` returns the first block starting
-`n.`; separate opinions and the operative part number from 1 again, which
-the result's `note` points out. For the dispositif, `grep` for `FOR THESE
-REASONS`.
+cite `source_url` as usual. `paragraph()` returns the judgment's own
+paragraph unless a fourth argument names another part, and works as the CLI
+command does (**Whose paragraph is it?** in SKILL.md). For the dispositif,
+`grep` for `FOR THESE REASONS`.
 
 Without the browser tools (not in Cowork), tell the user HUDOC is blocking
 the script right now and to try again in a few minutes.

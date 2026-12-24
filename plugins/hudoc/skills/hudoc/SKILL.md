@@ -28,7 +28,8 @@ This skill talks to `hudoc.echr.coe.int` to retrieve five things:
    articles invoked, Articles found violated / not violated (`violation`,
    `nonviolation`), importance level, language, date, separate opinions,
    counsel (`representedby`), domestic law at issue (`issue`), and other
-   sources cited, such as Venice Commission reports (`externalsources`).
+   sources cited, such as Venice Commission reports (`externalsources`), and
+   the report reference (`publishedby`).
 3. **The full text of a judgment** — extracted from the HTML that HUDOC's own
    reading view shows (or the PDF for PDF-only items), with paragraph breaks
    preserved so paragraph numbering ("§ 47", "paragraph 88") is searchable,
@@ -105,6 +106,9 @@ query `Claude_Browser` and `max_results` 64, and use whatever prefix comes back.
 | An admissibility decision (not the later GC judgment) | `python3 scripts/hudoc.py fetch 36813/97 --doctype ADMISSIBILITY --format text` |
 | The official PDF | `python3 scripts/hudoc.py fetch <ref> --format pdf -o <outputs-dir>/<name>.pdf`, then share the file; if challenged, give the user `pdf_url` (see **The user wants the PDF**) |
 | Just the metadata (no full text) | `python3 scripts/hudoc.py metadata <ref>` |
+| One paragraph by number (`--count 3` for three) | `python3 scripts/hudoc.py paragraph <ref> 88` |
+| A paragraph of a separate opinion | `python3 scripts/hudoc.py paragraph 001-195909 10 --in ranzoni` |
+| Who wrote separately, and where in the text | `python3 scripts/hudoc.py opinions <ref>` |
 | Cases cited by this judgment | `python3 scripts/hudoc.py citations <ref>` |
 | Filtered search | `python3 scripts/hudoc.py search '(article="8") AND (respondent="NOR") AND (doctypebranch:GRANDCHAMBER)' -n 20` |
 | Search by free-text case name | `python3 scripts/hudoc.py search 'docname:(big brother watch)' -n 5` |
@@ -171,12 +175,34 @@ On HTTP 5xx errors, it retries up to 3 times with exponential backoff
    `^88\.` or for the `§ 88` style. Numbered section headings are usually
    italic or bold ("*1. Bulk interception*") and so do not match `^1\.`;
    one that does is still a heading, not the judgment paragraph.
+   **Separate opinions and the operative part number from 1 again**, so
+   "10." can start a block in the judgment and in each opinion. See the next
+   section before you attribute a paragraph to the Court.
 3. Quote sparingly and accurately, with the Court's emphasis: it is part of
    the text (a quotation that drops or adds italics is not exact). Append
    the source URL when citing.
 
 If the user gave only a partial name and you're unsure which case they
 meant, run `search` first and show 3-5 candidates before fetching.
+
+### Whose paragraph is it?
+
+`paragraph <ref> <n>` returns the judgment's own paragraph n, never a
+judge's. `part` says where it comes from, and `also_in` lists the other parts
+with a paragraph of that number. For one of those, pass `--in` with a judge's
+name (accents optional), the opinion's number from `opinions`, or `operative`.
+A name that fits several opinions gives `ambiguous_part` with their headings:
+use the number. `not_found` with an `also_in` list means that only another part
+has that number: a pinpoint to the Court may then really be to an opinion.
+
+`opinions <ref>` lists the separate opinions with their first and last line in
+`judgment.txt`. Check a `grep` hit against those lines: what stands there is
+the judge's view, not the Court's. An opinion with `last_paragraph: null` has
+no paragraph numbers. The parts are found by their headings: an appendix after
+the last opinion counts as part of it, and a PDF-only text cannot be split.
+
+Cite a separate opinion as such: *Strand Lobben and Others v. Norway* [GC],
+no. 37283/13, 10 September 2019, concurring opinion of Judge Ranzoni, § 10.
 
 ### The user wants the PDF
 
@@ -488,6 +514,15 @@ Cite ECtHR cases the way the Court itself cites them in its judgments
 - **Decision**:
   *Senator Lines GmbH v. fifteen member States of the European Union* (dec.) [GC],
   no. 56672/00, ECHR 2004-IV
+
+**Report reference:** `metadata` gives it as `publishedby`: `A161` is Series A
+no. 161; `Reports 1996-II` is *Reports of Judgments and Decisions* 1996-II;
+`Reports of Judgments and Decisions 2003-VIII` is what the Court cites as ECHR
+2003-VIII ("(extracts)" stays). It is the reference of that one document: a
+decision, a judgment on the merits and one on just satisfaction in the same case
+each have their own. An empty field does not show that a cited reference is wrong;
+it is normal for judgments that were not published in the reports, and for all
+from about 2018 on, which are cited by date.
 
 Always include the itemid or `https://hudoc.echr.coe.int/eng?i=<itemid>`
 URL when sourcing in chat — the search-friendly format.
