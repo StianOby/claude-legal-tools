@@ -80,9 +80,9 @@ state aid and competition decisions (numbered "(12)" or "3)"). Reasoned opinions
 no numbers, so they are cited by page. 4 of about 80 opened PDFs were scans without text.
 
 `esa.py` adapts that module to ESA's documents at run time ("What pdf_text.py needs to know"):
-- A paragraph "(85)" begins at its bracket. The shared code starts it at the digit, so the bracket ended the
-  paragraph before and headings above it were missed. The same fix belongs in `shared/`, but icsid, ilc, pca,
-  un-doc and unriaa use that file too and would need a test first.
+- That a paragraph "(85)" begins at its bracket is in `shared/` since 2026-12-24. Compared on 120 documents of
+  icsid, ilc, pca, un-doc and unriaa: 10 have such numbers, no number or paragraph changed otherwise, and 4 headings
+  in ILC commentaries were gained.
 - Section headings are "2.1.2 Selectivity"; "5)" and "(e)" are list items.
 - Numbers with more than 250 words between them are not paragraphs. In 26 documents, real
   paragraphs had at most 186 words per number, and headings, questions and lists 266 or more

@@ -38,7 +38,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 SITE = "https://pca-cpa.org"
 LIST = "/en/cases/"
 SEARCH = "https://pcacases.com/web/api/cases/searchByCaseProfileAndDocumentContent"
-USER_AGENT = "pca-skill/0.2.5 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "pca-skill/0.2.6 (+https://github.com/StianOby/claude-legal-tools)"
 HOSTS = ("pca-cpa.org", "www.pca-cpa.org", "files.pca-cpa.org", "docs.pca-cpa.org", "pcacases.com", "www.pcacases.com")
 PAGE_TTL = 86400
 GAP = 1.0            # seconds between requests

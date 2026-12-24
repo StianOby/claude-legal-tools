@@ -138,6 +138,11 @@ check("a heading without a number", pt.excerpts(T, "historic rights", heads=True
 check("shown in a range", "[heading: Arguments about Historic Rights]\n[para. 10," in pt.para_text(T, 9, 10), True)
 check("the list of parts only once", "part 2" in pt.para_text(two, 7, 7, note=False), False)
 
+BR = "".join(f"({n}) Text {n}.\n\f" for n in range(1, 10)) + "Costs\n\n(10) Text 10.\n\n[11] Text 11.\n(12) Text 12.\n\f"
+check("a paragraph begins at its bracket", [BR[p] for n, p in pt.paragraphs(BR) if n > 9], ["(", "[", "("])
+check("and the bracket does not end the one before", pt.para_text(BR, 10, 10).split("]\n", 1)[1], "(10) Text 10.")
+check("a heading above a bracket", [h for _, h in pt.headings(BR, 0, len(BR), pt.paragraphs(BR))], ["Costs"])
+
 print("numbered by chapter")
 CH = "4.1 The Facts 3\n4.2 The Law 5\f" + "".join(f"{c}.{n} The text of it.\nmore\n" for c in range(1, 6) for n in range(1, 13)) + "\f"
 check("recognised", pt.chapter_numbered(CH), "5.12")

@@ -263,7 +263,9 @@ _SURE, _SKIP_COST = 20, 3
 
 
 def paragraphs(text: str, start: int = 0, end: Optional[int] = None) -> list[tuple[int, int]]:
-    """[(number, offset)] of the numbered paragraphs in text[start:end], in order."""
+    """[(number, offset)] of the numbered paragraphs in text[start:end], in order.
+    "(85)" begins at its bracket: else the bracket would end the paragraph
+    before, and hide a heading that stands between the two."""
     return _checked(text, start, end)[0]
 
 
@@ -381,7 +383,8 @@ def _chains(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[int, 
     for m in _PARA.finditer(text, start, len(text) if end is None else end):
         n = int(m.group(1))
         if 0 < n < 4000:
-            (sure if text[m.end(1):m.end(1) + 1] in (".", ")", "]") else bare).append((n, m.start(1)))
+            at = m.start(1) - (text[m.start():m.start(1)][-1:] in ("(", "["))
+            (sure if text[m.end(1):m.end(1) + 1] in (".", ")", "]") else bare).append((n, at))
     a = _best_run(sure)
     if len(a) < 40 and len(b := _best_run(bare)) > 3 * max(len(a), 5):
         # not a transcript's line numbers (1-25 on every page) ...
