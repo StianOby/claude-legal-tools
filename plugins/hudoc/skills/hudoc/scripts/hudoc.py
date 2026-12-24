@@ -49,6 +49,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 import urllib.error
@@ -86,7 +87,7 @@ WEB_URL = f"{BASE}/eng?i="  # human-friendly URL Claude should cite
 # string passes reliably, so _http_get() only detects a challenge and says so.
 # $HUDOC_USER_AGENT overrides the string.
 USER_AGENT = os.environ.get("HUDOC_USER_AGENT") or (
-    "hudoc-skill/1.5.4 (+https://github.com/StianOby/claude-legal-tools)"
+    "hudoc-skill/1.6.1 (+https://github.com/StianOby/claude-legal-tools)"
 )
 
 # Default field set: everything the HUDOC UI itself exposes for a result row,
@@ -118,6 +119,7 @@ DEFAULT_FIELDS = [
     "representedby",
     "rulesofcourt",
     "separateopinion",
+    "publishedby",    # report reference: "A161", "Reports of Judgments and Decisions 2003-VIII"
     "isplaceholder",  # True: an empty stub for a language version that does not exist
 ]
 
@@ -1166,6 +1168,135 @@ def other_appnos(cites: list[dict], sclappnos: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
+# Parts of a judgment: reasoning, operative part, separate opinions
+# ---------------------------------------------------------------------------
+
+# Separate opinions (and the operative part) number their paragraphs from 1
+# again, so "10." alone does not say who is speaking. The heading rules are
+# mirrored in scripts/browser/hudoc.js; docs/hudoc.md says what they were
+# checked against. Idea from echr-py (github.com/niccoloridi/echr-py, MIT).
+_OPERATIVE = re.compile(r"(?:FOR THESE REASONS|PAR CES MOTIFS)", re.IGNORECASE)
+_OPINION_EN = re.compile(
+    r"(?:(?:supplementary|additional|joint|common|individual|partly|partially|concurring|dissenting|separate|and)[\s,/-]+)*"
+    r"(?:opinion|declaration|statement)\s.*\b(?:judges?|lord|lady|sir|mr|mrs|ms|president)\b", re.IGNORECASE)
+_OPINION_FR = re.compile(
+    r"(?:opinion|d[ée]claration)\s.*(?:\bjuges?\b|\bMM?\.|\bM(?:\^me\^|me)\b)", re.IGNORECASE)
+_JOINED = re.compile(r"\bjoined\b|\brall|\bapprouv", re.IGNORECASE)
+
+
+def opinion_heading(block: str) -> Optional[str]:
+    """The heading on one line if this block is a separate opinion's
+    heading, else None. The list of opinions in the judgment itself ("(a)
+    dissenting opinion of …;") does not count, nor does a sentence."""
+    s = re.sub(r"\s+", " ", re.sub(r"\[fn [^\]]*\]", "", block.replace("*", ""))).strip()
+    s = re.sub(r"^• ?", "", s)
+    if len(s) > 500 or re.search(r"[.;:,]$", s):
+        return None
+    return s if _OPINION_EN.match(s) or _OPINION_FR.match(s) else None
+
+
+def parts(blocks: list[str]) -> list[dict]:
+    """[{part, from, to}]: "judgment", "operative part", then one part per
+    separate opinion under its heading. Block indexes, `to` exclusive."""
+    end = next((i for i, b in enumerate(blocks) if b.strip() == "FOOTNOTES"), len(blocks))
+    plain = [b.replace("*", "").strip() for b in blocks[:end]]
+    first = next((i for i, b in enumerate(plain) if _OPERATIVE.match(b)), None)
+    heads = [(i, h) for i in range(first or 0, end) if (h := opinion_heading(blocks[i]))]
+    stop = heads[0][0] if heads else end
+    ops = [i for i in range(stop) if _OPERATIVE.match(plain[i])]
+    out = [{"part": "judgment", "from": 0, "to": ops[-1] if ops else stop}]
+    if ops:
+        out.append({"part": "operative part", "from": ops[-1], "to": stop})
+    for k, (i, h) in enumerate(heads):
+        out.append({"part": h, "from": i, "to": heads[k + 1][0] if k + 1 < len(heads) else end})
+    return out
+
+
+def _fold(s: str) -> str:
+    s = s.lower().translate(str.maketrans("øđłı", "odli"))
+    return "".join(c for c in unicodedata.normalize("NFD", s) if not unicodedata.combining(c))
+
+
+def pick_part(ps: list[dict], which: Optional[str]) -> list[dict]:
+    """The parts `which` names: none = the judgment, "operative", an
+    opinion's number (1 = the first), or a judge's name. An opinion the
+    judge wrote comes before one the judge only joined."""
+    if not which:
+        return ps[:1]
+    ops = [p for p in ps if p["part"] == "operative part"]
+    opinions = ps[1 + len(ops):]
+    if _fold(which).startswith("operative"):
+        return ops
+    if which.isdigit():
+        return opinions[int(which) - 1:int(which)] if int(which) else []
+    wrote = [p for p in opinions if _fold(which) in _fold(_JOINED.split(p["part"])[0])]
+    return wrote or [p for p in opinions if _fold(which) in _fold(p["part"])]
+
+
+def _choices(ps: list[dict], picked: list[dict]) -> list[dict]:
+    """What to pass as --in for each part ("in": None is the judgment)."""
+    first = next((i for i, p in enumerate(ps) if p["part"] not in ("judgment", "operative part")), len(ps))
+    names = {"judgment": None, "operative part": "operative"}
+    return [{"in": names.get(p["part"], str(i - first + 1)), "part": p["part"]}
+            for i, p in enumerate(ps) if p in picked]
+
+
+UNNUMBERED = ("this part has no numbered paragraphs, so it cannot be cited by paragraph: read it in the text "
+              "and cite the section heading")
+LATE_NUMBERS = ("the numbers in this opinion start only after several unnumbered paragraphs, so they may be "
+                "a list, a quotation or section numbers, not paragraph numbers: read the text before citing a §")
+
+
+def numbering_note(blocks: list[str], p: dict) -> Optional[str]:
+    """A warning when a part has no paragraph numbers, or an opinion has
+    numbers that hardly are its own (docs/hudoc.md)."""
+    body = blocks[p["from"]:p["to"]]
+    first = next((i for i, b in enumerate(body) if re.match(r"\d+\.\s", b)), None)
+    if first is None:
+        return UNNUMBERED
+    late = sum(len(b) > 200 for b in body[1:first]) > 1
+    return LATE_NUMBERS if late and p["part"] not in ("judgment", "operative part") else None
+
+
+def _starts(blocks: list[str], p: dict, n: int) -> list[int]:
+    return [i for i in range(p["from"], p["to"]) if re.match(rf"{n}\.\s", blocks[i])]
+
+
+_SECTION_HEADING = re.compile(
+    r"(?:[IVXLC]+\.|[A-Z]\.|\d+\.\s*[A-Z][A-Z ,'’-]{8,}$)\s|[A-Z][A-Z .,'’()-]{10,}$")
+
+
+def paragraph(text: str, n: int, count: int = 1, which: Optional[str] = None) -> dict:
+    """Paragraph n (to n+count-1) of one part of the judgment, and the
+    other parts that have a paragraph with the same number."""
+    blocks = text.rstrip("\n").split("\n\n")
+    ps = parts(blocks)
+    picked = pick_part(ps, which)
+    if len(picked) != 1:
+        return {"error": "ambiguous_part" if picked else "no_such_part", "asked": which,
+                "parts": _choices(ps, picked or ps)}
+    p = picked[0]
+    also = [q["part"] for q in ps if q is not p and _starts(blocks, q, n)]
+    found = _starts(blocks, p, n)
+    if not found:
+        out = {"error": "not_found", "paragraph": n, "part": p["part"], "also_in": also}
+        if note := numbering_note(blocks, p):
+            out["note"] = note
+        return out
+    to = next((i for i in range(found[0] + 1, p["to"]) if re.match(rf"{n + count}\.\s", blocks[i])), p["to"])
+    chunk = blocks[found[0]:to]
+    while len(chunk) > 1 and _SECTION_HEADING.match(chunk[-1].replace("*", "")):
+        chunk.pop()
+    out = {"paragraph": n, "count": count, "part": p["part"], "text": "\n\n".join(chunk), "also_in": also}
+    if note := numbering_note(blocks, p):
+        out["note"] = note
+    elif len(found) > 1:
+        out["note"] = (f'"{n}." starts {len(found)} blocks in this part (a quotation or a heading can be '
+                       "numbered too); this is the first")
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Subcommand handlers
 # ---------------------------------------------------------------------------
 
@@ -1237,8 +1368,8 @@ def cmd_metadata(args: argparse.Namespace) -> int:
     item = None
     if looks_like_itemid(args.reference):
         cached = _load_metadata(args.reference)
-        # A meta.json from before 1.5.0 lacks isplaceholder, violation …
-        if cached and not args.refresh and "isplaceholder" in cached:
+        # A meta.json from before 1.6.0 lacks publishedby (1.5.0: isplaceholder …).
+        if cached and not args.refresh and "publishedby" in cached:
             item = cached
         else:
             item = resolve(args.reference, doctype_filter=args.doctype)
@@ -1334,6 +1465,50 @@ def cmd_citations(args: argparse.Namespace) -> int:
     return 0
 
 
+def _item_text(args: argparse.Namespace) -> tuple[dict, str]:
+    """Metadata and text for a reference; an itemid already fetched is read
+    from the cache without asking HUDOC."""
+    ref = args.reference.strip()
+    item = _load_metadata(ref) if looks_like_itemid(ref) else None
+    if not item or not _has_content(ITEMS_DIR / ref / "judgment.txt"):
+        item = resolve(ref, lang_pref=args.lang_pref.split(","), doctype_filter=args.doctype)
+        _save_metadata(item)
+    return item, fetch_text(item["itemid"]).read_text(encoding="utf-8")
+
+
+def cmd_opinions(args: argparse.Namespace) -> int:
+    """The separate opinions, with the lines they fill in judgment.txt."""
+    item, text = _item_text(args)
+    blocks = text.rstrip("\n").split("\n\n")
+    line, lines = 1, []
+    for b in blocks:
+        lines.append(line)
+        line += b.count("\n") + 2
+    ps = parts(blocks)
+    rows = []
+    for p in (q for q in ps if q["part"] not in ("judgment", "operative part")):
+        nums = [int(m.group(1)) for b in blocks[p["from"]:p["to"]] if (m := re.match(r"(\d+)\.\s", b))]
+        rows.append({"n": len(rows) + 1, "opinion": p["part"], "first_line": lines[p["from"]],
+                     "last_line": (lines[p["to"]] if p["to"] < len(blocks) else line) - 2,
+                     "last_paragraph": max(nums) if nums else None})
+        if note := numbering_note(blocks, p):
+            rows[-1]["note"] = note
+    out = {"itemid": item["itemid"], "docname": item.get("docname"),
+           "path": str(ITEMS_DIR / item["itemid"] / "judgment.txt"), "opinions": rows}
+    if not rows and str(item.get("separateopinion")).upper() == "TRUE":
+        out["warning"] = "HUDOC records a separate opinion, but no heading was recognised; read the end of the text"
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_paragraph(args: argparse.Namespace) -> int:
+    item, text = _item_text(args)
+    out = paragraph(text, args.number, args.count, args.part)
+    print(json.dumps({"itemid": item["itemid"], "docname": item.get("docname"), **out,
+                      "source_url": WEB_URL + item["itemid"]}, indent=2, ensure_ascii=False))
+    return 1 if "error" in out else 0
+
+
 def cmd_show(args: argparse.Namespace) -> int:
     if not looks_like_itemid(args.itemid):
         raise SystemExit("show requires an itemid like 001-57619")
@@ -1420,6 +1595,22 @@ def main(argv: Optional[list[str]] = None) -> int:
     for key, (prop, is_list) in LINK_PROPERTIES.items():
         sp.add_argument("--" + key, help=prop + (" (comma-separated)" if is_list else ""))
     sp.set_defaults(func=cmd_link)
+
+    sp = sub.add_parser("opinions", help="List the separate opinions, with their place in the text.")
+    sp.add_argument("reference")
+    sp.add_argument(*lang_arg, **lang_kw)
+    sp.add_argument(*doctype_arg, **doctype_kw)
+    sp.set_defaults(func=cmd_opinions)
+
+    sp = sub.add_parser("paragraph", help="One paragraph by number: the judgment's own, or an opinion's with --in.")
+    sp.add_argument("reference")
+    sp.add_argument("number", type=int)
+    sp.add_argument("--count", type=int, default=1, help="how many consecutive paragraphs")
+    sp.add_argument("--in", dest="part", metavar="PART",
+                    help='a judge\'s name, an opinion\'s number from `opinions`, or "operative"')
+    sp.add_argument(*lang_arg, **lang_kw)
+    sp.add_argument(*doctype_arg, **doctype_kw)
+    sp.set_defaults(func=cmd_paragraph)
 
     sp = sub.add_parser("show", help="Print previously fetched plain text from cache.")
     sp.add_argument("itemid")

@@ -32,7 +32,7 @@
 // the tab — pasted before a skill update — is replaced, dropping its cache;
 // the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '1.5.3';
+  const HELPER_VERSION = '1.6.1';
   if (root.window && root.window.__hd && root.window.__hd.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -54,13 +54,13 @@
       'importance', 'languageisocode', 'conclusion', 'violation', 'nonviolation',
       'ecli', 'scl', 'sclappnos', 'extractedappno', 'externalsources',
       'kpthesaurus', 'originatingbody', 'issue', 'representedby',
-      'rulesofcourt', 'separateopinion', 'isplaceholder',
+      'rulesofcourt', 'separateopinion', 'publishedby', 'isplaceholder',
     ];
     // What search() returns unless asked for more: enough to pick a row.
     const SEARCH_FIELDS = [
       'itemid', 'docname', 'appno', 'respondent', 'kpdate', 'doctypebranch',
       'doctype', 'languageisocode', 'importance', 'conclusion', 'violation',
-      'nonviolation', 'isplaceholder',
+      'nonviolation', 'separateopinion', 'isplaceholder',
     ];
 
     // Injected so tests can swap in canned responses.
@@ -638,17 +638,84 @@
 
     // --- numbered paragraphs ------------------------------------------------
 
-    // The judgment's own paragraphs start "88.  Text …". Separate opinions and
-    // the operative part restart at 1, so a number can occur several times;
-    // the first occurrence is the judgment's.
     function blocks(text) {
       return text.split('\n\n');
     }
+    // Where block i starts in the text.
+    const blockOffset = (bl, i) => bl.slice(0, i).reduce((sum, b) => sum + b.length + 2, 0);
 
-    function paragraphStarts(text, n) {
+    // Separate opinions and the operative part number from 1 again, so a
+    // text is split into parts first (see parts() in hudoc.py: same rules).
+    const OPERATIVE_RE = /^(?:FOR THESE REASONS|PAR CES MOTIFS)/i;
+    const OPINION_EN_RE = /^(?:(?:supplementary|additional|joint|common|individual|partly|partially|concurring|dissenting|separate|and)[\s,\/-]+)*(?:opinion|declaration|statement)\s.*\b(?:judges?|lord|lady|sir|mr|mrs|ms|president)\b/i;
+    const OPINION_FR_RE = /^(?:opinion|d[ée]claration)\s.*(?:\bjuges?\b|\bMM?\.|\bM(?:\^me\^|me)\b)/i;
+    const JOINED_RE = /\bjoined\b|\brall|\bapprouv/i;
+
+    function opinionHeading(block) {
+      const s = block.replace(/\*/g, '').replace(/\[fn [^\]]*\]/g, '').replace(/\s+/g, ' ').trim().replace(/^• ?/, '');
+      if (s.length > 500 || /[.;:,]$/.test(s)) return null;
+      return OPINION_EN_RE.test(s) || OPINION_FR_RE.test(s) ? s : null;
+    }
+
+    function parts(bl) {
+      let end = bl.findIndex((b) => b.trim() === 'FOOTNOTES');
+      if (end < 0) end = bl.length;
+      const ops = [];
+      const heads = [];
+      for (let i = 0; i < end; i++) {
+        if (OPERATIVE_RE.test(bl[i].replace(/\*/g, '').trim())) ops.push(i);
+      }
+      for (let i = ops.length ? ops[0] : 0; i < end; i++) {
+        const h = opinionHeading(bl[i]);
+        if (h) heads.push([i, h]);
+      }
+      const stop = heads.length ? heads[0][0] : end;
+      const op = ops.filter((i) => i < stop).pop();
+      const out = [{ part: 'judgment', from: 0, to: op === undefined ? stop : op }];
+      if (op !== undefined) out.push({ part: 'operative part', from: op, to: stop });
+      heads.forEach(([i, h], k) => out.push({ part: h, from: i, to: k + 1 < heads.length ? heads[k + 1][0] : end }));
+      return out;
+    }
+
+    const COMBINING_RE = new RegExp('[' + String.fromCharCode(0x300) + '-' + String.fromCharCode(0x36f) + ']', 'g');
+    const fold = (s) => s.toLowerCase().replace(/[øđłı]/g, (c) => ({ ø: 'o', đ: 'd', ł: 'l', ı: 'i' })[c])
+      .normalize('NFD').replace(COMBINING_RE, '');
+
+    function pickPart(ps, which) {
+      if (which === undefined || which === null || which === '') return ps.slice(0, 1);
+      const w = fold(String(which));
+      const ops = ps.filter((p) => p.part === 'operative part');
+      const opinions = ps.slice(1 + ops.length);
+      if (w.startsWith('operative')) return ops;
+      if (/^\d+$/.test(w)) return Number(w) ? opinions.slice(Number(w) - 1, Number(w)) : [];
+      const wrote = opinions.filter((p) => fold(p.part.split(JOINED_RE)[0]).includes(w));
+      return wrote.length ? wrote : opinions.filter((p) => fold(p.part).includes(w));
+    }
+
+    // What to pass as `which` for each part (null is the judgment).
+    function choices(ps, picked) {
+      const first = ps.findIndex((p) => p.part !== 'judgment' && p.part !== 'operative part');
+      const name = (p, i) => (p.part === 'judgment' ? null : p.part === 'operative part' ? 'operative' : String(i - first + 1));
+      return ps.map((p, i) => ({ in: name(p, i), part: p.part, p })).filter((c) => picked.includes(c.p))
+        .map((c) => ({ in: c.in, part: c.part }));
+    }
+
+    const UNNUMBERED = 'this part has no numbered paragraphs, so it cannot be cited by paragraph: read it in the text and cite the section heading';
+
+    const LATE_NUMBERS = 'the numbers in this opinion start only after several unnumbered paragraphs, so they may be a list, a quotation or section numbers, not paragraph numbers: read the text before citing a §';
+
+    function numberingNote(bl, p) {
+      const body = bl.slice(p.from, p.to);
+      const first = body.findIndex((b) => /^\d+\.\s/.test(b));
+      if (first < 0) return UNNUMBERED;
+      const late = body.slice(1, first).filter((b) => b.length > 200).length > 1;
+      return late && p.part !== 'judgment' && p.part !== 'operative part' ? LATE_NUMBERS : null;
+    }
+
+    function paragraphStarts(bl, p, n) {
       const re = new RegExp(`^${n}\\.\\s`);
       const out = [];
-      blocks(text).forEach((b, i) => { if (re.test(b)) out.push(i); });
+      for (let i = p.from; i < p.to; i++) if (re.test(bl[i])) out.push(i);
       return out;
     }
 
@@ -897,7 +964,8 @@
 
     // `term` is literal (spaces match any whitespace, a hyphen also a
     // non-breaking one) unless regex = true.
-    // Each hit carries the number of the judgment paragraph it falls in.
+    // Each hit carries the part it is in ("judgment", "operative part", an
+    // opinion's heading, "footnotes") and its paragraph number there.
     async function grep(itemid, term, ctx = 400, max = 15, regex = false) {
       const bad = requireLoaded(itemid);
       if (bad) return bad;
@@ -915,47 +983,83 @@
       } catch (e) {
         return { error: 'not_found', detail: `invalid regex: ${term}` };
       }
+      const bl = blocks(text);
+      const ps = parts(bl);
+      ps.push({ part: 'footnotes', from: ps[ps.length - 1].to, to: bl.length });
+      ps.forEach((p) => { p.offset = blockOffset(bl, p.from); });
       const hits = [];
       let total = 0;
       let m;
       while ((m = re.exec(text))) {
         total += 1;
         if (hits.length < max) {
-          const before = text.slice(0, m.index);
+          const p = ps.filter((q) => q.offset <= m.index).pop();
+          const before = text.slice(p.offset, m.index);
           const pm = [...before.matchAll(/(?:^|\n\n)(\d+)\.\s/g)].pop();
           const a = Math.max(0, m.index - ctx);
           const b = Math.min(text.length, m.index + m[0].length + ctx);
-          hits.push({ offset: m.index, paragraph: pm ? Number(pm[1]) : null, snippet: text.slice(a, b) });
+          hits.push({ offset: m.index, part: p.part, paragraph: pm ? Number(pm[1]) : null, snippet: text.slice(a, b) });
         }
         if (m.index === re.lastIndex) re.lastIndex += 1;
       }
       return fitRows({ itemid, term, total, shown: hits.length, hits }, 'hits');
     }
 
-    // Judgment paragraph n (and the following count-1), up to the next
-    // numbered paragraph, with trailing section headings dropped.
-    async function paragraph(itemid, n, count = 1) {
+    // The separate opinions: number, heading, offset for page(), last
+    // paragraph number (null when the opinion is not numbered).
+    async function opinions(itemid) {
+      const bad = requireLoaded(itemid);
+      if (bad) return bad;
+      const { text, meta } = cache.items[itemid];
+      const bl = blocks(text);
+      const rows = parts(bl).filter((p) => p.part !== 'judgment' && p.part !== 'operative part').map((p, k) => {
+        const nums = bl.slice(p.from, p.to).map((b) => /^(\d+)\.\s/.exec(b)).filter(Boolean).map((m) => Number(m[1]));
+        const note = numberingNote(bl, p);
+        return { n: k + 1, opinion: p.part, offset: blockOffset(bl, p.from), last_paragraph: nums.length ? Math.max(...nums) : null, ...(note ? { note } : {}) };
+      });
+      const res = { itemid, opinions: rows };
+      if (!rows.length && String(meta.separateopinion).toUpperCase() === 'TRUE') {
+        res.warning = 'HUDOC records a separate opinion, but no heading was recognised; read the end of the text';
+      }
+      return res;
+    }
+
+    // Paragraph n (and the following count-1) of the judgment, or of the part
+    // `which` names (a judge, an opinion's number, "operative"), up to the
+    // next numbered paragraph, with trailing section headings dropped.
+    async function paragraph(itemid, n, count = 1, which = null) {
       const bad = requireLoaded(itemid);
       if (bad) return bad;
       const text = cache.items[itemid].text;
-      const bl = blocks(text);
-      const starts = paragraphStarts(text, n);
-      if (!starts.length) return { error: 'not_found', detail: `no paragraph ${n}. in ${itemid}` };
-      const from = starts[0];
-      let to = bl.length;
-      for (let i = from + 1; i < bl.length; i++) {
-        if (new RegExp(`^${n + count}\\.\\s`).test(bl[i]) || /^(FOR THESE REASONS|PAR CES MOTIFS|FOOTNOTES$)/.test(bl[i])) { to = i; break; }
+      const bl = blocks(text.trimEnd());
+      const ps = parts(bl);
+      const picked = pickPart(ps, which);
+      if (picked.length !== 1) {
+        return { error: picked.length ? 'ambiguous_part' : 'no_such_part', asked: which, parts: choices(ps, picked.length ? picked : ps) };
       }
+      const p = picked[0];
+      const also = ps.filter((q) => q !== p && paragraphStarts(bl, q, n).length).map((q) => q.part);
+      const starts = paragraphStarts(bl, p, n);
+      const numbering = numberingNote(bl, p);
+      if (!starts.length) {
+        const res = { error: 'not_found', paragraph: n, part: p.part, also_in: also };
+        if (numbering) res.note = numbering;
+        return res;
+      }
+      const from = starts[0];
+      const next = new RegExp(`^${n + count}\\.\\s`);
+      let to = p.to;
+      for (let i = from + 1; i < p.to; i++) if (next.test(bl[i])) { to = i; break; }
       let chunk = bl.slice(from, to);
       while (chunk.length > 1 && HEADING_RE.test(chunk[chunk.length - 1].replace(/\*/g, ''))) chunk = chunk.slice(0, -1);
-      const full = chunk.join('\n\n');
-      const res = { itemid, paragraph: n, count, text: full };
+      const res = { itemid, paragraph: n, count, part: p.part, text: chunk.join('\n\n'), also_in: also };
       while (JSON.stringify(res).length > PAGE_SIZE - 800) {
         res.text = res.text.slice(0, res.text.length - 2000);
-        res.truncated = 'use page() from offset ' + (text.indexOf(full) + res.text.length) + ' for the rest';
+        res.truncated = 'use page() from offset ' + (blockOffset(bl, from) + res.text.length) + ' for the rest';
       }
-      if (starts.length > 1) {
-        res.note = `"${n}." also starts ${starts.length - 1} later block(s) — separate opinions and the operative part number from 1 again; this is the first occurrence`;
+      if (numbering) res.note = numbering;
+      else if (starts.length > 1) {
+        res.note = `"${n}." starts ${starts.length} blocks in this part (a quotation or a heading can be numbered too); this is the first`;
       }
       return res;
     }
@@ -975,9 +1079,10 @@
       page,
       grep,
       paragraph,
+      opinions,
       // exposed for unit tests / debugging only:
       _deps: deps,
-      _internal: { referenceClause, appnosIn, respondentCode, nameMatches, scoreKey, compareKeys, parseScl, otherAppnos, isPlaceholder, zoneClause, tallyJudgments, htmlToText, queryUrl, isChallenge, paragraphStarts },
+      _internal: { referenceClause, appnosIn, respondentCode, nameMatches, scoreKey, compareKeys, parseScl, otherAppnos, isPlaceholder, zoneClause, tallyJudgments, htmlToText, queryUrl, isChallenge, opinionHeading, parts },
     };
   })();
 

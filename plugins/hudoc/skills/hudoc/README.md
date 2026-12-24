@@ -30,7 +30,7 @@ hudoc/
     └── query-fields.md     # HUDOC Lucene query syntax + field reference
 ```
 
-Offline tests live in the repository at `tests/hudoc/`, not in the plugin (they do not ship to users): `python tests/hudoc/test_html.py`, `python tests/hudoc/test_references.py`, `node tests/hudoc/test_browser.js`.
+Offline tests live in the repository at `tests/hudoc/`, not in the plugin (they do not ship to users): `python tests/hudoc/test_html.py`, `python tests/hudoc/test_references.py`, `python tests/hudoc/test_opinions.py`, `node tests/hudoc/test_browser.js`.
 
 ## Where the text comes from
 

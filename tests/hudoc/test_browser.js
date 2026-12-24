@@ -237,7 +237,27 @@ function stub({ html = MINI_HTML, queryStatus = 200, queryBody = null, htmlStatu
   const p1 = await hd.paragraph('001-4', 1);
   check('paragraph 1 with its sub-paragraph, heading dropped',
     p1.text, '1. The applicant & his wife complained [fn *].\n\n(a) a sub-paragraph that belongs to paragraph 1 [fn 1]');
-  check('restarted numbering is flagged', /also starts 1 later block/.test(p1.note), true);
+  check('restarted numbering is flagged', [p1.part, p1.also_in], ['judgment', ['operative part']]);
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'opinions.json'), 'utf8'));
+  for (const [block, want] of fx.headings) check('heading: ' + block, hd._internal.opinionHeading(block), want);
+  hd.cache.items['001-op'] = { meta: {}, text: fx.text };
+  check('parts', hd._internal.parts(fx.text.trimEnd().split('\n\n')).map((p) => p.part), fx.parts);
+  for (const [n, which, part, want] of fx.cases) {
+    const r = await hd.paragraph('001-op', n, 1, which);
+    check(`${n} in ${which}`, [r.part === undefined ? null : r.part, r.text || r.error], [part, want]);
+  }
+  check('ambiguous_part gives the numbers', (await hd.paragraph('001-op', 1, 1, 'judge')).parts, fx.choices);
+  check('no_such_part lists every part', (await hd.paragraph('001-op', 1, 1, 'delta')).parts.map((c) => c.in), [null, 'operative', '1', '2']);
+  hd.cache.items['001-un'] = { meta: {}, text: fx.unnumbered };
+  check('an unnumbered opinion is said to be so',
+    [/no numbered paragraphs/.test((await hd.paragraph('001-un', 1, 1, '1')).note), (await hd.paragraph('001-op', 9, 1, '1')).note], [true, undefined]);
+  hd.cache.items['001-late'] = { meta: {}, text: fx.late };
+  check('a list in an unnumbered opinion is flagged',
+    [/may be a list/.test((await hd.paragraph('001-late', 1, 1, '1')).note), /may be a list/.test((await hd.opinions('001-late')).opinions[0].note), (await hd.paragraph('001-op', 1, 1, '1')).note], [true, true, undefined]);
+  const ops = (await hd.opinions('001-op')).opinions;
+  check('opinions(): offsets and last paragraph', ops.map((o) => [o.last_paragraph, fx.text.slice(o.offset).startsWith(o.n === 1 ? 'CONCURRING' : '**• Joint')]), [[3, true], [2, true]]);
+  check('grep: a hit in a dissent is not the judgment\'s',
+    (await hd.grep('001-op', 'dissent.', 10)).hits.map((h) => [h.part, h.paragraph]), [[fx.parts[3], 1], ['footnotes', null]]);
   const p2 = (await hd.paragraph('001-4', 2)).text;
   check('paragraph 2 stops at FOR THESE REASONS',
     [p2.startsWith('2. The Court reiterates'), p2.endsWith('Person A'), p2.split('\n\n').length], [true, true, 9]);

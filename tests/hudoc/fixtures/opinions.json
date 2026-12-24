@@ -1,0 +1,135 @@
+{
+ "text": "CASE OF TEST v. NORWAY\n\n1. The applicant complained.\n\n2. The Court reiterates its case-law.\n\nII. ALLEGED VIOLATION\n\n3. It finds a violation.\n\n**FOR THESE REASONS, THE COURT**\n\n1. *Holds* that there has been a violation;\n\n2. *Dismisses* the remainder.\n\nIn accordance with Rule 74 § 2 of the Rules of Court, the following separate opinions are annexed:\n\n(a) concurring opinion of Judge Alfø, joined by Judge Béta;\n\n(b) joint partly dissenting opinion of Judges Béta and Gamma.\n\nCONCURRING OPINION OF JUDGE ALFØ,\nJOINED BY JUDGE BÉTA [fn 1]\n\n1. I agree.\n\n2. In my opinion, the judge erred\n\n3. See above.\n\n**• Joint partly dissenting opinion\nof Judges BÉTA and Gamma**\n\n1. We dissent.\n\n2. We regret this.\n\nFOOTNOTES\n\n[fn 1] 2. A note on dissent.\n",
+ "headings": [
+  [
+   "CONCURRING OPINION OF JUDGE ALFØ, JOINED BY JUDGE BÉTA",
+   "CONCURRING OPINION OF JUDGE ALFØ, JOINED BY JUDGE BÉTA"
+  ],
+  [
+   "OPINION SEPAREE COMMUNE À MM. LES JUGES X ET Y",
+   "OPINION SEPAREE COMMUNE À MM. LES JUGES X ET Y"
+  ],
+  [
+   "OPINION DISSIDENTE DE M^me^ LA JUGE X",
+   "OPINION DISSIDENTE DE M^me^ LA JUGE X"
+  ],
+  [
+   "Opinion dissidente du juge X",
+   "Opinion dissidente du juge X"
+  ],
+  [
+   "DECLARATION BY JUDGE X",
+   "DECLARATION BY JUDGE X"
+  ],
+  [
+   "concurring opinion of LORD x",
+   "concurring opinion of LORD x"
+  ],
+  [
+   "PARTLY CONCURRING, PARTLY DISSENTING OPINION OF JUDGE X",
+   "PARTLY CONCURRING, PARTLY DISSENTING OPINION OF JUDGE X"
+  ],
+  [
+   "STATEMENT OF DISSENT BY JUDGE X",
+   "STATEMENT OF DISSENT BY JUDGE X"
+  ],
+  [
+   "- dissenting opinion of Mr X;",
+   null
+  ],
+  [
+   "– opinion dissidente du juge X.",
+   null
+  ],
+  [
+   "(a) concurring opinion of Judge X;",
+   null
+  ],
+  [
+   "The dissenting opinion of Judge X is annexed to this judgment",
+   null
+  ],
+  [
+   "In my opinion, the judge erred",
+   null
+  ],
+  [
+   "2. In my opinion, the judge erred",
+   null
+  ]
+ ],
+ "parts": [
+  "judgment",
+  "operative part",
+  "CONCURRING OPINION OF JUDGE ALFØ, JOINED BY JUDGE BÉTA",
+  "Joint partly dissenting opinion of Judges BÉTA and Gamma"
+ ],
+ "cases": [
+  [
+   2,
+   null,
+   "judgment",
+   "2. The Court reiterates its case-law."
+  ],
+  [
+   2,
+   "operative",
+   "operative part",
+   "2. *Dismisses* the remainder.\n\nIn accordance with Rule 74 § 2 of the Rules of Court, the following separate opinions are annexed:\n\n(a) concurring opinion of Judge Alfø, joined by Judge Béta;\n\n(b) joint partly dissenting opinion of Judges Béta and Gamma."
+  ],
+  [
+   2,
+   "alfo",
+   "CONCURRING OPINION OF JUDGE ALFØ, JOINED BY JUDGE BÉTA",
+   "2. In my opinion, the judge erred"
+  ],
+  [
+   1,
+   "1",
+   "CONCURRING OPINION OF JUDGE ALFØ, JOINED BY JUDGE BÉTA",
+   "1. I agree."
+  ],
+  [
+   1,
+   "beta",
+   "Joint partly dissenting opinion of Judges BÉTA and Gamma",
+   "1. We dissent."
+  ],
+  [
+   4,
+   null,
+   "judgment",
+   "not_found"
+  ],
+  [
+   1,
+   "judge",
+   null,
+   "ambiguous_part"
+  ],
+  [
+   1,
+   "delta",
+   null,
+   "no_such_part"
+  ],
+  [
+   1,
+   "0",
+   null,
+   "no_such_part"
+  ]
+ ],
+ "choices": [
+  {
+   "in": "1",
+   "part": "CONCURRING OPINION OF JUDGE ALFØ, JOINED BY JUDGE BÉTA"
+  },
+  {
+   "in": "2",
+   "part": "Joint partly dissenting opinion of Judges BÉTA and Gamma"
+  }
+ ],
+ "unnumbered": "1. The facts.\n\nFOR THESE REASONS, THE COURT\n\n1. *Holds* so.\n\nDISSENTING OPINION OF JUDGE X\n\nI cannot agree.\n",
+ "late": "1. The facts.\n\nFOR THESE REASONS, THE COURT\n\n1. *Holds* so.\n\nDISSENTING OPINION OF JUDGE X\n\nThis is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers.\n\nThis is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers.\n\nThis is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers.\n\n1. First item of a list;\n\n2. second item.\n"
+}
