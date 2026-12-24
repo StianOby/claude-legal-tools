@@ -19,7 +19,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from reader import page, plain  # noqa: E402
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 ILC = "https://legal.un.org/ilc/"
 LANGUAGES = ("en", "fr")
 
