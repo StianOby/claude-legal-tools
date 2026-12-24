@@ -124,6 +124,9 @@ Rules:
   finds its numbered paragraphs (part by part: an annexed decision or a dissent
   starts again from 1), headings and printed pages; itlos keeps its own version,
   tuned to its scanned volumes.
+  `shared/un-documents/` (un-doc, ilc) holds `reader.py` (fetching with its
+  limits, cache, the reading commands) and `columns.py` (two-column PDFs, with
+  footnotes told by their print; `docs/ilc.md`).
   `shared/source-text/source_text.js` is embedded *inside* the browser
   helpers that use it (between its marker comments): after editing it, run
   `node .github/scripts/embed-source-text.js` and bump those helpers'

@@ -1,0 +1,458 @@
+"""Offline tests of the un-doc skill: the Blazor client and the search's safeguards."""
+import io
+import os
+import queue
+import struct
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "un-doc" / "skills" / "un-doc" / "scripts"))
+import blazor  # noqa: E402
+import columns  # noqa: E402
+import juris  # noqa: E402
+import reader  # noqa: E402
+import symbols  # noqa: E402
+import un_doc  # noqa: E402
+
+
+def batch(diffs, frames, gone=()):
+    """A render batch as RenderBatchWriter makes it. diffs: [(component, [(edit, sibling, arg)])]"""
+    strings, out = [], b""
+
+    def s(x):
+        if x is None:
+            return -1
+        strings.append(x)
+        return len(strings) - 1
+    at = []
+    for cid, edits in diffs:
+        at.append(len(out))
+        out += struct.pack("<2i", cid, len(edits))
+        for kind, sib, arg in edits:
+            out += struct.pack("<4i", kind, sib, s(arg) if isinstance(arg, str) else arg, 0)
+    p_diffs = len(out)
+    out += struct.pack("<i", len(at)) + b"".join(struct.pack("<i", x) for x in at)
+    p_refs = len(out)
+    out += struct.pack("<i", len(frames))
+    for f in frames:
+        if f[0] == "el":
+            out += struct.pack("<5i", 1, f[2], s(f[1]), 0, 0)
+        elif f[0] == "text":
+            out += struct.pack("<5i", 2, s(f[1]), 0, 0, 0)
+        elif f[0] == "attr":
+            out += struct.pack("<3iQ", 3, s(f[1]), s(f[2]), f[3])
+        elif f[0] == "comp":
+            out += struct.pack("<5i", 4, 1, f[1], 0, 0)
+        elif f[0] == "region":
+            out += struct.pack("<5i", 5, f[1], 0, 0, 0)
+        elif f[0] == "markup":
+            out += struct.pack("<5i", 8, s(f[1]), 0, 0, 0)
+    p_gone = len(out)
+    out += struct.pack("<i", len(gone)) + b"".join(struct.pack("<i", g) for g in gone)
+    p_events = len(out)
+    out += struct.pack("<i", 0)
+    offsets = []
+    for x in strings:
+        d = x.encode()
+        offsets.append(len(out))
+        n, head = len(d), b""
+        while True:
+            low, n = n & 127, n >> 7
+            head += bytes([low | (128 if n else 0)])
+            if not n:
+                break
+        out += head + d
+    p_strings = len(out)
+    out += b"".join(struct.pack("<i", o) for o in offsets)
+    return out + struct.pack("<5i", p_diffs, p_refs, p_gone, p_events, p_strings)
+
+
+class MessagePack(unittest.TestCase):
+    def test_round_trip(self):
+        m = [1, {}, None, "Zażółć – 中文", [True, False, 0, 127, 128, 70000, -5, "x" * 300, list(range(20))]]
+        self.assertEqual(list(blazor.from_frames(blazor.to_frame(m) + blazor.to_frame([6]))), [m, [6]])
+
+
+class RenderTree(unittest.TestCase):
+    def setUp(self):
+        self.t = blazor.Tree()
+        self.t.apply(batch([(0, [(1, 0, 0)])], [
+            ("el", "div", 9), ("attr", "class", "box", 0),
+            ("el", "input", 3), ("attr", "id", "q", 0), ("attr", "onchange", None, 1),
+            ("region", 3), ("text", "one"), ("text", "two"), ("comp", 7)]))
+        self.box = self.t.component(0).children[0]
+
+    def test_first_render(self):
+        self.assertEqual(self.box.attrs, {"class": "box"})
+        self.assertEqual([c.kind for c in self.box.children], ["element", "text", "text", "component"])
+        self.assertEqual(self.box.children[0].events, {"change": 1})
+
+    def test_an_event_handler_is_replaced(self):
+        # The site gives the field a new handler after the first render; an
+        # event sent to the old one is ignored and the search runs without words.
+        self.t.apply(batch([(0, [(6, 0, 0), (3, 0, 0), (7, 0, 0)])], [("attr", "onchange", None, 16)]))
+        self.assertEqual(self.box.children[0].events, {"change": 16})
+
+    def test_edits(self):
+        self.t.apply(batch([(0, [(6, 0, 0), (5, 1, 0), (2, 2, 0), (4, 0, "id"), (7, 0, 0)]), (7, [(1, 0, 1)])],
+                           [("text", "ONE"), ("markup", "<b>hi</b><svg><p>no</p></svg>")]))
+        self.assertEqual(self.box.content(), "ONE hi")
+        self.assertNotIn("id", self.box.children[0].attrs)
+
+    def test_reordering(self):
+        self.t.apply(batch([(0, [(6, 0, 0), (9, 1, 2), (9, 2, 1), (10, 0, 0), (7, 0, 0)])], []))
+        self.assertEqual([c.text for c in self.box.children[1:3]], ["two", "one"])
+
+
+def element(name, cls="", *children, **attrs):
+    n = blazor.Node("element", name)
+    n.attrs = {"class": cls, **attrs}
+    for c in children:
+        c = blazor.Node("text", text=c) if isinstance(c, str) else c
+        c.parent = n
+        n.children.append(c)
+    return n
+
+
+class FakePage(blazor.Page):
+    def __init__(self, *nodes):  # noqa: super().__init__ would connect
+        self.tree, self.roots, self.objects = blazor.Tree(), [0], {}
+        root = self.tree.component(0)
+        for n in nodes:
+            n.parent = root
+            root.children.append(n)
+
+    def wait(self, ready, seconds, quiet=0.0, what=""):
+        got = ready()
+        if not got:
+            raise blazor.BlazorError(f"no {what}")
+        return got
+
+    def fire(self, *a, **k):
+        pass
+
+
+def search_on(*nodes):
+    s = juris.Search.__new__(juris.Search)
+    s.page = FakePage(element("input", id="inputEnterText"), element("button", "btn-form-search"), *nodes)
+    return s
+
+
+def ROW():
+    return element("tr", "k-table-row k-master-row", *[element("td", "", "x") for _ in juris.COLUMNS])
+
+
+class SlowConnection(unittest.TestCase):
+    """The first cloud test failed because a silence was taken for "ready"."""
+
+    def page(self):
+        p = blazor.Page.__new__(blazor.Page)
+        p.tree, p.roots, p.objects, p.pending = blazor.Tree(), [0], {}, set()
+        p.delay, p.interop, p.calls, p.answers = 0.0, 1, 0, lambda name, args: None
+        p._in, p.sent = queue.Queue(), []
+        p._send = lambda *m: p.sent.extend(m)
+        return p
+
+    def later(self, p, seconds, *message):
+        threading.Timer(seconds, p._in.put, [blazor.to_frame([1, {}, None, *message])]).start()
+
+    def test_a_step_waits_for_its_confirmation(self):
+        p, t = self.page(), time.time()
+        p.call(5, "MultiSelect_Click", [{}])
+        self.later(p, 0.5, "JS.EndInvokeDotNet", ["1", True, None])
+        p.wait(lambda: True, 5)
+        self.assertGreater(time.time() - t, 0.4)
+
+    def test_a_refused_step(self):
+        p = self.page()
+        p.call(5, "MultiSelect_Click", [{}])
+        self.later(p, 0, "JS.EndInvokeDotNet", ["1", False, "no such method"])
+        with self.assertRaisesRegex(blazor.BlazorError, "refused"):
+            p.wait(lambda: True, 5)
+
+    def test_a_filter_registered_late(self):
+        s = juris.Search.__new__(juris.Search)
+        s.page = p = self.page()
+        field = element("input", **{"data-id": "abc"})
+        self.later(p, 0.5, "JS.BeginInvokeJS", [3, "TelerikBlazor.initMultiSelect", '["abc", {"dotNetInstance": {"__dotNetObject": 9}}]'])
+        self.assertEqual(s._object(field), 9)
+
+    def test_never_ready_says_so(self):
+        with self.assertRaisesRegex(blazor.BlazorError, "waited 0 s for the results.*slow"):
+            self.page().wait(lambda: False, 0.2, what="the results")
+
+    def test_a_missing_filter_is_another_error(self):
+        with self.assertRaisesRegex(blazor.BlazorError, "has changed"):
+            search_on()._fields()
+
+
+class SearchSafeguards(unittest.TestCase):
+    def test_the_tables_own_marker_is_not_loading(self):
+        grid = element("div", "telerik-blazor k-grid", element("div", "k-loader-container x"))
+        s = search_on(element("p", "", 'SEARCH DETAILS Keywords Contains "torture" Edit New 0 results found'), grid)
+        self.assertEqual(s.run("torture", {}), 0)
+
+    def test_zero_while_loading_is_not_a_result(self):
+        s = search_on(element("p", "", "SEARCH DETAILS Keywords x Edit New 0 results found"), element("div", "k-loader-container x"))
+        self.assertRaises(blazor.BlazorError, s.run, "x", {})
+
+    def test_words_the_site_did_not_take(self):
+        s = search_on(element("p", "", "SEARCH DETAILS All Document Edit New 0 results found"))
+        with self.assertRaisesRegex(blazor.BlazorError, "something else"):
+            s.run("torture", {})
+
+
+    def test_both_dates_are_always_sent(self):
+        s = search_on(element("p", "", "SEARCH DETAILS Date 01 January 1970 - 31 December 2001 Edit New 4 results found"), ROW())
+        sent = []
+        s.set_date = lambda field, day: sent.append((field, day.isoformat()))
+        s.run("", {"until": "2001-12-31"})
+        self.assertEqual(sent, [("From Date", "1970-01-01"), ("To Date", "2001-12-31")])
+
+    def test_a_list_the_site_cut_short(self):
+        for text, ok in (("Articles 3,3 (1) AND 1 more", True), ("Articles 3", False)):
+            s = search_on(element("p", "", f"SEARCH DETAILS {text} Edit New 4 results found"), ROW())
+            s.choose_article = lambda a: ["3", "3 (1)", "3 (2)"]
+            if ok:
+                self.assertEqual(s.run("", {"article": ["3"]}), 4)
+            else:
+                self.assertRaises(blazor.BlazorError, s.run, "", {"article": ["3"]})
+
+
+class Lists(unittest.TestCase):
+    def setUp(self):
+        """A list that closes after each choice, as the site's does."""
+        self.s = s = search_on(element("input", id="multiselectCountry", **{"aria-controls": "L"}),
+                               element("ul", "", element("li", "k-list-item", "Decoy"), id="other"))
+        root, self.opened = s.page.tree.component(0), 0
+        s._registered = lambda node: 7
+
+        def add(n):
+            n.parent = root
+            root.children.append(n)
+
+        def call(obj, method, args):
+            if method == "MultiSelect_Click":
+                self.opened += 1
+                add(element("ul", "", *[element("li", "k-list-item", x) for x in ("Norway", "Sweden")], id="L"))
+
+        def fire(node, event, args=None):
+            root.children[:] = [c for c in root.children if c.attrs.get("id") != "L"]
+            add(element("div", "telerik-blazor k-chip", node.content()))
+        s.page.call, s.page.fire = call, fire
+
+    def test_two_choices_in_one_list(self):
+        self.assertEqual(self.s.choose("state", ["norway", "Sweden"]), ["Norway", "Sweden"])
+        self.assertEqual(self.opened, 2)
+
+    def test_only_the_fields_own_list(self):
+        with self.assertRaisesRegex(juris.Unknown, "Close: Norway"):
+            self.s.choose("state", ["Norwya"])
+        self.assertRaises(juris.Unknown, self.s.choose, "state", ["Decoy"])
+
+
+class ArticleTree(unittest.TestCase):
+    def item(self, label, level, *below):
+        box = element("input")
+        box.events = {"change": 1}
+        return element("li", "k-treeview-item ", box, element("span", "k-treeview-leaf-text", label), *below, **{"aria-level": level})
+
+    def setUp(self):
+        tree = self.item("ICCPR", "1", self.item("7", "2"), self.item("9", "2", self.item("9 (1)", "3"), self.item("9 (3)", "3")),
+                         self.item("19", "2"))
+        self.field = element("input", placeholder="Articles")
+        self.s = search_on(self.field, tree, self.item("OP-ICCPR", "1", self.item("5", "2")))
+        self.ticked = []
+
+        def fire(node, event, args=None):
+            label = next(n for n in node.parent.walk() if n.attrs.get("class") == "k-treeview-leaf-text").content()
+            self.field.attrs["value"] = label
+        self.s.page.fire = fire
+
+    def test_found(self):
+        for wanted, got in (("7", "7"), ("9(3)", "9 (3)"), ("9 (3)", "9 (3)"), ("ICCPR 9", "9"), ("OP-ICCPR 5", "5")):
+            self.field.attrs["value"] = ""
+            self.assertEqual(self.s.choose_article(wanted), [got], wanted)
+
+    def test_not_found(self):
+        for wanted in ("99", "9(8)", "ICESCR 2"):
+            self.assertRaises(juris.Unknown, self.s.choose_article, wanted)
+
+
+class Views(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        env = mock.patch.dict(os.environ, {"UN_DOC_CACHE_DIR": self.dir.name})
+        env.start()
+        self.addCleanup(env.stop)
+        self.hit = dict.fromkeys(juris.COLUMNS, "x") | {"url": "https://docstore.example/1"}
+
+    def run_views(self, *argv):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(sys, "stdout", out), mock.patch.object(out, "reconfigure", create=True):
+            un_doc.main(["views", *argv])
+        return out.getvalue()
+
+    def answer(self, total, hits):
+        return {"total": total, "details": "d", "hits": [self.hit] * hits, "seconds": 1, "requests": 50}
+
+    def test_a_repeated_search_is_not_sent_again(self):
+        with mock.patch.object(juris, "search", return_value=self.answer(25, 25)) as m:
+            self.run_views("torture")
+            self.assertIn("[from the cache]", self.run_views("Torture", "--pages", "1"))
+            self.assertEqual(m.call_count, 1)
+
+    def test_more_pages_than_kept_search_again(self):
+        with mock.patch.object(juris, "search", return_value=self.answer(90, 10)) as m:
+            self.assertIn("The first 10 of 90", self.run_views("torture", "--pages", "1"))
+            self.run_views("torture", "--pages", "2")
+            self.assertEqual(m.call_count, 2)
+
+    def test_several_states_are_not_all_respondents(self):
+        self.hit |= {"author": "Israil", "state": "China,Kazakhstan"}
+        with mock.patch.object(juris, "search", return_value=self.answer(1, 1)):
+            out = self.run_views("torture")
+        self.assertIn("Israil | states: China, Kazakhstan", out)
+        self.assertNotIn("v. China", out)
+
+    def test_dates_and_type(self):
+        with mock.patch.object(juris, "search", return_value=self.answer(1, 1)) as m:
+            self.run_views("--committee", "ccpr", "--article", "7", "--since", "2015", "--until", "2019", "--type", "merits")
+        f = m.call_args.args[2]
+        self.assertEqual((f["since"], f["until"], f["type"]), ("2015-01-01", "2019-12-31", "Decision on merits"))
+
+    def test_article_needs_a_committee(self):
+        with self.assertRaisesRegex(SystemExit, "exactly one --committee"):
+            self.run_views("--article", "7")
+
+    def test_hourly_limit(self):
+        now = time.time()
+        Path(self.dir.name, "searches.log").write_text("\n".join([str(now - 4000)] + [str(now - 60)] * un_doc.MAX_SEARCHES))
+        with mock.patch.object(juris, "search") as m, self.assertRaisesRegex(SystemExit, "STOPPED"):
+            self.run_views("torture")
+        m.assert_not_called()
+
+    def test_a_failure_is_not_no_hits(self):
+        with mock.patch.object(juris, "search", side_effect=blazor.BlazorError("changed")), \
+                self.assertRaisesRegex(SystemExit, "does not mean that there are no hits"):
+            self.run_views("torture")
+
+
+def words(x, y, text, size=11.5):
+    """The words of a line; "^12" is raised, " | " a wide gap."""
+    out = []
+    for w in text.split():
+        if w == "|":
+            x += 12
+            continue
+        s, top, w = (0.75 * size, y - 1.2, w[1:]) if w.startswith("^") else (size, y, w)
+        end = x + 4.5 * len(w)
+        out.append(f'<word xMin="{x:.1f}" yMin="{top:.1f}" xMax="{end:.1f}" yMax="{top + s:.1f}">{w}</word>')
+        x = end + 3
+    return '<line xMin="0">' + "".join(out) + "</line>"
+
+
+def bbox(*pages):
+    return "".join(f'<page width="600.0" height="840.0">{"".join(p)}</page>' for p in pages)
+
+
+LEFT, RIGHT = 47, 310
+
+
+class Columns(unittest.TestCase):
+    def body(self, x, name, n=6, y=100):
+        return [words(x, y + 13 * i, f"{name}{i} aaaa bbbb cccc dddd eeee ffff") for i in range(n)]
+
+    def test_left_then_right_with_head_and_notes(self):
+        page = [words(280, 42, "Responsibility 69", 9.5), *self.body(RIGHT, "right"), *self.body(LEFT, "left"),
+                words(LEFT, 178, "was upon Brown”. ^295 It went"), words(RIGHT, 178, "see article 295 of inter-"),
+                words(LEFT + 8, 700, "^295 Robert Brown, p. 120.", 9.3)]
+        out = columns.from_bbox(bbox(page))
+        self.assertTrue(out.startswith("Responsibility 69\n\nleft0"))
+        self.assertLess(out.index("left5"), out.index("right0"))
+        self.assertIn("Brown”.[fn 295] It went", out)
+        self.assertIn("see article 295 of inter-", out)  # a number in the text is not a marker
+        self.assertTrue(out.endswith("\n\n[fn 295] Robert Brown, p. 120.\f"))
+
+    def test_a_marker_at_the_end_of_a_short_line(self):
+        out = columns.from_bbox(bbox([*self.body(LEFT, "l"), *self.body(RIGHT, "r"), words(LEFT, 178, "sibility. ^64")]))
+        self.assertIn("sibility.[fn 64]", out)
+
+    def test_lines_the_scan_joined(self):
+        joined = [words(LEFT, 100 + 13 * i, f"left{i} aaaa bbbb cccc dddd eeee ffff gggg hhhh i | right{i} aaaa bbbb cccc dddd") for i in range(8)]
+        out = columns.from_bbox(bbox(joined))
+        self.assertLess(out.index("left7"), out.index("right0"))
+
+    def test_a_title_across_both_columns(self):
+        page = [*self.body(LEFT, "l"), *self.body(RIGHT, "r"), words(150, 200, "A long title that runs across both of the columns here"),
+                *self.body(LEFT, "m", y=230), *self.body(RIGHT, "s", y=230)]
+        out = columns.from_bbox(bbox(page))
+        at = [out.index(x) for x in ("l0", "r0", "A long title", "m0", "s0")]
+        self.assertEqual(at, sorted(at))
+
+    def test_one_column(self):
+        page = [words(60, 100 + 13 * i, f"n{i} " + "word " * 18) for i in range(10)]
+        out = columns.from_bbox(bbox(page))
+        self.assertEqual([m for m in out.split() if m.startswith("n")], [f"n{i}" for i in range(10)])
+
+    def test_quotation_is_not_a_note_but_a_continued_note_is(self):
+        quote = [words(RIGHT, 640 + 11 * i, f"quoted{i} words in small type", 9.3) for i in range(3)]
+        out = columns.from_bbox(bbox([*self.body(LEFT, "l"), words(LEFT + 8, 700, "^6 Done.", 9.3), *self.body(RIGHT, "r"), *quote,
+                                      words(RIGHT + 8, 690, "^7 A note.", 9.3), words(RIGHT, 701, "Its end.", 9.3)]))
+        self.assertLess(out.index("quoted2"), out.index("[fn 6] Done."))
+        self.assertTrue(out.endswith("[fn 6] Done.\n[fn 7] A note.\nIts end.\f"))
+        note = words(LEFT + 8, 700, "^7 A note that is left unfinished in", 9.3)
+        page = [*self.body(LEFT, "l"), note, *self.body(RIGHT, "r"), words(RIGHT, 700, "the first column.", 9.3)]
+        self.assertTrue(columns.from_bbox(bbox(page)).endswith("[fn 7] A note that is left unfinished in\nthe first column.\f"))
+
+
+class Citations(unittest.TestCase):
+    def test_symbols(self):
+        for given, first in (("CCPR General Comment 36", "CCPR/C/GC/36"), ("Human Rights Committee, General Comment No. 31", "CCPR/C/21/Rev.1/Add.13"),
+                             ("CESCR GC 14", "E/C.12/2000/4"), ("CEDAW General Recommendation No. 35", "CEDAW/C/GC/35"),
+                             ("S/RES/1973 (2011)", "S/RES/1973(2011)"), ("Security Council resolution 1973 (2011)", "S/RES/1973(2011)"),
+                             ("GA Res 56/83", "A/RES/56/83"), ("resolution 2625 (XXV)", "A/RES/2625(XXV)"), ("217 A (III)", "A/RES/217(III)"),
+                             ("ES-11/1", "A/RES/ES-11/1"), ("CCPR/C/127/D/2728/2016", "CCPR/C/127/D/2728/2016")):
+            self.assertEqual(symbols.candidates(given)[0], first, given)
+
+    def test_too_little_is_not_guessed(self):
+        for given in ("SC Res 1973", "general comment 5", "Teitiota"):
+            self.assertEqual(symbols.candidates(given), [], given)
+
+    def test_the_symbol_on_the_document(self):
+        self.assertTrue(symbols.printed("CCPR/C/GC/36", "United Nations CCPR /C/GC/36\f"))
+        self.assertFalse(symbols.printed("CCPR/C/GC/36", "United Nations CCPR/C/GC/35\f"))
+
+    def test_a_pdf_that_says_there_is_none(self):
+        gone = "The document you are looking for does not exist in the Official Document System (ODS). Please\n"
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"UN_DOC_CACHE_DIR": d}), \
+                mock.patch.object(reader, "request", return_value=b"%PDF-1.5"), mock.patch.object(reader.columns, "extract", return_value=gone), \
+                self.assertRaisesRegex(SystemExit, "(?s)NOT FOUND.*case page"):
+            un_doc.find_document("CAT/C/23/D/121/1998", "en")
+
+    def test_the_whole_numbered_last_paragraph(self):
+        text = "8. A heading in the contents\n" + "".join(f"{c}.{i} Text of {c}.{i}.\n" for c in range(1, 8) for i in range(1, 7)) \
+               + "\n8. The Committee is of the view\nthat there is no violation.\f"
+        self.assertIn("The Committee is of the view\nthat there is no violation.", reader.whole_paragraph(text, 8))
+        opinion = text.replace("violation.\f", "violation.\n\fAnnex\nIndividual opinion of a member\nI disagree.\f")
+        self.assertNotEqual(opinion, text)
+        self.assertNotIn("disagree", reader.whole_paragraph(opinion, 8))
+        self.assertIn("7.1 to 7.6", reader.whole_paragraph(text, 7))
+        self.assertIn("No paragraph 9", reader.whole_paragraph(text, 9))
+
+    def test_an_error_page_is_not_a_document(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"UN_DOC_CACHE_DIR": d}), \
+                mock.patch.object(reader, "request", return_value=b"<!doctype html><title>Official Document System"), \
+                self.assertRaisesRegex(SystemExit, "NOT FOUND"):
+            un_doc.find_document("CCPR General Comment 99", "en")
+
+
+if __name__ == "__main__":
+    unittest.main()

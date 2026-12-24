@@ -1,0 +1,116 @@
+# un-doc: findings and decisions
+
+UN documents by symbol, and the treaty bodies' decisions on complaints. Built
+2026-12-23/24. The ILC has its own skill (`docs/ilc.md`): another site, another way
+of reading, and no room for its triggers in one description.
+
+## Access: decided (maintainer, 2026-12-23)
+
+- **Research lookups only, never crawling or mass lookup**, with the caps of
+  `docs/pca.md`: 1 s between requests, 40 documents an hour, no bulk command,
+  no way past them. The script never works around a block.
+- **documents.un.org**, by symbol
+  (`/api/symbol/access?s=<symbol>&l=en&t=pdf`): robots.txt disallows `/api`,
+  `/doc` and `/access`. An unknown symbol gives a 200 HTML page, not a 404. The
+  UN's own viewer (docs.un.org) loads its PDFs from the same path.
+- **juris.ohchr.org** and **docstore.ohchr.org** (its files): `Disallow: /`.
+  Searches are allowed with a cap above one at a time: 20 an hour, at most 10
+  decisions opened from each.
+- **UN Digital Library:** links only. Its terms are reported to bar automated
+  downloads without the Library's approval (seen in a search summary; the page
+  itself is behind a challenge).
+- **Terms:** the UN's general terms allow downloading for personal,
+  non-commercial use, not redistribution or compilation. So no UN documents or
+  indexes in the repo. Views also name individuals.
+
+The cloud sandbox reached all of these hosts on 2026-12-23. The first
+cloud test of the search failed on timing, not on a block (see the pitfalls); the
+second passed (seven searches, all counts right, 16-47 s).
+
+## The search on juris.ohchr.org
+
+There is no search API. The site is a Blazor Server app with WebSockets off:
+the form lives on the server, and the browser talks to it over long-polling HTTP
+on `/_blazor` (SignalR, MessagePack, binary render batches). `blazor.py` is a
+client for that; `juris.py` drives the advanced form. Measured 2026-12-23:
+
+| Search | Hits | Time |
+|---|---|---|
+| Full text: refoulement | 644 | 27-33 s |
+| The same, committee CCPR | 188 | 21 s |
+| Full text: climate change | 39 | 7 s (with start-up) |
+| Subject index: non-refoulement | 939 | 2 s |
+| Page 2 of a result | 10 | 0.2-1.4 s |
+
+- **Load:** the cost is the full-text search itself, not the pages. So all pages
+  are read in one session, results are cached for 24 hours, and SKILL.md should send
+  Claude to the subject index first. A search takes 40-80 small requests, with
+  all filters about 125.
+- **The index is incomplete:** some decisions have no subjects or articles (CAT
+  428/2010). In the Desktop test (2026-12-24) it had 6 of 11 non-refoulement cases
+  against Norway, without *Eftekhary* (CAT 312/2007), the only one where return would
+  breach the Convention. Hence SKILL.md lists all of a small State's cases.
+- **Full text** joins the words with AND, anywhere in the document.
+
+Pitfalls, each met in testing:
+
+- **Calls that need a real answer.** `initMediaQuery` (true or false) and
+  `getLocationHost` (a string): otherwise the server ends the session.
+  `supportsTouchEvents` (false): otherwise the page rebuilds itself for ever
+  (354 requests in 20 s). `console.error` therefore stops the client, and
+  `MAX_REQUESTS` is a backstop.
+- **A silence is not "ready".** The form's filters are registered some messages
+  after the form is drawn. The first version waited for 0.7 s of silence, which
+  worked at home and failed in the cloud; delaying each request by 0.8 s
+  reproduced it. Each step now waits for the server's confirmation
+  (`JS.EndInvokeDotNet`) and for its visible effect. Checked live with delays of
+  0.8 s (all filters: 104 s) and 1.5 s.
+- **Refused calls** come back as `EndInvokeDotNet` with `false`. Ignoring them hid
+  a call that never worked, so they now stop the search.
+- **A list closes after each choice** and is opened again for the next. The
+  field's `aria-controls` names its own list.
+- **Event handlers are replaced** after the first render. An event sent to an
+  old one is ignored silently, and the search runs without its words. So the
+  result is trusted only when the site repeats the words and filters under
+  "SEARCH DETAILS".
+- **"0 results found"** stands on the page while the search runs. It is a
+  result only when the page's own loading marker is gone; the results table has
+  a second marker, always there and hidden.
+- **In a real browser** the first visit crashes until a reload: the Telerik
+  script (5.7 MB) arrives after the page has started.
+- Document links hold a token that differs from session to session.
+
+- **Dates:** with only one end given, the site leaves the date out of the
+  search details (not checked whether it also ignores it), so both ends are
+  always sent. The dates are those of adoption.
+- **Articles:** the tree is there only once a committee is chosen, and its
+  branches load when opened. Ticking an article ticks the paragraphs below it.
+  Ticked articles are joined with OR (CAT, Norway: article 3 gives the hits of
+  3(1) and one more).
+- **Case pages:** the download link's `id` in a result row (`download2731`) is the
+  case's number: `/casedetails/2731/en-US`, an ordinary HTML page with the UN symbol,
+  articles and subjects.
+- **Search details are cut short** for long lists ("Articles 3,3 (1) AND 1
+  more"); the check allows for that.
+- **"listcount"** in the results is the site's placeholder for a decision on
+  several communications.
+
+Not built: sorting, regions, sessions, exact phrase.
+
+## Documents by symbol
+
+- `symbols.py` turns a citation into symbols to try; the script then looks for the
+  symbol, and a general comment's number, on the first two pages. The symbols of
+  general comments older than the `/GC/N` series are a table in that file. Tried
+  live: CCPR 31 and 36, CESCR 14, CEDAW 35, CRC 14. The rest rest on that check.
+- Text comes from `columns.py` (see `docs/ilc.md`), which marks footnotes; numbered
+  paragraphs from the shared `pdf_text.py`. General Comment 36: 70 of 70
+  paragraphs; S/RES/1973: 29 of 29; views by chapter (9.11).
+- **No such document:** the system answers with an HTML page, or with a one-page PDF
+  that says so (CAT/C/23/D/121/1998). Both count as not found.
+- Views number by chapter (7.1), but the last paragraph, with the outcome, is
+  often a whole number (8): `whole_paragraph` in `reader.py`.
+- A/56/10 is not in the document system; ILC documents are sent to `ilc`.
+- `reader.py` and `columns.py` are shared with `ilc` (`shared/un-documents/`).
+
+Not built: Zotero items, kildesjekk, topic search outside the views.

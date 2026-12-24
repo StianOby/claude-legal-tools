@@ -15,6 +15,7 @@ These skills each connect Claude to a single legal database. Install the ones yo
 | [`hudoc`](plugins/hudoc/skills/hudoc/README.md) | European Court of Human Rights judgments from HUDOC |
 | [`icj`](plugins/icj/skills/icj/README.md) | ICJ and PCIJ case law, jurisdiction data, and Article 36(2) declarations |
 | [`icsid`](plugins/icsid/skills/icsid/README.md) | Investment arbitration at ICSID: every case with its data, and the awards, decisions, orders and pleadings that ICSID publishes, with paragraph pinpoints |
+| [`ilc`](plugins/ilc/skills/ilc/README.md) | The International Law Commission: articles with commentaries, annual reports, documents and Yearbooks, with paragraph and page pinpoints |
 | [`itlos`](plugins/itlos/skills/itlos/README.md) | Case law of the International Tribunal for the Law of the Sea (ITLOS): decisions, opinions, pleadings, full-text search, the Digest by topic, whether one State could sue another |
 | [`lovdata-api`](plugins/lovdata-api/skills/lovdata-api/README.md) | Norwegian legislation from Lovdata (free content) |
 | [`lovdata-pro`](plugins/lovdata-pro/skills/lovdata-pro/README.md) | Norwegian case law and preparatory works from Lovdata Pro |
@@ -24,6 +25,7 @@ These skills each connect Claude to a single legal database. Install the ones yo
 | [`regjeringen`](plugins/regjeringen/skills/regjeringen/README.md) | The government's documents from regjeringen.no: propositions, Meld. St., NOU and rundskriv, by chapter or section, with printed-page pinpoints from the PDFs |
 | [`stortinget`](plugins/stortinget/skills/stortinget/README.md) | Storting documents (Innstillinger, debates, Lovvedtak, Dok. 8/12, Dokumentserien), written questions and answers, 1993–94 onwards, with printed-page pinpoints |
 | [`stortinget-historisk`](plugins/stortinget-historisk/skills/stortinget-historisk/README.md) | The Storting's historical proceedings (Stortingsforhandlinger 1814–2005, scanned): registers, cases, speakers, PDFs of printed page ranges |
+| [`un-doc`](plugins/un-doc/skills/un-doc/README.md) | UN documents by symbol or citation: resolutions, general comments, views; search of the human rights treaty bodies' decisions on complaints |
 | [`unriaa`](plugins/unriaa/skills/unriaa/README.md) | The UN's Reports of International Arbitral Awards (RIAA): awards by title, party or citation, with page and paragraph pinpoints |
 | [`untc`](plugins/untc/skills/untc/README.md) | UN Treaty Collection — treaty texts and ratification status |
 
