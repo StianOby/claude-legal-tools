@@ -1,0 +1,31 @@
+# 10) Documents of the EFTA Surveillance Authority (ESA)
+Zotero first (§5), as for any source. For the rest, /esa:
+
+| Source | Command | Note |
+|---|---|---|
+| College decisions, state aid decisions included ("Decision No 160/22/COL") | `decision`, then `para 160/22/COL 100` | The register gives the type of decision and the OJ reference |
+| Letters of formal notice, reasoned opinions, closures, correspondence | `case 91314`, `find`, then `page` | Mostly without paragraph numbers |
+| Competition cases | `competition`, `case` | |
+| Whether a State has implemented an act, according to ESA | `acts 32004L0038` | |
+| Press releases | `news` | Only when the manuscript cites the press release itself |
+
+EFTA Court cases are in §11, EEA status and dates in the other file of this step. For the national rules themselves, see §§6–7.
+
+The reference:
+	- Check the decision number, date, case number and addressee against the document's first page. The database's date, country and title can be wrong (`CHECK THE DOCUMENT`, `TITLE AND DATABASE DISAGREE`), and its document number can differ from the printed one: none of that is an error in the manuscript.
+	- A number that belongs to another decision is "Citation format error" if the right one is plain from the text, else "Wrong source".
+	- **A corrigendum, amendment or consolidated version** that `get` or `para` lists: check whether it changes the passage. If the manuscript quotes the old wording as current, say so in the description.
+	- **OJ reference:** compare it with the register's. If the register's text and its link disagree, the link is not proof either: "Assessment uncertain", low, unless the OJ itself has been read.
+	- **`NO NUMBERED PARAGRAPHS`:** a "para. 3" in the manuscript is then a section, a question or nothing. If the passage is there, the type is "Wrong page/section/paragraph"; give the section or question and the page.
+
+The claim:
+	- **Whose view:** decisions report the arguments of the State, the complainant and the recipient at length before ESA's assessment. A claim that ESA held something, supported only by such a paragraph, is "Claim not supported", severity high. Read upwards to the heading before you decide.
+	- **Whose document:** the same goes for a document tagged `NOT ESA'S VIEW`. If the tag is `author not given`, read the head and the signature first.
+	- **The stage:** a letter of formal notice and a decision to open a state aid investigation are provisional, and a reasoned opinion is ESA's position. A claim that one of them established a breach or unlawful aid is "Claim not supported": only the EFTA Court establishes a breach, and only a final decision settles the aid. A closure does not by itself mean that ESA found no breach.
+	- **A later step:** if the manuscript gives a case's status as current, look at the last documents in `case N`, and at the EFTA Court (§11) if it was referred there. An outcome that the manuscript misses belongs in the description.
+	- **Implementation status** is what the State has notified. `FUL` supports "Norway has notified full implementation", not "Norway has implemented the directive correctly". Give the date of the lookup in the description.
+
+When it is not there:
+	- **Not found is not wrong.** ESA's database holds only what ESA has published or released. Look for a slip in the number or year first; otherwise the row is "source unavailable". A press release about a document that is not public does not replace it.
+	- **No PDF, only a link to the *Official Journal*:** ask the user once, for all of these rows together, to download the PDFs, and read them with `--file`. Without them the rows are "source unavailable".
+	- `BLOCKED`: the same. Do not search the web.

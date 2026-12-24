@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, the ILC, EFTA Court, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, the ILC, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -17,7 +17,7 @@ You will look up each and every reference in the text, check/assess it, and docu
 7) Check Norwegian preparatory works
 8) Check Norwegian case law
 9) Check EU legal sources
-10) Check EEA status and EEA texts
+10) Check EEA status, EEA texts and ESA documents
 11) Check case law from international courts, UN documents and ILC texts
 12) Check treaties
 13) Check books at Nasjonalbiblioteket (nb.no)
@@ -41,6 +41,7 @@ See which of these tools you have:
 	- Skills:
 		- eea-lex
 		- efta-court
+		- esa
 		- ets
 		- eu-agreements-treaties
 		- eurlex
@@ -87,7 +88,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 |---|---|
 | `scripts/word_manuscript.py`, `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
-| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, ILC, EFTA Court, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, ILC, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
 | stortinget-historisk (§7, Storting documents before 1993–94 and printed pages to 2005) | cloud sandbox (`Bash`) |
@@ -174,6 +175,7 @@ Do this when the references are extracted. Sort them by what the citation looks 
 | CELEX, "C-131/12", "T-…", ECLI:EU, regulations, directives, OJ L | /eurlex and the eurlex MCP |
 | EØS-komiteen/JCD, the EEA status or dates of an EU act, EEA annexes | /eea-lex |
 | "E-1/94", EFTA Ct. Rep. | /efta-court |
+| EFTA Surveillance Authority, ESA, EFTAs overvåkningsorgan, "Decision No 160/22/COL", its reasoned opinions (grunngitt uttalelse) and letters of formal notice (åpningsbrev); whether an EEA State has implemented an act | /esa |
 | ECtHR, EMD, "app. no. 14038/88", ECLI:CE:ECHR | /hudoc |
 | ICJ, PCIJ, I.C.J. Reports | /icj |
 | ITLOS, "ITLOS Case No. 25", ITLOS Reports | /itlos |
@@ -443,10 +445,14 @@ Rows for EU legislation, EU case law not found in Zotero, and the text of agreem
 
 **Read `references/step-09-eu-sources.md` before you check the first of these rows.**
 
-# 10) Check EEA status and EEA texts
+# 10) Check EEA status, EEA texts and ESA documents
 Rows on EEA incorporation, EEA dates, Joint Committee Decisions, annexes and protocols, and Norwegian or Icelandic wording of EU acts: /eea-lex.
 
 **Read `references/step-10-eea.md` before you check the first of these rows.**
+
+Rows for decisions, letters and cases of the EFTA Surveillance Authority, and for a State's implementation of an EEA act according to ESA, when not found in Zotero: /esa.
+
+**Read `references/step-10-esa.md` before you check the first of these rows.**
 
 # 11) Check case law from international courts, UN documents and ILC texts
 Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals (PCA, ICSID, awards cited to the RIAA), when not found in Zotero.
