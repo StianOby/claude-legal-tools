@@ -129,6 +129,10 @@ the description of a "source unavailable" row whose error shows anyway (the disc
 empty, so invariant 3 and the statistics hold), what to do when `localApi` is `false`, a name for
 pasted text, and one final validation (`finish`) instead of two.
 
+The live test of 1.19.0 got all seven rows right. 1.19.1 took in its remarks: a search for EFTA Court judgments
+behind `FUL`, severities, OJ-only decisions in "Ask for everything at once", where to note what was found on a "source unavailable"
+row, one Zotero search for all ESA rows, and loading only the Zotero tools that are used.
+
 ## Only the skills a text needs (2026-12-22, 1.17.0)
 
 Maintainer: few manuscripts cite ITLOS or arbitral awards, so the demand for every
