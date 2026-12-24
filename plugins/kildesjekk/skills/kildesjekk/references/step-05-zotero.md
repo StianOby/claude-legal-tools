@@ -22,7 +22,7 @@ Item types used in the library: judgments are `case`; Norwegian preparatory work
 
 Confirm every hit with `zotero_get_item` (`item_key`, `include_children: true`). This returns the full record (all bibliographic fields) plus the child attachments and notes. Check author, title, year and edition against the reference before reading, and note the attachment keys. The answer is long: to check the bibliographic details of many items (a whole bibliography, or all `zotero:` keys), call `zotero_export` once with `format: "csv"` and the list in `item_keys`, and use `zotero_get_item` only where you need the attachments.
 
-Check too that the attachment is the document the record describes, from its first page: a record for a judgment can hold only a separate opinion, and a record for a book only one chapter.
+Check too that the attachment is the document the record describes, from its first page: a record for a judgment can hold only a separate opinion, and a record for a book only one chapter. In a judgment with separate opinions, see that the cited paragraph is the court's and not a judge's; for the ECtHR, use the /hudoc commands in `step-11-international-courts.md` ("For the ECtHR").
 
 ## Reading the source
 Read the text with `zotero_get_fulltext`. Passing the parent `item_key` resolves the item's best PDF (or EPUB) automatically. Useful parameters:

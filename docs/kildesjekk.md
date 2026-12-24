@@ -219,3 +219,11 @@ On eight items, five of that kind and three filled in properly:
 | `Rt-1997-337` | 5 of 5 | 0 of 3 |
 
 The third is the recipe now: one to five hits, settled by year and first page.
+
+## ECtHR: the Court's paragraph or a judge's (2026-12-24, 1.17.1)
+
+hudoc 1.6.0 added `paragraph`, `opinions` and `publishedby`; step 11 now uses
+them. A separate opinion's words given as the Court's are severity high, although
+a wrong paragraph is normally medium: the reader is told that the Court said what
+a judge, often in dissent, said. The rule also covers judgments read in Zotero
+(step 5), since the PDF there has the same restarted numbering.
