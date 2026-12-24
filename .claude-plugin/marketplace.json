@@ -42,6 +42,18 @@
       ]
     },
     {
+      "name": "esa",
+      "source": "./plugins/esa",
+      "description": "EFTA Surveillance Authority: decisions, infringement, state aid and competition cases, and the implementation status of EEA acts",
+      "category": "legal-research",
+      "keywords": [
+        "eea",
+        "efta",
+        "state-aid",
+        "infringement"
+      ]
+    },
+    {
       "name": "ets",
       "source": "./plugins/ets",
       "description": "Council of Europe treaty series",

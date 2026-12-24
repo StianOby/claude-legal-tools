@@ -9,6 +9,7 @@ These skills each connect Claude to a single legal database. Install the ones yo
 |---|---|
 | [`eea-lex`](plugins/eea-lex/skills/eea-lex/README.md) | EEA status of EU acts (EEA-Lex), EEA Joint Committee Decisions including those not yet in the OJ, and the current EEA Agreement annexes and protocols, from EFTA |
 | [`efta-court`](plugins/efta-court/skills/efta-court/README.md) | EFTA Court judgments |
+| [`esa`](plugins/esa/skills/esa/README.md) | The EFTA Surveillance Authority (ESA): College decisions, formal notices, reasoned opinions, state aid and competition cases, and how far Norway, Iceland and Liechtenstein have implemented an EEA act |
 | [`ets`](plugins/ets/skills/ets/README.md) | Council of Europe treaty series |
 | [`eu-agreements-treaties`](plugins/eu-agreements-treaties/skills/eu-agreements-treaties/README.md) | EU-side treaty status (ratification, entry into force, declarations) from the Council of the EU Treaties Office database |
 | [`eurlex`](plugins/eurlex/skills/eurlex/README.md) | EU legislation, preparatory works, Commission guidelines and case law from EUR-Lex (usage guide for the [eurlex MCP server](https://github.com/Honeyfield-Org/eurlex-mcp-server), which must be installed, plus full-text search of case law and pending cases) |

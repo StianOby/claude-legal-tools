@@ -52,6 +52,7 @@ residential IP, 2026-10-23). Never change the UA or retry with a browser UA.
 | EEA status, JCDs, EEA annex/protocol text, Art. 103 | **this skill** |
 | The text of the EU act, CJEU case law, a JCD already in the OJ (authentic text) | `eurlex` (CELEX from `jcd`) |
 | EFTA Court judgments and advisory opinions | `efta-court` |
+| Whether Norway, Iceland or Liechtenstein has notified implementation of the act; ESA's cases and decisions | `esa` |
 | How Norway implemented the act (lov/forskrift) | `lovdata-api` |
 | The EEA Agreement in Norway's treaty register, Stortinget's consent | `norges-traktater` |
 | EU-side status of an international agreement (signature, ratification) | `eu-agreements-treaties` |
