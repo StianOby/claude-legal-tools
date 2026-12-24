@@ -104,6 +104,18 @@
       ]
     },
     {
+      "name": "hudoc-exec",
+      "source": "./plugins/hudoc-exec",
+      "description": "HUDOC-EXEC: execution of European Court of Human Rights judgments (status, action plans, Committee of Ministers decisions)",
+      "category": "legal-research",
+      "keywords": [
+        "echr",
+        "ecthr",
+        "human-rights",
+        "committee-of-ministers"
+      ]
+    },
+    {
       "name": "icj",
       "source": "./plugins/icj",
       "description": "ICJ and PCIJ case law, jurisdiction data, and Article 36(2) declarations",

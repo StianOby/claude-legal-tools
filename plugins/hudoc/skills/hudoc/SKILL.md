@@ -11,7 +11,8 @@ description: |
   …", "hva sa Strasbourg-domstolen i …". Use even if HUDOC isn't named: if
   answering needs the text or metadata of an ECtHR document, this is the
   tool. Do NOT use for: Norwegian law or case law (lovdata-api, lovdata-pro); EU
-  law / GDPR / CJEU (eurlex); UN treaties (untc); WTO/WIPO; news about
+  law / GDPR / CJEU (eurlex); how a judgment is executed, action plans
+  (hudoc-exec); UN treaties (untc); WTO/WIPO; news about
   Strasbourg; Rule-39 / how-to-apply procedural questions; the bare Convention
   text with no case lookup; or essays needing no specific judgment.
 ---
@@ -619,6 +620,10 @@ right now and to try again in a few minutes.
   `A47-2008-001`) or the title. Their itemids start with `003-`. The legal
   summary of an opinion carries the opinion's own doctype; `resolve` tells
   them apart by title and returns the opinion.
+- **What happened after the judgment** — the status of execution, action plans
+  and reports, the Committee of Ministers' decisions and communications from
+  NGOs are in the `hudoc-exec` skill, if installed. This skill has only the
+  Committee's resolutions.
 - **Admissibility decision vs. later Grand Chamber judgment (same appno)** —
   When an application number has both an early admissibility decision *and* a
   later Grand Chamber judgment (e.g. 36813/97: decision 2003, GC judgment
