@@ -32,7 +32,7 @@
 // the tab — pasted before a skill update — is replaced, dropping its cache;
 // the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '1.6.0';
+  const HELPER_VERSION = '1.6.1';
   if (root.window && root.window.__hd && root.window.__hd.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -692,6 +692,26 @@
       return wrote.length ? wrote : opinions.filter((p) => fold(p.part).includes(w));
     }
 
+    // What to pass as `which` for each part (null is the judgment).
+    function choices(ps, picked) {
+      const first = ps.findIndex((p) => p.part !== 'judgment' && p.part !== 'operative part');
+      const name = (p, i) => (p.part === 'judgment' ? null : p.part === 'operative part' ? 'operative' : String(i - first + 1));
+      return ps.map((p, i) => ({ in: name(p, i), part: p.part, p })).filter((c) => picked.includes(c.p))
+        .map((c) => ({ in: c.in, part: c.part }));
+    }
+
+    const UNNUMBERED = 'this part has no numbered paragraphs, so it cannot be cited by paragraph: read it in the text and cite the section heading';
+
+    const LATE_NUMBERS = 'the numbers in this opinion start only after several unnumbered paragraphs, so they may be a list, a quotation or section numbers, not paragraph numbers: read the text before citing a §';
+
+    function numberingNote(bl, p) {
+      const body = bl.slice(p.from, p.to);
+      const first = body.findIndex((b) => /^\d+\.\s/.test(b));
+      if (first < 0) return UNNUMBERED;
+      const late = body.slice(1, first).filter((b) => b.length > 200).length > 1;
+      return late && p.part !== 'judgment' && p.part !== 'operative part' ? LATE_NUMBERS : null;
+    }
+
     function paragraphStarts(bl, p, n) {
       const re = new RegExp(`^${n}\\.\\s`);
       const out = [];
@@ -994,7 +1014,8 @@
       const bl = blocks(text);
       const rows = parts(bl).filter((p) => p.part !== 'judgment' && p.part !== 'operative part').map((p, k) => {
         const nums = bl.slice(p.from, p.to).map((b) => /^(\d+)\.\s/.exec(b)).filter(Boolean).map((m) => Number(m[1]));
-        return { n: k + 1, opinion: p.part, offset: blockOffset(bl, p.from), last_paragraph: nums.length ? Math.max(...nums) : null };
+        const note = numberingNote(bl, p);
+        return { n: k + 1, opinion: p.part, offset: blockOffset(bl, p.from), last_paragraph: nums.length ? Math.max(...nums) : null, ...(note ? { note } : {}) };
       });
       const res = { itemid, opinions: rows };
       if (!rows.length && String(meta.separateopinion).toUpperCase() === 'TRUE') {
@@ -1014,12 +1035,17 @@
       const ps = parts(bl);
       const picked = pickPart(ps, which);
       if (picked.length !== 1) {
-        return { error: picked.length ? 'ambiguous_part' : 'no_such_part', asked: which, parts: (picked.length ? picked : ps).map((p) => p.part) };
+        return { error: picked.length ? 'ambiguous_part' : 'no_such_part', asked: which, parts: choices(ps, picked.length ? picked : ps) };
       }
       const p = picked[0];
       const also = ps.filter((q) => q !== p && paragraphStarts(bl, q, n).length).map((q) => q.part);
       const starts = paragraphStarts(bl, p, n);
-      if (!starts.length) return { error: 'not_found', paragraph: n, part: p.part, also_in: also };
+      const numbering = numberingNote(bl, p);
+      if (!starts.length) {
+        const res = { error: 'not_found', paragraph: n, part: p.part, also_in: also };
+        if (numbering) res.note = numbering;
+        return res;
+      }
       const from = starts[0];
       const next = new RegExp(`^${n + count}\\.\\s`);
       let to = p.to;
@@ -1031,7 +1057,8 @@
         res.text = res.text.slice(0, res.text.length - 2000);
         res.truncated = 'use page() from offset ' + (blockOffset(bl, from) + res.text.length) + ' for the rest';
       }
-      if (starts.length > 1) {
+      if (numbering) res.note = numbering;
+      else if (starts.length > 1) {
         res.note = `"${n}." starts ${starts.length} blocks in this part (a quotation or a heading can be numbered too); this is the first`;
       }
       return res;

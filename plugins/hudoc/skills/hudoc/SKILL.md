@@ -73,8 +73,9 @@ rather than guessing.
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/hudoc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/hudoc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/hudoc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/hudoc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
+If it prints "SKILL.md not found", use the base directory given with this skill, provided that `ls <it>/scripts/hudoc.py` works in `Bash`.
 
 ## Where each step runs
 
@@ -191,18 +192,28 @@ meant, run `search` first and show 3-5 candidates before fetching.
 judge's. `part` says where it comes from, and `also_in` lists the other parts
 with a paragraph of that number. For one of those, pass `--in` with a judge's
 name (accents optional), the opinion's number from `opinions`, or `operative`.
-A name that fits several opinions gives `ambiguous_part` with their headings:
-use the number. `not_found` with an `also_in` list means that only another part
-has that number: a pinpoint to the Court may then really be to an opinion.
+A name that fits several opinions gives `ambiguous_part` with their headings
+and numbers: use the number. `not_found` with an `also_in` list means that only
+another part has that number: a pinpoint to the Court may then really be to an
+opinion.
 
 `opinions <ref>` lists the separate opinions with their first and last line in
 `judgment.txt`. Check a `grep` hit against those lines: what stands there is
-the judge's view, not the Court's. An opinion with `last_paragraph: null` has
-no paragraph numbers. The parts are found by their headings: an appendix after
-the last opinion counts as part of it, and a PDF-only text cannot be split.
+the judge's view, not the Court's. To check a quotation attributed to the Court,
+`grep` it and see which part the hit is in. Sub-numbered paragraphs ("2.1") come
+with their main paragraph: ask for 2. The parts are found by their headings: an
+appendix after the last opinion counts as part of it, and a PDF-only text
+cannot be split.
 
 Cite a separate opinion as such: *Strand Lobben and Others v. Norway* [GC],
 no. 37283/13, 10 September 2019, concurring opinion of Judge Ranzoni, § 10.
+
+Some opinions have no paragraph numbers, or only numbers that may belong to a
+list, a quotation or a section; a `note` in the output says so. Never count
+paragraphs yourself or give a "§" the text does not have: name the section
+heading the passage stands under, if there is one ("dissenting opinion of Judge Pinto de Albuquerque, under
+'Conclusion'"), and, if a closer pinpoint is needed, the page of HUDOC's PDF,
+said to be that (it is not the page of the printed Reports).
 
 ### The user wants the PDF
 
@@ -267,7 +278,7 @@ other filters; use `doctypebranch="CHAMBER"` on its own, since
 site and the HUDOC manual call them "Key cases", 1, 2 and 3; the API codes
 them 1–4. So a user's "importance level 1" is `importance="2"`, and "key
 cases" is `importance="1"`. Key cases are the judgments, decisions and
-advisory opinions since 1998 published in the Reports (1998–2015) or
+advisory opinions since 1998 selected for the Reports (1998–2015) or
 selected as key cases (2016 on). Judgments of the former Court (Series A,
 before November 1998) are never Key cases: Soering is `"2"`. Since 2007,
 level 3 (API `"4"`, about 70 % of judgments) gets no full analysis, so its
@@ -520,9 +531,11 @@ no. 161; `Reports 1996-II` is *Reports of Judgments and Decisions* 1996-II;
 `Reports of Judgments and Decisions 2003-VIII` is what the Court cites as ECHR
 2003-VIII ("(extracts)" stays). It is the reference of that one document: a
 decision, a judgment on the merits and one on just satisfaction in the same case
-each have their own. An empty field does not show that a cited reference is wrong;
-it is normal for judgments that were not published in the reports, and for all
-from about 2018 on, which are cited by date.
+each have their own. French rows have `Recueil des arrêts et décisions 2018`. An empty
+field does not by itself show that a cited reference is wrong: it is normal for
+judgments that were not reported. The last document with a reference is from
+20 March 2018 (checked 2026-12-24), so later judgments are cited by date; a
+search such as `publishedby:"2019"` shows whether HUDOC has any for a year.
 
 Always include the itemid or `https://hudoc.echr.coe.int/eng?i=<itemid>`
 URL when sourcing in chat — the search-friendly format.

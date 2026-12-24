@@ -246,6 +246,14 @@ function stub({ html = MINI_HTML, queryStatus = 200, queryBody = null, htmlStatu
     const r = await hd.paragraph('001-op', n, 1, which);
     check(`${n} in ${which}`, [r.part === undefined ? null : r.part, r.text || r.error], [part, want]);
   }
+  check('ambiguous_part gives the numbers', (await hd.paragraph('001-op', 1, 1, 'judge')).parts, fx.choices);
+  check('no_such_part lists every part', (await hd.paragraph('001-op', 1, 1, 'delta')).parts.map((c) => c.in), [null, 'operative', '1', '2']);
+  hd.cache.items['001-un'] = { meta: {}, text: fx.unnumbered };
+  check('an unnumbered opinion is said to be so',
+    [/no numbered paragraphs/.test((await hd.paragraph('001-un', 1, 1, '1')).note), (await hd.paragraph('001-op', 9, 1, '1')).note], [true, undefined]);
+  hd.cache.items['001-late'] = { meta: {}, text: fx.late };
+  check('a list in an unnumbered opinion is flagged',
+    [/may be a list/.test((await hd.paragraph('001-late', 1, 1, '1')).note), /may be a list/.test((await hd.opinions('001-late')).opinions[0].note), (await hd.paragraph('001-op', 1, 1, '1')).note], [true, true, undefined]);
   const ops = (await hd.opinions('001-op')).opinions;
   check('opinions(): offsets and last paragraph', ops.map((o) => [o.last_paragraph, fx.text.slice(o.offset).startsWith(o.n === 1 ? 'CONCURRING' : '**• Joint')]), [[3, true], [2, true]]);
   check('grep: a hit in a dissent is not the judgment\'s',

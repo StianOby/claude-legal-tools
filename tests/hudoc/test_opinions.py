@@ -37,6 +37,15 @@ for n, which, part, want in fx["cases"]:
     r = hudoc.paragraph(fx["text"], n, 1, which)
     check("%s in %s" % (n, which), [r.get("part"), r.get("text", r.get("error"))], [part, want])
 check("also_in", hudoc.paragraph(fx["text"], 2)["also_in"], fx["parts"][1:])
+check("ambiguous_part gives the numbers", hudoc.paragraph(fx["text"], 1, 1, "judge")["parts"], fx["choices"])
+check("no_such_part lists every part", [c["in"] for c in hudoc.paragraph(fx["text"], 1, 1, "delta")["parts"]],
+      [None, "operative", "1", "2"])
+check("an unnumbered opinion is said to be so",
+      [hudoc.paragraph(fx["unnumbered"], 1, 1, "1").get("note"), hudoc.paragraph(fx["text"], 9, 1, "1").get("note")],
+      [hudoc.UNNUMBERED, None])
+check("a list in an unnumbered opinion is flagged",
+      [hudoc.paragraph(fx["late"], 1, 1, "1").get("note"), hudoc.paragraph(fx["text"], 1, 1, "1").get("note")],
+      [hudoc.LATE_NUMBERS, None])
 check("no opinions, no operative part", hudoc.parts(["1. A decision."]), [{"part": "judgment", "from": 0, "to": 1}])
 
 if failures:

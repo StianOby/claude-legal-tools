@@ -279,9 +279,18 @@ Both ideas come from a review of echr-py (github.com/niccoloridi/echr-py, MIT;
 - **`publishedby`** is the report reference. Compared with the Court's list of
   case-law references (as packaged in echr-py) on key cases and older
   judgments: 546 of 574 pairings agreed; the 25 others looked at were a
-  different document in the same case (decision, just satisfaction). Empty
-  from about 2018.
+  different document in the same case (decision, just satisfaction). No
+  document after 20 March 2018 has one (search, 2026-12-24).
 - **Not taken:** citation networks, embeddings, the judge roster, and the
   citation list itself (`www.echr.coe.int/documents/d/echr/case_law_references_eng`,
   a PDF that downloads without a challenge), which could check citation forms
   if that is ever needed. HUDOC-EXEC is issue #88.
+- **Cowork test of 1.6.0 (2026-12-24)**: six questions right, script and browser
+  alike. 1.6.1 followed from its notes: errors list the value to pass as
+  `--in`, an unnumbered opinion is said to be so, SKILL.md says how to cite one,
+  and the directory lookup also finds an uploaded `.zip`.
+- **Numbers that are not paragraph numbers.** The French text of *Mouvement
+  raëlien suisse* has a numbered list inside Judge Pinto de Albuquerque's
+  unnumbered opinion. In the 53 judgments real numbering starts after at most one
+  unnumbered paragraph of more than 200 characters; the three opinions with
+  three or more before the first number get a warning (`numbering_note`).

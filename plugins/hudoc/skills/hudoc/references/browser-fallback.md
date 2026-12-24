@@ -14,7 +14,7 @@ the same text the script would have cached — same paragraph breaks, same
    `request_access {url: "https://hudoc.echr.coe.int/", scope: "site"}`.
 2. Run `python3 {SKILL_DIR}/scripts/browser/paste.py
    {SKILL_DIR}/scripts/browser/hudoc.js` in Bash; it writes a copy without
-   comments or indentation (about 37,000 characters instead of 51,000) and
+   comments or indentation (about 38,000 characters instead of 53,000) and
    prints its path. Read that file and send **all** of it via
    `javascript_tool` (if `paste.py` fails, paste `hudoc.js` itself). Never
    trim or shorten it. Idempotent; an older helper from before a skill update is replaced
@@ -53,7 +53,7 @@ Every call returns at most 45 000 characters. The text lives in the tab, not
 the sandbox: quote from what `paragraph()`/`grep()`/`page()` return, and
 cite `source_url` as usual. `paragraph()` returns the judgment's own
 paragraph unless a fourth argument names another part, and works as the CLI
-command does (**Whose paragraph is it?** in SKILL.md). For the dispositif,
+command does (**Whose paragraph is it?** in SKILL.md; the `in` value an error lists is this argument). For the dispositif,
 `grep` for `FOR THESE REASONS`.
 
 Without the browser tools (not in Cowork), tell the user HUDOC is blocking

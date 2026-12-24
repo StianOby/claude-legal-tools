@@ -87,7 +87,7 @@ WEB_URL = f"{BASE}/eng?i="  # human-friendly URL Claude should cite
 # string passes reliably, so _http_get() only detects a challenge and says so.
 # $HUDOC_USER_AGENT overrides the string.
 USER_AGENT = os.environ.get("HUDOC_USER_AGENT") or (
-    "hudoc-skill/1.6.0 (+https://github.com/StianOby/claude-legal-tools)"
+    "hudoc-skill/1.6.1 (+https://github.com/StianOby/claude-legal-tools)"
 )
 
 # Default field set: everything the HUDOC UI itself exposes for a result row,
@@ -1233,6 +1233,31 @@ def pick_part(ps: list[dict], which: Optional[str]) -> list[dict]:
     return wrote or [p for p in opinions if _fold(which) in _fold(p["part"])]
 
 
+def _choices(ps: list[dict], picked: list[dict]) -> list[dict]:
+    """What to pass as --in for each part ("in": None is the judgment)."""
+    first = next((i for i, p in enumerate(ps) if p["part"] not in ("judgment", "operative part")), len(ps))
+    names = {"judgment": None, "operative part": "operative"}
+    return [{"in": names.get(p["part"], str(i - first + 1)), "part": p["part"]}
+            for i, p in enumerate(ps) if p in picked]
+
+
+UNNUMBERED = ("this part has no numbered paragraphs, so it cannot be cited by paragraph: read it in the text "
+              "and cite the section heading")
+LATE_NUMBERS = ("the numbers in this opinion start only after several unnumbered paragraphs, so they may be "
+                "a list, a quotation or section numbers, not paragraph numbers: read the text before citing a §")
+
+
+def numbering_note(blocks: list[str], p: dict) -> Optional[str]:
+    """A warning when a part has no paragraph numbers, or an opinion has
+    numbers that hardly are its own (docs/hudoc.md)."""
+    body = blocks[p["from"]:p["to"]]
+    first = next((i for i, b in enumerate(body) if re.match(r"\d+\.\s", b)), None)
+    if first is None:
+        return UNNUMBERED
+    late = sum(len(b) > 200 for b in body[1:first]) > 1
+    return LATE_NUMBERS if late and p["part"] not in ("judgment", "operative part") else None
+
+
 def _starts(blocks: list[str], p: dict, n: int) -> list[int]:
     return [i for i in range(p["from"], p["to"]) if re.match(rf"{n}\.\s", blocks[i])]
 
@@ -1249,18 +1274,23 @@ def paragraph(text: str, n: int, count: int = 1, which: Optional[str] = None) ->
     picked = pick_part(ps, which)
     if len(picked) != 1:
         return {"error": "ambiguous_part" if picked else "no_such_part", "asked": which,
-                "parts": [p["part"] for p in (picked or ps)]}
+                "parts": _choices(ps, picked or ps)}
     p = picked[0]
     also = [q["part"] for q in ps if q is not p and _starts(blocks, q, n)]
     found = _starts(blocks, p, n)
     if not found:
-        return {"error": "not_found", "paragraph": n, "part": p["part"], "also_in": also}
+        out = {"error": "not_found", "paragraph": n, "part": p["part"], "also_in": also}
+        if note := numbering_note(blocks, p):
+            out["note"] = note
+        return out
     to = next((i for i in range(found[0] + 1, p["to"]) if re.match(rf"{n + count}\.\s", blocks[i])), p["to"])
     chunk = blocks[found[0]:to]
     while len(chunk) > 1 and _SECTION_HEADING.match(chunk[-1].replace("*", "")):
         chunk.pop()
     out = {"paragraph": n, "count": count, "part": p["part"], "text": "\n\n".join(chunk), "also_in": also}
-    if len(found) > 1:
+    if note := numbering_note(blocks, p):
+        out["note"] = note
+    elif len(found) > 1:
         out["note"] = (f'"{n}." starts {len(found)} blocks in this part (a quotation or a heading can be '
                        "numbered too); this is the first")
     return out
@@ -1461,6 +1491,8 @@ def cmd_opinions(args: argparse.Namespace) -> int:
         rows.append({"n": len(rows) + 1, "opinion": p["part"], "first_line": lines[p["from"]],
                      "last_line": (lines[p["to"]] if p["to"] < len(blocks) else line) - 2,
                      "last_paragraph": max(nums) if nums else None})
+        if note := numbering_note(blocks, p):
+            rows[-1]["note"] = note
     out = {"itemid": item["itemid"], "docname": item.get("docname"),
            "path": str(ITEMS_DIR / item["itemid"] / "judgment.txt"), "opinions": rows}
     if not rows and str(item.get("separateopinion")).upper() == "TRUE":

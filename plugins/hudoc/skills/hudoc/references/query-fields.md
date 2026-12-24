@@ -118,7 +118,7 @@ judgments and decisions, `extractedappno` 6 and `scl` 1 (2026-11).
 | Field | Description |
 |---|---|
 | `separateopinion` | `TRUE` if there are concurring or dissenting opinions. |
-| `publishedby` | Report reference of this document: `A161` (Series A no. 161), `Reports 1996-II`, `Reports of Judgments and Decisions 2003-VIII` (cited as ECHR 2003-VIII). Empty when not reported, and from about 2018. |
+| `publishedby` | Report reference of this document: `A161` (Series A no. 161), `Reports 1996-II`, `Reports of Judgments and Decisions 2003-VIII` (cited as ECHR 2003-VIII). `Recueil des arrêts et décisions 2018` on French rows. Empty when not reported, and on everything after 20 March 2018. |
 | `representedby` | Counsel / agent who represented the applicant. |
 | `issue` | Domestic legal instrument the case turns on, when noted. |
 | `externalsources` | Other sources the judgment cites: Venice Commission and other CoE reports, UN texts, domestic reports; semicolon-separated. |

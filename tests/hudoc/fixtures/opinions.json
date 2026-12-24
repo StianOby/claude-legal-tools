@@ -119,5 +119,17 @@
    null,
    "no_such_part"
   ]
- ]
+ ],
+ "choices": [
+  {
+   "in": "1",
+   "part": "CONCURRING OPINION OF JUDGE ALFØ, JOINED BY JUDGE BÉTA"
+  },
+  {
+   "in": "2",
+   "part": "Joint partly dissenting opinion of Judges BÉTA and Gamma"
+  }
+ ],
+ "unnumbered": "1. The facts.\n\nFOR THESE REASONS, THE COURT\n\n1. *Holds* so.\n\nDISSENTING OPINION OF JUDGE X\n\nI cannot agree.\n",
+ "late": "1. The facts.\n\nFOR THESE REASONS, THE COURT\n\n1. *Holds* so.\n\nDISSENTING OPINION OF JUDGE X\n\nThis is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers.\n\nThis is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers.\n\nThis is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers. This is a paragraph of an opinion without numbers.\n\n1. First item of a list;\n\n2. second item.\n"
 }
