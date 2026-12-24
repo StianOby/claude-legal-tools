@@ -188,43 +188,65 @@ def link(url: str) -> str:
 # Commands
 
 
+_TOP = r"(?:^|(?<=\f))"  # a line's start, also at the top of a page
+_UNIT = re.compile(rf"(?m){_TOP}(\d{{1,2}})(?:\.(\d{{1,2}})\.?|\.) +(?=[A-Z\u00c0-\u00dd\u0400-\u042f\u201c\u00ab\"(\[])")
+# The heading of an annex or an opinion: a short line, with a capital, so not a
+# sentence that happens to break before "individual opinion".
+_OPINION = re.compile(rf"(?m){_TOP}[ ]*(?:(?:Annex|ANNEX|Appendix|APPENDIX|Appendice|Anexo)\b[^\n]{{0,30}}$|"
+                      r"(?:Individual|Joint|Dissenting|Concurring|Separate|Partly|INDIVIDUAL|JOINT)\b[^\n]{0,60}\b(?:opinion|OPINION)|"
+                      r"Opinion (?:individuelle|dissidente|conjointe))")
+
+
+def units(text: str) -> list[tuple[str, int]]:
+    """(label, position) of the paragraphs of a decision that numbers by chapter,
+    as the treaty bodies do: 2.9, 2.10, 3, 4.1 ... 9.14, 10. Followed in turn, so
+    that lists, notes and annexed opinions with numbers of their own do not
+    count. Empty for a document numbered otherwise."""
+    out: list[tuple[str, int]] = []
+    c = s = 0
+    for m in _UNIT.finditer(text):
+        if sum("." in x for x, _ in out) >= 8 and _OPINION.search(text, out[-1][1], m.start()):
+            break
+        a, b = int(m.group(1)), int(m.group(2) or 0)
+        if (a == c and s < b <= s + 3) or (a == c + 1 and b <= 2) or (not out and a <= 2 and b <= 1):
+            c, s = a, b
+            out.append((f"{a}.{b}" if b else str(a), m.start()))
+    return out if sum("." in x for x, _ in out) >= 8 else []
+
+
+def unit_text(text: str, found: list[tuple[str, int]], label: str) -> str:
+    at = next((i for i, (x, _) in enumerate(found) if x == label), None)
+    if at is None:
+        below = [x for x, _ in found if x.startswith(label + ".")]
+        return (f"Paragraph {label} is divided: {below[0]} to {below[-1]}. Ask for them one at a time." if below else
+                f"No paragraph {label} was recognised; they run from {found[0][0]} to {found[-1][0]}. If it is an annexed opinion's, use `page`.")
+    a, last = found[at][1], at + 1 == len(found)
+    b = len(text) if last else found[at + 1][1]
+    if last:  # signatures and opinions follow without a number
+        page_end = text.find("\f", text.find("\f", a) + 1)
+        b = page_end if page_end > 0 else b
+        if other := _OPINION.search(text, a, b):
+            b = other.start()
+    pg, printed = text.count("\f", 0, a) + 1, pt.printed_pages(text)
+    name = pt.page_name(text, a, printed)
+    return (f"[para. {label}, PDF page {pg}{f', printed page {name}' if name else ''}]\n{pt.show_pages(text[a:b], pg)}"
+            + ("\n[the last paragraph of the decision itself; opinions annexed to it are not the Committee's]" if last else ""))
+
+
 def cmd_para(a) -> None:
     spec = a.target.pop()
     text = OPEN(a)
-    if re.fullmatch(r"\d+(\.\d+)+", spec):
+    found = units(text)
+    dotted = re.fullmatch(r"\d+(\.\d+)+", spec)
+    if found and not a.part:
+        for label in [spec] if dotted else [str(n) for lo, hi in pt.ranges(spec) for n in range(lo, hi + 1)]:
+            print("\n" + unit_text(text, found, label))
+        return
+    if dotted:
         print("\n" + pt.dotted_text(text, spec))
         return
-    wanted = pt.ranges(spec)
-    if pt.chapter_numbered(text):
-        for lo, hi in wanted:
-            for n in range(lo, hi + 1):
-                print("\n" + whole_paragraph(text, n))
-        return
-    for i, (lo, hi) in enumerate(wanted):
+    for i, (lo, hi) in enumerate(pt.ranges(spec)):
         print("\n" + pt.para_text(text, lo, hi, part=a.part, note=not i))
-
-
-def whole_paragraph(text: str, n: int) -> str:
-    """Paragraph 8 of a document that otherwise numbers 7.1, 7.2 ...: often the
-    last one, with the outcome."""
-    top = r"(?m)(?:^|(?<=\f))"
-    below = re.findall(rf"{top}({n}\.\d{{1,3}})\.? ", text)
-    if below:
-        return f"Paragraph {n} is divided: {below[0]} to {below[-1]}. Ask for them one at a time."
-    before = [m.start() for m in re.finditer(rf"{top}{n - 1}(?:\.\d{{1,3}})?\.? ", text)]
-    hits = [m.start() for m in re.finditer(rf"{top}{n}\. +(?=[A-Z\u00c0-\u00dd\u0410-\u042f\u201c(])", text) if not before or m.start() > before[-1]]
-    if not hits:
-        return f"No paragraph {n} was found. The document's numbers end at {pt.chapter_numbered(text)} or go on without a mark: see the last pages."
-    a = hits[0]
-    m = re.compile(rf"{top}{n + 1}(?:\.\d{{1,3}})?\.? ").search(text, a)
-    page_end = text.find("\f", text.find("\f", a) + 1)
-    b = min(m.start() if m else len(text), page_end if page_end > 0 else len(text))
-    # an individual opinion after it is not the Committee's text
-    if other := re.compile(rf"{top}[ ]*(?:Annex|Appendix|(?:Individual|Joint|Dissenting|Concurring|Separate)\b[^\n]{{0,40}}\bopinion)", re.I).search(text, a, b):
-        b = other.start()
-    pg, printed = text.count("\f", 0, a) + 1, pt.printed_pages(text)
-    name = pt.page_name(text, a, printed)
-    return f"[para. {n}, PDF page {pg}{f', printed page {name}' if name else ''}]\n{pt.show_pages(text[a:b], pg)}"
 
 
 def cmd_page(a) -> None:

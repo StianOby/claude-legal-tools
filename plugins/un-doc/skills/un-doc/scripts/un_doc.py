@@ -27,7 +27,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 import symbols  # noqa: E402
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 MAX_SEARCHES = 20      # in an hour; no way past it
 MAX_PAGES = 10         # of ten hits each, in one search
 ODS = "https://documents.un.org/api/symbol/access"
@@ -67,7 +67,8 @@ def find_document(target: str, lang: str) -> tuple[str, str, Path, str]:
     if re.match(r"A/(?:\d+/10$|CN\.4/)", tries[0][0]):
         old += "\nThis is a document of the International Law Commission: use the `ilc` skill, which reads the ILC's own site."
     if "/D/" in tries[0][0]:
-        old += "\nA decision on a complaint: its case page can have the file. `views --communication NUMBER --links` gives the link for the user."
+        old += ("\nA decision on a complaint: its case page can have the file (`views --communication NUMBER --links` gives the link)."
+                + symbols.annual_report(tries[0][0]))
     raise SystemExit(f"NOT FOUND: no PDF in {lang} for " + " or ".join(n for n, _ in tries) + ". The symbol may be wrong, or the document "
                      "not digitised. Do not fill the gap from memory. Search link for the user: "
                      "https://digitallibrary.un.org/search?p=" + urllib.parse.quote(target) + old)
@@ -95,9 +96,9 @@ def open_doc(a) -> str:
 def cmd_get(a) -> None:
     text = open_doc(a)
     print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
-    if last := pt.chapter_numbered(text):
-        print(f"Paragraphs numbered by chapter, up to {last}: ask for them as `para <document> 9.11`, one at a time. The last one, with "
-              f"the outcome, can be a whole number: `para <document> {int(last.split('.')[0]) + 1}`.")
+    if found := reader.units(text):
+        print(f"Paragraphs {found[0][0]} to {found[-1][0]}: ask for one at a time, `para <document> {found[len(found) // 2][0]}`. The outcome is "
+              f"in the last or the one before: {', '.join(x for x, _ in found[-2:])}.")
     else:
         print(pt.numbering(text))
 

@@ -53,7 +53,7 @@ Digital Library (digitallibrary.un.org); give the user its links.
 | "Para. 9.11 of Teitiota" | `views --communication 2728/2016`, `case N`, then `para "<symbol>" 9.11` |
 | "Views against Norway on non-refoulement" | `views --state Norway --pages 10 --links`, then `case N` for the likely ones: see "Neither is complete" |
 | "Views on non-refoulement" | `views --issue non-refoulement --since 2020` |
-| "What was the outcome?" | the last paragraph: `para "<symbol>" 8`, or `10`, as `get` says |
+| "What was the outcome?" | the last paragraph or the one before, which `get` names: `para "<symbol>" 8` |
 | "Article 9(3) ICCPR, merits, since 2015" | `views --committee CCPR --article "9(3)" --type merits --since 2015` |
 | "Views on climate change" | `views climate change --since 2010`, then read the likely hits |
 | The user has the PDF | `get --file x.pdf`, `para --file x.pdf 12` |
@@ -72,7 +72,9 @@ Security Council resolution; the number and session of a General Assembly one.
 
 `CHECK THE DOCUMENT` means that the script could not see the symbol or number on
 it: look before you rely on it. `NOT FOUND` is not proof that a document does not
-exist; check the symbol, and say so to the user.
+exist; check the symbol, and say so to the user. A decision from before about 2005
+may be reprinted in the committee's annual report, as the message explains; read it
+there with `grep` and `page`, and cite the report.
 
 **In the text**, `[fn 23]` is a footnote marker, and the notes stand at the foot
 of each page. A line-end hyphen is kept as printed ("inter-" / "national"): join
@@ -99,6 +101,9 @@ the case page's address, from `--links`) for the symbol, articles and subjects.
   you say what it is about. At most 10 for one question.
 - `--issue`, `--state` and `--committee` can be repeated; `--article` needs one
   committee. Dates are those of adoption.
+- **The type of decision is OHCHR's label** and can mislead: "Admissibility
+  decision" can stand on a case that was declared inadmissible. Take the outcome
+  from the decision's last paragraph, or the one before.
 - **Several states** on a hit are not all respondents; the decision says who is.
 - **`SEARCH FAILED` is not "no hits".** Try once more, then give the user the link.
 - Results are kept for a day: ask for more `--pages` rather than a new search.
@@ -107,7 +112,9 @@ the case page's address, from `--links`) for the symbol, articles and subjects.
 
 - Views and general comments are not binding judgments. Give their weight as the
   question requires, and never call views a "judgment".
-- Read separate opinions as such: they follow the Committee's text in the same PDF.
+- Read separate opinions as such: they follow the Committee's text in the same PDF,
+  often with paragraph numbers of their own. `para` gives the Committee's; use
+  `page` for the opinions, and name their author.
 - Cite a decision by names, committee, communication number, date of adoption,
   symbol and paragraph: *Teitiota v. New Zealand*, Human Rights Committee,
   communication No. 2728/2016, views of 24 October 2019,

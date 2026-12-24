@@ -108,8 +108,12 @@ Not built: sorting, regions, sessions, exact phrase.
   paragraphs; S/RES/1973: 29 of 29; views by chapter (9.11).
 - **No such document:** the system answers with an HTML page, or with a one-page PDF
   that says so (CAT/C/23/D/121/1998). Both count as not found.
-- Views number by chapter (7.1), but the last paragraph, with the outcome, is
-  often a whole number (8): `whole_paragraph` in `reader.py`.
+- Views number by chapter, with whole numbers between (2.10, 3, 4.1 ... 9.14, 10), and
+  annexed opinions start again. `units` in `reader.py` follows the numbers in turn;
+  the shared `pdf_text.py`, made for long awards, let 9.14 of *Teitiota* run on into a
+  dissent and saw no numbers in short decisions (found in the live test, 2026-12-24).
+- Old decisions missing from the system are reprinted in the committees' annual
+  reports: *S.H. v. Norway* (CAT 121/1998) in A/55/44.
 - A/56/10 is not in the document system; ILC documents are sent to `ilc`.
 - `reader.py` and `columns.py` are shared with `ilc` (`shared/un-documents/`).
 

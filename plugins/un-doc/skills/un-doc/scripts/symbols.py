@@ -73,6 +73,19 @@ def candidates(text: str) -> list[str]:
     return []
 
 
+_REPORTS = {"CAT": 44, "CCPR": 40, "CEDAW": 38, "CERD": 18}
+
+
+def annual_report(symbol: str) -> str:
+    """Where an old decision is reprinted."""
+    n = _REPORTS.get(symbol.split("/")[0])
+    if not n:
+        return ""
+    return (f"\nUntil the 2000s the Committee reprinted its decisions in its annual report to the General Assembly, A/<session>/{n}, where the "
+            f"session is the report's year minus 1945: a decision of November 1999 is in the report of 2000, A/55/{n}. Try `grep \"A/55/{n}\" "
+            "<communication number>` for the right year.")
+
+
 def printed(symbol: str, text: str) -> bool:
     """Whether the document carries the symbol (its first two pages)."""
     def bare(s):

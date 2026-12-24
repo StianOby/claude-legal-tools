@@ -437,15 +437,30 @@ class Citations(unittest.TestCase):
                 self.assertRaisesRegex(SystemExit, "(?s)NOT FOUND.*case page"):
             un_doc.find_document("CAT/C/23/D/121/1998", "en")
 
-    def test_the_whole_numbered_last_paragraph(self):
-        text = "8. A heading in the contents\n" + "".join(f"{c}.{i} Text of {c}.{i}.\n" for c in range(1, 8) for i in range(1, 7)) \
-               + "\n8. The Committee is of the view\nthat there is no violation.\f"
-        self.assertIn("The Committee is of the view\nthat there is no violation.", reader.whole_paragraph(text, 8))
-        opinion = text.replace("violation.\f", "violation.\n\fAnnex\nIndividual opinion of a member\nI disagree.\f")
-        self.assertNotEqual(opinion, text)
-        self.assertNotIn("disagree", reader.whole_paragraph(opinion, 8))
-        self.assertIn("7.1 to 7.6", reader.whole_paragraph(text, 7))
-        self.assertIn("No paragraph 9", reader.whole_paragraph(text, 9))
+    def decision(self):
+        body = "".join(f"{x} The text of {x}.\n" for x in ("1.1", "1.2", "2.1", "2.2", "2.3", "3.", "4.1", "4.2", "4.3", "5.1"))
+        return (body + "2. A numbered item in a quotation.\n5.2 The Committee observes\nthat it is so.\n6. The Committee is of the view\n"
+                "that there is no violation.\n\fAnnex I\nIndividual opinion of a member (dissenting)\n1. I disagree.\n2. Strongly.\n7.1 See above.\f")
+
+    def test_paragraphs_in_turn(self):
+        self.assertEqual([x for x, _ in reader.units(self.decision())], ["1.1", "1.2", "2.1", "2.2", "2.3", "3", "4.1", "4.2", "4.3", "5.1", "5.2", "6"])
+
+    def test_the_committee_and_not_the_dissent(self):
+        text, found = self.decision(), reader.units(self.decision())
+        last = reader.unit_text(text, found, "6")
+        self.assertIn("The Committee is of the view\nthat there is no violation.", last)
+        self.assertNotIn("disagree", last)
+        self.assertNotIn("no violation", reader.unit_text(text, found, "5.2"))
+        self.assertNotIn("4.1", reader.unit_text(text, found, "3"))
+        self.assertIn("5.1 to 5.2", reader.unit_text(text, found, "5"))
+        self.assertIn("No paragraph 9", reader.unit_text(text, found, "9"))
+
+    def test_other_documents_are_left_to_the_ordinary_numbering(self):
+        self.assertEqual(reader.units("".join(f"{n}. Text of paragraph {n}.\n" for n in range(1, 60))), [])
+
+    def test_the_annual_report_is_suggested(self):
+        self.assertIn("A/55/44", symbols.annual_report("CAT/C/23/D/121/1998"))
+        self.assertEqual(symbols.annual_report("CRC/C/88/D/104/2019"), "")
 
     def test_an_error_page_is_not_a_document(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"UN_DOC_CACHE_DIR": d}), \
