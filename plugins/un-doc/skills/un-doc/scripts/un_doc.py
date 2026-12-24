@@ -1,32 +1,37 @@
 #!/usr/bin/env python3
-"""un_doc.py - UN documents, read live. So far: `views`, a search of the UN
-treaty bodies' decisions on individual complaints (juris.ohchr.org). Stdlib
-only. The site's robots.txt asks automated tools to stay away; the maintainer
-allows research lookups, never crawling: hence MAX_SEARCHES, with no option to
-go past it (docs/un-doc.md in the repo).
+"""un_doc.py - UN documents, read live: by symbol or citation from
+documents.un.org, and a search of the treaty bodies' decisions on individual complaints
+(juris.ohchr.org). Stdlib only, and `pdftotext` (poppler). Some of the sites'
+robots.txt ask automated tools to stay away; the maintainer allows research
+lookups, never crawling: hence GAP, MAX_DOCS and MAX_SEARCHES, with no option
+to go past them (docs/un-doc.md in the repo).
 
-Cache: searches/<hash>.json (SEARCH_TTL), searches.log (the last hour's searches)
+Cache: docs/<name>.pdf|.txt, pages/<hash>.html and searches/<hash>.json (TTL),
+searches.log and downloads.log (the last hour's)
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import os
 import re
 import sys
 import time
+import urllib.parse
 from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import juris  # noqa: E402
+import pdf_text as pt  # noqa: E402
+import reader  # noqa: E402
+import symbols  # noqa: E402
 
 VERSION = "0.1.0"
-USER_AGENT = f"un-doc-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 MAX_SEARCHES = 20      # in an hour; no way past it
 MAX_PAGES = 10         # of ten hits each, in one search
-SEARCH_TTL = 86400
+ODS = "https://documents.un.org/api/symbol/access"
+LANGUAGES = ("en", "fr", "es", "ru", "ar", "zh")
 TYPES = dict(zip(("merits", "inadmissible", "admissible", "discontinued", "follow-up", "settlement"), juris.TYPES))
 
 
@@ -40,58 +45,93 @@ def day(text: str, last: bool = False) -> str:
         raise argparse.ArgumentTypeError(f"{text}: give a year or YYYY-MM-DD")
 
 
-def cache_dir() -> Path:
-    if env := os.environ.get("UN_DOC_CACHE_DIR"):
-        p = Path(env)
-    elif env := os.environ.get("XDG_CACHE_HOME"):
-        p = Path(env) / "un-doc"
-    elif sys.platform == "win32" and (la := os.environ.get("LOCALAPPDATA")):
-        p = Path(la) / "un-doc"
-    else:
-        p = Path.home() / ".cache" / "un-doc"
-    p.mkdir(parents=True, exist_ok=True)
-    return Path(os.path.realpath(p))
-
-
-def _write(p: Path, text: str) -> None:
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, p)
-
-
 def search_brake() -> None:
-    log, now = cache_dir() / "searches.log", time.time()
-    try:
-        recent = [float(t) for t in log.read_text().split() if now - float(t) < 3600]
-    except (OSError, ValueError):
-        recent = []
-    if len(recent) >= MAX_SEARCHES:
-        wait = int((recent[-MAX_SEARCHES] + 3600 - now) / 60) + 1
-        raise SystemExit(f"STOPPED: {MAX_SEARCHES} searches in the last hour, the limit for this skill (research lookups "
-                         f"only). There is no way past it; searches already made still work. Next one in {wait} min. Tell the user.")
-    _write(log, "\n".join(f"{t:.0f}" for t in recent + [now]))
+    reader.brake("searches.log", MAX_SEARCHES, "searches")
+
+
+def ods_url(symbol: str, lang: str) -> str:
+    return f"{ODS}?s={symbol}&l={lang}&t=pdf"
+
+
+def find_document(target: str, lang: str) -> tuple[str, str, Path, str]:
+    """(name, link, PDF, text) for a symbol or a citation."""
+    tries = [(s, ods_url(s, lang)) for s in symbols.candidates(target)]
+    if not tries:
+        raise SystemExit(f"No document symbol in {target!r}. Give a symbol (CCPR/C/GC/36), or a citation with committee and number "
+                         "(\"CCPR General Comment 36\"), or number and year (\"SC resolution 1973 (2011)\"). A decision on a "
+                         "complaint: find it with `views`, then `case N`.")
+    for name, url in tries:
+        if got := reader.fetch(f"{name}-{lang}", url):
+            return name, url, *got
+    old = "\n" + symbols.COMPILED if symbols.general_comment(target) else ""
+    if re.match(r"A/(?:\d+/10$|CN\.4/)", tries[0][0]):
+        old += "\nThis is a document of the International Law Commission: use the `ilc` skill, which reads the ILC's own site."
+    raise SystemExit(f"NOT FOUND: no PDF in {lang} for " + " or ".join(n for n, _ in tries) + ". The symbol may be wrong, or the document "
+                     "not digitised. Do not fill the gap from memory. Search link for the user: "
+                     "https://digitallibrary.un.org/search?p=" + urllib.parse.quote(target) + old)
+
+
+def open_doc(a) -> str:
+    """Fetch and introduce a document (or the user's own PDF); its text."""
+    if a.file:
+        a.pdf, a.text_file, text = reader.user_file(a.file)
+        print(f"The user's file: {a.pdf}")
+        return text
+    target = a.target.pop(0) if a.target else ""
+    name, url, a.pdf, text = find_document(target, a.lang)
+    a.text_file = a.pdf.with_suffix(".txt")
+    print(f"{name} ({a.lang})\nURL: {reader.link(url)}\nFor the reader: https://docs.un.org/{a.lang}/{urllib.parse.quote(name, safe='/()')}")
+    if not symbols.printed(name, text):
+        print("CHECK THE DOCUMENT: its first pages do not show this symbol (an old scan, or another document).")
+    if (gc := symbols.general_comment(target)) and a.lang == "en":
+        if not re.search(rf"(?:comment|recommendation)\D{{0,12}}{gc[1]}\b", " ".join(text.split("\f")[:2]), re.I):
+            print(f"CHECK THE DOCUMENT: its first pages do not say that it is number {gc[1]}.")
+    reader.warn_scan(a.pdf, text, bool(re.search(rf"\({symbols.ROMAN.pattern}\)$", name)))
+    return text
+
+
+def cmd_get(a) -> None:
+    text = open_doc(a)
+    print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
+    if last := pt.chapter_numbered(text):
+        print(f"Paragraphs numbered by chapter, up to {last}: ask for them as `para <document> 9.11`, one at a time.")
+    else:
+        print(pt.numbering(text))
+
+
+def cmd_case(a) -> None:
+    url = f"{juris.BASE}casedetails/{a.number}/en-US"
+    got = reader.page(url)
+    text = reader.plain(got or "")
+    m = re.search(r"Русский (.*?) Language Doc ", text)
+    if not m or "Communication number" not in m.group(1):
+        raise SystemExit(f"No case with that number could be read. Give the user the link: {url}")
+    fields = re.split(r" (?=(?:Communication number\(s\)|Author|Type of decision|Country|Submission date|Date of decision|Comment|"
+                      r"Substantive issues|Substantive articles|Procedural issues|Procedural articles):?)|(?= Session No )", m.group(1))
+    print("\n".join(f.strip() for f in fields) + f"\nCase page: {url}")
+    if s := re.search(r"\b[A-Z]+/C(?:\.12)?/\S+", fields[0]):
+        print(f"Read the decision: get \"{s.group(0)}\"")
 
 
 def find_views(words: str, filters: dict, pages: int) -> dict:
     key = json.dumps([juris.fold(words), {k: sorted(map(juris.fold, v)) if isinstance(v, list) else v
                                            for k, v in sorted(filters.items()) if v}])
-    kept = cache_dir() / "searches" / (hashlib.sha256(key.encode()).hexdigest()[:20] + ".json")
+    kept = reader.cache_dir() / "searches" / (hashlib.sha256(key.encode()).hexdigest()[:20] + ".json")
     try:
         old = json.loads(kept.read_text(encoding="utf-8"))
-        if time.time() - old["at"] < SEARCH_TTL and len(old["hits"]) >= min(old["total"], 10 * pages):
+        if time.time() - old["at"] < reader.TTL and len(old["hits"]) >= min(old["total"], 10 * pages):
             return {**old, "cached": True}
     except (OSError, ValueError, KeyError):
         pass
     search_brake()
-    got = juris.search(USER_AGENT, words, filters, pages)
-    _write(kept, json.dumps({**got, "at": time.time()}, ensure_ascii=False))
+    got = juris.search(reader.USER_AGENT, words, filters, pages)
+    reader.write(kept, json.dumps({**got, "at": time.time()}, ensure_ascii=False))
     return {**got, "cached": False}
 
 
 def cmd_views(a) -> None:
     words, filters = " ".join(a.words), {"committee": a.committee, "state": a.state, "issue": a.issue, "article": a.article,
-                                        "since": a.since, "until": a.until, "type": TYPES.get(a.type)}
+                                        "since": a.since, "until": a.until, "type": TYPES.get(a.type), "communication": a.communication}
     if not words and not any(filters.values()):
         raise SystemExit("Give words, or at least one filter (--issue, --committee, --state, --article ...).")
     if a.article and len(a.committee) != 1:
@@ -143,12 +183,23 @@ def main(argv=None) -> None:
     v.add_argument("--since", type=day, help="adopted on or after: a year or YYYY-MM-DD")
     v.add_argument("--until", type=lambda x: day(x, True), help="adopted on or before")
     v.add_argument("--type", choices=TYPES)
+    v.add_argument("--communication", help="its number, e.g. 2728/2016")
     v.add_argument("--pages", type=int, default=3, help=f"pages of ten hits (default 3, at most {MAX_PAGES})")
     v.add_argument("--links", action="store_true", help="show the links to the case pages (UN symbol, articles, subjects, documents)")
     v.set_defaults(run=cmd_views)
+    c = sub.add_parser("case", help="the case page of a decision found by `views`")
+    c.add_argument("number", type=int)
+    c.set_defaults(run=cmd_case)
+    g = sub.add_parser("get", help="fetch a document by symbol or citation")
+    g.add_argument("target", nargs="*")
+    reader.document_options(g, LANGUAGES)
+    g.set_defaults(run=cmd_get)
+    reader.add_commands(sub, LANGUAGES)
     a = p.parse_args(argv)
     a.run(a)
 
+
+reader.configure("un-doc", VERSION, open_doc)
 
 if __name__ == "__main__":
     main()

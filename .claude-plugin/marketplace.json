@@ -61,7 +61,10 @@
           "mcpServers": {
             "eurlex": {
               "command": "npx",
-              "args": ["-y", "eurlex-mcp-server"],
+              "args": [
+                "-y",
+                "eurlex-mcp-server"
+              ],
               "homepage": "https://github.com/Honeyfield-Org/eurlex-mcp-server"
             }
           }
@@ -109,6 +112,17 @@
         "icsid",
         "arbitration",
         "investment-law",
+        "international-law"
+      ]
+    },
+    {
+      "name": "ilc",
+      "source": "./plugins/ilc",
+      "description": "ILC: the International Law Commission's articles with commentaries, reports and Yearbooks",
+      "category": "legal-research",
+      "keywords": [
+        "ilc",
+        "state-responsibility",
         "international-law"
       ]
     },
@@ -228,6 +242,18 @@
         "stortingsforhandlinger",
         "history",
         "parliament"
+      ]
+    },
+    {
+      "name": "un-doc",
+      "source": "./plugins/un-doc",
+      "description": "UN documents by symbol: resolutions, general comments and views of the human rights treaty bodies",
+      "category": "legal-research",
+      "keywords": [
+        "un-documents",
+        "human-rights",
+        "treaty-bodies",
+        "resolutions"
       ]
     },
     {

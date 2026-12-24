@@ -16,6 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "un-doc
 import blazor  # noqa: E402
 import columns  # noqa: E402
 import juris  # noqa: E402
+import reader  # noqa: E402
+import symbols  # noqa: E402
 import un_doc  # noqa: E402
 
 
@@ -409,6 +411,30 @@ class Columns(unittest.TestCase):
         note = words(LEFT + 8, 700, "^7 A note that is left unfinished in", 9.3)
         page = [*self.body(LEFT, "l"), note, *self.body(RIGHT, "r"), words(RIGHT, 700, "the first column.", 9.3)]
         self.assertTrue(columns.from_bbox(bbox(page)).endswith("[fn 7] A note that is left unfinished in\nthe first column.\f"))
+
+
+class Citations(unittest.TestCase):
+    def test_symbols(self):
+        for given, first in (("CCPR General Comment 36", "CCPR/C/GC/36"), ("Human Rights Committee, General Comment No. 31", "CCPR/C/21/Rev.1/Add.13"),
+                             ("CESCR GC 14", "E/C.12/2000/4"), ("CEDAW General Recommendation No. 35", "CEDAW/C/GC/35"),
+                             ("S/RES/1973 (2011)", "S/RES/1973(2011)"), ("Security Council resolution 1973 (2011)", "S/RES/1973(2011)"),
+                             ("GA Res 56/83", "A/RES/56/83"), ("resolution 2625 (XXV)", "A/RES/2625(XXV)"), ("217 A (III)", "A/RES/217(III)"),
+                             ("ES-11/1", "A/RES/ES-11/1"), ("CCPR/C/127/D/2728/2016", "CCPR/C/127/D/2728/2016")):
+            self.assertEqual(symbols.candidates(given)[0], first, given)
+
+    def test_too_little_is_not_guessed(self):
+        for given in ("SC Res 1973", "general comment 5", "Teitiota"):
+            self.assertEqual(symbols.candidates(given), [], given)
+
+    def test_the_symbol_on_the_document(self):
+        self.assertTrue(symbols.printed("CCPR/C/GC/36", "United Nations CCPR /C/GC/36\f"))
+        self.assertFalse(symbols.printed("CCPR/C/GC/36", "United Nations CCPR/C/GC/35\f"))
+
+    def test_an_error_page_is_not_a_document(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"UN_DOC_CACHE_DIR": d}), \
+                mock.patch.object(reader, "request", return_value=b"<!doctype html><title>Official Document System"), \
+                self.assertRaisesRegex(SystemExit, "NOT FOUND"):
+            un_doc.find_document("CCPR General Comment 99", "en")
 
 
 if __name__ == "__main__":

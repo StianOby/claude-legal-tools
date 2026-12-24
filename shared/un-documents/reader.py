@@ -1,0 +1,249 @@
+"""Fetching and reading UN documents: cache, limits, and the commands `para`,
+`page` and `grep`. Canonical copy in shared/un-documents/; un-doc and ilc carry
+copies (.github/scripts/check-shared.py). Needs columns.py, pdf_text.py and
+source_text.py beside it.
+
+The skills are for research lookups, never for crawling: hence GAP and MAX_DOCS,
+with no option to go past them (docs/un-doc.md in the repo).
+
+Cache: docs/<name>.pdf|.txt, pages/<hash>.html (TTL), downloads.log
+"""
+from __future__ import annotations
+
+import hashlib
+import html
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+import columns
+import pdf_text as pt
+
+MAX_DOCS = 40          # documents downloaded in an hour; no way past it
+GAP = 1.0              # seconds between requests
+TTL = 86400
+NAME, USER_AGENT, OPEN = "", "", None
+
+
+def configure(name: str, version: str, open_doc) -> None:
+    """open_doc(args) takes the document off args.target and gives its text."""
+    global NAME, USER_AGENT, OPEN
+    NAME, OPEN = name, open_doc
+    USER_AGENT = f"{name}-skill/{version} (+https://github.com/StianOby/claude-legal-tools)"
+
+
+def cache_dir() -> Path:
+    if env := os.environ.get(NAME.upper().replace("-", "_") + "_CACHE_DIR"):
+        p = Path(env)
+    elif env := os.environ.get("XDG_CACHE_HOME"):
+        p = Path(env) / NAME
+    elif sys.platform == "win32" and (la := os.environ.get("LOCALAPPDATA")):
+        p = Path(la) / NAME
+    else:
+        p = Path.home() / ".cache" / NAME
+    p.mkdir(parents=True, exist_ok=True)
+    return Path(os.path.realpath(p))
+
+
+def note(msg: str) -> None:
+    print(f"[note] {msg}")
+
+
+def write(p: Path, text: str) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
+    tmp.write_bytes(text.encode("utf-8"))  # not write_text: Windows line ends would break the patterns
+    os.replace(tmp, p)
+
+
+def brake(log_name: str, most: int, what: str) -> None:
+    log, now = cache_dir() / log_name, time.time()
+    try:
+        recent = [float(x) for x in log.read_text().split() if now - float(x) < 3600]
+    except (OSError, ValueError):
+        recent = []
+    if len(recent) >= most:
+        wait = int((recent[-most] + 3600 - now) / 60) + 1
+        raise SystemExit(f"STOPPED: {most} {what} in the last hour, the limit for this skill (research lookups only). There "
+                         f"is no way past it; what is already fetched still works. Next one in {wait} min. Tell the user.")
+    write(log, "\n".join(f"{x:.0f}" for x in recent + [now]))
+
+
+_last = 0.0
+
+
+def request(url: str) -> bytes | None:
+    """The answer's bytes; None when the site has nothing there (404)."""
+    global _last
+    req = urllib.request.Request(link(url), headers={"User-Agent": USER_AGENT})
+    for attempt in (1, 2):
+        time.sleep(max(0.0, _last + GAP - time.time()))
+        try:
+            with urllib.request.urlopen(req, timeout=100) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if e.code in (401, 403, 405, 429):
+                raise SystemExit(f"BLOCKED: HTTP {e.code} for {url}\nDo not retry or look for a way around it. Give the user this "
+                                 "link; if they download the PDF, read it with --file.")
+            if e.code < 500 or attempt == 2:
+                raise SystemExit(f"HTTP {e.code} for {url}")
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if attempt == 2:
+                raise SystemExit(f"Could not reach {url}: {e}")
+        finally:
+            _last = time.time()
+    raise AssertionError
+
+
+def page(url: str) -> str | None:
+    kept = cache_dir() / "pages" / (hashlib.sha256(url.encode()).hexdigest()[:20] + ".html")
+    if kept.is_file() and time.time() - kept.stat().st_mtime < TTL:
+        return kept.read_text(encoding="utf-8")
+    data = request(url)
+    if data is None:
+        return None
+    text = data.decode("utf-8", errors="replace")
+    write(kept, text)
+    return text
+
+
+def plain(markup: str) -> str:
+    markup = re.sub(r"(?s)<(script|style)\b.*?</\1>|<!--.*?-->", " ", markup)
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", markup))).strip()
+
+
+def fetch(name: str, url: str) -> tuple[Path, str] | None:
+    """(PDF, text), from the cache or the site; None when there is no such PDF."""
+    stem = re.sub(r"[^\w.-]+", "_", name)[:90] + "-" + hashlib.sha1(url.encode()).hexdigest()[:6]
+    pdf, txt = (cache_dir() / "docs" / (stem + x) for x in (".pdf", ".txt"))
+    if not (pdf.is_file() and pdf.stat().st_size):
+        data = request(url)
+        if data is None or b"%PDF" not in data[:1024]:  # the document system answers 200 with a page
+            return None
+        brake("downloads.log", MAX_DOCS, "documents downloaded")
+        pdf.parent.mkdir(parents=True, exist_ok=True)
+        tmp = pdf.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_bytes(data)
+        os.replace(tmp, pdf)
+    return pdf, text_of(pdf, txt)
+
+
+def text_of(pdf: Path, txt: Path) -> str:
+    if not (txt.is_file() and txt.stat().st_size):
+        write(txt, columns.extract(pdf))
+    return txt.read_bytes().decode("utf-8", "replace")
+
+
+def user_file(path: str) -> tuple[Path, Path, str]:
+    """(PDF, text file, text) of a PDF the user has."""
+    pdf = Path(path)
+    if not pdf.is_file():
+        raise SystemExit(f"No such file: {pdf}")
+    st = pdf.stat()
+    key = hashlib.sha1(f"{pdf.resolve()}{st.st_size}{st.st_mtime}".encode()).hexdigest()[:10]
+    txt = cache_dir() / "docs" / f"file-{key}.txt"
+    return pdf, txt, text_of(pdf, txt)
+
+
+def garbled(text: str) -> bool:
+    """Whether the PDF's fonts give other characters than they draw
+    ("WKH" for "the"): then most words are run together or not words."""
+    letters = len(re.findall(r"[^\W\d_]", text))
+    control = len(re.findall(r"[\x01-\x06\x0e-\x1f]", text))
+    return letters > 500 and control > 0.02 * letters
+
+
+def warn_scan(pdf: Path, text: str, old: bool) -> None:
+    if garbled(text):
+        print("UNREADABLE TEXT: this PDF stores its letters in a scrambled code. Do not quote from the text; read its pages as images "
+              "(pdftoppm -r 110 -png), or give the user the link.")
+    elif pt.is_scan(text):
+        print("SCAN WITHOUT TEXT: read its pages as images (pdftoppm -r 110 -png), or give the user the link.")
+    elif old:
+        print("OLD PRINT, probably a scan: the text is machine-read and can have errors. Check a quotation against the page "
+              f"(pdftoppm -r 110 -png -f N -l N {pdf}).")
+
+
+def link(url: str) -> str:
+    return urllib.parse.quote(url, safe="/:?&=%()+,;")
+
+
+# ---------------------------------------------------------------------------
+# Commands
+
+
+def cmd_para(a) -> None:
+    spec = a.target.pop()
+    text = OPEN(a)
+    if re.fullmatch(r"\d+(\.\d+)+", spec):
+        print("\n" + pt.dotted_text(text, spec))
+        return
+    wanted = pt.ranges(spec)
+    if last := pt.chapter_numbered(text):
+        note(f"this document also numbers its paragraphs by chapter, up to {last}: ask for those as 9.11, one at a time.")
+    for i, (lo, hi) in enumerate(wanted):
+        print("\n" + pt.para_text(text, lo, hi, part=a.part, note=not i))
+
+
+def cmd_page(a) -> None:
+    wanted = pt.ranges(a.target.pop())
+    text = OPEN(a)
+    pages, printed = text.split("\f"), pt.printed_pages(text)
+    for lo, hi in wanted:
+        if a.printed:
+            lo, hi = (next((i + 1 for i, p in enumerate(printed) if p == x), 0) for x in (lo, hi))
+            if not (lo and hi):
+                raise SystemExit("No page with that printed number was recognised. Ask by the PDF's own page number, without --printed.")
+        for n in range(lo, min(hi, lo + 19, len(pages) - 1) + 1):
+            p = printed[n - 1]
+            print(f"\n[PDF page {n}{f', printed page {p}' if p else ''}]\n{pages[n - 1].strip()}")
+        if lo > len(pages) - 1:
+            print(f"\nThe PDF has {len(pages) - 1} pages.")
+
+
+def cmd_grep(a) -> None:
+    words = a.target if a.file else a.target[1:]
+    a.target = a.target[:1]
+    grep_in(OPEN(a), words, a.limit)
+
+
+def grep_in(text: str, words: list[str], limit: int) -> None:
+    phrase = " ".join(words)
+    if not pt.norm(phrase):
+        raise SystemExit("Give the document (in quotation marks) and the phrase; with --file, the phrase only.")
+    n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
+    ex, _ = pt.spread(found, limit)
+    print(f"\n{pt.times(n)} of {phrase!r}, in {len(found)} places" + (f"; {len(ex)} shown (--limit N shows more):" if len(found) > len(ex) else ":"))
+    for x in ex:
+        print(f"  - {x}")
+    if not ex:
+        note("only this form of the words was looked for: try another form, or one word of it.")
+
+
+def add_commands(sub, languages: tuple[str, ...], grep=cmd_grep) -> None:
+    """The reading commands; `get` is the skill's own."""
+    for name, run, text in (("para", cmd_para, "numbered paragraphs: DOCUMENT 12 | 12-15 | 9.11"),
+                            ("page", cmd_page, "pages: DOCUMENT 34-35"),
+                            ("grep", grep, "find a phrase: DOCUMENT WORDS")):
+        d = sub.add_parser(name, help=text)
+        d.add_argument("target", nargs="+", help="the document in quotation marks, then what to read")
+        document_options(d, languages)
+        if name == "para":
+            d.add_argument("--part", type=int, default=0, help="which part of the document, when the numbers start again")
+        if name == "page":
+            d.add_argument("--printed", action="store_true", help="the numbers are those printed on the pages")
+        if name == "grep":
+            d.add_argument("--limit", type=int, default=12)
+        d.set_defaults(run=run)
+
+
+def document_options(d, languages: tuple[str, ...]) -> None:
+    d.add_argument("--lang", choices=languages, default="en")
+    d.add_argument("--file", help="a PDF the user has, instead of the document")

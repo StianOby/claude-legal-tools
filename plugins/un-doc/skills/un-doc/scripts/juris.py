@@ -207,6 +207,10 @@ class Search:
         if filters.get("type"):
             self.choose_type(filters["type"])
             expect.append(filters["type"])
+        if filters.get("communication"):
+            self.page.fire(self.page.find("input", id="inputEnterCommNo"), "change", {"value": filters["communication"]})
+            self._confirmed()
+            expect.append(filters["communication"])
         if words:
             self.page.fire(self.page.find("input", id="inputEnterText"), "change", {"value": words})
             self._confirmed()

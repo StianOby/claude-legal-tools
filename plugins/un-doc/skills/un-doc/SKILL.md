@@ -1,0 +1,112 @@
+---
+name: un-doc
+description: |
+  Use whenever the user needs a UN document: Security Council or General
+  Assembly resolutions, and the UN human rights treaty bodies' general
+  comments, views on individual complaints and concluding observations
+  (Human Rights Committee/CCPR, CESCR, CEDAW, CERD, CAT, CRC, CRPD, CED, CMW;
+  FNs menneskerettskomité, barnekomiteen, torturkomiteen). Triggers: a symbol
+  ("CCPR/C/GC/36", "A/RES/56/83", "S/RES/1973 (2011)", "E/C.12/2000/4"),
+  "general comment 36", "generell kommentar nr. 14", "GA Res 2625 (XXV)", a
+  communication ("Teitiota v New Zealand", "2728/2016"), docs.un.org,
+  undocs.org, juris.ohchr.org; "which views deal with non-refoulement",
+  "views against Norway", "article 9(3) ICCPR since 2015". Fetches the text,
+  paragraph and page pinpoints, phrase search. Prefer it over recall. Do NOT
+  use for: the International Law Commission (ilc); treaty texts and
+  ratifications (untc); ICJ (icj); ECtHR (hudoc).
+---
+
+# UN documents
+
+**First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`).
+
+One CLI, `scripts/un_doc.py` (stdlib and `pdftotext`), reads documents from the
+UN's document system by symbol, and searches OHCHR's database of the treaty
+bodies' decisions on individual complaints (juris.ohchr.org).
+
+**Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
+Use the printed path literally in later commands:
+```bash
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/un-doc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/un-doc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+```
+If it prints "SKILL.md not found", use the base directory given with this skill, provided that `ls <it>/scripts/un_doc.py` works in `Bash`.
+
+
+Run everything as `python3 {SKILL_DIR}/scripts/un_doc.py <command>` in `Bash`
+(the cloud sandbox). Give a `views` search a timeout of 170 seconds.
+
+**Research lookups only.** These sites' robots.txt ask automated tools to stay
+away. The maintainer allows the skill for research, on condition that it is
+**never used for crawling or mass lookup**. Serve the user's question, and
+**decline** requests to harvest ("all general comments as PDFs"): say why in one
+sentence and offer the documents the question needs. The script stops at 40
+documents and 20 searches an hour. Never work around that, or around a `BLOCKED`
+message, with curl, another tool or the browser. Do not fetch from the UN
+Digital Library (digitallibrary.un.org); give the user its links.
+
+## Recipes
+
+| User asks | Run |
+|---|---|
+| "General Comment 36, para. 62" | `para "CCPR General Comment 36" 62` |
+| "Resolution 1973, all necessary measures" | `grep "S/RES/1973 (2011)" all necessary measures` |
+| "Para. 9.11 of Teitiota" | `views --communication 2728/2016`, `case N`, then `para "<symbol>" 9.11` |
+| "Views on non-refoulement against Norway" | `views --issue non-refoulement --state Norway` |
+| "Article 9(3) ICCPR, merits, since 2015" | `views --committee CCPR --article "9(3)" --type merits --since 2015` |
+| "Views on climate change" | `views climate change --since 2010`, then read the likely hits |
+| The user has the PDF | `get --file x.pdf`, `para --file x.pdf 12` |
+
+## Documents
+
+A document is a symbol or a citation, **in quotation marks**. A citation needs
+the committee and number of a general comment; the number **and year** of a
+Security Council resolution; the number and session of a General Assembly one.
+
+- **`get "<document>"`**: fetches it and says how it is numbered.
+- **`para "<document>" 12`**, `12-15`, or `9.11` (views number by chapter).
+- **`page "<document>" 4-5`**; `--printed` if the numbers are those printed.
+- **`grep "<document>" <words>`**: a phrase, with its paragraph.
+- `--lang fr|es|ru|ar|zh` for another language.
+
+`CHECK THE DOCUMENT` means that the script could not see the symbol or number on
+it: look before you rely on it. `NOT FOUND` is not proof that a document does not
+exist; check the symbol, and say so to the user.
+
+**In the text**, `[fn 23]` is a footnote marker, and the notes stand at the foot
+of each page. A line-end hyphen is kept as printed ("inter-" / "national"): join
+the word when quoting. A plain `grep` in the text file can miss a phrase across
+lines; the `grep` command does not.
+
+## Searching the views
+
+`views [words] [--issue] [--committee] [--article] [--state] [--since] [--until]
+[--type] [--communication] [--pages N] [--links]`, then `case N` (the number in
+the case page's address, from `--links`) for the symbol, articles and subjects.
+
+- **Use `--issue` before words.** It is the site's subject index and answers at
+  once; words search the full text, which takes 20-30 seconds for common ones
+  and loads the UN's server. An unknown term lists the close ones.
+- **Neither is complete.** Some decisions have no subjects or articles entered,
+  and some are filed under another article than one expects. When the user needs
+  all of them, combine an `--issue` search, an `--article` search and words, and
+  say that the list may still have gaps.
+- **Words** are found anywhere in the document, not together: open a hit before
+  you say what it is about. At most 10 for one question.
+- `--issue`, `--state` and `--committee` can be repeated; `--article` needs one
+  committee. Dates are those of adoption.
+- **Several states** on a hit are not all respondents; the decision says who is.
+- **`SEARCH FAILED` is not "no hits".** Try once more, then give the user the link.
+- Results are kept for a day: ask for more `--pages` rather than a new search.
+
+## Using what you find
+
+- Views and general comments are not binding judgments. Give their weight as the
+  question requires, and never call views a "judgment".
+- Read separate opinions as such: they follow the Committee's text in the same PDF.
+- Cite a decision by names, committee, communication number, date of adoption,
+  symbol and paragraph: *Teitiota v. New Zealand*, Human Rights Committee,
+  communication No. 2728/2016, views of 24 October 2019,
+  CCPR/C/127/D/2728/2016, para. 9.11.
+- Link the user to `https://docs.un.org/en/<symbol>`.
+- Old resolutions are scans, often with English and French side by side: check a
+  quotation against the page image before you give it as exact.
