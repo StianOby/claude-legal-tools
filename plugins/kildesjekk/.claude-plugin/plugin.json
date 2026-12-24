@@ -1,6 +1,6 @@
 {
   "name": "kildesjekk",
-  "version": "1.18.0",
+  "version": "1.18.1",
   "description": "Source-check an academic legal text against all retrieval skills; produces an .xlsx worklist",
   "author": {
     "name": "Stian Øby Johansen",
@@ -15,6 +15,7 @@
     "research"
   ],
   "dependencies": [
+    "eea-lex",
     "efta-court",
     "ets",
     "eu-agreements-treaties",
@@ -29,6 +30,9 @@
     "nbno",
     "norges-traktater",
     "pca",
+    "regjeringen",
+    "stortinget",
+    "stortinget-historisk",
     "un-doc",
     "unriaa",
     "untc"

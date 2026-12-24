@@ -118,6 +118,13 @@ class Documents(unittest.TestCase):
                 self.assertRaisesRegex(SystemExit, "UNREADABLE.*A/73/10"):
             ilc.open_doc(a)
 
+    def test_which_texts_are_old_prints(self):
+        for path, old in (("texts/instruments/english/commentaries/1_1_1966.pdf", True), ("texts/instruments/english/commentaries/9_6_2001.pdf", False),
+                          ("documentation/english/reports/a_36_10.pdf", True), ("documentation/english/reports/a_56_10.pdf", False),
+                          ("documentation/english/a_cn4_165.pdf", True), ("documentation/english/a_cn4_507.pdf", False),
+                          ("publications/yearbooks/english/ilc_1964_v2.pdf", True)):
+            self.assertEqual(ilc._year(path) < 1998, old, path)
+
     def test_download_limit(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict("os.environ", {"ILC_CACHE_DIR": d}):
             for _ in range(reader.MAX_DOCS):

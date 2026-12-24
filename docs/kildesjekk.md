@@ -107,6 +107,13 @@ commentary, and pages of the Yearbook against those of the report. `NOT FOUND` i
 never an error in the manuscript by itself. Since the PDFs' text has no italics,
 emphasis is settled on the page image.
 
+**Live test (2026-12-24):** a manuscript of 13 notes with nine planted errors. All nine
+were found with the right correction, the four correct notes passed, and the claim in
+the text behind note 11 got a row of its own. A provision in the
+text keeps its own row also when the note cites it (maintainer: two rows are better than
+a more complex rule). Changes in 1.18.1: a replaced general comment has a type and a
+severity, and the four skills missing from `dependencies` were added.
+
 ## Only the skills a text needs (2026-12-22, 1.17.0)
 
 Maintainer: few manuscripts cite ITLOS or arbitral awards, so the demand for every

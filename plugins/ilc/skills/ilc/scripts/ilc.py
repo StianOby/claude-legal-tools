@@ -7,7 +7,6 @@ How the site is built: docs/ilc.md in the repo.
 from __future__ import annotations
 
 import argparse
-import bisect
 import html
 import re
 import sys
@@ -19,7 +18,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from reader import page, plain  # noqa: E402
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 ILC = "https://legal.un.org/ilc/"
 LANGUAGES = ("en", "fr")
 
@@ -77,9 +76,18 @@ def open_doc(a) -> str:
         raise SystemExit("UNREADABLE TEXT: this PDF stores its letters in a scrambled code. Do not quote from it."
                          + (f" The annual report of that year, {report}, prints the same text: `article {report} N`, `grep {report} WORDS`."
                             if report and "/commentaries/" in path else " Read its pages as images (pdftoppm -r 110 -png)."))
-    year = re.search(r"_(19\d\d)", path)
-    reader.warn_scan(a.pdf, text, bool(year and "yearbooks" in path and int(year.group(1)) < 1998))
+    reader.warn_scan(a.pdf, text, _year(path) < 1998)
     return text
+
+
+def _year(path: str) -> int:
+    """Roughly when the text was printed: until about 1997 the PDFs are scans."""
+    if m := re.search(r"/a_(\d+)_10\.pdf$", path):
+        return int(m.group(1)) + 1945
+    if m := re.search(r"/a_cn4_(\d+)", path):  # A/CN.4/490 is from 1998
+        return 1997 if int(m.group(1)) < 480 else 1998
+    m = re.search(r"_((?:19|20)\d\d)", path)
+    return int(m.group(1)) if m else 9999
 
 
 def final_text(target: str) -> str | None:
@@ -212,24 +220,7 @@ def cmd_grep(a) -> None:
     if not where or not phrase:
         reader.grep_in(text, words, a.limit)
         return
-    flat, at = pt.normed(text)
-    printed, starts = pt.printed_pages(text), [p for p, _ in where]
-    groups: dict[tuple[int, str], list[int]] = {}
-    hits = [m.start() for m in re.finditer(rf"(?<!\w){re.escape(phrase)}", flat)]
-    for h in hits:
-        i = bisect.bisect_right(starts, at[h]) - 1
-        groups.setdefault((i, where[i][1] if i >= 0 else "before the first article"), []).append(h)
-    print(f"\n{pt.times(len(hits))} of {' '.join(words)!r}, in {len(groups)} places" + (f"; {a.limit} shown (--limit N):" if len(groups) > a.limit else ":"))
-    for (_, name), hs in list(groups.items())[:a.limit]:
-        pos = at[hs[0]]
-        pg, pr = text[:pos].count("\f") + 1, pt.page_name(text, pos, printed)
-        lo, hi = max(at[max(hs[0] - 90, 0)], text.rfind("\f", 0, pos) + 1), at[min(hs[0] + len(phrase) + 110, len(at) - 1)]
-        print(f"  - {name}, PDF page {pg}{f' (printed {pr})' if pr else ''}{f', {len(hs)} times' if len(hs) > 1 else ''}: ..."
-              + re.sub(r"\s+", " ", re.sub(r"(?<=\w)-\n(?=[a-z])", "", text[lo:hi])).strip() + "...")
-    if hits:
-        reader.note("a hit in a footnote is placed under the last paragraph on its page. Read the place before you cite it.")
-    else:
-        reader.note("only this form of the words was looked for: try another form, or one word of it.")
+    reader.grep_placed(text, " ".join(words), a.limit, where)
 
 
 def cmd_article(a) -> None:

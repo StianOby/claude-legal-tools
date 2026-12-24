@@ -381,6 +381,17 @@ class Columns(unittest.TestCase):
         self.assertIn("see article 295 of inter-", out)  # a number in the text is not a marker
         self.assertTrue(out.endswith("\n\n[fn 295] Robert Brown, p. 120.\f"))
 
+    def test_fonts_measured_lower_than_others(self):
+        """A/73/10: an italic word and its number have a lower box than the rest."""
+        def word(x, text, y, h):
+            return f'<word xMin="{x}" yMin="{y}" xMax="{x + 5 * len(text)}" yMax="{y + h}">{text}</word>'
+        low = '<line xMin="0">' + word(310, "in", 178, 11.8) + word(325, "[a]rticle", 178, 8.1) + word(375, "32", 178, 8.1) \
+              + word(390, "of", 178, 11.8) + word(405, "it.", 178, 11.8) + word(425, "676", 178, 7.9) + "</line>"
+        note = '<line xMin="0">' + word(318, "676", 700, 7.9) + word(340, "Maritime", 700, 8.1) + word(385, "Dispute", 700, 8.1) + "</line>"
+        out = columns.from_bbox(bbox([*self.body(LEFT, "l"), *self.body(RIGHT, "r"), low, note]))
+        self.assertIn("in [a]rticle 32 of it.[fn 676]", out)
+        self.assertIn("\n[fn 676] Maritime Dispute", out)
+
     def test_a_marker_at_the_end_of_a_short_line(self):
         out = columns.from_bbox(bbox([*self.body(LEFT, "l"), *self.body(RIGHT, "r"), words(LEFT, 178, "sibility. ^64")]))
         self.assertIn("sibility.[fn 64]", out)
@@ -454,6 +465,20 @@ class Citations(unittest.TestCase):
         self.assertNotIn("4.1", reader.unit_text(text, found, "3"))
         self.assertIn("5.1 to 5.2", reader.unit_text(text, found, "5"))
         self.assertIn("No paragraph 9", reader.unit_text(text, found, "9"))
+
+    def test_a_range_of_paragraphs(self):
+        found = reader.units(self.decision())
+        self.assertEqual(reader._labels(found, "2.3-4.2"), ["2.3", "3", "4.1", "4.2"])
+        self.assertEqual(reader._labels(found, "5.1, 6"), ["5.1", "6"])
+        self.assertRaises(SystemExit, reader._labels, found, "abc")
+
+    def test_grep_names_the_dissent(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            reader.grep_in(self.decision(), ["I", "disagree"], 9)
+            reader.grep_in(self.decision(), ["no", "violation"], 9)
+        self.assertIn("NOT THE COMMITTEE'S TEXT, but Annex I Individual opinion of a member (dissenting)", out.getvalue())
+        self.assertIn("  - para. 6, PDF page 1", out.getvalue())
 
     def test_other_documents_are_left_to_the_ordinary_numbering(self):
         self.assertEqual(reader.units("".join(f"{n}. Text of paragraph {n}.\n" for n in range(1, 60))), [])
