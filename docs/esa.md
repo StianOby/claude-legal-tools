@@ -1,0 +1,65 @@
+# esa: maintainer notes
+
+Built as 0.1.0 (2026-12-24). Issue
+[#81](https://github.com/StianOby/claude-legal-tools/issues/81). The maintainer
+approved the design below on 2026-12-24, before the build.
+
+## Decisions
+
+1. **Scope:** the public document database, the state aid register, the
+   competition cases and the Implementation Status Database. Press releases only
+   where a case links to them; state aid guidelines perhaps later.
+2. **Implementation status is here, not in eea-lex**, since the data is ESA's.
+   eea-lex has a pointer.
+3. **The site's own filters, live, and no stored index.** An index would go stale,
+   and its titles name complainants and letter writers.
+4. **A case view** by case number.
+5. **Correspondence is included but tagged**, so that a letter from a State or a
+   complainant is never cited as ESA's view.
+6. **No Zotero** in the first version.
+
+## The site (probed 2026-12-24, residential IP, honest User-Agent)
+
+A React front on a JSON interface: `/cms/api/node?url=<path>&search=<query string>`,
+where `search` is the page's own query string, encoded once more. 200 with no
+challenge, about 0.3-1 s. robots.txt disallows only `/?source=pwa` and `/?fbclid=*`. Every page
+also carries the same JSON as `window.SERVER_DATA`. Not tested from the Cowork
+cloud when this was written.
+
+| Listing | Records | Filters (names from the page's script) |
+|---|---|---|
+| public-documents | 6,943 | `name`, `caseName`, `caseNumber`, `number`, `type`, `country`, `year` |
+| state-aid-register | 806 | `q` (title and number), `country`, `year` |
+| competition-cases | 21 | none used |
+| implementation-status-database | 9,980 | `q`, `eu_ref`, `celex_num`, `year`, `impl_status_nor`, `_icel`, `_liech` |
+
+- **Filters match a substring**, whatever the case, and several are combined with
+  AND. Two words are one phrase. `68/25/COL` also finds 168/25/COL and `9690` finds case
+  96904, so the script checks numbers again itself.
+- **An unknown filter name is ignored**, and the whole listing comes back.
+  A page past the end gives the last page. If a filter is renamed, a
+  search will therefore seem to find everything.
+- `country` takes the code (`NO`), not the `NO|Norway` of the form's options.
+- **The site search (`/search?q=`) does not read the PDFs:** none of 23 rare words
+  taken from sampled PDFs found its document. The skill does not use it.
+
+## The data (whole listing read once, 2026-12-24)
+
+- 969 documents have no date (they sort last), 1,027 no country, 2,045 the type "General".
+- Types are typed by hand: "Correspondance out", "Corespondenec out", "Rely to LFN and RDO".
+- The 6,943 files have 6,872 different document numbers, hence `1618475#2`.
+- **Decision numbers in titles** are written 068/25/COL, 077 23 COL, 065-19-COL and
+  14626COL. `decision` sends four forms and checks the hits.
+- **Author tags** come from the type, checked against 36 opened documents: right, except the
+  GBER information sheets. 131 of them are filed as "Correspondence Out" but are the
+  States' own reports, so a title that starts with GBER counts as incoming. "Reply" can be
+  a State's answer or ESA's pleading before the Court, and "Written Observations"
+  need not be ESA's: both are left as "author not given".
+- State aid register: older decisions have their file as an attachment on the
+  register page, newer ones as a related document. 2 of 15 sampled had neither.
+
+## PDF text
+
+`shared/pdf-text/pdf_text.py` with poppler 24.02 `-layout` found the paragraphs in all 8 sampled
+state aid and competition decisions (numbered "(12)" or "3)"). Reasoned opinions and most letters have
+no numbers, so they are cited by page. 4 of about 80 opened PDFs were scans without text.

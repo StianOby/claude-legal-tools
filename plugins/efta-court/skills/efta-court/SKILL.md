@@ -323,6 +323,8 @@ documents). Cached documents never count.
   row); side-record dates (E-2/12 INT is lodged 11 Oct 2012 on the site,
   11 Oct 2013 in the order). Where the CLI marks a date or court, check
   the document before stating it.
+- **Before the Court:** ESA's letters of formal notice, reasoned opinions and
+  decisions, and cases that ended with ESA, are in the `esa` skill, if installed.
 - **Not case law?** The EEA status of an EU act, or Joint Committee Decisions
   → `eea-lex`.
 - **Text not extracted** (no `pdftotext`/`pypdf`, or a scanned PDF): give the
