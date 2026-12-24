@@ -286,6 +286,8 @@ NOTES = ["**Case description**", "x", "**Status of execution**", "*General measu
          "it finds", "FOOTNOTES", "[fn 1] a note"]
 check("the authorities' account", h.place_of(NOTES, 4, {}), "[under: Status of execution > General measures]")
 check("the Secretariat's analysis", h.place_of(NOTES, 8, {}), "[under: Analysis of the Secretariat > General measures:]")
+check("the limit does not hide the analysis", h.choose(list("abcde"), ["Status of execution"] * 3 + ["Analysis by the Secretariat"] * 2, 1),
+      (["a", "d", "e"], "2 under Status of execution"))
 check("French", h.part_of(["**Analyse du Secrétariat**", "x"], 1), "Analyse du Secrétariat")
 check("a footnote is nobody's part", h.place_of(NOTES, 10, {}).startswith("[under: FOOTNOTES"))
 check("a decision has no parts", h.place_of(["**H46-1 Aland v. Norway**", "*As regards general measures*", "1. x"], 2, {}), "[under: As regards general measures]")
