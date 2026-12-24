@@ -112,6 +112,8 @@ Not built: sorting, regions, sessions, exact phrase.
   annexed opinions start again. `units` in `reader.py` follows the numbers in turn;
   the shared `pdf_text.py`, made for long awards, let 9.14 of *Teitiota* run on into a
   dissent and saw no numbers in short decisions (found in the live test, 2026-12-24).
+- `grep` names the paragraph the same way, and marks a hit in an annexed opinion: it
+  had placed Muhumuza's dissent in *Teitiota* under the Committee's paragraph 10.
 - Old decisions missing from the system are reprinted in the committees' annual
   reports: *S.H. v. Norway* (CAT 121/1998) in A/55/44.
 - A/56/10 is not in the document system; ILC documents are sent to `ilc`.

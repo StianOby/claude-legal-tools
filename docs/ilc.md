@@ -53,6 +53,11 @@ numbered paragraphs follow in order.
 - **Footnote markers are told by their print, never by their number:** smaller
   than the line and higher. Matching the numbers of the page's notes made
   "article 11" into "article[fn 11]" on a page with a note 11.
+- **Fonts of different height** (A/73/10): the box of one font is 11.8 high, of another
+  8.1, on the same line. A number like its neighbour in height and place is therefore
+  not a marker ("[a]rticle 32"), and a note's number counts when the page's text has a
+  marker for it. Before this, some 400 notes lacked their label (kildesjekk test,
+  2026-12-24).
 - **A control character (U+0007)** stands for a tab in some of the PDFs
   ("(ii)", "is"), also behind two note numbers; it becomes a space.
 - **The gap is looked for between words, not lines:** in the scan, poppler joins

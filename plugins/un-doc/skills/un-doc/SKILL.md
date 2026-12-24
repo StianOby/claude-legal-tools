@@ -65,9 +65,10 @@ the committee and number of a general comment; the number **and year** of a
 Security Council resolution; the number and session of a General Assembly one.
 
 - **`get "<document>"`**: fetches it and says how it is numbered.
-- **`para "<document>" 12`**, `12-15`, or `9.11` (views number by chapter).
+- **`para "<document>" 12`**, `12-15`, or `9.11-9.14` (views number by chapter).
 - **`page "<document>" 4-5`**; `--printed` if the numbers are those printed.
-- **`grep "<document>" <words>`**: a phrase, with its paragraph.
+- **`grep "<document>" <words>`**: a phrase, with its paragraph. A hit marked `NOT THE
+  COMMITTEE'S TEXT` stands in an annexed opinion.
 - `--lang fr|es|ru|ar|zh` for another language.
 
 `CHECK THE DOCUMENT` means that the script could not see the symbol or number on

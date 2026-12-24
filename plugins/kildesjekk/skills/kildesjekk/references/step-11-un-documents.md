@@ -28,7 +28,7 @@ Treaty bodies:
 	- **Whose words:** a decision reports the author's claims and the State's observations at length before the Committee's own part ("Consideration of the merits", "Issues and proceedings before the Committee"). A claim that the Committee held something, supported by a paragraph that only reports a party, is "Claim not supported".
 	- **Individual opinions** follow in the same PDF, often numbered from 1 again. Words from an opinion given as the Committee's are "Wrong page/section/paragraph", severity high; say whose opinion it is. `para` gives the Committee's paragraphs, `page` the opinions.
 	- **Outcome:** take it from the Committee's last paragraphs, never from the database's "type of decision".
-	- **General comments** are replaced over time (No. 36 replaced Nos. 6 and 14 on the right to life). Check the one cited; if the text presents a replaced one as current, say so.
+	- **General comments** are replaced over time (No. 36 replaced Nos. 6 and 14 on the right to life). Check the one cited; if the text presents a replaced one as current, it is "Outdated/superseded source", severity high; if it only cites it without saying that it is replaced, medium. A comment without a document of its own is in the compilation that the skill names.
 	- A page of the compilation HRI/GEN/1/Rev.9 is not a page of the comment itself: check the page in the publication cited.
 
 The ILC:

@@ -10,6 +10,7 @@ Cache: docs/<name>.pdf|.txt, pages/<hash>.html (TTL), downloads.log
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import html
 import os
@@ -233,13 +234,44 @@ def unit_text(text: str, found: list[tuple[str, int]], label: str) -> str:
             + ("\n[the last paragraph of the decision itself; opinions annexed to it are not the Committee's]" if last else ""))
 
 
+def _labels(found: list[tuple[str, int]], spec: str) -> list[str]:
+    """"9.11", "9.11-9.14", "8,10": what to show, in the document's own order."""
+    names, out = [x for x, _ in found], []
+    for part in spec.replace(chr(0x2013), "-").replace(" ", "").split(","):
+        m = re.fullmatch(r"(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?", part)
+        if not m:
+            raise SystemExit(f"Give numbers as 9.11, 9.11-9.14 or 8,10, not {spec!r}.")
+        lo, hi = m.group(1), m.group(2) or m.group(1)
+        if lo != hi and lo in names and hi in names and names.index(lo) < names.index(hi):
+            out += names[names.index(lo):names.index(hi) + 1]
+        else:
+            out += [lo] if lo == hi else [lo, hi]
+    return out
+
+
+def places(text: str) -> list[tuple[int, str]]:
+    """(position, name) of a decision's paragraphs and of the opinions annexed to
+    it, so that a dissent never looks like the Committee's text."""
+    found = units(text)
+    if not found:
+        return []
+    out = [(p, f"para. {x}") for x, p in found]
+    last = found[-1][1]
+    for m in _OPINION.finditer(text, last):
+        if out[-1][1].startswith("NOT") and m.start() - out[-1][0] < 250:
+            continue  # "Annex I", then the opinion's own heading
+        head = re.sub(r"\s+", " ", re.split(r"\n1\. |\.\n|\f", text[m.start():m.start() + 260].lstrip("\f"))[0]).strip()
+        out.append((m.start(), f"NOT THE COMMITTEE'S TEXT, but {head[:150]}"))
+    return out
+
+
 def cmd_para(a) -> None:
     spec = a.target.pop()
     text = OPEN(a)
     found = units(text)
     dotted = re.fullmatch(r"\d+(\.\d+)+", spec)
     if found and not a.part:
-        for label in [spec] if dotted else [str(n) for lo, hi in pt.ranges(spec) for n in range(lo, hi + 1)]:
+        for label in _labels(found, spec):
             print("\n" + unit_text(text, found, label))
         return
     if dotted:
@@ -275,6 +307,9 @@ def grep_in(text: str, words: list[str], limit: int) -> None:
     phrase = " ".join(words)
     if not pt.norm(phrase):
         raise SystemExit("Give the document (in quotation marks) and the phrase; with --file, the phrase only.")
+    if where := places(text):
+        grep_placed(text, phrase, limit, where)
+        return
     n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
     ex, _ = pt.spread(found, limit)
     print(f"\n{pt.times(n)} of {phrase!r}, in {len(found)} places" + (f"; {len(ex)} shown (--limit N shows more):" if len(found) > len(ex) else ":"))
@@ -284,9 +319,33 @@ def grep_in(text: str, words: list[str], limit: int) -> None:
         note("only this form of the words was looked for: try another form, or one word of it.")
 
 
+def grep_placed(text: str, words: str, limit: int, where: list[tuple[int, str]]) -> None:
+    """The phrase's places, named by where = [(position, name)], in order."""
+    phrase = pt.norm(words)
+    flat, at = pt.normed(text)
+    printed, starts = pt.printed_pages(text), [p for p, _ in where]
+    groups: dict[tuple[int, str], list[int]] = {}
+    hits = [m.start() for m in re.finditer(rf"(?<!\w){re.escape(phrase)}", flat)]
+    for h in hits:
+        i = bisect.bisect_right(starts, at[h]) - 1
+        groups.setdefault((i, where[i][1] if i >= 0 else f"before {where[0][1]}"), []).append(h)
+    print(f"\n{pt.times(len(hits))} of {words!r}, in {len(groups)} place{'s' * (len(groups) != 1)}"
+          + (f"; {limit} shown (--limit N):" if len(groups) > limit else ":"))
+    for (_, name), hs in list(groups.items())[:limit]:
+        pos = at[hs[0]]
+        pg, pr = text[:pos].count("\f") + 1, pt.page_name(text, pos, printed)
+        lo, hi = max(at[max(hs[0] - 90, 0)], text.rfind("\f", 0, pos) + 1), at[min(hs[0] + len(phrase) + 110, len(at) - 1)]
+        print(f"  - {name}, PDF page {pg}{f' (printed {pr})' if pr else ''}{f', {len(hs)} times' if len(hs) > 1 else ''}: ..."
+              + re.sub(r"\s+", " ", re.sub(r"(?<=\w)-\n(?=[a-z])", "", text[lo:hi])).strip() + "...")
+    if hits:
+        note("a hit in a footnote is placed under the last paragraph on its page. Read the place before you cite it.")
+    else:
+        note("only this form of the words was looked for: try another form, or one word of it.")
+
+
 def add_commands(sub, languages: tuple[str, ...], grep=cmd_grep) -> None:
     """The reading commands; `get` is the skill's own."""
-    for name, run, text in (("para", cmd_para, "numbered paragraphs: DOCUMENT 12 | 12-15 | 9.11"),
+    for name, run, text in (("para", cmd_para, "numbered paragraphs: DOCUMENT 12 | 12-15 | 9.11 | 9.11-9.14"),
                             ("page", cmd_page, "pages: DOCUMENT 34-35"),
                             ("grep", grep, "find a phrase: DOCUMENT WORDS")):
         d = sub.add_parser(name, help=text)

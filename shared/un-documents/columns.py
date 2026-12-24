@@ -49,7 +49,16 @@ class Line:
     def raised(self, w: Word) -> bool:
         """A footnote marker is smaller than its line and stands higher. The
         number in "article 11" is neither, even when the page has a note 11."""
-        return bool(_MARK.fullmatch(w.text)) and w.y1 - w.y0 < 0.85 * self.size and w.y1 < self.y1 - 0.12 * self.size
+        if not _MARK.fullmatch(w.text) or w.y1 - w.y0 >= 0.85 * self.size or w.y1 >= self.y1 - 0.12 * self.size:
+            return False
+        # Some fonts are measured lower than others: a number like its neighbour
+        # in height and place is in the same font, not raised ("[a]rticle 32").
+        i = self.words.index(w)
+        before = self.words[i - 1] if i else None
+        if before and re.search(r"(?:Add|Rev|Corr)\.$", before.text):  # a symbol in the heading
+            return False
+        return not any(re.search(r"[^\W\d_]", o.text) and abs((o.y1 - o.y0) - (w.y1 - w.y0)) < 0.12 and abs(o.y0 - w.y0) < 0.12
+                       for o in self.words[max(i - 1, 0):i + 2] if o is not w)
 
     @property
     def opens_note(self) -> bool:
@@ -146,7 +155,13 @@ def _set(lines: list[Line]) -> str:
     return "\n".join(out)
 
 
-def _split_notes(column: list[Line], body: float, unfinished: bool) -> tuple[list[Line], list[Line]]:
+def _opens(ln: Line, wanted: set[str]) -> bool:
+    """A footnote's first line: its number is raised, or is one that the page's
+    text has a raised marker for (see the fonts in Line.raised)."""
+    return ln.opens_note or (len(ln.words) > 1 and ln.words[0].text in wanted)
+
+
+def _split_notes(column: list[Line], body: float, unfinished: bool, wanted: set[str]) -> tuple[list[Line], list[Line]]:
     """(text, footnotes): the small type at the foot of a column. A quotation
     is in small type too, so notes must begin with a marker, stand right above
     one that does, or go on from an `unfinished` note before."""
@@ -154,7 +169,7 @@ def _split_notes(column: list[Line], body: float, unfinished: bool) -> tuple[lis
     while cut and column[cut - 1].size < 0.92 * body:
         cut -= 1
     small = column[cut:]
-    first = next((i for i, ln in enumerate(small) if ln.opens_note), None)
+    first = next((i for i, ln in enumerate(small) if _opens(ln, wanted)), None)
     if first is None:
         first = len(small)
         if not unfinished:
@@ -193,17 +208,20 @@ def _page(body: str, width: float, height: float, unfinished: bool) -> tuple[str
             if ln:
                 bands.append([[ln]])
                 top = ln.y0
+    wanted = {w.text for ln in lines for w in ln.words[1:] if w.text.isdigit() and ln.raised(w)}
     text, notes = [], []
     for band in bands:
         for column in band:
-            t, n = _split_notes(column, body_size, _unfinished(notes) if notes else unfinished)
+            t, n = _split_notes(column, body_size, _unfinished(notes) if notes else unfinished, wanted)
             text += [_set(t)] if t else []
             notes += n
-    parts = ("   ".join(ln.text for ln in _joined(head)), "\n".join(text), "\n".join(_note(ln) for ln in notes))
+    parts = ("   ".join(ln.text for ln in _joined(head)), "\n".join(text), "\n".join(_note(ln, wanted) for ln in notes))
     return "\n\n".join(p for p in parts if p), _unfinished(notes)
 
 
-def _note(ln: Line) -> str:
+def _note(ln: Line, wanted: set[str]) -> str:
+    if not ln.opens_note and _opens(ln, wanted):
+        return f"[fn {ln.words[0].text}] " + Line(ln.words[1:]).text
     return re.sub(r"^(\[fn [^\]]*\]) ?", r"\1 ", ln.text)
 
 
