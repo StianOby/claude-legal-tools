@@ -55,7 +55,7 @@ def record(no, name, appno, lang="ENG", closed="True", sup="CLOSED", type_="L", 
     return {"execidentifier": no, "exectitle": name, "execappno": appno, "execlanguage": lang, "execstate": "NOR",
             "execdocumenttypecollection": "CEC;all", "execisclosed": closed, "execsupervision": sup, "exectype": type_,
             "execmastergroupid": group, "execfinaljudgmentdate": "2020-01-02T00:00:00", "execcontentstoreid": no + ".docx",
-            "execcontentstoretype": "DOCX", "execpublisheddate": "2020-03-01T10:00:00", "execprecedentcases":
+            "execcontentstoretype": "DOCX", "execcmmeetingnumber": "1500;1499", "execpublisheddate": "2020-03-01T10:00:00", "execprecedentcases":
             json.dumps({"cases": [{"appno": lead[0], "casename": lead[1]}]}) if lead else "",
             "execprecedentappnos": lead[0] if lead else ""}
 
@@ -74,6 +74,11 @@ ROWS = [
     record("004-4", "BELAND c. Norvège", "200/20", "FRE", closed="False", sup="STAND", type_="R", lead=LEAD),
     record("004-5", "CELAND v. Norway", "300/20", type_="R", lead=LEAD),
     record("004-6", "BELAND v. Norway (no. 2)", "1200/20", group=""),
+    record("004-7", "E.H. AND OTHERS v. Norway", "400/20", group=""),
+    record("004-8", "E.H. ET AUTRES c. Norvège", "400/20", "FRE", group=""),
+    record("004-9", "DELAND v. Norway", "500/20", type_="R", lead=LEAD),
+    {"execidentifier": "001-6", "execresolutionnumber": "DH (91) 16;", "execdocumenttypecollection": "EXECUTION;res;all",
+     "exectitle": "CASE OF E. AGAINST NORWAY", "execappno": "117/85", "execpublisheddate": "1991-06-06T00:00:00", "execlanguage": "ENG", "execstate": "NOR"},
     paper("DH-DD(2021)10E", "DH-DD(2021)10", "acp", "Action plan (01/02/2021)", "100/10", "2021-02-02"),
     paper("DH-DD(2022)20revF", "DH-DD(2022)20-rev", "ngo;obs", "Communication d'une ONG", "100/10", "2022-02-02", "FRE"),
     paper("CM/Del/Dec(2022)1500/H46-1E", "CM/Del/Dec(2022)1500/H46-1", "CMDEC", "1500th meeting", "100/10", "2022-09-01", type_="DOCX"),
@@ -97,7 +102,7 @@ ROWS[5]["exectype"] = "L;R"
 CODES = [("Country Codes", "NOR", "Norway"), ("Country Codes", "ISL", "Iceland"), ("Country Codes", "GBR", "United Kingdom"),
          ("Supervision", "STAND", "Standard Procedure"), ("Supervision", "CLOSED", "Closed"), ("Type", "L", "Leading"),
          ("Type", "R", "Repetitive"), ("ThemeDomain", "31", "Inter-State"), ("ThemeDomain", "38", "Family life: care"),
-         ("ThemeDomain", "8", "Enforcement"), ("ShortStatusExecution", "2", "Action plan/report awaited"),
+         ("ThemeDomain", "8", "Enforcement"), ("CMMeetingNumber", "1500", "1500 - 05/09/2022"), ("ShortStatusExecution", "2", "Action plan/report awaited"),
          ("APStatus", "2", "Action Plan/Report Received"), ("Language Codes", "ENG", "English"), ("Language Codes", "FRE", "French")]
 DECISION = ("<style>.a { font-weight:bold } .i { font-style:italic }</style><table><tr><td><p>Decisions</p></td><td><p>CM/Del</p></td></tr></table>"
             "<p>The Deputies</p><p><span class=\"i\">As regards individual measures</span></p><p>1.&#xa0;noted <i>Aland</i>;</p>"
@@ -172,10 +177,21 @@ check("several cases are listed to choose from", "Choose one by its application 
 check("unknown case", "No case record found" in run("case", "999/99")[0])
 check("no name", "Give an application number" in run("case", "case of the")[1])
 
+out, _ = run("case", "Aland")
+check("the others in the group: closed by what", "closed by CM/ResDH(2023)7 (2023-03-03): CELAND v. Norway (300/20)" in out)
+check("... or by nothing listed", "CLOSED, BUT NO CLOSING RESOLUTION LISTED: DELAND v. Norway (500/20), last listed for meeting 1500 (2022-09-05)" in out)
+check("the meetings", "meetings (first day): 1499, 1500 (2022-09-05)" in out)
+out, _ = run("case", "E.H. v. Norway")
+check("initials", "E.H. AND OTHERS v. Norway (400/20)" in out)
+check("... are not letters in any word, and an old case has its resolution", "No case record found" in (o := run("case", "E. v. Norway")[0]) and "doc DH (91) 16" in o and "CLOSED" not in o)
+check("... also by number", "doc DH (91) 16" in run("case", "117/85")[0])
+check("the English record, though only the French title fits", "E.H. AND OTHERS v. Norway" in run("case", "E.H.", "c.", "Norvège")[0])
+check("two parties, one of them C.", h.split_name("A. and C. v. Norway"), ("A. and C.", "Norway"))
+
 print("cases and docs")
 out, _ = run("cases", "--state", "NO", "--pending")
 check("pending cases, English records only", "1 case\n" in out and "BELAND v. Norway | 200/20 | PENDING" in out and "Norvège" not in out)
-check("State by name", "4 cases" in run("cases", "--state", "norway")[0])
+check("State by name", "6 cases" in run("cases", "--state", "norway")[0])
 check("unknown State", "Which State" in run("cases", "--state", "Atlantis")[1])
 check("unknown theme", "No theme contains" in run("cases", "--theme", "zebra")[1])
 check("a filter is needed", "Give --state" in run("cases")[1])
@@ -200,6 +216,9 @@ check("leading and repetitive explained", '"Leading, Repetitive"' in run("cases"
 run("cases", "--type", "friendly-settlement")
 check("friendly settlements with undertakings too", 'exectype="FS" OR exectype="FSU"' in asked[-1]["query"])
 
+out, _ = run("cases", "--state", "NO", "--type", "friendly-settlement")
+check("nothing found can be right, and is dated", "0 cases" in out and "can be the right answer. Read on 20" in out)
+
 print("closing resolution, dates")
 out, _ = run("case", "100/10")
 check("what closed the case", "Closed by: CM/ResDH(2023)7 (2023-03-03; text with the hudoc skill: 001-9)" in out)
@@ -207,7 +226,7 @@ check("violations missing are not passed over", "Violations found (Articles): no
 out, _ = run("case", "1200/20")
 check("closed without a resolution", "NO CLOSING RESOLUTION LISTED" in out and "Closed by" not in out)
 out, _ = run("case", "200/20")
-check("pending: neither line", "RESOLUTION LISTED" not in out and "Closed by" not in out)
+check("pending: neither line", "LISTED: HUDOC-EXEC marks" not in out and "Closed by" not in out)
 check("awaited and received explained", "do not contradict each other" in out)
 
 
@@ -259,8 +278,20 @@ listing = "\f".join(["words " * 900] * 4) + "\n\n" + "\n".join(f"{n}. Annex {n}"
 check("a list of annexes at the end is not paragraphs", h.dense(listing), [])
 check("numbered paragraphs", len(h.dense(PLAN)), 12)
 
-toc = "[under: X] PDF page 4: ...Contact rights ................ 14 Research .............. 15..."
-check("a table of contents is known by its dots", bool(h.CONTENTS.search(toc)) and not h.CONTENTS.search("the parents ... had 14 visits ... and 3"))
+toc = "1 Contact rights ................ 14\n2 Research .............. 15\nthe parents ... had 14 visits ... and 3\f"
+check("a table of contents is known by its dots", h.CONTENTS.sub("", toc), "\n\nthe parents ... had 14 visits ... and 3\f")
+
+print("whose view")
+NOTES = ["**Case description**", "x", "**Status of execution**", "*General measures*", "they say", "**Analysis of the Secretariat**[fn 2]", "own", "*General measures*:",
+         "it finds", "FOOTNOTES", "[fn 1] a note"]
+check("the authorities' account", h.place_of(NOTES, 4, {}), "[under: Status of execution > General measures]")
+check("the Secretariat's analysis", h.place_of(NOTES, 8, {}), "[under: Analysis of the Secretariat > General measures:]")
+check("French", h.part_of(["**Analyse du Secrétariat**", "x"], 1), "Analyse du Secrétariat")
+check("a footnote is nobody's part", h.place_of(NOTES, 10, {}).startswith("[under: FOOTNOTES"))
+check("a decision has no parts", h.place_of(["**H46-1 Aland v. Norway**", "*As regards general measures*", "1. x"], 2, {}), "[under: As regards general measures]")
+check("the date in a heading", h.written_date("CM/Del/Dec(2022)1443/H46-18 | 22 September 2022 ... 10 December 2019"), "2022-09-22")
+check("several documents", (o := run("get", "CM/Del/Dec(2022)1500/H46-1", "DH-DD(1999)1", "DH-DD(2021)10")[0]).count("\n=== ") == 3 and "NOT READ: DH-DD(1999)1" in o)
+check("a text that is not printed says so", "NOT PRINTED" in run("get", "CM/Notes/1500/H46-1")[0])
 
 print("html")
 t = html_to_text('<p>a <span class="hasVerticalAlignSuper" style="vertical-align:super">2</span></p><table><tr><td><p>Case</p></td><td><p>Date</p><p>final</p></td></tr>'

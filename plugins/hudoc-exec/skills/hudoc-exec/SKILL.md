@@ -38,7 +38,7 @@ Run everything as `python3 {SKILL_DIR}/scripts/hudoc_exec.py <command>` in `Bash
 
 | User asks | Run |
 |---|---|
-| "Has Norway complied with *Strand Lobben*?" | `case "Strand Lobben"`, `get` the case record it names, then the latest decision and action report; `case` for pending cases in the group |
+| "Has Norway complied with *Strand Lobben*?" | `case "Strand Lobben"`, `get` the case record it names, then the latest decision and action report; `case` for each case in the group that it shows as pending, or as closed without a resolution |
 | "Which judgments against Norway are pending?" | `cases --state Norway --pending` |
 | "What did Norway tell the Committee after *Strand Lobben*?" | `case 37283/13`; read the action plans and reports with `get`, `page`, `grep` |
 | "What have NGOs said about it?" | `docs --appno 37283/13 --type ngo` |
@@ -46,13 +46,14 @@ Run everything as `python3 {SKILL_DIR}/scripts/hudoc_exec.py <command>` in `Bash
 | "Para. 3 of CM/Del/Dec(2025)1537/H46-24" | `para "CM/Del/Dec(2025)1537/H46-24" 3` |
 | "Where does the action report discuss contact rights?" | `grep "DH-DD(2025)726-rev" contact rights`, then `page` |
 | "How have other States dealt with prisoners' voting?" | `cases voting prisoners`, `docs "right to vote" prisoners --type report` |
-| "Leading cases on hate speech under enhanced supervision" | Both `cases --theme "hate speech" --supervision enhanced --type leading` and the same with the words `"hate speech"` instead of `--theme`; then read the records (see "Finding cases on a subject") |
+| "Leading cases on hate speech under enhanced supervision" | Both `cases --theme "hate speech" --supervision enhanced --type leading` and the same with words instead of `--theme`: `"hate speech"`, `hatred`; then read the records (see "Finding cases on a subject") |
 | The user has the PDF | `get --file plan.pdf`, `page --file plan.pdf 4-6` |
 
 ## Commands
 
 - **`case <application number | name | 004-54045>`** `[--group] [--limit N]`: status, group, and
-  the whole file in date order. For a closed case it names the resolution that closed it. For a
+  the whole file in date order. It names the resolution that closed the case, and those that closed
+  the others in the group, and the Committee's meetings the case was listed for. For a
   repetitive case, the leading case's documents are included; `--limit 5` keeps that list short.
   `--group` adds what is filed only under other cases in the group.
 - **`cases [words]`** `[--state S] [--pending | --closed] [--supervision enhanced|standard|new]
@@ -63,8 +64,8 @@ Run everything as `python3 {SKILL_DIR}/scripts/hudoc_exec.py <command>` in `Bash
   [--until Y] [--title] [--lang fre]`: full-text search in the documents, newest first. Each
   argument is a word or a phrase and all must be there: `docs "child welfare" adoption`.
   `adopt*` finds words that begin so.
-- **`get <doc>`**: the document's text as a `.txt`, its link, and its paragraph numbers if it has
-  any. Short decisions and case records are printed. `<doc>` is the reference that the lists print
+- **`get <doc> [<doc> ...]`**: the document's text as a `.txt`, its link, and its paragraph numbers if it has
+  any. Short decisions and case records are printed; for the rest it says `NOT PRINTED`. `<doc>` is the reference that the lists print
   after `doc`, or a link.
 - **`para <doc> <3 | 3-5 | 3,5>`**, **`page <doc> <4-6>`** (PDFs, counted as in the PDF),
   **`grep <doc>[,<doc>...] <phrase>`**.
@@ -80,8 +81,15 @@ Types for `docs`: `plan`, `report`, `communication` (all senders), `applicant`, 
 The site's themes are broad: one of them is "Hate speech, defamation", so most of its cases are about
 defamation or the press. Cases on hate speech can also be filed under discrimination or freedom of
 assembly only. Word search in the records misses less but finds more that is irrelevant, because
-records in a group share text. So run both, read the records (`get`), and tell the user which cases
-you left out and why. Never present the hits of one search as the full list.
+records in a group share text. So run both, read the records, and tell the user which cases you left
+out and why. Never present the hits of one search as the full list.
+
+- A phrase is found only in the form you type: `"hate crime"` does not find "hate crimes". Search
+  the plural, and related words (`hatred`), one search for each.
+- To sort many hits, `grep 004-1,004-2,004-3 hatred` shows the passages in several records at once.
+- Ask what the user means where a subject has two sides. On hate speech, some cases are about a State
+  that failed to protect against it, others about a State that punished speech without good reason. If
+  you do not ask, give both and keep them apart.
 
 ## Status: what to check before you state it
 
@@ -110,8 +118,9 @@ Every document has a tag. Attribute accordingly:
   regretted"): quote it, do not paraphrase it into something stronger or weaker.
 - **The Secretariat**: Notes on the Agenda, H/Exec memoranda, case records. Its analysis prepares
   the Committee's decision and does not bind it. **These texts also report what the authorities,
-  applicants and NGOs have said.** In Notes, only the part headed "Analysis by the Secretariat" is its
-  own assessment. Elsewhere, look for who is speaking ("the authorities indicated") and name them.
+  applicants and NGOs have said.** In Notes, only the part headed "Analysis by the Secretariat" (or "of
+  the") is its own assessment; "Status of execution" is mostly the authorities' account. `grep` shows
+  the part first: `[under: Analysis by the Secretariat > General measures]`. Elsewhere, look for who is speaking ("the authorities indicated") and name them.
   A memorandum can cover one kind of measure only: read its introduction before you say that it is
   silent on something.
 - **THE STATE'S VIEW**: action plans and reports. "The Government considers that no further measures
@@ -140,7 +149,8 @@ Belgium, Italy, Switzerland and Luxembourg. `--lang fre` gives the French versio
    `grep` shows for a PDF are only the main ones: open the page to find the subsection.
 4. **Dates.** The lists show the document's own date where its title gives it; for decisions and
    Notes that is the last day of the meeting. `(database date)` can be some days off: before you cite
-   such a date, take it from the document's first lines (`get`).
+   such a date, take it from the document (`get` shows it). Documents sometimes give the wrong date
+   for another document: take each date from the document itself.
 5. **Notes and memoranda** mostly have no paragraph numbers: cite the heading.
 6. `No numbered paragraphs`: never write "para." The numbers in such a document are of sections or a
    list.
@@ -163,5 +173,5 @@ the gap from memory or a web search without saying so.
 ## Not covered
 
 Judgments and resolutions (`hudoc`). Cases where the Court found no violation are not in the
-database. Statistics and annual reports are on
+database. Some old cases have a resolution but no case record; `case` then shows the resolution. Statistics and annual reports are on
 https://www.coe.int/en/web/execution. There is no Zotero export yet.

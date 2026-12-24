@@ -34,7 +34,7 @@ from coe_html import html_to_text  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 SITE = "https://hudoc.exec.coe.int"
-USER_AGENT = "hudoc-exec-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "hudoc-exec-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
 RANKING = "44444444-b0a6-44c9-bb6b-5886b928f985"
 # What the site itself searches: its own records, and the Committee's
 # resolutions, which are kept in HUDOC
@@ -45,6 +45,7 @@ GAP = 0.3             # seconds between requests
 PAGE = 500            # rows asked for at a time
 MAX_ROWS = 3000       # rows read for one question
 MAX_THEME = 10000     # ... with --theme, which is sorted out here
+MOST_CLOSED = 100     # closed cases in a group whose resolutions are looked up
 LATE = 30             # days between a document and its database date worth telling
 WORDS_PER_NUMBER = 400  # more than this between two numbers: not paragraphs
 SHORT = 1500          # words; a case record or decision up to this is printed whole
@@ -244,11 +245,22 @@ def own_date(r: dict) -> str:
     return "" if own > db != "undated" and k not in ("CMDEC", "CMNOT") else own
 
 
+_WRITTEN = re.compile(r"(?i)\b(\d{1,2})(?:er)?\s+(" + "|".join(MONTHS) + r")\s+(\d{4})")
+
+
+def written_date(text: str) -> str:
+    """The first date in a Word document's heading."""
+    m = _WRITTEN.search(text[:900])
+    return f"{m.group(3)}-{MONTHS[m.group(2).lower()]:02}-{int(m.group(1)):02}" if m else ""
+
+
 def dated(r: dict) -> str:
     """The date to show, marked where it is only the database's."""
     own, db = own_date(r), day(r)
+    if kind(r)[0] == "CEC":
+        return f"{db} (database date; the text can be newer)"
     if not own:
-        return db if kind(r)[0] in ("CEC", "res") or db == "undated" else f"{db} (database date)"
+        return db if kind(r)[0] == "res" or db == "undated" else f"{db} (database date)"
     late = db != "undated" and abs((date.fromisoformat(db) - date.fromisoformat(own)).days) > LATE
     return own + (f" (in the database: {db})" if late else "")
 
@@ -373,9 +385,42 @@ def period(field: str, since: str, until: str) -> list[str]:
 # `case`
 
 
-def find_case(words: str, lang: str) -> list[dict]:
+def parties(name: str) -> set[tuple[str, ...]]:
+    """"K.O. AND V.M." -> {("k", "o"), ("v", "m")}"""
+    return {t for p in re.split(r"(?i)\b(?:and|et|others?|autres?)\b|,", name) if (t := tuple(re.findall(r"[^\W_]+", norm(p))))}
+
+
+def applicants(title: str) -> str:
+    title = re.sub(r"(?i)^(?:case of|affaire)\s+", "", title)
+    return re.split(r"\s+(?:[vc]\.|AGAINST|against|CONTRE|contre)\s+", title)[0]
+
+
+def same_words(name: str, toks: list[str], title: str) -> bool:
+    """The site finds a single letter inside any word: compare initials here."""
+    have = parties(applicants(title))
+    if all(len(t) == 1 for t in toks):
+        return parties(name) <= have
+    words = {w for p in have for w in p}
+    return all(len(t) > 2 or norm(t) in words for t in toks)
+
+
+def in_language(rows: list[dict], lang: str) -> list[dict]:
+    """Case records in the language wanted, also when only the other one's title fitted."""
+    rows = one_language(rows, lang)
+    other = [a for r in rows if lang not in listed(r, "execlanguage") for a in listed(r, "execappno")[:1]]
+    for i in range(0, len(other), 25):
+        rows = one_language(rows + query(f"{collection('CEC')} AND {is_('execlanguage', lang)} AND {is_('execappno', *other[i:i + 25])}")[0], lang)
+    return rows
+
+
+def split_name(s: str) -> tuple[str, str]:
+    m = re.fullmatch(r"(?i)(.*\S)\s+(?:v|c|vs|contre|against)\.?\s+(.*)", s)
+    return (m.group(1), m.group(2)) if m else (s, "")
+
+
+def find_case(words: str, lang: str, what: str = "CEC") -> list[dict]:
     """The case records for an application number, a record's number, or a name."""
-    s = " ".join(words.split())
+    s, keep = " ".join(words.split()), None
     if m := APPNO.search(s):
         clause = is_("execappno", m.group(0))
     elif re.fullmatch(r"004-\d+", s):
@@ -383,7 +428,7 @@ def find_case(words: str, lang: str) -> list[dict]:
     elif re.fullmatch(r"00[12]-\d+", s):
         clause = is_("execitemidfromechr", s)
     else:
-        name, _, state = re.sub(r"(?i)\s+(?:v|c|vs|contre|against)\.?\s+", "\0", s, count=1).partition("\0")
+        name, state = split_name(s)
         toks = [t for t in re.findall(r"[^\W_]+", name) if t.lower() not in ("and", "et", "others", "autres", "other", "group", "groupe", "case", "of", "the")]
         if not toks:
             raise SystemExit("Give an application number (37283/13) or the case's name.")
@@ -392,8 +437,12 @@ def find_case(words: str, lang: str) -> list[dict]:
             hit = [c for c, n in codes("Country Codes").items() if norm(re.sub(r"(?i)^the\s+", "", state)) == norm(n)]
             if hit:
                 clause += " AND " + is_("execstate", hit[0])
-    rows, _ = query(f"{collection('CEC')} AND {clause}")
-    return one_language(rows, lang)
+
+        def keep(r):
+            return same_words(name, toks, val(r, "exectitle"))
+    rows, _ = query(f"{collection(what)} AND {clause}")
+    rows = [r for r in rows if keep(r)] if keep else rows
+    return in_language(rows, lang) if what == "CEC" else one_language(rows, lang)
 
 
 def status_line(r: dict) -> str:
@@ -441,6 +490,49 @@ def members(r: dict) -> list[dict]:
     return [x for x in rows if val(x, "execappno") != val(r, "execappno")]
 
 
+def meetings(r: dict) -> list[str]:
+    """The Committee's meetings a case has been listed for, oldest first, with their first day."""
+    table = codes("CMMeetingNumber")
+    out = []
+    for n in sorted({n for n in listed(r, "execcmmeetingnumber") if n.isdigit() and int(n)}, key=int):
+        m = re.search(r"(\d\d)/(\d\d)/(\d{4})", table.get(n, ""))
+        out.append(f"{n} ({m.group(3)}-{m.group(2)}-{m.group(1)})" if m else n)
+    return out
+
+
+def endings(cases_: list[dict], lang: str) -> dict[str, list[dict]]:
+    """{application number: the final resolutions listed under it}"""
+    out: dict[str, list[dict]] = {a: [] for r in cases_ for a in listed(r, "execappno")}
+    nos = list(out)
+    for i in range(0, len(nos), 25):
+        for x in one_language(query(f"{collection('res')} AND {is_('execappno', *nos[i:i + 25])}")[0], lang):
+            if not kind(x)[1].startswith("INTERIM"):
+                for a in set(listed(x, "execappno")) & set(out):
+                    if x not in out[a]:
+                        out[a].append(x)
+    return out
+
+
+def show_closed(closed: list[dict], lang: str) -> None:
+    """Which resolution closed which of the group's cases, and which have none."""
+    if len(closed) > MOST_CLOSED:
+        note(f"{len(closed)} cases in the group are closed: too many to look up their resolutions here. `case <number>` tells for one.")
+        return
+    by, without = {}, []
+    ends = endings(closed, lang)
+    for x in closed:
+        found = {ref_of(e): e for a in listed(x, "execappno") for e in ends[a]}
+        name = f"{val(x, 'exectitle')} ({val(x, 'execappno')})"
+        for k, e in found.items():
+            by.setdefault((day(e), k), []).append(name)
+        if not found:
+            without.append(name + (f", last listed for meeting {m[-1]}" if (m := meetings(x)) else ""))
+    for (d, k), names in sorted(by.items()):
+        print(f"  closed by {k} ({d}): {'; '.join(names[:8])}" + (f" and {len(names) - 8} more" if len(names) > 8 else ""))
+    for x in without:
+        print(f"  CLOSED, BUT NO CLOSING RESOLUTION LISTED: {x}. Tell the user.")
+
+
 def file_of(appnos: list[str]) -> list[dict]:
     out: list[dict] = []
     for i in range(0, len(appnos), 25):
@@ -455,12 +547,20 @@ def cmd_case(a: argparse.Namespace) -> None:
     found = find_case(" ".join(a.case), lang)
     if not found:
         print("No case record found.")
+        words = " ".join(a.case)
+        res = [] if re.fullmatch(r"\s*00\d-\d+\s*", words) else find_case(words, lang, "res")
+        if res:
+            print("But the Committee has adopted:\n")
+            show_docs(res, a.limit or 10)
+            print()
+            note("some old cases have a resolution but no case record. The resolution tells whether the case was closed.")
+            return
         note("HUDOC-EXEC holds cases where the Court found a violation or a friendly settlement was made; a case without either is not "
              "there. If you searched by name, try one word of it, or the application number (the hudoc skill finds it).")
         return
     if len(found) > 1:
-        name = norm(re.split(r"(?i)\s+(?:v|c|vs)\.?\s+", " ".join(a.case))[0])
-        same = [r for r in found if norm(re.split(r"\s+[vc]\.\s+", val(r, "exectitle"))[0]) == name]
+        name = norm(split_name(" ".join(" ".join(a.case).split()))[0])
+        same = [r for r in found if norm(applicants(val(r, "exectitle"))) == name]
         if len(same) != 1:
             print(f"{len(found)} cases fit. Choose one by its application number:\n")
             for r in found[:a.limit or 20]:
@@ -488,12 +588,14 @@ def cmd_case(a: argparse.Namespace) -> None:
         if val(r, "execapstatus") == "2" and "awaited" in codes("ShortStatusExecution").get(val(r, "execshortstatusexecution"), ""):
             print("  (Stage and plan do not contradict each other: one has been received, and another, such as an updated one, is awaited.)")
     if status_line(r) == "CLOSED":
-        ends = [x for x in one_language(query(f"{collection('res')} AND {is_('execappno', *own)}")[0], lang) if not kind(x)[1].startswith("INTERIM")]
+        ends = list({ref_of(x): x for xs in endings([r], lang).values() for x in xs}.values())
         if ends:
             print("Closed by: " + "; ".join(f"{ref_of(x)} ({day(x)}; text with the hudoc skill: {val(x, 'execidentifier')})" for x in ends))
         else:
             print(f"NO CLOSING RESOLUTION LISTED: HUDOC-EXEC marks the case as closed, but has no final resolution under {', '.join(own)}. Tell "
-                  "the user. The resolution may be missing or filed otherwise: do not name another case's resolution as the one that closed it.")
+                  "the user. The resolution may not have been uploaded yet, or be filed otherwise: do not name another case's resolution as the one that closed it.")
+    if m := meetings(r):
+        print(f"Listed for the Committee's meetings (first day): {'... ' if len(m) > 6 else ''}{', '.join(m[-6:])}")
     print(f"Record: {val(r, 'execidentifier')} (`get {val(r, 'execidentifier')}` gives the Secretariat's account of the status)\nURL: {url_of(r)}")
 
     if follows:
@@ -506,6 +608,7 @@ def cmd_case(a: argparse.Namespace) -> None:
             print(f"  pending: {val(x, 'exectitle')} ({val(x, 'execappno')}), {status_line(x)[9:]}")
         if len(open_) > 15:
             print(f"  ... and {len(open_) - 15} more")
+        show_closed([x for x in group if status_line(x) == "CLOSED"], lang)
         if open_ and status_line(r) == "CLOSED":
             print("  THIS CASE IS CLOSED, BUT THE GROUP STILL HAS PENDING CASES: tell the user, and look at them too (`case <number>`).")
 
@@ -573,7 +676,8 @@ def cmd_cases(a: argparse.Namespace) -> None:
     if total:
         note(f"read on {time.strftime('%Y-%m-%d')}. One judgment is one case here, repetitive cases included; --type leading leaves out those that are only repetitive.")
     else:
-        note("no hit: drop a filter, or try another word.")
+        note(("no record has these words in this form: try another form of them." if a.words else
+              "no case record fits all these filters. That can be the right answer.") + f" Read on {time.strftime('%Y-%m-%d')}.")
 
 
 def cmd_docs(a: argparse.Namespace) -> None:
@@ -717,6 +821,8 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[dict, Path, str]:
             raise SystemExit(f"The text of resolutions is in HUDOC, not here: use the hudoc skill with {val(r, 'execidentifier')}, or give "
                              f"the user https://hudoc.echr.coe.int/eng?i={val(r, 'execidentifier')}")
         path, text = fetch(r)
+        if code in ("CMDEC", "CMNOT", "HEXEC", "CMINF") and not own_date(r) and "\f" not in text and (d := written_date(text)):
+            print(f"Date in the document's heading: {d}")
     if "\f" in text:
         if pt.is_scan(text):
             print("SCAN WITHOUT TEXT: this PDF has no usable text layer. Read its pages as images (pdftoppm -r 110 -png), or give the "
@@ -758,9 +864,23 @@ def is_heading(b: str) -> bool:
     return len(b) < 160 and "\n" not in b and " | " not in b and not _NUMBERED.match(b) and bool(re.fullmatch(r"(\*{1,3})[^*].*[^*]\1:?(?: \[fn [^\]]+\])*", b))
 
 
+# The parts of Notes and case records: they tell whose view a passage gives
+_PART = re.compile(r"(?i)(?:case description|description d.*affaire.*|status of execution|[ée]tat d.ex[ée]cution|analys[ei]s? (?:by|of|du) (?:the )?secr[ée]tariat"
+                   r"|footnotes)\s*:?")
+
+
+def part_of(blocks: list[str], i: int) -> str:
+    return next((b for k in range(i, -1, -1) if _PART.fullmatch(b := " ".join(re.sub(r"\*|\s*\[fn [^\]]+\]", "", blocks[k]).split()))), "")
+
+
 def place_of(blocks: list[str], i: int, paras: dict[int, int]) -> str:
     n = max((n for n, k in paras.items() if k <= i), default=0)
     head = next((blocks[k].replace("*", "") for k in range(i, -1, -1) if is_heading(blocks[k])), "")
+    part = part_of(blocks, i)
+    if part.lower().startswith("footnotes"):
+        head = "FOOTNOTES: see where the note's number stands in the text"
+    elif part and part.rstrip(" :") != head.rstrip(" :"):
+        head = f"{part.rstrip(' :')} > {head}"
     return ", ".join(x for x in (f"[under: {head}]" if head else "", f"para. {n}" if n else "") if x)
 
 
@@ -780,7 +900,25 @@ UNNUMBERED = "No numbered paragraphs: cite by heading{}, never as \"para.\""
 
 
 def cmd_get(a: argparse.Namespace) -> None:
-    r, path, text = open_doc(a, a.doc)
+    if len(a.doc) < 2:
+        return get_one(a, a.doc[0] if a.doc else None)
+    failed = []
+    for ref in a.doc:
+        print(f"\n=== {ref}")
+        try:
+            get_one(a, ref)
+        except SystemExit as e:
+            if str(e).startswith("BLOCKED"):
+                raise
+            print(e)
+            failed.append(ref)
+    if failed:
+        print()
+        note(f"NOT READ: {', '.join(failed)}. Say so to the user.")
+
+
+def get_one(a: argparse.Namespace, ref: str | None) -> None:
+    r, path, text = open_doc(a, ref)
     out = cache_dir() / "docs" / (path.stem + ".txt")
     if a.file:
         _write(out, text.encode("utf-8"))
@@ -795,6 +933,8 @@ def cmd_get(a: argparse.Namespace) -> None:
     print(f"Numbered paragraphs: 1-{len(n)}" if n else UNNUMBERED.format("") + ".")
     if kind(r)[0] in ("CEC", "CMDEC") and len(text.split()) <= SHORT:
         print("\n" + text.strip())
+    else:
+        print("NOT PRINTED, because it is long: read the .txt, or use `grep`.")
 
 
 def split_target(a: argparse.Namespace) -> tuple[str | None, str]:
@@ -851,7 +991,7 @@ def cmd_page(a: argparse.Namespace) -> None:
             print(f"\n[PDF page {n}{f', printed page {p}' if p else ''}]\n{pages[n - 1].strip()}")
 
 
-CONTENTS = re.compile(r"\.{6,}\s*\d+\s.*\.{6,}")  # dotted lines to page numbers
+CONTENTS = re.compile(r"(?m)^.*\.{6,} *\d+ *$")  # a line in a table of contents: dots to a page number
 
 
 def cmd_grep(a: argparse.Namespace) -> None:
@@ -882,11 +1022,10 @@ def grep_one(a: argparse.Namespace, ref: str | None, phrase: str, limit: int) ->
     if "\f" in text:
         if pt.is_scan(text):
             raise SystemExit("A scan without text cannot be searched.")
-        n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
-        body = [x for x in found if not CONTENTS.search(x)]
-        if body and len(body) < len(found):
-            print(f"\n[note] {len(found) - len(body)} passage(s) in the table of contents left out.")
-            found = body
+        everywhere, _ = pt.excerpts(text, phrase, 0)
+        n, found = pt.excerpts(CONTENTS.sub("", text), phrase, 10 ** 6, heads=True)
+        if n < everywhere:
+            print(f"\n[note] {everywhere - n} more in the table of contents, not counted below.")
         if not dense(text):  # numbers of sections or lists: do not offer them as paragraphs
             found = [re.sub(r"\b(?:para\. \d+[^,\]:]*|no paragraph number in the text|before the first numbered paragraph|"
                             r"after the last numbered paragraph[^,]*), (?=PDF page)", "", x, count=1) for x in found]
@@ -975,7 +1114,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, default=0)
 
     p = add("get", cmd_get, "download a document and its text")
-    p.add_argument("doc", nargs="?")
+    p.add_argument("doc", nargs="*")
     p.add_argument("--file")
     p.add_argument("--lang", type=language, default="")
     for name, fn, help_ in (("para", cmd_para, "numbered paragraphs"), ("page", cmd_page, "pages of a PDF"), ("grep", cmd_grep, "passages with a phrase")):
@@ -1013,4 +1152,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        code = main()
+        sys.stdout.flush()
+    except BrokenPipeError:  # `| head` has read enough
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        code = 0
+    sys.exit(code)

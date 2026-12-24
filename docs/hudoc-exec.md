@@ -81,6 +81,16 @@ Decided by `execcontentstoretype`:
 - **A closed case may have no resolution.** *A.L. and Others v. Norway*
   (45889/18) is closed, its record refers to a final resolution, and none is
   listed (2026-12-24); 4 of 47 closed Norwegian cases are like that. `case` says so.
+- **`execcmmeetingnumber`** on a case record lists the meetings the case was on the
+  agenda of; the newest is the best clue when a resolution is missing (*A.L.*: 1575,
+  18 November 2026).
+- **Old cases can lack a case record** (*E. v. Norway*, 11701/85: a violation, and
+  resolution DH (91) 16, but no `CEC` row). `case` then looks for a resolution.
+- **A single letter matches inside words** (`exectitle:"E"`), so names made of
+  initials are compared here, party by party (`same_words`).
+- **In Notes, bold headings tell whose part it is** ("Status of execution",
+  "Analysis by the Secretariat", also "of the"), italic ones the subject.
+  `grep` shows both; footnotes come last and are marked as such.
 - **Two languages:** pair rows on `execidentifier` without its final `E`/`F`
   (`-ENG`/`-FRE` for memoranda; strip trailing spaces). Case records have
   consecutive numbers instead (004-54045/004-54046): pair on `execappno`.
