@@ -415,15 +415,23 @@ def citation_lines(case: dict, doc: dict, text: str) -> str:
             "Reports: cite the date and paragraph.")
 
 
+# "ITLOS/PV.27/C37/3 13 11/11/2026 a.m.": the page number stands in the middle.
+_PV_FOOTER = re.compile(r"(?m)^(?:ITLOS|TIDM)/PV\.\S+ (\d{1,3}) \d\d/\d\d/\d{2,4}\b")
+
+
 def printed_pages(text: str) -> list[int | None]:
     """Each page's printed number, from its running head or a line of its own,
     kept only where neighbouring pages confirm it."""
-    cand = []
+    cand, footers = [], []
     for p in text.split("\f"):
+        m = _PV_FOOTER.search(p)
+        footers.append(int(m.group(1)) if m else None)
         lines = [x.strip() for x in p.strip().split("\n") if x.strip()]
         near = lines[:3] + lines[-1:]
         cand.append({int(m.group(1)) for x in near if (m := re.search(r"(?:^|\D )(\d{1,4})$", x))}
                     | {int(m.group(1)) for x in lines[:2] if (m := re.match(r"(\d{1,4}) \D", x))})
+    if any(footers):  # a verbatim record: the numbers at the line starts are line numbers
+        return footers
     out: list[int | None] = []
     for i, c in enumerate(cand):
         score = {n: sum(n + d in cand[i + d] for d in (-3, -2, -1, 1, 2, 3) if 0 <= i + d < len(cand)) for n in c}
@@ -450,8 +458,26 @@ def paragraphs(text: str) -> list[tuple[int, int]]:
     if body:
         part = _number_chain(text, body.end())
         if len(part) >= 0.9 * len(whole):
-            return part
-    return whole
+            whole = part
+    return whole if _plausible(whole, text) else []
+
+
+_SENTENCE_END = re.compile(r"[.;:,?!\"'\]\u201d\u2019][ \d]{0,4}$")
+
+
+def _plausible(ps: list[tuple[int, int]], text: str) -> bool:
+    """False for numbers that are not the document's own paragraphs. Many opinions have none, and then a quoted
+    article, a list of questions, section headings or the ends of references ("ll. 9-13") can look like a run."""
+    if not ps or len(ps) / ps[-1][0] < 0.7:
+        return False
+    last = ps[-1][1]
+    if last < 0.5 * len(text) and text.count("\f", last) > 4:  # a short run, then page after page without a number
+        return False
+    headings = 0
+    for _, p in ps:  # "2. The Disposal of the Case" on a line of its own
+        m = re.match(r"(?s)(.{1,200}?)\n[^\S\n]*\n", text[p:p + 210])
+        headings += bool(m and not _SENTENCE_END.search(m.group(1).strip()))
+    return headings <= len(ps) / 2
 
 
 def _number_chain(text: str, start: int) -> list[tuple[int, int]]:
@@ -770,6 +796,19 @@ def para_ranges(spec: str) -> list[tuple[int, int]]:
     return out
 
 
+def _drop_headings(passage: str) -> str:
+    """Without a last page that holds only a running head and headings: they belong to the next paragraph.
+    In doubt (a line that ends a sentence, a block that goes on in lower case) the page stays."""
+    while "\f" in passage:
+        body, tail = passage.rsplit("\f", 1)
+        blocks = [x.strip() for x in re.split(r"\n\s*\n", tail) if x.strip()]
+        if (len(tail) > 400 or any(_SENTENCE_END.search(x.strip()) for x in tail.split("\n"))
+                or any(x[0].islower() or x[0] == "[" or x.endswith(")") for x in blocks[1:])):
+            break
+        passage = body.rstrip()
+    return passage
+
+
 def para_text(text: str, lo: int, hi: int) -> str:
     """Paragraphs lo-hi with their place, or why they cannot be given."""
     ps = paragraphs(text)
@@ -789,10 +828,13 @@ def para_text(text: str, lo: int, hi: int) -> str:
         out.append(f"[number not recognised: {', '.join(map(str, missing))}. The text below starts at the paragraph "
                    "before or runs on into the next; check the PDF]")
     printed = printed_pages(text)
-    last = text.count("\f", 0, start) + text[start:after].rstrip().count("\f")
+    passage = text[start:after].rstrip()
+    if after is not None:
+        passage = _drop_headings(passage)
+    last = text.count("\f", 0, start) + passage.count("\f")
     until = f" to {printed[last]}" if last > text.count("\f", 0, start) and printed[last] else ""
     out.append(f"[{locate(text, start, ps, printed)}{until}]")
-    out.append(show_pages(text[start:after], text.count("\f", 0, start) + 1))
+    out.append(show_pages(passage, text.count("\f", 0, start) + 1))
     if after is None:
         out.append("[the last numbered paragraph: everything after it is shown, signatures included]")
     return "\n".join(out)
@@ -900,6 +942,9 @@ STATE_NAMES = {
     "drc": "democratic republic of the congo", "dr congo": "democratic republic of the congo",
     "republic of the congo": "congo", "cape verde": "cabo verde", "east timor": "timor-leste",
     "kingdom of the netherlands": "netherlands",
+    "norge": "norway", "sverige": "sweden", "danmark": "denmark", "island": "iceland", "tyskland": "germany",
+    "frankrike": "france", "spania": "spain", "nederland": "netherlands", "russland": "russian federation",
+    "storbritannia": "united kingdom", "kina": "china",
 }
 
 
@@ -966,10 +1011,14 @@ def cmd_jurisdiction(a: argparse.Namespace) -> None:
         name = next((c[1] for sel in found[q].values() for c in sel), q)
         print(f"\n# {name} ({role})")
         for art, sel in found[q].items():
-            print(f"\n## Article {art}\n" + ("\n\n".join(c[2] for c in sel) or NO_ENTRY[art]))
+            if any(found[q].values()):
+                print(f"\n## Article {art}\n" + ("\n\n".join(c[2] for c in sel) or NO_ENTRY[art]))
         if not any(found[q].values()):
             missing = True
-            print(f"\nCAUTION: {q!r} is on neither page. Make sure that it is the State's English name as the UN writes it.")
+            print(f"\nCAUTION: {q!r} is on neither page. Either it is not the State's English name as the UN writes it, and "
+                  "nothing can be said yet, or the State has no declaration. Compare it with the names below and run the "
+                  "command again if it is there under another name.\nOnly if it is the right name of a State Party:\n"
+                  f"- Article 287: {NO_ENTRY['287']}\n- Article 298: {NO_ENTRY['298']}")
     if missing:
         print("\nStates on the pages: " + "; ".join(sorted({c[1] for cs in cards.values() for c in cs})))
 
