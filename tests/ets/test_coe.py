@@ -50,6 +50,70 @@ check("Warsaw Convention is 198", ref, "198")
 check("… with a note naming 196 and 197", ("196" in note and "197" in note), True)
 check("no note for a plain number", quiet(coe.lookup_ref, "198")[1], "")
 
+print("names")
+
+
+def resolve(q):
+    """The number, or the numbers listed when the name fits several treaties."""
+    try:
+        return quiet(coe.lookup_ref, q)[0][0]
+    except SystemExit as e:
+        return [ln.split()[0] for ln in str(e).splitlines()[1:]]
+
+
+for q, want in [("Macolin Convention", "215"), ("Valletta Convention", "143"), ("Granada Convention", "121"),
+                ("Nicosia Convention", "221"), ("AI convention", "225"), ("European Landscape Convention", "176"),
+                ("European Convention on State Immunity", "074"), ("extradition", "024"), ("torture", "126"),
+                ("Convention 108 plus", "223"), ("ECHR Protocol 1", "009"), ("Protocol No. 16 to the ECHR", "214"),
+                ("ETS 12A", "012A"), ("ETS005", "005"), ("ETS No. 061B", "061B"), ("EMK", "005"),
+                ("European Social Charter (revised)", "163"), ("Protocol No. 1", ["009", "151"]),
+                ("archaeological heritage", ["066", "143"]),
+                ("extradition protocol", ["086", "098", "209", "212"])]:
+    check(q, resolve(q), want)
+check("protocols left out are named", "212" in quiet(coe.lookup_ref, "extradition")[1], True)
+index = coe._load_json(coe.INDEX_PATH)
+wrong = [(t["Numero_traite"], q) for t in index
+         for q in (t["Numero_traite"], t["Libelle_titre_ENG"], coe._TITLE_TAIL.sub("", coe._norm(t["Libelle_titre_ENG"])),
+                   t["Nom_commun_ENG"])
+         if q and resolve(q) != t["Numero_traite"] and t["Numero_traite"] not in ("081", "113")]
+check("every title, common name and number finds its own treaty", wrong, [])
+check("081 and 113 share a title: both listed",
+      resolve(next(t for t in index if t["Numero_traite"] == "081")["Libelle_titre_ENG"]), ["081", "113"])
+
+print("the status table")
+
+
+def row(name, sig=None, cons=None, eif=None, end=None, how=None, note="Null", sig_how=None):
+    return {"LibPaysOrga": name, "DateSignature": sig, "DateConsentement": cons, "DateEntreeVigueur": eif,
+            "DateDenonciation": None, "DateEffetDenonciation": end, "AbrevConsent": how, "AbrevSig": sig_how,
+            "LibelleRenvoiActe": note}
+
+
+SIGS = [[row("Greece", "1950-11-28T00:00:00", "1974-11-28T00:00:00", "1974-11-28T00:00:00",
+             note="Ratification 28/03/1953 - Denunciation with effect on 13/06/1970."),
+         row("Russia", "1996-02-28", "1998-05-05", "1998-05-05", end="2022-09-16")],
+        [row("Kazakhstan", None, "2026-10-14", "2027-02-01", how="a"), row("Slovenia", None, "1992-07-02", "1992-07-02",
+             how="su"), row("Denmark", "1979-10-11", "1979-10-11", "1979-11-12", how="s", sig_how="s"),
+         row("Mexico", "2002-05-15", sig_how="r"), row("Kenya", how="a", note="null")], []]
+table = coe._format_signatures(SIGS, "2026-12-25")
+lines = {ln.split()[0]: " ".join(ln.split()[1:]) for ln in table.splitlines() if ln.startswith("  ") and ln[2] != " "}
+check("rows", [lines[k] for k in ("Greece", "Russia", "Kazakhstan", "Slovenia", "Denmark", "Mexico", "Kenya")],
+      ["sig=1950-11-28 rat=1974-11-28 eif=1974-11-28",
+       "sig=1996-02-28 rat=1998-05-05 eif=1998-05-05 end=2022-09-16 [no longer a party]",
+       "acc=2026-10-14 eif=2027-02-01 [not in force for it yet]", "succ=1992-07-02 eif=1992-07-02",
+       "sig=1979-10-11 def.sig=1979-10-11 eif=1979-11-12", "sig(r)=2002-05-15", "(no action)"])
+check("footnotes, and none for Null", [ln.strip() for ln in table.splitlines() if "note (" in ln],
+      ["note (Greece): Ratification 28/03/1953 - Denunciation with effect on 13/06/1970."])
+check("counts", coe._signature_counts(SIGS, "2026-12-25"),
+      {"parties": 3, "consented": 1, "signed_only": 1, "former": 1, "no_action": 1})
+
+print("declarations: one entry per declaration")
+DECL = {"numero_Declaration": "1", "nature_Dec": "Reservation", "code_Pays": {"Value": "Poland"},
+        "date_Effet": "2015-08-01", "date_Effet_Retrait": "2021-01-31", "texte_Decl": "<p>Text</p>"}
+out = coe._format_declarations([{**DECL, "numero_Article": a} for a in ("59", "44", "0")])
+check("merged, articles in order", out.splitlines()[1:3],
+      ["  [Reservation] art. 44, 59  effect=2015-08-01  until=2021-01-31", "      Text"])
+
 print("cached documents follow the index")
 
 
