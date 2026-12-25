@@ -199,5 +199,10 @@ check("--bulk", run("get", "ARB/12/40", "--doc", "1", "--bulk")[1], "")
 version = json.loads((ROOT / "plugins" / "icsid" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
 check("User-Agent", i.USER_AGENT.startswith(f"icsid-skill/{version} (+https://"), True)
 
+print("States by their usual names")
+check("CMS v Argentina", [i.has_words([w for w in q.split() if w not in i._FORMS], "cms gas transmission company v. argentine republic")
+                          for q in ("cms v argentina", "cms corp v argentine", "cms v chile")], [True, True, False])
+check("Turkey under both names", [i.has_words(["turkey"], x) for x in ("a v. republic of turkiye", "a v. republic of turkey")], [True, True])
+
 print("FAILED" if failures else "all ok")
 sys.exit(1 if failures else 0)

@@ -12,6 +12,7 @@ Cache layout (under the resolved cache dir):
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import html
 import os
@@ -537,6 +538,11 @@ def open_award(a: argparse.Namespace, upto: int = 0) -> tuple[Doc, int]:
     return d, p
 
 
+# A row for the agreement that an award quotes: it stands inside the award, on its
+# own level, and does not end it (Air Service Agreement, Guinea/Guinea-Bissau).
+_QUOTED = re.compile(r"(?i)\W*(?:\w+ )?(?:agreement|accord|compromis|exchanges? of (?:notes|letters)|échange de)\b")
+
+
 def section(d: Doc, p: int) -> tuple[int, int | None, Node | None]:
     """The text range of the row that begins on page p (an award, a dissent)
     inside the document, so that para. 5 is that row's para. 5."""
@@ -546,9 +552,18 @@ def section(d: Doc, p: int) -> tuple[int, int | None, Node | None]:
     n = max(rows, key=lambda n: n.depth)
     # what follows on the same level inside the same file ends it (a dissent after the award)
     nodes = volume(n.vol)
-    later = [m.start for m in nodes[nodes.index(n) + 1:] if m.start is not None and m.depth <= n.depth and m.start > p]
-    i, _ = d.index(p)
+    if _QUOTED.match(n.title):
+        above = [m for m in nodes[:nodes.index(n)] if m.start is not None and m.start >= d.first and m.depth == n.depth and not m.pdf]
+        while above and _QUOTED.match(above[-1].title):
+            above.pop()
+        n = above[-1] if above else n
+    skipped = [m for m in nodes[nodes.index(n) + 1:] if m.start is not None and m.depth <= n.depth and m.start > n.start]
+    later = [m.start for m in skipped if not _QUOTED.match(m.title)]
+    i, _ = d.index(n.start)
     j = d.index(later[0])[0] if later and later[0] <= (d.last or 0) else None
+    if skipped and _QUOTED.match(skipped[0].title):  # the row's own last page is the page before the agreement
+        n = copy.copy(n)
+        n.end = later[0] - 1 if j else d.last
     return d.offset(i) if i else 0, d.offset(j) if j else None, n
 
 

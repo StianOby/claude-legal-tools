@@ -18,6 +18,8 @@ import html
 import json
 import os
 import re
+import shutil
+import subprocess
 import shlex
 import sys
 import time
@@ -207,9 +209,24 @@ def resolve_case(query: str, cases: list[dict]) -> dict:
     raise SystemExit(f"{len(hit)} cases match; give the number:\n{shown}" + ("\n  ..." if len(hit) > 40 else ""))
 
 
+# ICSID writes "Argentine Republic", and both "Turkey" and "Türkiye"
+STATES = {"argentina": "argentine", "turkey": "turkiye", "turkiye": "turkey", "vietnam": "viet nam", "slovakia": "slovak", "czechia": "czech",
+          "kyrgyzstan": "kyrgyz", "laos": "lao", "uae": "united arab emirates", "greece": "hellenic", "switzerland": "swiss", "france": "french",
+          "italy": "italian", "portugal": "portuguese", "lebanon": "lebanese", "gabon": "gabonese", "usa": "united states of america",
+          "uk": "united kingdom", "drc": "democratic republic of the congo", "tunisia": "tunisian", "poland": "polish"}
+_FORMS = {"v", "vs", "c", "the", "and", "of", "case", "corp", "corporation", "co", "company", "inc", "ltd", "limited", "llc", "ag", "sa", "gmbh", "bv", "plc", "lp"}
+
+
+def has_words(words: list[str], text: str) -> bool:
+    """Whether every word, or a State's other name, begins a word of text."""
+    return all(any(re.search(r"\b" + re.escape(x), text) for x in (w, STATES.get(w)) if x) for w in words)
+
+
 def named(query: str, cases: list[dict]) -> list[dict]:
-    words = [w for w in re.findall(r"\w+", norm(query)) if w not in ("v", "vs", "c", "the", "and", "of", "case")]
-    return [c for c in cases if words and all(re.search(r"\b" + re.escape(w), norm(title(c))) for w in words)]
+    q = re.sub(r"\bviet nam\b", "vietnam", re.sub(r"\b([a-z])\.(?=[a-z]\b)", r"\1", norm(query)))
+    words = re.findall(r"\w+", q)
+    words = [w for w in words if w not in _FORMS] or [w for w in words if len(w) > 1]
+    return [c for c in cases if words and has_words(words, norm(title(c)))]
 
 
 def line(c: dict) -> str:
@@ -339,8 +356,20 @@ def fetch(url: str, bulk: bool = False) -> tuple[Path, str]:
 
 def text_of(pdf: Path, txt: Path) -> str:
     if not _has_content(txt):
-        _write(txt, pt.extract(pdf).encode("utf-8"))
+        _write(txt, by_columns(pdf, pt.extract(pdf)).encode("utf-8"))
     return txt.read_bytes().decode("utf-8", "replace")
+
+
+def by_columns(pdf: Path, text: str) -> str:
+    """The text, or a better one of a page in two columns: -layout mixes their
+    lines, and then paragraph numbers go missing. -raw reads column by column but
+    drops spaces in some PDFs, so it is used only when it finds many more."""
+    ps = pt.paragraphs(text)
+    if not ps or 3 * len(pt.missing(ps)) <= ps[-1][0] or not shutil.which("pdftotext"):
+        return text
+    r = subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, check=False)
+    raw = r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").translate(SPACES)
+    return raw if len(pt.paragraphs(raw)) > 1.3 * len(ps) else text
 
 
 def elsewhere(case: dict) -> str:
@@ -620,7 +649,7 @@ def cmd_table(a: argparse.Namespace) -> None:
     words, out = norm(" ".join(a.words)).split(), []
     for cells in rows:
         text = " | ".join(x for c in cells if (x := inline(c)))
-        if text and all(w in norm(text) for w in words) and not norm(text).startswith("case name"):
+        if text and all(w in norm(text) or STATES.get(w, w) in norm(text) for w in words) and not norm(text).startswith("case name"):
             out.append(text + (" [PDF linked]" if any(FILES in c for c in cells) else ""))
     print(f"{TOPICS[a.topic]}, the Secretariat's table: {SITE}{TABLES}{a.topic}\nColumns: {' | '.join(filter(None, map(inline, rows[0])))}")
     for x in out[:a.limit]:

@@ -194,5 +194,10 @@ print("version")
 version = json.loads((ROOT / "plugins" / "unriaa" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
 check("User-Agent", u.USER_AGENT.startswith(f"unriaa-skill/{version} (+https://"), True)
 
+print("an agreement quoted inside an award")
+check("does not end it", [bool(u._QUOTED.match(x)) for x in ("Compromis of arbitration signed at Washington, 11 July 1978", "Complementary agreement signed at Bissau",
+                                                          "Exchanges of letters between A and B", "Award of 22 July 2009", "Dissenting opinion", "Sentence arbitrale du 9 décembre 1978")],
+      [True, True, True, False, False, False])
+
 print("FAILED" if failures else "all ok")
 sys.exit(1 if failures else 0)

@@ -436,7 +436,7 @@ def cmd_search(a: argparse.Namespace) -> None:
             for x in ex:
                 print(f"  - {x}")
             if not n:
-                print("  - not found in the extracted text (a page break inside the phrase, or a scan): try one word of it")
+                print("  - not found in the extracted text (a footnote number inside the phrase, or a scan): try one word of it")
             elif n > len(ex):
                 print(f"  ({pt.times(n)} in all" + ("; --occurrences 0 shows every paragraph)" if a.occurrences else ")"))
         elif a.excerpts and i == min(a.excerpts, MAX_EXCERPTS):
