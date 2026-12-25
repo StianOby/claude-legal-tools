@@ -77,6 +77,12 @@ with redirect_stdout(out):
 check("says not digitised", "access: none - not digitised" in out.getvalue(), True)
 check("does not say EVERYWHERE for it", "access: EVERYWHERE  viewability" in out.getvalue(), False)
 
+out = io.StringIO()
+with redirect_stdout(out):
+    ns.main(["x", "--json"])
+hit = json.loads(out.getvalue())["hits"][0]
+check("nor in the JSON", (hit["access"], hit["viewability"], hit["digital"]), ("none", "NONE", False))
+
 print("nb_search: the licence is shown beside the access class")
 ns.search = lambda *a, **k: {"page": {"totalElements": 1}, "_embedded": {"items": [
     {"metadata": {"title": "T"}, "accessInfo": {"accessAllowedFrom": "EVERYWHERE", "license": "ccbyncnd",
@@ -99,6 +105,7 @@ check("mixed years: flag on the newest only (text)", run(["1990", "2005", "1998"
 check("mixed years: json",
       [(h["year"], h["newest"]) for h in json.loads(run(["1990", "2005", "2005"], ["--json"]))["hits"]],
       [("2005", True), ("2005", True), ("1990", False)])
+check("a journal's volumes are not editions", "NEWEST" in run(["1990", "2005"], ["--type", "tidsskrift"]), False)
 check("single hit: no flag", "NEWEST" in run(["2005"]), False)
 
 print("nb_search: the record first, the full text only when it gives nothing")

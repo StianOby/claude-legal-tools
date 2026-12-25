@@ -82,9 +82,10 @@ quoting. A plain `grep` in the text file can miss a phrase across lines; the
 - **Article or commentary?** Say which you quote. The articles were adopted by
   the Commission, and the General Assembly usually only took note of them; they
   bind no one as such. Whether a rule is custom is another question.
-- **First or second reading?** Annual reports also hold provisional texts, adopted
+- **First or second reading?** Annual reports and Yearbooks also hold provisional texts, adopted
   on first reading or by the Drafting Committee. Do not give those as final.
-  `article` quotes the report's own sentence on this when it finds one.
+  `article` quotes the report's own sentence on this when it finds one, and warns
+  for a Yearbook when it does not: check before you call the text final.
 - **A Special Rapporteur's report** is that person's view, not the Commission's.
 - **Draft numbers differ from the treaty's:** draft article 27 of 1966 became
   article 31 of the Vienna Convention.

@@ -70,9 +70,19 @@ async function main() {
   console.log('load() / toc()');
   const d = await lp.load('NOU/forarbeid/nou-2022-8');
   check('load reply under PAGE_SIZE', JSON.stringify(d).length <= LIMIT, true);
-  check('load reports truncated toc', [d.tocTotal, d.tocNext > 0, d.toc.length === d.tocNext], [708, true, true]);
-  const all = [...d.toc];
-  for (let next = d.tocNext; next !== null;) {
+  check('load gives the upper headings only', [d.tocTotal, d.tocLevel, d.tocNext, d.toc.length < 708, d.toc.every(t => t.level <= d.tocLevel), /toc\(path\)/.test(d.tocHint)],
+    [708, 2, undefined, true, true, true]);
+  const I = lp._internal;
+  const lv = (levels) => levels.map((level, i) => ({ i, level, title: 'x' }));
+  check('upper levels that fit', [I.topLevels(lv([2, 3, 2, 4]), 90, 90).level, I.topLevels(lv([2, 2, 2]), 10, 10), I.topLevels(lv([2, 3, 2]), 10, 900).level, I.topLevels([], 10, 10).items], [2, null, 2, []]);
+  lp.cache['NOU/forarbeid/sider'] = { title: 'x', metadata: {}, fullText: 'Side 9\nTekst\nSide 10\n## 3 Bakgrunn\nTekst\n## 4 Rett\nSide 11\nTekst\n### 4.1 bakgrunn',
+    toc: [{ i: 0, level: 2, title: '3 Bakgrunn' }, { i: 1, level: 2, title: '4 Rett' }, { i: 2, level: 3, title: '4.1 bakgrunn' }] };
+  const w = await lp.toc('NOU/forarbeid/sider', 0, 'BAKGRUNN');
+  check('toc with words gives the printed page', [w.matches, w.total, w.toc.map(t => [t.i, t.startsOnPage])], [2, 3, [[0, 10], [2, 11]]]);
+  check('pages of all headings', I.headingPages(lp.cache['NOU/forarbeid/sider']), [10, 11, 11]);
+  check('no page numbers in the text', (await lp.toc('NOU/forarbeid/nou-2022-8', 0, '700.')).toc.map(t => 'startsOnPage' in t), [false]);
+  const all = [];
+  for (let next = 0; next !== null;) {
     const t = await lp.toc('NOU/forarbeid/nou-2022-8', next);
     check(`toc(${next}) under PAGE_SIZE`, JSON.stringify(t).length <= LIMIT, true);
     all.push(...t.toc);

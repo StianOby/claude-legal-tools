@@ -52,7 +52,7 @@ def _print_decl_index(payload):
     print(f"  source: {payload['url']}")
     print()
     for s in payload["states"]:
-        print(f"  {s['iso2']}  {s['state']:<35}  {s['deposit_date']}")
+        print(f"  {s['court_code']}  {s['state']:<35}  {s['deposit_date']}")
 
 
 def _print_decl_show(payload):
@@ -62,7 +62,7 @@ def _print_decl_show(payload):
             if k in payload:
                 print(f"  {k}: {payload[k]}")
         return
-    print(f"=== {payload['state']}  ({payload['iso2']}) ===")
+    print(f"=== {payload['state']}  ({payload['court_code']}) ===")
     if payload.get("warning"):
         print(f"WARNING: {payload['warning']}")
     print(f"source: {payload['url']}")

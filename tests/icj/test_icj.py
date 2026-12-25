@@ -190,10 +190,11 @@ jurisdiction.fetch_cached = _real_fetch
 print("a code that is another State in ISO 3166")
 _idx, _fetch = declarations.index, declarations.fetch_cached
 declarations.index = lambda **kw: {"count": 1, "fetched_at": 0, "states": [
-    {"state": "Democratic Republic of the Congo", "iso2": "cg", "deposit_date": "8 February 1989"}]}
+    {"state": "Democratic Republic of the Congo", "court_code": "cg", "deposit_date": "8 February 1989"}]}
 declarations.fetch_cached = lambda url, **kw: (
     "<main><h3>Democratic Republic of the Congo</h3><p>I declare.</p></main>", type("E", (), {"fetched_at": 0})(), False)
 check("cg: warned", "Brazzaville" in declarations.show("CG").get("warning", ""), True)
+check("cg: the other State has none", "has no declaration on the Court's list" in declarations.show("cg")["warning"], True)
 check("by name: not", "warning" in declarations.show("Democratic Republic of the Congo"), False)
 declarations.index, declarations.fetch_cached = _idx, _fetch
 

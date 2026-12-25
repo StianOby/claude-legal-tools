@@ -223,8 +223,11 @@ Flagg i svaret:
   første. Sjekk tittelen.
 - **`noHeadings`** — ingen overskrifter (vanlig for dommer): bruk `grep` og
   `page`, ikke `section`.
-- **`tocNext`** — innholdsfortegnelsen var for stor til ett svar. Hent resten
-  med `await __lp.toc(path, tocNext)`, videre med `next` til den er `null`.
+- **`tocLevel`** — et stort dokument: `toc` har bare overskriftene ned til
+  dette nivået, av `tocTotal`. `toc(path, 0, "ord")` finner overskriftene med
+  ordet, `toc(path)` gir alle, videre med `next` til den er `null`.
+- **`tocNext`** — sjelden: også det øverste nivået var for stort. Hent resten
+  med `toc(path, tocNext)`.
 
 **Lesing.**
 
@@ -232,10 +235,13 @@ Flagg i svaret:
 await __lp.grep(path, "slutning", 600, 20)   // {matches, hits: [{i, sectionTitle, offset, snippet}]}
 await __lp.page(path, offset)                 // {offset, next, total, text}
 await __lp.section(path, i)                   // én seksjon fra toc
-await __lp.toc(path, start)                   // resten av toc
+await __lp.toc(path, 0, "Folkerett")          // overskriftene med ordet, med trykt side
+await __lp.toc(path, start)                   // hele toc, i biter
 ```
 
-- `section()` gir `startsOnPage`: den trykte siden seksjonen begynner på.
+- `startsOnPage` er den trykte siden en overskrift står på. Vil du bare ha
+  siden, bruk `toc(path, 0, "3 Bakgrunn")`: `section()` gir den også, men med
+  hele teksten.
   «Side N» i teksten gjelder det som kommer etter linjen; står en slik linje
   sist, er det siden neste seksjon begynner på.
 - Trykt side: `grep(path, "^Side 12$", 600, 3, true)`; `"Side 12"` alene treffer også side 120–129.
@@ -246,6 +252,10 @@ await __lp.toc(path, start)                   // resten av toc
 - Ingen funksjon svarer med mer enn ca. 45 000 tegn: gå videre med `next`,
   ikke `offset + 45000`. Store seksjoner har `{offset, next, total}`:
   `section(path, i, next)`.
+- **Tabeller** står med én rad per linje og ` | ` mellom cellene; en tom celle
+  er tom mellom to skilletegn. Finn dem med `grep(path, "Tabell 3.2")`. Til
+  `checkQuotes` sender du hver rad som ett sitat, eller hele tabellen som én
+  streng, slik den står i svaret.
 - **Les aldri `__lp.cache` direkte** (verken `fullText`, `toc` eller `body`).
   Vil du ha ett kapittel, filtrer `toc` fra `load()`- eller `toc()`-svaret.
   Ser teksten feil ut, si det til brukeren; ikke undersøk markupen.
@@ -256,7 +266,7 @@ Domsslutningen står under «Slutning»/«Domsslutning» (`grep(path,
 under 45 000 tegn, hent den med `page(path, 0)`.
 
 **Forarbeider** (NOU, Prop., Innst., ofte 1–3 MB): velg kapitler fra `toc`
-(hent alt med `tocNext` først), finn stedet med `grep`, hent med `section`.
+(`tocLevel`: finn kapitlet med `toc(path, 0, "ord")`), finn stedet med `grep`, hent med `section`.
 Hele dokumentet bare når brukeren ber om en lokal kopi: løkke over `page`
 til `next` er `null`, skriv til `/mnt/user-data/outputs/<slug>.md`, og si på
 forhånd omtrent hvor mange kall det tar.
@@ -349,8 +359,8 @@ referansen (`Rt-1990-…`). Hele listen: `references/lovdata-pro-mapping.md`.
    RFA/lov/<dato>-<nr>`. `load()` det og hent dokumentene listen nevner,
    typisk NOU, Prop. L / Ot.prp. og Innst.; alle hentes når brukeren ber om
    «forarbeidene».
-3. **Kapitlene:** NOU-er og proposisjoner har ofte `tocNext`: hent hele
-   `toc` før du lister kapitlene.
+3. **Kapitlene:** NOU-er og proposisjoner har ofte `tocLevel`: hent hele
+   innholdsfortegnelsen med `toc(path)` før du lister kapitlene.
 
 For forarbeidene til en *endring*: finn endringsloven med
 `backlinks(lov, "endringslover")` og slå opp dens `RFA`.
@@ -421,7 +431,7 @@ som regel hva du skal gjøre.
   tilgjengelig; ellers gi lenken og stopp (ikke søk, ikke Klassisk). Ellers:
   sjekk referansen, prøv `pro2_ref` eller Steg 3. Sjekk dekningsgrensene i
   `references/lovdata-pro-mapping.md` (lovproposisjoner fra 1984/85, NOU-er
-  fra 1994, lovinnstillinger fra 1991/92; andre innstillinger fra
+  fra 1994 og en del eldre, bl.a. NOU 1984: 18, lovinnstillinger fra 1991/92; andre innstillinger fra
   1990-tallet kan være bare metadata).
 - **`http_…`** (429, 500, 503 …), **`unexpected_reply`** → en feil hos
   Lovdata, aldri «dokumentet finnes ikke»: vent litt, sjekk `isLoggedIn()`,

@@ -27,7 +27,7 @@
 // The markers must be on lines of their own and never nest; no code outside
 // a block may name anything defined inside one.
 (() => {
-  const HELPER_VERSION = '1.5.11';
+  const HELPER_VERSION = '1.5.12';
   const HELPER_SITE = 'all';
   // When Lovdata has no text of a Storting document, resolve's `stortinget`
   // link points to it on stortinget.no (SKILL.md, Feilhåndtering).
@@ -1204,6 +1204,7 @@
 
     // --- public API ------------------------------------------------------------
 
+    // A big document's reply holds only the upper headings (see topLevels()).
     async function load(pathOrCandidates) {
       const candidates = Array.isArray(pathOrCandidates) ? pathOrCandidates : [pathOrCandidates];
       for (const c of candidates) {
@@ -1286,7 +1287,18 @@
         out.hint = 'this document has no headings — section() will not work; use grep() and page().';
       }
       // A big forarbeid has hundreds of sections (NOU 2022:8 has 708), which
-      // alone can pass PAGE_SIZE. Return what fits; toc() pages the rest.
+      // alone can pass PAGE_SIZE. Give the upper headings; toc() has them all.
+      const upper = topLevels(entry.toc, TOC_BUDGET, PAGE_SIZE - 500 - jsonLen(out));
+      if (upper) {
+        out.toc = upper.items;
+        if (upper.items.length < entry.toc.length) {
+          out.tocTotal = entry.toc.length;
+          out.tocLevel = upper.level;
+          out.tocHint = `only the ${upper.items.length} headings down to level ${upper.level}, of ${entry.toc.length}: `
+            + 'toc(path, 0, "words") finds the headings with those words, toc(path) gives them all';
+        }
+        return out;
+      }
       const { items, next } = fitToc(entry.toc, 0, PAGE_SIZE - 500 - jsonLen(out));
       out.toc = items;
       if (next !== null) {
@@ -1297,10 +1309,34 @@
       return out;
     }
 
-    async function toc(path, start = 0) {
+    const TOC_BUDGET = 12000;
+
+    // The headings down to the deepest level that fits in budget; the top level
+    // may take up to `most`. null when it does not fit there either.
+    function topLevels(toc, budget, most) {
+      let best = null;
+      for (const level of [...new Set(toc.map(t => t.level))].sort((a, b) => a - b)) {
+        const items = toc.filter(t => t.level <= level);
+        if (fitToc(items, 0, best ? budget : most).next !== null) break;
+        best = { items, level };
+      }
+      return toc.length ? best : { items: [], level: 0 };
+    }
+
+    // With words: only the headings that have them, each with the printed page
+    // it stands on. `start` counts in the list the reply comes from.
+    async function toc(path, start = 0, words = null) {
       const entry = requireCached(path);
       if (!entry) return { error: 'not_found', detail: `${path} not loaded — call load() first` };
       start = Math.max(0, start | 0);
+      if (words) {
+        const fold = s => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
+        const pages = headingPages(entry);
+        const list = entry.toc.filter(t => fold(t.title).includes(fold(words)))
+          .map(t => (pages && pages[t.i] ? { ...t, startsOnPage: pages[t.i] } : t));
+        const found = fitToc(list, start, PAGE_SIZE - 500);
+        return { path, words, start, next: found.next, matches: list.length, total: entry.toc.length, toc: found.items };
+      }
       const { items, next } = fitToc(entry.toc, start, PAGE_SIZE - 500);
       return { path, start, next, total: entry.toc.length, toc: items };
     }
@@ -1347,6 +1383,21 @@
       if (after) return Number(after[1]);
       const before = fullText.slice(0, at).match(/^Side \d+$/gm);
       return before ? Number(before[before.length - 1].slice(5)) : null;
+    }
+
+    // The printed page of every heading, in order, or null when the headings
+    // of the text do not match the table of contents.
+    function headingPages(entry) {
+      const starts = headingOffsets(entry.fullText);
+      if (starts.length !== entry.toc.length) return null;
+      const sides = Array.from(entry.fullText.matchAll(/^Side (\d+)$/gm), m => [m.index, Number(m[1])]);
+      let k = 0;
+      return starts.map((at) => {
+        while (k < sides.length && sides[k][0] < at) k += 1;
+        const lineEnd = entry.fullText.indexOf('\n', at);
+        if (k < sides.length && sides[k][0] === lineEnd + 1) return sides[k][1];
+        return k ? sides[k - 1][1] : null;
+      });
     }
 
     // Heading lines in toText()'s output ("## Title") appear in the same
@@ -1632,7 +1683,7 @@
       stats,
       PAGE_SIZE,
       // exposed for unit testing / debugging only:
-      _internal: { fitSlice, fitToc, toText, inlineText, buildToc, headingRange, headingOffsets, pageOfHeading, backend },
+      _internal: { fitSlice, fitToc, toText, inlineText, buildToc, headingRange, headingOffsets, headingPages, topLevels, pageOfHeading, backend },
     };
     //#site pro2
     lp.versions = metered('versions', versions);

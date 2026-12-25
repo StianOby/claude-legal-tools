@@ -98,12 +98,15 @@ cloud" and use the browser pane. Never suggest a VPN.
    "https://www.consilium.europa.eu/", scope: "site"}` and retry. If the user
    declines, stop.
    **Look at the tab before you load the helper** (`get_page_text`). Does it
-   show a browser check ("Checking your browser", "Verify you are human")
-   and not the database, wait a few seconds and look again; if it stays, ask
-   the user to tick the box (never do it yourself), and load the helper only
-   when the database shows. "Verification successful" can be in the text
-   while the box is still unticked. If the check comes back after the user
-   has ticked it twice, stop: the site refuses this browser for now. Say that
+   show a browser check ("Just a moment", "Checking your browser") and not
+   the database, wait a few seconds and look again; if it stays, take a
+   screenshot: the "Verify you are human" button or box is not in the page
+   text. The address can then hold `/maintenance/`; that is the check, not
+   a site that is down. Ask the user to bring this tab to the front in the
+   browser panel (it opens in the background) and click the button or box
+   (never do it yourself), and load the helper only when the database shows.
+   "Verification successful" can be in the text while it still waits for the
+   click. If the check comes back after the user has clicked twice, stop: the site refuses this browser for now. Say that
    nothing could be checked, and give the page's address for the user's own
    browser.
 3. Load the helper. Run `python3 {SKILL_DIR}/scripts/browser/paste.py
@@ -127,8 +130,8 @@ cloud" and use the browser pane. Never suggest a VPN.
    - `{ok: true, parties: 256, …}` → go on.
    - `{error: "challenge"}` → the tab is still on the Cloudflare page. Wait a
      few seconds and call `ready()` again; if it persists, ask the user to
-     bring the browser panel to the front and tick the "Verify you are human"
-     box (never do it yourself), then call `ready()` again. A run with nobody
+     bring the tab to the front in the browser panel and click "Verify you are
+     human" (never do it yourself), then call `ready()` again. A run with nobody
      there stops here. Never loop more than three times.
    - `{error: "wrong_origin"}` → the tab is on another site; navigate it back.
 
@@ -287,7 +290,7 @@ Follow them even when the user's phrasing pushes the other way.
 All functions return `{error, detail}` rather than throwing:
 
 - `challenge` → Cloudflare page. Wait, retry `ready()` up to three times,
-  then ask the user to tick the box in the tab. Never work around it.
+  then ask the user to click "Verify you are human" in the tab. Never work around it.
 - `wrong_origin` → the tab left the site; navigate back and load the helper again (step 3).
 - A browser tool says the tab is gone, or `tabs_context` lists no tabs → the pane was closed. Start over at step 1
   (`preview_start`), load the helper again and run `ready()`. Results you already have stay valid; only the

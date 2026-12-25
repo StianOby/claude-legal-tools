@@ -80,7 +80,7 @@ INDEX_SYNC_DAYS = 3
 
 BASE = "https://treaties.un.org"
 USER_AGENT = (
-    "untc-skill/1.6.17 (+https://github.com/StianOby/claude-legal-tools) "
+    "untc-skill/1.6.18 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib treaty research tool"
 )
 
@@ -1433,7 +1433,8 @@ def parse_status_text(text):
     if vol_m or vol_only:
         out["unts_source"] = "header" if text_src is head else "TEXT"
     if _clean(seg.get("TEXT:", "")):
-        out["text_note"] = _clean(seg["TEXT:"])[:400]
+        note = _clean(seg["TEXT:"])
+        out["text_note"] = note if len(note) <= 3000 else note[:3000].rsplit(" ", 1)[0] + " [... cut here: the rest is in the status document]"
     return out
 
 
@@ -2276,6 +2277,16 @@ def registration_parts(pages: list, labels: list, keep: Optional[list],
     return parts
 
 
+def action_start(pages: list, start: int, cited: int) -> int:
+    """Where the cited action begins (indices). Annex A can have several
+    actions under one number after each other, each with a registration note:
+    a declaration before the cited protocol is not part of it (2375 UNTS 236,
+    before the OPCAT on 237)."""
+    def note(i):
+        return bool(_REGISTRATION_RE.search("\n".join(_body_lines(pages[i]))[:2500]))
+    return cited if note(cited) and any(note(i) for i in range(start, cited)) else start
+
+
 def write_pdf_pages(src: Path, idxs: list, dest: Path) -> bool:
     """Pages idxs (0-based) of src into dest; False without pypdf."""
     try:
@@ -2514,6 +2525,8 @@ def _fetch_text(ref=None, *, volume=None, reg_num=None, page=None, lang="en",
         cmd = "untc.py text %s" % ref.slug
     else:
         cmd = "untc.py text --vol %d --reg %s" % (volume, reg_num)
+        if resolved_from and resolved_from["entry"].get("annex") == "A":  # the number alone gives other actions too
+            cmd = "untc.py text --vol %d --page %d" % (volume, page)
     rerun = ("`%s --full` gives the whole registration; `--lang en|fr|ar|zh|ru|es` "
              "or a language name (e.g. `--lang norwegian`) another language version" % cmd)
     try:
@@ -2635,6 +2648,8 @@ def _fetch_text(ref=None, *, volume=None, reg_num=None, page=None, lang="en",
             e += 1
         if own(cited - 1):
             start, end = s, e + 1
+    if resolved_from and resolved_from["entry"].get("annex") == "A" and cited and start < cited - 1 < end:
+        start = action_start(pages, start, cited - 1)
     # The printed folios of the slice: what the citation gives, and the one
     # thing that shows at a glance whether the right pages were found.
     printed_range = _printed_span(pages, start, end - 1)

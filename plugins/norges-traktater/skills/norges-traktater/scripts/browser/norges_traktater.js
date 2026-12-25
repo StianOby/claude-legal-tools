@@ -22,7 +22,7 @@
 // the tab — pasted before a skill update — is replaced, dropping its cache;
 // the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '1.4.3';
+  const HELPER_VERSION = '1.4.5';
   if (root.window && root.window.__nt && root.window.__nt.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -308,7 +308,9 @@
         offset += RESULTS_PER_PAGE;
       }
       const next = from + results.length;
-      return { total, shown: results.length, ...(from ? { offset: from } : {}), ...(total !== null && results.length && next < total ? { next } : {}), results };
+      const hint = query && total === 0 ? 'Null treff betyr ikke at traktaten mangler: søket tar ordet bokstavelig, ikke andre bøyninger. '
+        + 'Prøv en kortere stamme («menneskerett», ikke «menneskerettigheter»), et annet ord, eller uten year/country.' : null;
+      return { ...(hint ? { hint } : {}), total, shown: results.length, ...(from ? { offset: from } : {}), ...(total !== null && results.length && next < total ? { next } : {}), results };
     }
 
     // --- Document fetch / metadata ------------------------------------------
@@ -363,6 +365,7 @@
 
       const ordered = {};
       const fields = {};
+      const empty = [];
       const table = /<table class="[^"]*\bmeta\b[^"]*"[^>]*>(.*?)<\/table>/s.exec(html);
       if (table) {
         for (const rm of table[1].matchAll(/<tr[^>]*>(.*?)<\/tr>/gs)) {
@@ -372,6 +375,7 @@
           if (!th || !td) continue;
           const label = unescape(th[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ')).trim();
           let value = tdToText(td[1]);
+          if (label && !value) empty.push(label);
           if (!label || !value) continue;
           const fid = /id="metaField_([^"]+)"/.exec(row);
           if (fid) {
@@ -391,6 +395,16 @@
       }
       out.metadata = ordered;
       out.fields = fields;
+      const notes = [];
+      if (empty.length) notes.push(`Uten verdi i registeret: ${empty.join(', ')}.`);
+      const lacks = (label) => !Object.keys(ordered).some((k) => k.startsWith(label));
+      if (table && lacks('Ratifikasjon') && lacks('Dato for dep av rat.dok')) {
+        notes.push('Registeret har ingen norsk ratifikasjon eller deponering for denne avtalen.');
+      }
+      if (ordered['Avtalens ikrafttredelsesdato'] && lacks('Ikrafttredelsesdato Norge')) {
+        notes.push('«Avtalens ikrafttredelsesdato» gjelder avtalen, ikke Norge: registeret har ingen ikrafttredelsesdato for Norge.');
+      }
+      if (notes.length) out.notes = notes;
       return out;
     }
 

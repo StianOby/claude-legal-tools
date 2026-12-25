@@ -193,6 +193,9 @@ check("page number above the head", [untc.printed_page_of(p) for p in V2375[:5]]
 check("the head's number, split by the OCR", untc.volume_head(V2375[5]), ("A", "25160"))
 check("the page is the OPCAT's, not the heading's before it", untc._reg_at_index(V2375, 3), "24841")
 check("found by its heads", untc.locate_in_volume(V2375, "24841"), (2, 5))
+_note = "Volume 2375, A-24841\n%s\nRegistration with the Secretariat of the United Nations: ex officio\n%d"
+_acts = [_note % ("No. 24841. Multilateral\nDECLARATION UNDER ARTICLE 22", 236), _note % ("OPTIONAL PROTOCOL", 237), "Volume 2375, A-24841\nArticle 1\n238"]
+check("an action begins at its own registration note", [untc.action_start(_acts, 0, k) for k in (0, 1, 2)], [0, 1, 0])
 check("aliases", [untc.ALIASES[k] for k in ("cisg", "ccw", "cwc", "bbnj", "moon treaty", "1967 protocol")],
       ["X-10", "XXVI-2", "XXVI-3", "XXI-10", "XXIV-2", "V-5"])
 check("escaped twice", untc._twice("St. John&amp;#39;s"), "St. John's")
