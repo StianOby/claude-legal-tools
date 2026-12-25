@@ -313,7 +313,7 @@ with tempfile.TemporaryDirectory() as tmp:
     keys = lambda: [str(r[0]) for r in load_workbook(late)["Metadata"].iter_rows(values_only=True)]
     worklist.main(["finish", str(late)])
     check("types are counted", "Discrepancies, type: Quotation not verbatim" in keys(), True)
-    worklist.update(str(late), [{"key": "1", **ok}])
+    worklist.update(str(late), [{"key": "1", **ok, "by_eye": "a test"}])
     check("a change removes the old statistics", [k for k in keys() if k.startswith("Discrepancies")], [])
     worklist.main(["finish", str(late)])
     check("and they are written anew", [k for k in keys() if "type:" in k], ["Discrepancies, type: Weak support"])

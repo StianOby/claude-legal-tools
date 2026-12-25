@@ -44,8 +44,6 @@ Taken by default, and accepted by the maintainer on 2026-12-25:
 
 - Markers for figures and for merged table cells (a new form in the text rules).
   regjeringen says in SKILL.md that they are missing.
-- kildesjekk: the source's own words beside a verified quotation, compared by the
-  script.
 - efta-court: nine wrong dates on the Court's site, and one missing. To be
   reported by the maintainer.
 - lovdata-pro was checked on 903 public laws and regulations, not in a logged-in

@@ -24,6 +24,12 @@ Both refuse an unknown or repeated key and a result that breaks a row
 invariant. In a batch, `update` saves the good results and lists the refused
 ones; the rows of a refused result are left as they were.
 
+A row with a quotation is "no discrepancy" only when quote_check.py has found
+the quotation in the source: in a text file (--text-file), in a passage copied
+from a tool's answer (--found) or by lovdata-pro's checkQuotes (--receipt).
+--by-eye says why a script could not compare, and --explained why a difference
+is none. The row keeps the source's words and how they were compared.
+
 `validate` reads the worklist and reports every row that breaks one of the
 invariants in SKILL.md ("Row invariants"), plus the status counts that its
 "Final verification" step asks for. It never writes to the file.
@@ -32,8 +38,8 @@ What it can and cannot tell you: it checks the *shape* of the worklist -
 that the permitted values are used, that a "source unavailable" row carries
 no severity, that no two rows share a key, that the colours match the state,
 that the Metadata counts add up. It cannot tell you whether a source was
-really consulted or a quotation really compared. A clean report means the
-worklist is well formed, not that the source check is correct.
+really consulted, or a copied passage copied faithfully. A clean report means
+the worklist is well formed, not that the source check is correct.
 
 Exit status: 0 when no violations were found (or everything asked for was
 saved), 1 when there were (or something was refused), 2 when the file could not be read as a
@@ -57,6 +63,8 @@ except ImportError:  # pragma: no cover - environment-dependent
     sys.exit("worklist.py needs openpyxl: pip install -c "
              f"{Path(__file__).resolve().parent / 'requirements.txt'} openpyxl")
 
+import quote_check
+
 # The report quotes the worklist back - references, quotations, Norwegian
 # and other non-ASCII text. A console that cannot encode a character must
 # not take the whole report down with it.
@@ -69,6 +77,9 @@ SEVERITIES = ("high", "medium", "low")
 # The columns a check fills in. Location, reference and quoted text come from
 # the manuscript and are never written by `update`.
 RESULT_FIELDS = ("checked", "discrepancy", "type", "severity", "description", "source")
+
+# What an update may say about a quotation. The script fills in the columns.
+EVIDENCE_FIELDS = ("text_file", "found", "receipt", "by_eye", "explained")
 
 # Values that belong in the result columns. Found alone in the reference or
 # quoted text column, they mean a result was written into the wrong column.
@@ -94,6 +105,15 @@ COLUMNS = {
     "source": ("link/reference to the source you have consulted",
                ("link", "consulted")),
 }
+
+# Since 1.20.0, beside the quoted text. `update` adds them to an older worklist
+# (at the end) when it writes the first row with a quotation.
+QUOTE_COLUMNS = {"words": "source's words", "comparison": "quotation check"}
+EARLIER = "not recorded (earlier version)"
+NOT_COMPARED = "not compared"
+METHODS = (("source file", "in a source file"), ("Lovdata Pro tab", "in the Lovdata Pro tab"),
+           ("copied passage", "with a copied passage"), ("image", "with words read from an image"),
+           ("by eye", "by eye only"), (NOT_COMPARED, "not compared"), (EARLIER, "not recorded"))
 
 FILLS = {
     "none": "C6EFCE",          # discrepancy = no
@@ -140,6 +160,7 @@ class Report:
         self.violations = []   # things that are wrong
         self.notes = []        # things worth saying, not wrong
         self.stats = {}
+        self.by_eye = []       # (location, how) of quotations no script vouches for
 
     def bad(self, rule, row, message):
         self.violations.append({"rule": rule, "row": row, "message": message})
@@ -160,6 +181,12 @@ def find_columns(sheet, report):
     for name, (exact, _) in COLUMNS.items():
         for idx, text in headers.items():
             if idx not in taken and text == _norm(exact):
+                found[name] = idx
+                taken.add(idx)
+                break
+    for name, header in QUOTE_COLUMNS.items():
+        for idx, text in headers.items():
+            if idx not in taken and text == _norm(header):
                 found[name] = idx
                 taken.add(idx)
                 break
@@ -205,6 +232,14 @@ def expected_fill(values):
     if discrepancy == "yes":
         return FILLS.get(values["severity"].lower())
     return None
+
+
+def is_open(part):
+    """Does this quotation check leave a difference, or no comparison?"""
+    if part.startswith(NOT_COMPARED):
+        return True
+    m = re.match(r"(?:source file|Lovdata Pro tab|copied passage|image)(?: \([^)]*\))?: (.*)", part, re.S)
+    return bool(m) and not m.group(1).startswith("exact") and "(explained: " not in part
 
 
 def check_rows(rows, report):
@@ -289,6 +324,14 @@ def check_rows(rows, report):
                        'type of discrepancy = "Quotation not verbatim" with an '
                        "empty quoted text column")
 
+        # 6b. a green quotation was found in the source, or it says why not
+        if "comparison" in v and v["quoted"] and checked == "yes":
+            if not v["comparison"]:
+                report.bad("comparison", r, "a quotation with nothing in the quotation check column; write the "
+                                            "result with `update`")
+            elif discrepancy == "no" and any(is_open(part) for part in v["comparison"].split(" | ")):
+                report.bad("comparison", r, "discrepancy = no, but the quotation check says: %.200s" % v["comparison"])
+
         # 7. the colour says the same thing as the columns
         want = expected_fill(v)
         fills = {f for f in entry["fills"] if f}
@@ -370,6 +413,24 @@ def summarise(rows, report, final):
         "by_type": dict(Counter(r["values"]["type"] for r in rows
                                 if r["values"]["discrepancy"].lower() == "yes").most_common()),
     }
+    how, explained = Counter(), 0
+    for r in rows:
+        v = r["values"]
+        if not v["quoted"]:
+            continue
+        n = max(1, len(quote_check.quotations(v["quoted"])))
+        if v["checked"].lower() == "yes":
+            parts = v.get("comparison", "").split(" | ") if v.get("comparison") else [EARLIER] * n
+            for part in parts:
+                how[next((label for start, label in METHODS if part.startswith(start)), "not recorded")] += 1
+                explained += "(explained: " in part
+        else:
+            how["source unavailable" if v["checked"].lower() == "source unavailable" else "not checked yet"] += n
+    report.stats["quotations"] = {k: how[k] for k in [x for _, x in METHODS] + ["source unavailable", "not checked yet"] if how[k]}
+    report.stats["quotations_explained"] = explained
+    report.by_eye = [(r["values"]["location"], part) for r in rows if r["values"]["checked"].lower() == "yes"
+                     for part in r["values"].get("comparison", "").split(" | ")
+                     if part.startswith(("by eye", NOT_COMPARED)) or "(explained: " in part]
     # One description on rows that say different things is a sign that they
     # were judged as a group and not one by one.
     same = defaultdict(list)
@@ -399,7 +460,7 @@ def validate(path, *, final=False):
         raise SystemExit(2)
     sheet = book[book.sheetnames[0]]
     cols = find_columns(sheet, report)
-    if len(cols) < len(COLUMNS):
+    if not all(name in cols for name in COLUMNS):
         return report, []
     rows = read_rows(sheet, cols)
     check_rows(rows, report)
@@ -422,7 +483,7 @@ def open_rows(path):
     sheet = book[book.sheetnames[0]]
     report = Report()
     cols = find_columns(sheet, report)
-    if len(cols) < len(COLUMNS):
+    if not all(name in cols for name in COLUMNS):
         raise UpdateRefused(report.violations[0]["message"])
     at = defaultdict(list)
     for entry in read_rows(sheet, cols):
@@ -475,7 +536,110 @@ def set_text(cell, text):
         cell.data_type = "s"
 
 
-def apply_result(sheet, cols, at, done, result):
+def as_list(value):
+    return [str(x) for x in (value if isinstance(value, (list, tuple)) else [value]) if str(x or "").strip()]
+
+
+def clean(text):
+    """Text for the quotation check column, whose own signs are " | " and ()."""
+    return " ".join(str(text).split()).replace(" | ", " / ").replace("(", "[").replace(")", "]")
+
+
+def compare_quotations(quoted, evidence, green, label, say):
+    """(source's words, quotation check) for a checked row. Raises UpdateRefused
+    when a green row has a difference, or nothing to show for its quotation."""
+    files, found, receipts = (as_list(evidence.get(f)) for f in ("text_file", "found", "receipt"))
+    by_eye, explained = (clean(evidence.get(f) or "") for f in ("by_eye", "explained"))
+    if not (files or found or receipts or by_eye):
+        if green:
+            raise UpdateRefused(
+                "%s: the row has a quotation, so \"no discrepancy\" needs the source's words: --text-file FILE (the text "
+                "the skill saved), --receipt (lovdata-pro's checkQuotes) or --found \"...\" (the passage copied from the "
+                "tool's answer, with some words before and after the quotation). For an image: --by-eye \"why\" and "
+                "--found with the words you read" % label)
+        return "", " | ".join([NOT_COMPARED] * max(1, len(quote_check.quotations(quoted))))
+    try:
+        results = quote_check.compare_cell(quoted, files, found, receipts)
+    except quote_check.EvidenceError as e:
+        raise UpdateRefused("%s: %s" % (label, e))
+    if not results:
+        raise UpdateRefused("%s: no words to compare in the quoted text" % label)
+    words, checks, problems, used = [], [], [], False
+    for n, r in enumerate(results, start=1):
+        which = "" if len(results) == 1 else "quotation %d (%.60s): " % (n, r["quotation"])
+        if r["method"] is None:
+            if by_eye:
+                words.append("")
+                checks.append("by eye: %s" % by_eye)
+            else:
+                problems.append(which + ("no receipt fits this quotation. Send it to checkQuotes exactly as it stands in the "
+                                         "row, and copy the receipt whole; if checkQuotes gives no receipt, find the passage "
+                                         "with grep and give it with --found" if receipts else "nothing to compare it with"))
+                checks.append(NOT_COMPARED)
+                words.append("")
+            continue
+        verdict, text = r["verdict"], quote_check.describe(r)
+        image = by_eye and r["method"] == "copied passage"
+        where = ", ".join(clean(x) for x in ([by_eye] if image else [r["name"]]) + [" / ".join(r["pages"])] if x)
+        head = ("image" if image else r["method"]) + (" (%s)" % where if where else "")
+        notes = list(r["notes"])
+        short = r["method"] == "copied passage" and verdict != "not found" and r["outside"] < 3
+        if short and explained:
+            used = True
+            notes.append("explained: " + explained)
+        elif short:
+            problems.append(which + "the passage in --found is only the quotation itself. Copy it from the tool's answer, "
+                                    "not from the manuscript, with at least three of the source's words around it")
+        if verdict == "not found" or verdict != "exact" and not explained:
+            advice = {
+                "not found": "Is it the right document and passage? If the text is unreadable there, look at the page image "
+                             "(--by-eye \"why\" with --found)",
+                "marks": "That is a low-severity discrepancy",
+            }.get(verdict, "Record the discrepancy; or, only if it is settled that it is none (an OCR error seen on the "
+                           "page image, emphasis the author says is added), give --explained \"why\"")
+            problems.append("%s%s. %s" % (which, text, advice))
+        elif verdict != "exact":
+            used = True
+            text += " (explained: %s)" % explained
+        words.append(r["source_text"])
+        checks.append(clean_check("%s: %s%s" % (head, text, "; " + "; ".join(notes) if notes else "")))
+        at = [", ".join(r["pages"])] + (["last paragraph number before it: %s" % r["paragraph"]] if r["paragraph"] else [])
+        say("%s: %s%s - %s%s" % (label, which, text, head, "".join("; " + x for x in notes + [a for a in at if a])))
+    if green and problems:
+        raise UpdateRefused("%s: %s" % (label, " || ".join(problems)))
+    if explained and not used:
+        say("%s: --explained was not needed, and is not saved" % label)
+    return " | ".join(words) if any(words) else "", " | ".join(checks)
+
+
+def clean_check(text):
+    return " ".join(text.split()).replace(" | ", " / ")
+
+
+def add_quote_columns(sheet, cols):
+    """Give an older worklist the two columns, at the end."""
+    if all(name in cols for name in QUOTE_COLUMNS):
+        return
+    rows, last = read_rows(sheet, cols), max(cols.values())
+    last = max([last] + [c.column for c in sheet[1] if _cell(c.value)])
+    for name, header in QUOTE_COLUMNS.items():
+        if name in cols:
+            continue
+        last += 1
+        cols[name] = last
+        cell = sheet.cell(row=1, column=last, value=header)
+        cell.font = Font(bold=True)
+        sheet.column_dimensions[cell.column_letter].width = WIDTHS[name]
+        for entry in rows:
+            new = sheet.cell(row=entry["row"], column=last)
+            new.fill = copy.copy(sheet.cell(row=entry["row"], column=cols["location"]).fill)
+            new.alignment = Alignment(wrap_text=True, vertical="top")
+            v = entry["values"]
+            if name == "comparison" and v["quoted"] and v["checked"].lower() == "yes":
+                new.value = EARLIER
+
+
+def apply_result(sheet, cols, at, done, result, say=lambda line: None):
     """Write one result on its rows, or raise UpdateRefused."""
     if not isinstance(result, dict):
         raise UpdateRefused("each result must be an object with a key and its fields")
@@ -484,10 +648,11 @@ def apply_result(sheet, cols, at, done, result):
     keys = [str(k) for k in (keys if isinstance(keys, (list, tuple)) else [keys] if keys is not None else [])]
     if not keys:
         raise UpdateRefused("a result has no key")
+    evidence = {f: result.pop(f) for f in EVIDENCE_FIELDS if f in result}
     unknown = set(result) - set(RESULT_FIELDS)
     if unknown:
         raise UpdateRefused("%s: cannot set %s; an update sets only %s"
-                            % (", ".join(keys), ", ".join(sorted(unknown)), ", ".join(RESULT_FIELDS)))
+                            % (", ".join(keys), ", ".join(sorted(unknown)), ", ".join(RESULT_FIELDS + EVIDENCE_FIELDS)))
     rows = [find_row(at, key) for key in keys]
     twice = [k for k in keys if k in done or keys.count(k) > 1]
     if twice:
@@ -496,6 +661,18 @@ def apply_result(sheet, cols, at, done, result):
     if len(quoted) > 1:
         raise UpdateRefused("%s have different quoted texts, so one check does not cover them all"
                             % ", ".join(keys))
+    compared = {"words": "", "comparison": ""}
+    if any(quoted) and _cell(result.get("checked")).lower() == "yes":
+        green = _cell(result.get("discrepancy")).lower() == "no"
+        compared["words"], compared["comparison"] = compare_quotations(
+            next(iter(quoted)), evidence, green, ", ".join(keys), say)
+        if not green and "not verbatim" in _cell(result.get("type")).lower() and compared["comparison"] \
+                and not any(is_open(part) for part in compared["comparison"].split(" | ")):
+            say("%s: NOTE: recorded as not verbatim, but the script finds no difference" % ", ".join(keys))
+        add_quote_columns(sheet, cols)
+    elif any(_cell(x) for x in evidence.values()):
+        say("%s: the evidence was not used: %s" % (", ".join(keys), "the row has no quoted text" if not any(quoted)
+                                                    else "the row is not checked = yes"))
     cells = [sheet.cell(row=r, column=idx) for r in rows for idx in cols.values()]
     before = [(cell, cell.value, cell.data_type, copy.copy(cell.fill)) for cell in cells]
     try:
@@ -505,6 +682,9 @@ def apply_result(sheet, cols, at, done, result):
                 if name in ("checked", "discrepancy", "severity"):
                     value = value.lower()
                 set_text(sheet.cell(row=row, column=cols[name]), value)
+            for name in QUOTE_COLUMNS:
+                if name in cols:
+                    set_text(sheet.cell(row=row, column=cols[name]), compared[name])
             finish_row(sheet, cols, row)
     except UpdateRefused:
         for cell, value, data_type, fill in before:
@@ -514,14 +694,15 @@ def apply_result(sheet, cols, at, done, result):
     done.extend(keys)
 
 
-def update(path, results):
+def update(path, results, say=lambda line: None):
     """Apply results, each {"keys": [...], "checked": ..., ...}. Returns the
-    keys updated and the reasons for the results refused."""
+    keys updated and the reasons for the results refused; `say` gets a line
+    about each quotation compared."""
     book, sheet, cols, at = open_rows(path)
     done, refused = [], []
     for result in results:
         try:
-            apply_result(sheet, cols, at, done, result)
+            apply_result(sheet, cols, at, done, result, say)
         except UpdateRefused as e:
             refused.append(str(e))
     if done:
@@ -532,7 +713,7 @@ def update(path, results):
 
 ROW_FIELDS = {"key", "reference", "quoted"}
 WIDTHS = {"location": 22, "checked": 12, "reference": 60, "quoted": 50, "discrepancy": 12, "type": 24,
-          "severity": 10, "description": 60, "source": 40}
+          "severity": 10, "description": 60, "source": 40, "words": 50, "comparison": 40}
 
 
 def check_new_rows(rows, taken=()):
@@ -574,7 +755,7 @@ def set_meta(sheet, key, value):
     sheet.append([key, value])
 
 
-CLOSING = re.compile(r"(?i)^(checked|source unavailable|discrepancies(, .*)?)$")
+CLOSING = re.compile(r"(?i)^(checked|source unavailable|discrepancies(, .*)?|quotations(, .*)?)$")
 
 
 def drop_stats(book):
@@ -604,9 +785,14 @@ def init(path, rows, document):
     book = Workbook()
     sheet = book.active
     sheet.title = "Kildesjekk"
-    cols = {name: i for i, name in enumerate(COLUMNS, start=1)}
+    headers = {}
+    for name, (header, _) in COLUMNS.items():
+        headers[name] = header
+        if name == "quoted":
+            headers.update(QUOTE_COLUMNS)
+    cols = {name: i for i, name in enumerate(headers, start=1)}
     for name, idx in cols.items():
-        cell = sheet.cell(row=1, column=idx, value=COLUMNS[name][0])
+        cell = sheet.cell(row=1, column=idx, value=headers[name])
         cell.font = Font(bold=True)
         sheet.column_dimensions[cell.column_letter].width = WIDTHS[name]
     sheet.freeze_panes = "B2"
@@ -650,6 +836,12 @@ def write_stats(path, report):
         set_meta(meta, "Discrepancies, %s severity" % name, stats["by_severity"][name])
     for label, n in stats["by_type"].items():
         set_meta(meta, "Discrepancies, type: %s" % label, n)
+    if stats["quotations"]:
+        set_meta(meta, "Quotations", sum(stats["quotations"].values()))
+        for label, n in stats["quotations"].items():
+            set_meta(meta, "Quotations, %s" % label, n)
+        if stats["quotations_explained"]:
+            set_meta(meta, "Quotations, with a difference explained", stats["quotations_explained"])
     save(book, path)
 
 
@@ -675,7 +867,7 @@ def move_quote(path, source, target, text=None):
     set_text(cells[0], " | ".join(left))
     set_text(cells[1], " | ".join(([there] if there else []) + moved))
     for row in rows:
-        for name in RESULT_FIELDS:
+        for name in RESULT_FIELDS + tuple(n for n in QUOTE_COLUMNS if n in cols):
             set_text(sheet.cell(row=row, column=cols[name]), "no" if name == "checked" else "")
         finish_row(sheet, cols, row)
     drop_stats(book)
@@ -736,7 +928,7 @@ def load_results(name):
     return data if isinstance(data, list) else [data]
 
 
-def print_report(path, report):
+def print_report(path, report, closing=False):
     stats = report.stats
     print("%s - %d rows" % (Path(path).name, stats.get("rows", 0)))
     if stats:
@@ -748,12 +940,19 @@ def print_report(path, report):
               % (stats["discrepancies"], s["high"], s["medium"], s["low"]))
         if stats["by_type"]:
             print("  by type:       " + " | ".join("%s %d" % x for x in stats["by_type"].items()))
+        if stats["quotations"]:
+            print("  quotations:    %d (%s)" % (sum(stats["quotations"].values()),
+                                                " | ".join("%s %d" % x for x in stats["quotations"].items())))
+        if closing and report.by_eye:
+            print("  quotations to tell the user about:")
+            for location, part in report.by_eye:
+                print("    %s: %.300s" % (location, part))
     for n in report.notes:
         print("  note: %s" % n)
     if not report.violations:
         print("  no violations: the worklist is well formed.")
         print("  (This says nothing about whether the sources were really "
-              "consulted or the quotations really compared.)")
+              "consulted, or passages copied faithfully.)")
         return
     print("  %d violation(s):" % len(report.violations))
     for v in report.violations:
@@ -784,6 +983,13 @@ def main(argv=None):
     u.add_argument("--severity", choices=SEVERITIES)
     u.add_argument("--description")
     u.add_argument("--source", help="link/reference to the source consulted")
+    u.add_argument("--text-file", action="append", metavar="FILE",
+                   help="the source's text as a skill saved it; the quotation is looked up in it")
+    u.add_argument("--found", action="append", metavar="TEXT",
+                   help="the source's passage, copied from the tool's answer, with some words around the quotation")
+    u.add_argument("--receipt", action="append", help="from lovdata-pro's checkQuotes, one per quotation")
+    u.add_argument("--by-eye", metavar="WHY", help="why no script can compare (e.g. read from a page image)")
+    u.add_argument("--explained", metavar="WHY", help="why a difference the script finds is no discrepancy")
     n = sub.add_parser("init", help="make the worklist from the extracted references")
     a = sub.add_parser("add", help="add references found later")
     for x in (n, a):
@@ -824,13 +1030,16 @@ def main(argv=None):
                 print("moved the quotation from %s to %s; both rows are now checked = no"
                       % (args.source, args.target))
             else:
-                given = {f: getattr(args, f) for f in RESULT_FIELDS if getattr(args, f) is not None}
+                given = {f: getattr(args, f) for f in RESULT_FIELDS + EVIDENCE_FIELDS if getattr(args, f) is not None}
                 if bool(args.results) == bool(args.keys) or (args.results and given):
                     u.error("give either keys with --checked ..., or --from FILE")
                 if args.keys and not args.checked:
                     u.error("--checked is required")
                 results = load_results(args.results) if args.results else [dict(given, keys=args.keys)]
-                done, refused = update(args.path, results)
+                lines = []
+                done, refused = update(args.path, results, lines.append)
+                for line in lines:
+                    print("  " + line)
                 print("updated %d row(s): %s" % (len(done), ", ".join(done) or "none"))
                 for reason in refused:
                     print("REFUSED, not saved: %s" % reason)
@@ -847,7 +1056,7 @@ def main(argv=None):
                           "violations": report.violations,
                           "notes": report.notes}, indent=2, ensure_ascii=False))
     else:
-        print_report(args.path, report)
+        print_report(args.path, report, closing=args.command == "finish")
     if args.command == "finish":
         if report.violations:
             print("  statistics not written: fix the violations first")

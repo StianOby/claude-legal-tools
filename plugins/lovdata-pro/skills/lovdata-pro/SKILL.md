@@ -283,8 +283,12 @@ du svarer, ett kall per dokument (se «Før du svarer»):
 
 ```javascript
 await __lp.checkQuotes(path, ["<sitat 1>", "<kort frase>", "<tittel>"])
-// {allFound, checked, quotes: [{n, matches, inMetadata, ignoringCase}]}
+// {allFound, checked, quotes: [{n, matches, inMetadata, ignoringCase, receipt, noReceipt}]}
 ```
+
+`receipt` er beviset kildesjekk trenger for at et sitat står i dokumentet
+(kildesjekk sier hvordan); ellers ser du bort fra det. `noReceipt` sier
+hvorfor det ikke ble noe bevis, f.eks. annen kursiv enn i kilden.
 
 Sjekken leter i teksten, tittelen og metadata, skiller store og små
 bokstaver og tåler uthevingsmerker, linjeskift og en «Side N»-linje mellom

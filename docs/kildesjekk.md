@@ -264,3 +264,60 @@ them. A separate opinion's words given as the Court's are severity high, althoug
 a wrong paragraph is normally medium: the reader is told that the Court said what
 a judge, often in dissent, said. The rule also covers judgments read in Zotero
 (step 5), since the PDF there has the same restarted numbering.
+
+## Quotations compared by a script (2026-12-25, 1.20.0)
+
+`update` refuses "no discrepancy" on a row with a quotation until
+`scripts/quote_check.py` has found the quotation in the source's words, or the row
+says why a script could not compare. It grew out of 1.7.0's script (commit 7e2d69a,
+`docs/kildesjekk-subagents.md`), without the subagents, batches and evidence files.
+
+**Where the source's words come from,** best evidence first: a receipt from
+lovdata-pro, a text file, a passage Claude copies. A better one is never overruled by
+a copied passage that happens to match. Files work for every skill that runs in
+`Bash`. The local shell's files must be saved in the connected folder and staged;
+Zotero and eurlex give their text only to the conversation.
+
+**The weakness is the copied passage.** Claude may type the manuscript's word. What
+limits it: the passage must hold at least three words more than the quotation (so the
+quotation itself cannot be pasted back), SKILL.md says why it matters, and `finish`
+counts these quotations by themselves. It cannot be ruled out.
+
+**Receipts** (lovdata-pro 1.6.0; the maintainer chose this over leaving `checkQuotes` as it
+was). The worklist script cannot see the browser tab. `checkQuotes` therefore returns,
+for a quotation it finds, `LP1|path|pages|note|code`, where the code (FNV-1a) covers
+the path, the pages and the quotation with its emphasis. The script computes it again
+from the quotation in the row, so a receipt for other words, or a skipped check, does
+not pass. It guards against carelessness, not against a forged code. The helper (JavaScript) and
+`quote_check.py` implement the same rules; `tests/kildesjekk/receipts.json` runs
+through both. The helper is stricter in one thing: it gives no receipt for a quotation with
+emphasis from a document without any, since Lovdata's text would have shown it.
+
+**Decisions**
+- Two columns beside the quotation, "source's words" and "quotation check". Older
+  worklists get them at the end, with the first quotation compared; what was checked
+  before says "not recorded (earlier version)" and is no violation.
+- A final full stop or comma inside the closing mark that the source lacks passes, with
+  a note (maintainer, 2026-12-25). Straight and curly forms of a mark are the same.
+  Another kind of mark inside the quotation is refused: §3 makes it a low discrepancy.
+- An image: the row can be green, with the reason (`--by-eye`) and the words Claude
+  read (`--found`), which are compared like any others.
+- `--explained` accepts a difference that is settled, and keeps both in the row. It
+  cannot turn "not found" into a match.
+- A row with a discrepancy is saved without a comparison, and says "not compared".
+
+**Measured** on real texts with poppler 24.02 (twelve texts from efta-court, esa, ets,
+hudoc, ilc, un-doc, stortinget and regjeringen):
+- Runs of 1 to 60 words from the same text: no false alarms in about 5,000. The same runs with
+  a word changed, dropped or in other capitals, or a sign added: all caught, except a dropped page number
+  or running head at a page break, which is meant to pass.
+- Quotations from the web text of Prop. 154 L (2016–2017), looked up in its PDF: 98–99 %
+  pass, across page breaks too. Some of the rest are real differences between the two.
+- Innst. 409 L (2020–2021), whose PDF text has spaces inside words ("tru ffet"): 97 %,
+  after a rule for this. Before it, 43 %. The space is ignored only if the whole word stands
+  elsewhere in the source, or a piece of it is no word there.
+- A comparison takes 10–100 ms, also in an 800-page text.
+
+A line left out at a page break is told in the output and in the row ("lines skipped
+there: …"). Lines are skipped only there, and only when they look like a running head,
+a page number or footnotes: not when they start with a small letter.

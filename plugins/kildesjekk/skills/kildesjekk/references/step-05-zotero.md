@@ -37,7 +37,7 @@ Page numbers: unless that optional parser is installed (or `precise_pages`/`page
 - Never convert an estimated page to a printed page with a fixed offset for the whole item.
 - To reach a printed pinpoint, read a small `page_range` near the expected position, find the running header or printed page number in the text, and step forward or back until the header shows the cited page. Use the printed pagination in the worklist.
 - A page whose own header is missing from the text is not a dead end: text layers often lose the header on some pages only. Read the pages on both sides (`page_range` counts PDF pages exactly) and count from the nearest headers before and after; if they disagree or there are none, look at the page with `zotero_pdf_images`. Do not fetch the source again from another tool just for the page number.
-- To verify a quotation: `query` with a distinctive phrase, note `pageApprox`, read a `page_range` around it, confirm the text verbatim, and take the printed page number from the header.
+- To verify a quotation: `query` with a distinctive phrase, note `pageApprox`, read a `page_range` around it, copy the passage from the answer into `--found` (§3, "The script compares the quotation"), and take the printed page number from the header.
 
 PDFs larger than about 20 MB are served from Zotero's stored index rather than re-extracted; the response says so in `notice`. `page_range` and `query` still work, but `precise_pages` is skipped and `zotero_pdf_images` refuses the file, so there is no page image to look at. Scanned books are often this large. For them:
 - `page_range` is approximate here too: what comes back can be several pages off. Ask for a wider span at once (the expected page ± 4) instead of stepping one page at a time.
