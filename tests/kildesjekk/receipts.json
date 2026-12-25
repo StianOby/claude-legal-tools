@@ -1,0 +1,67 @@
+{
+  "comment": "An invented judgment. Run through lovdata-pro checkQuotes and quote_check.py: the two must agree.",
+  "path": "LBSIV/avgjorelse/oppdiktet-1",
+  "document": "# Oppdiktet dom\nSide 11\n(41) Rammeavtalen er en særegen tariffavtale som partene har en *plikt til* å følge[fn 1], og som bygger på\nSide 12\ngjensidig lojalitet. Retten kaller dette «den alminnelige lojalitetsplikten».\n(42) Avtalen kan ikke sies opp i perioden, og et brudd er urimelig.\nIt is the State’s own duty, and the ‘effective control’ test applies.\n[fn 1] Oppdiktet note.",
+  "quotes": [
+    {
+      "quote": "«Rammeavtalen er en særegen tariffavtale»",
+      "receipt": "LP1|LBSIV/avgjorelse/oppdiktet-1|11||f6565c66"
+    },
+    {
+      "quote": "«Rammeavtalen er en spesiell tariffavtale»",
+      "receipt": null
+    },
+    {
+      "quote": "«en *plikt til* å følge, og som bygger på gjensidig lojalitet»",
+      "receipt": "LP1|LBSIV/avgjorelse/oppdiktet-1|11||dbdfaf4c"
+    },
+    {
+      "quote": "«en plikt til å følge»",
+      "receipt": null
+    },
+    {
+      "quote": "«Rammeavtalen […] bygger på gjensidig lojalitet.»",
+      "receipt": "LP1|LBSIV/avgjorelse/oppdiktet-1|11||864940a2"
+    },
+    {
+      "quote": "«[R]ammeavtalen er en særegen tariffavtale»",
+      "receipt": "LP1|LBSIV/avgjorelse/oppdiktet-1|11||2d13e8f0"
+    },
+    {
+      "quote": "«gjensidig lojalitet … Rammeavtalen er en»",
+      "receipt": null
+    },
+    {
+      "quote": "«Avtalen kan ikke sies opp i perioden.»",
+      "receipt": "LP1|LBSIV/avgjorelse/oppdiktet-1|12|final|97a7494a"
+    },
+    {
+      "quote": "«rimelig»",
+      "receipt": null
+    },
+    {
+      "quote": "\"the State's own duty\"",
+      "receipt": "LP1|LBSIV/avgjorelse/oppdiktet-1|12||bd1f5923"
+    },
+    {
+      "quote": "“the \"effective control\" test”",
+      "receipt": null
+    },
+    {
+      "quote": "«kaller dette «den alminnelige lojalitetsplikten»»",
+      "receipt": "LP1|LBSIV/avgjorelse/oppdiktet-1|12||8a943976"
+    },
+    {
+      "quote": "som bygger på gjensidig lojalitet",
+      "receipt": "LP1|LBSIV/avgjorelse/oppdiktet-1|11||059034d8"
+    },
+    {
+      "quote": "«avtalen kan ikke sies opp»",
+      "receipt": null
+    },
+    {
+      "quote": "«partene [i avtalen] har en *plikt til* å følge»",
+      "receipt": "LP1|LBSIV/avgjorelse/oppdiktet-1|11||9a84374a"
+    }
+  ]
+}

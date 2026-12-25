@@ -27,7 +27,7 @@
 // The markers must be on lines of their own and never nest; no code outside
 // a block may name anything defined inside one.
 (() => {
-  const HELPER_VERSION = '1.5.12';
+  const HELPER_VERSION = '1.6.0';
   const HELPER_SITE = 'all';
   // When Lovdata has no text of a Storting document, resolve's `stortinget`
   // link points to it on stortinget.no (SKILL.md, Feilhåndtering).
@@ -1490,6 +1490,171 @@
       return out;
     }
 
+    // A receipt: proof for kildesjekk's worklist, which cannot see this tab,
+    // that a quotation stands in the document. The code covers the quotation,
+    // so a receipt fits no other words. The rules are those of kildesjekk's
+    // quote_check.py: ellipses and bracketed insertions split a quotation
+    // into parts that come in order, straight and curly forms of a mark are
+    // the same, a final full stop or comma may be missing in the source, and
+    // emphasis must be the same. tests/kildesjekk/receipts.json is run
+    // through both.
+    const CURLY_DOUBLE = /[“”„‟]/g;
+    const CURLY_SINGLE = /[‘’‚‛]/g;
+    const QUOTE_GAP = /\[\s*(?:\.\s?\.\s?\.|…)\s*\]|\(\s*(?:\.\s?\.\s?\.|…)\s*\)|(?:\.\s?\.\s?\.|…)|\[[^\]]*\]/g;
+    const ELLIPSIS = /^[[(]?\s*(?:\.\s?\.\s?\.|…)\s*[\])]?$/;
+    const WORD_CHAR = /[\p{L}\p{N}]/u;
+    const LETTER = /\p{L}/u;
+
+    // Text without its emphasis marks; `flags` has 1 for italic, 2 for bold
+    // for each character. `pages` is where each "Side N" line stood.
+    function plainForm(text, isSource) {
+      const lines = String(text).normalize('NFC').replace(/\[(?:fn|en) [^\]\s]{1,8}\]/g, '')
+        .split(SOFT_HYPHEN).join('').replace(CURLY_DOUBLE, '"').replace(CURLY_SINGLE, "'").split(/\r?\n/);
+      const out = { plain: '', flags: '', pages: [], emphasised: false };
+      const plains = [], flagged = [];
+      let size = 0;
+      for (const raw of lines) {
+        let line = raw.trim().split(/\s+/).join(' ');
+        if (!line) continue;
+        if (isSource) {
+          const side = line.match(/^Side (\d+)$/);
+          if (side) { out.pages.push([size, side[1]]); continue; }
+          line = line.replace(/^(?:#{1,6}|>) /, '');
+        }
+        let plain = '', flags = '', state = 0;
+        for (const run of line.split(/(\*+)/)) {
+          if (run[0] === '*') state ^= run.length === 1 ? 1 : run.length === 2 ? 2 : 3;
+          else { plain += run; flags += String(state).repeat(run.length); }
+        }
+        if (state) flags = '0'.repeat(plain.length);
+        const lead = plain.length - plain.trimStart().length;
+        plain = plain.trim();
+        flags = flags.slice(lead, lead + plain.length);
+        if (!plain) continue;
+        if (/[1-3]/.test(flags)) out.emphasised = true;
+        if (size) { plains.push(' '); flagged.push('0'); size += 1; }
+        plains.push(plain); flagged.push(flags);
+        size += plain.length;
+      }
+      out.plain = plains.join('');
+      out.flags = flagged.join('');
+      return out;
+    }
+
+    function trimForm(q, a, b) {
+      while (a < b && q.plain[a] === ' ') a += 1;
+      while (b > a && q.plain[b - 1] === ' ') b -= 1;
+      return { plain: q.plain.slice(a, b), flags: q.flags.slice(a, b) };
+    }
+
+    // Without the quotation marks around it ("«a» og «b»" keeps them).
+    function withoutMarks(q) {
+      const first = q.plain[0], last = q.plain[q.plain.length - 1];
+      if (q.plain.length < 3 || !['«»', '»«', '""', "''"].includes(first + last)) return q;
+      if (first === '«') {
+        let depth = 0;
+        for (const c of q.plain.slice(1, -1)) {
+          depth += c === '«' ? 1 : c === '»' ? -1 : 0;
+          if (depth < 0) return q;
+        }
+      }
+      return trimForm(q, 1, q.plain.length - 1);
+    }
+
+    function quoteParts(q) {
+      const parts = [], gaps = Array.from(q.plain.matchAll(QUOTE_GAP));
+      let pos = 0, before = null;
+      for (const m of [...gaps, null]) {
+        const end = m ? m.index : q.plain.length;
+        let a = pos;
+        if (before === '…') while (a < end && '. '.includes(q.plain[a])) a += 1;
+        const part = trimForm(q, a, end);
+        const gap = !m ? null : ELLIPSIS.test(m[0]) ? '…' : m[0].slice(1, -1).trim();
+        if (WORD_CHAR.test(part.plain)) {
+          part.before = before;
+          part.gluedLeft = before !== null && before !== '…' && q.plain[pos] !== ' ';
+          part.gluedRight = gap !== null && gap !== '…' && q.plain[end - 1] !== ' ';
+          parts.push(part);
+          before = gap;
+        } else if (gap === '…' || before === null) before = gap;
+        pos = m ? end + m[0].length : end;
+      }
+      return parts;
+    }
+
+    function placesOf(source, part) {
+      const text = part.plain, out = [];
+      const inWord = (i) => i >= 0 && i < source.plain.length && WORD_CHAR.test(source.plain[i]);
+      for (let a = source.plain.indexOf(text); a !== -1 && out.length < 20000; a = source.plain.indexOf(text, a + 1)) {
+        const b = a + text.length;
+        let ok = part.gluedRight || !(WORD_CHAR.test(text[text.length - 1]) && inWord(b));
+        if (!part.gluedLeft) ok = ok && !(WORD_CHAR.test(text[0]) && inWord(a - 1));
+        else if (part.before.length === 1 && inWord(a - 1)) ok = ok && source.plain[a - 1].toLowerCase() === part.before.toLowerCase();
+        if (ok) out.push([a, b]);
+      }
+      return out;
+    }
+
+    function receiptCode(text) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+      return (h >>> 0).toString(16).padStart(8, '0');
+    }
+
+    // {receipt, places, note} or {noReceipt: why}.
+    function quoteReceipt(entry, path, quote) {
+      if (!entry.quoteSource || entry.quoteSource.of !== entry.fullText) {
+        entry.quoteSource = { of: entry.fullText, form: plainForm(entry.fullText, true) };
+      }
+      const source = entry.quoteSource.form;
+      const q = withoutMarks(plainForm(quote, false));
+      const parts = quoteParts(q);
+      if (!parts.length) return { noReceipt: 'no words' };
+      let note = '';
+      const places = [];
+      for (const [n, part] of parts.entries()) {
+        let found = placesOf(source, part);
+        const final = part.plain.match(/[.,](['"»]*)$/);
+        if (!found.length && n === parts.length - 1 && !part.gluedRight && final) {
+          const at = final.index;
+          part.plain = part.plain.slice(0, at) + part.plain.slice(at + 1);
+          part.flags = part.flags.slice(0, at) + part.flags.slice(at + 1);
+          found = placesOf(source, part);
+          note = 'final';
+        }
+        if (!found.length) return { noReceipt: 'not in the text as quoted' };
+        places.push(found);
+      }
+      const chains = [];
+      for (const first of places[0]) {
+        const chain = [first];
+        for (const next of places.slice(1)) {
+          const end = chain[chain.length - 1][1];
+          const hit = next.find((x) => x[0] >= end);
+          if (!hit) break;
+          chain.push(hit);
+        }
+        if (chain.length === places.length) chains.push(chain);
+      }
+      if (!chains.length) return { noReceipt: 'the parts stand in another order' };
+      const span = (c) => c[c.length - 1][1] - c[0][0];
+      if (parts.length > 1) chains.sort((x, y) => span(x) - span(y));
+      const sameEmphasis = (chain) => chain.every(([a], n) => Array.from(parts[n].plain)
+        .every((c, i) => !LETTER.test(c) || parts[n].flags[i] === source.flags[a + i]));
+      // A quotation with emphasis from a document that has none is a
+      // difference too: this text would have shown it.
+      const right = chains.filter(sameEmphasis);
+      if (!right.length) return { noReceipt: 'other emphasis (italics or bold)' };
+      const pages = [];
+      for (const chain of right) {
+        const before = source.pages.filter((p) => p[0] <= chain[0][0]);
+        const at = before.length ? before[before.length - 1][1] : '';
+        if (at && !pages.includes(at) && pages.length < 6) pages.push(at);
+      }
+      const head = ['LP1', path, pages.join(','), note].join('|');
+      return { receipt: head + '|' + receiptCode([head, q.plain, q.flags].join('|')), places: right.length, note };
+    }
+
     // Checks quotations against the loaded text in one call: each quote is
     // matched as a literal phrase (emphasis markers, soft hyphens and
     // line breaks tolerated as in grep), but case-sensitively, since a changed
@@ -1497,7 +1662,9 @@
     // count too (a quoted document title, a "Beriktiget" note): `matches`
     // is the total, `inMetadata` the part found there. Returns only counts,
     // never text: {path, allFound, checked, quotes: [{n, chars, matches,
-    // inMetadata?, ignoringCase?}]}.
+    // inMetadata?, ignoringCase?, receipt?, noReceipt?}]}. A quotation given
+    // with its quotation marks, ellipses or insertions counts as found when
+    // its receipt says that all its parts are there.
     async function checkQuotes(path, quotes) {
       const entry = requireCached(path);
       if (!entry) return { error: 'not_found', detail: `${path} not loaded — call load() first` };
@@ -1518,6 +1685,12 @@
           const ri = new RegExp(pattern, 'gi');
           r.ignoringCase = count(entry.fullText, ri) + count(meta, ri);
         }
+        const proof = quoteReceipt(entry, path, q);
+        if (proof.receipt) {
+          r.receipt = proof.receipt;
+          if (proof.note) r.finalPunctuation = 'not in the source';
+          else if (!r.matches) { r.matches = proof.places; delete r.ignoringCase; }
+        } else r.noReceipt = proof.noReceipt;
         return r;
       });
       return { path, allFound: out.every((r) => r.matches > 0), checked: out.length, quotes: out };

@@ -50,7 +50,11 @@ How the skill relates to each part of section 2.2:
 - **kildesjekk** looks up one cited document per reference: not
   "massenedlasting".
 - **Quotations** in answers and kildesjekk worklists rest on sitatretten in
-  åndsverkloven.
+  åndsverkloven. Since kildesjekk 1.20.0 (2026-12-25) the worklist also shows the
+  source's words beside a quotation: only those that match it, or the nearest
+  passage of the same length when they differ. What an ellipsis leaves out, and the
+  words around the quotation, are not saved. A receipt from `checkQuotes` carries
+  no text.
 
 ## New Lovdata Pro (2026-11-11)
 

@@ -72,7 +72,7 @@ Throughout these instructions, **`{SKILL_DIR}`** means this skill's directory �
 ```bash
 for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/kildesjekk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/kildesjekk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
-This skill ships three: `scripts/word_manuscript.py`, which reads a Word manuscript (below); `scripts/worklist.py`, which fills in and validates the worklist (§2, §16; it needs `openpyxl`, which you will be installing anyway); and `scripts/new_editions.py`, used in §15.
+This skill ships three: `scripts/word_manuscript.py`, which reads a Word manuscript (below); `scripts/worklist.py`, which fills in and validates the worklist and compares the quotations (§2, §3, §16; it needs `openpyxl`, which you will be installing anyway); and `scripts/new_editions.py`, used in §15.
 
 **Browser tools.** The built-in browser's tool prefix differs by environment (`mcp__Claude_Browser__…` in local
 Cowork, `mcp__remote-devices__Claude_Browser__…` in cloud Cowork). They are often deferred: run one ToolSearch with
@@ -214,11 +214,12 @@ python {SKILL_DIR}/scripts/worklist.py add "Kildesjekk_<documentname>.xlsx" --fr
 
 ```bash
 python {SKILL_DIR}/scripts/worklist.py update "Kildesjekk_<documentname>.xlsx" 12a --checked yes --discrepancy no --source "Zotero ABCD1234, para. 41"
+python {SKILL_DIR}/scripts/worklist.py update "Kildesjekk_<documentname>.xlsx" 13 --checked yes --discrepancy no --source "E-14/15, para. 77" --text-file ~/.cache/…/judgment-EN.txt
 python {SKILL_DIR}/scripts/worklist.py update "Kildesjekk_<documentname>.xlsx" --from results.json
 python {SKILL_DIR}/scripts/worklist.py move-quote "Kildesjekk_<documentname>.xlsx" 38a 38b --text "«as a whole»"
 ```
 
-`update` writes the whole result of a check (`--checked`, `--discrepancy`, `--type`, `--severity`, `--description`, `--source`; what you leave out becomes empty), colours the row, saves, and validates the file. It cannot change the reference or the quoted text. For several results, or text with quotation marks in it, write a JSON file: `[{"key": "12a", "checked": "yes", "discrepancy": "no", "source": "…"}, {"keys": ["19b", "20"], …}]`. A result that breaks a rule is refused and its rows are left as they were; the others are saved. Read the `REFUSED` lines, correct those results and send them again. `move-quote` sets both rows back to checked = no.
+`update` writes the whole result of a check (`--checked`, `--discrepancy`, `--type`, `--severity`, `--description`, `--source`; what you leave out becomes empty), colours the row, saves, and validates the file. It cannot change the reference or the quoted text. For several results, or text with quotation marks in it, write a JSON file: `[{"key": "12a", "checked": "yes", "discrepancy": "no", "source": "…"}, {"keys": ["19b", "20"], …}]`. A result that breaks a rule is refused and its rows are left as they were; the others are saved. Read the `REFUSED` lines, correct those results and send them again. A row with a quotation also needs the source's words: "The script compares the quotation" (§3). `move-quote` sets both rows back to checked = no.
 
 This .xlsx file will serve as both your final output and your worklist. Include the following columns in the .xlsx file:
 
@@ -228,6 +229,8 @@ This .xlsx file will serve as both your final output and your worklist. Include 
 | checked | One of `yes`, `no`, `source unavailable` |
 | reference | The reference as it appears in the text |
 | quoted text | Verbatim quotation from the text, with the original quotation marks (`""` / `«»`) |
+| source's words | What the source has where the quotation stands (written by `update`) |
+| quotation check | How the quotation was compared, and the result (written by `update`) |
 | discrepancy | `yes` or `no` |
 | type of discrepancy | Short label (see "The 'type of discrepancy' column" below) |
 | severity | `high`, `medium`, or `low` |
@@ -255,7 +258,7 @@ python {SKILL_DIR}/scripts/worklist.py validate "Kildesjekk_<documentname>.xlsx"
 
 It reports every row that breaks an invariant, and prints the status counts and the severity breakdown. Fix what it reports before carrying on; if it cannot run (no `openpyxl`, no skill directory on disk), `pip install -c {SKILL_DIR}/scripts/requirements.txt openpyxl` (without `-c` if pip cannot install the pinned version) — and if that fails too, say so to the user and check the invariants by eye instead.
 
-Read what a clean report means and what it does not. It says the worklist is *well formed* — permitted values, no duplicate keys, colours matching the rows, Metadata adding up. It knows nothing about whether you actually opened the source or compared the quotation, and those are the rules that matter most (§3, and the "checked" column above). Never let a passing validator stand in for having done the check, and never resolve a violation by weakening a row — marking something "source unavailable" that you did read, or dropping a discrepancy you found — because that always satisfies the validator and always makes the worklist wrong.
+Read what a clean report means and what it does not. It says the worklist is *well formed* — permitted values, no duplicate keys, colours matching the rows, Metadata adding up. It knows nothing about whether you actually opened the source, or copied a passage faithfully, and those are the rules that matter most (§3, and the "checked" column above). Never let a passing validator stand in for having done the check, and never resolve a violation by weakening a row — marking something "source unavailable" that you did read, or dropping a discrepancy you found — because that always satisfies the validator and always makes the worklist wrong.
 
 | # | Invariant |
 |---|---|
@@ -268,6 +271,7 @@ Read what a clean report means and what it does not. It says the worklist is *we
 | 7 | If `checked = yes`: the "link/reference to the source you have consulted" column names the source you opened. A checked row without it cannot be audited by the user. |
 | 8 | If `checked = source unavailable`: `description` says which tools were tried (§2, "description" column). If an error shows without the source (a claim that this kind of document cannot support, an impossible date), the description opens with "Visible without the source:" and the error, and the final report lists the row; the discrepancy columns stay empty (invariant 3). |
 | 9 | `reference` is never empty, and neither `reference` nor `quoted text` holds a result (`yes`, `no`, a severity, a discrepancy label). If one does, restore it from the manuscript. |
+| 10 | If `checked = yes` and there is a quotation: `quotation check` says how it was compared, and with `discrepancy = no` it shows no unexplained difference. Rows from before kildesjekk 1.20.0 say "not recorded (earlier version)"; leave them, unless the user wants them compared. |
 
 Invariant 3 is the one most often broken, because "source unavailable" is a plausible-looking value for a column it does not belong in. Written out, a correct pair of rows looks like this:
 
@@ -386,6 +390,24 @@ Where there is a direct quotation, you must:
 			- the omission marked by the ellipsis does not change the sense of the passage.
 	- Check the emphasis too: italics or bold that the quotation lacks, adds or puts on other words is "Quotation not verbatim", normally of "medium severity". Emphasis the author added or removed and flagged ("emphasis added", "min uthevelse") is a convention like brackets; check that the flag matches the change. Read the manuscript's emphasis from its formatting: the character formatting in a DOCX or ODT, the markup in a source file, or the page image for a PDF. The skills that read HTML show the source's emphasis as `*…*` and `**…**`; text from a PDF or OCR shows none, so it cannot establish an emphasis discrepancy — say in the description that emphasis could not be compared.
 	- If relevant, you must also check whether the quotation supports the claim made in the text.
+
+### The script compares the quotation
+`update` compares each quotation with the source's words, and refuses "no discrepancy" when they differ or when it gets nothing to compare with. Give it one of these (in a JSON file: `text_file`, `found`, `receipt`, `by_eye`, `explained`; the first three can be lists), in this order of preference:
+
+| Option | When |
+|---|---|
+| `--text-file FILE` | The skill saved the text in the sandbox: the path it printed, or its output sent to a file (`… > e14-15.txt`). This holds for every skill that runs in `Bash`. For HUDOC, Storting and government documents, use the web text, which has the emphasis; a page of the PDF only for the pinpoint |
+| `--receipt "LP1\|…"` | /lovdata-pro: send the row's quotations to `checkQuotes`, exactly as they stand in the row, one call per document, and give the `receipt` of each. No receipt: `noReceipt` says why; find the passage with `grep` and give it with `--found`. An answer without either field comes from a lovdata-pro older than 1.6.0: use `--found` |
+| `--found "…"` | The text is only in a tool's answer (Zotero, eurlex, /norges-traktater, HUDOC in the browser): copy the passage, with at least three of the source's words around the quotation |
+| `--by-eye "why"` with `--found` | You read a page image: give the words you read there |
+| `--by-eye "why"` alone | The passage cannot be typed out (a formula, a figure). Never because it is quicker |
+
+	- **Copy what the tool's answer says, letter by letter, not what the manuscript says.** If you type the manuscript's word where the source has another, the error is hidden for good.
+	- **Text in the local shell** (/lovdata-api, /regjeringen, Bokhylla books): give a short provision with `--found`. For anything longer, save the text in the connected folder (`--out`, or `>`), in a subfolder `kildesjekk-kilder`, and bring over all of the step's files with one `device_stage_files`. Never fetch a source again just for this. Tell the user at the end that the subfolder can be deleted.
+	- **`REFUSED` with a difference** is normally a discrepancy: record it. Look at the source again first if the text may be at fault (OCR, a garbled PDF). `--explained "why"` accepts a difference that you have settled is none: an OCR error seen on the page image, or emphasis that the text says is added. It stays visible in the row.
+	- The script passes line ends, page breaks, footnote markers, straight or curly marks, and a final full stop or comma inside the closing mark. It prints where the words stand, how often, what it skipped at a page break and what a bracket replaced: read that line, and compare the place with the pinpoint.
+	- The rest is yours: whether an ellipsis or a bracket changes the sense, the severity, the pinpoint, and whether the source supports the claim.
+	- On a row with another discrepancy, give the source's words too when you have them; otherwise the row says "not compared".
 
 For all references without a direct quote, you must:
 	- Check whether the source supports the claim made in the text. In making this assessment you may use, for example, the following characterisations:
@@ -510,7 +532,7 @@ Report the books with a newer edition in the chat (edition cited → newest edit
 Verify that no row has checked = "no". For any that remain, attempt one final lookup using the appropriate tool from §§5–13. Do the same for rows marked "Not checked: needs /…" if the skill has been installed in the meantime. If the source still cannot be retrieved, set checked = "source unavailable" and explain in description which tools were tried.
 
 Check by hand the two things no script can see:
-	- That every non-blank quoted text was really compared verbatim against the source — not merely that the column is filled in.
+	- That the passages given with `--found` were copied from the source, and that every `--by-eye` and `--explained` has a good reason.
 	- That every "checked = yes" rests on a source you actually opened, never on a citation of it in another work (§3).
 
 Correct what you find, and report in the chat what was corrected. Then close the worklist:
@@ -521,4 +543,4 @@ python {SKILL_DIR}/scripts/worklist.py finish "Kildesjekk_<documentname>.xlsx"
 
 It first runs the validator with `--final`, which adds the rule that no row may be left at checked = "no". If that reports violations, nothing is written: work through them and run `finish` again until it is clean. If duplicate keys are reported, say so in the chat: they mean either that two rows describe the same reference, or that a batch of updates reached only one of them, and both need looking at before the file is handed over.
 
-When clean, it writes the statistics to the Metadata sheet and prints them. Give them in the chat as well: total references, checked = yes, source unavailable, and discrepancies by severity and by type.
+When clean, it writes the statistics to the Metadata sheet and prints them. Give them in the chat as well: total references, checked = yes, source unavailable, and discrepancies by severity and by type. Say also how the quotations were compared (by script in the source's text, with a copied passage, read from an image, by eye, not compared), and name the rows under "quotations to tell the user about", with the reason.

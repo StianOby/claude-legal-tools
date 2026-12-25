@@ -19,7 +19,7 @@ manuscript, or thesis (Norwegian or English text).
    per reference and columns for status, quoted text, discrepancy, severity, and
    description.
 3. Looks up each source in turn using the tools listed below.
-4. Checks quotations verbatim against the original source.
+4. Compares quotations with the original source by script, and shows the source's words beside the quotation. The worklist says how each one was compared.
 5. Flags discrepancies with severity (`high` / `medium` / `low`) and a short
    label (e.g. *Quotation not verbatim*, *Wrong page/section/paragraph*,
    *Claim not supported*).
@@ -41,6 +41,7 @@ kildesjekk/
 ├── references/
 │   └── step-05-….md to step-13-….md  # The instructions for §§5–13, read when a step has rows
 └── scripts/
+    ├── quote_check.py                # Compares a quotation with the source's words (used by worklist.py)
     ├── word_manuscript.py            # Reads a Word manuscript: text, notes, quotations
     ├── source_text.py                # Shared text rules, used by word_manuscript.py
     ├── worklist.py                   # Makes and fills in the .xlsx worklist, checks that it is well formed

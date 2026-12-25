@@ -127,6 +127,14 @@ async function main() {
   const pq = await lp.checkQuotes('NOU/forarbeid/nou-2023-1', ['Utvalget mener at spenningene bør løses lokalt.', 'spenningene Side 153 bør']);
   check('checkQuotes: a quotation across a page break, without the marker', pq.quotes[0].matches, 1);
   check('checkQuotes: with the marker typed, still found', pq.quotes[1].matches, 1);
+  // Receipts: the same cases as in tests/kildesjekk/test_quote_check.py.
+  const rc = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'kildesjekk', 'receipts.json'), 'utf8'));
+  lp.cache[rc.path] = { title: 'Oppdiktet dom', metadata: {}, toc: [], fullText: rc.document };
+  const rq = await lp.checkQuotes(rc.path, rc.quotes.map((x) => x.quote));
+  check('checkQuotes: receipts as kildesjekk reads them', rq.quotes.map((x) => x.receipt || null), rc.quotes.map((x) => x.receipt));
+  check('checkQuotes: no receipt says why', rq.quotes.every((x) => !!x.receipt !== !!x.noReceipt), true);
+  check('checkQuotes: a quotation with its marks and an ellipsis is found', [rq.quotes[4].matches, rq.quotes[1].matches], [1, 0]);
+  check('checkQuotes: a final full stop that the source lacks is told', [rq.quotes[7].matches, rq.quotes[7].finalPunctuation], [0, 'not in the source']);
   check('grep: a literal phrase across a page break', (await lp.grep('NOU/forarbeid/nou-2023-1', 'spenningene bør løses')).matches, 1);
   const pm = await lp.grep('NOU/forarbeid/nou-2023-1', '^Side \\d+$', 0, 10, true);
   check('grep regex: ^…$ match at every line (m flag)', pm.matches, 3);
