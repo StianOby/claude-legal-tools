@@ -85,33 +85,33 @@ For the skill to work you need:
 
 | Skill | Purpose |
 |---|---|
-| [`eurlex`](../eurlex/README.md) | Usage guide for the eurlex MCP (case numbers to CELEX, paragraph paging, consolidated versions) |
-| [`hudoc`](../hudoc/README.md) | ECtHR case law |
-| [`lovdata-api`](../lovdata-api/README.md) | Norwegian statutes and regulations |
-| [`lovdata-pro`](../lovdata-pro/README.md) | Norwegian case law, and a law's list of preparatory works and older preparatory works |
-| [`nbno`](../nbno/README.md) | Books at Nasjonalbiblioteket, Norwegian ones above all |
-| [`norges-traktater`](../norges-traktater/README.md) | Treaties to which Norway is a party |
-| [`regjeringen`](../regjeringen/README.md) | The government's documents (Prop., Meld. St., NOU, rundskriv) with printed pages, from regjeringen.no |
-| [`stortinget`](../stortinget/README.md) | Storting documents (Innst., Lovvedtak, Dok. 8, debates …) with printed pages, from stortinget.no |
-| [`untc`](../untc/README.md) | UN treaty database (UNTC/UNTS) |
+| [`eurlex`](../../../eurlex/skills/eurlex/README.md) | Usage guide for the eurlex MCP (case numbers to CELEX, paragraph paging, consolidated versions) |
+| [`hudoc`](../../../hudoc/skills/hudoc/README.md) | ECtHR case law |
+| [`lovdata-api`](../../../lovdata-api/skills/lovdata-api/README.md) | Norwegian statutes and regulations |
+| [`lovdata-pro`](../../../lovdata-pro/skills/lovdata-pro/README.md) | Norwegian case law, and a law's list of preparatory works and older preparatory works |
+| [`nbno`](../../../nbno/skills/nbno/README.md) | Books at Nasjonalbiblioteket, Norwegian ones above all |
+| [`norges-traktater`](../../../norges-traktater/skills/norges-traktater/README.md) | Treaties to which Norway is a party |
+| [`regjeringen`](../../../regjeringen/skills/regjeringen/README.md) | The government's documents (Prop., Meld. St., NOU, rundskriv) with printed pages, from regjeringen.no |
+| [`stortinget`](../../../stortinget/skills/stortinget/README.md) | Storting documents (Innst., Lovvedtak, Dok. 8, debates …) with printed pages, from stortinget.no |
+| [`untc`](../../../untc/skills/untc/README.md) | UN treaty database (UNTC/UNTS) |
 
 **Skills to install if your texts cite these sources**
 
 | Skill | Purpose |
 |---|---|
-| [`eea-lex`](../eea-lex/README.md) | What EUR-Lex lacks on the EEA side: an act's EEA status and EEA dates, Joint Committee Decisions not yet in the OJ, the current EEA annexes, Art. 103, and the Norwegian/Icelandic text of EU acts |
-| [`efta-court`](../efta-court/README.md) | EFTA Court decisions |
-| [`esa`](../esa/README.md) | Decisions and cases of the EFTA Surveillance Authority, and its database of how EEA acts are implemented |
-| [`ets`](../ets/README.md) | Council of Europe treaty database (CETS/ETS) |
-| [`eu-agreements-treaties`](../eu-agreements-treaties/README.md) | EU-side status of agreements concluded by or with the EU (signature, ratification, entry into force, declarations) from the Council of the EU Treaties Office database |
-| [`icj`](../icj/README.md) | ICJ and PCIJ case law |
-| [`icsid`](../icsid/README.md) | Awards and decisions in investment arbitrations at ICSID |
-| [`ilc`](../ilc/README.md) | The International Law Commission: articles with commentaries, reports, Yearbooks |
-| [`itlos`](../itlos/README.md) | ITLOS case law |
-| [`pca`](../pca/README.md) | Awards in cases at the Permanent Court of Arbitration, such as UNCLOS Annex VII and investor-state arbitrations |
-| [`stortinget-historisk`](../stortinget-historisk/README.md) | Storting documents before 1993–94, and scanned printed pages to 2005 |
-| [`un-doc`](../un-doc/README.md) | UN resolutions, general comments, and views of the human rights treaty bodies |
-| [`unriaa`](../unriaa/README.md) | Awards in the UN's Reports of International Arbitral Awards (RIAA) |
+| [`eea-lex`](../../../eea-lex/skills/eea-lex/README.md) | What EUR-Lex lacks on the EEA side: an act's EEA status and EEA dates, Joint Committee Decisions not yet in the OJ, the current EEA annexes, Art. 103, and the Norwegian/Icelandic text of EU acts |
+| [`efta-court`](../../../efta-court/skills/efta-court/README.md) | EFTA Court decisions |
+| [`esa`](../../../esa/skills/esa/README.md) | Decisions and cases of the EFTA Surveillance Authority, and its database of how EEA acts are implemented |
+| [`ets`](../../../ets/skills/ets/README.md) | Council of Europe treaty database (CETS/ETS) |
+| [`eu-agreements-treaties`](../../../eu-agreements-treaties/skills/eu-agreements-treaties/README.md) | EU-side status of agreements concluded by or with the EU (signature, ratification, entry into force, declarations) from the Council of the EU Treaties Office database |
+| [`icj`](../../../icj/skills/icj/README.md) | ICJ and PCIJ case law |
+| [`icsid`](../../../icsid/skills/icsid/README.md) | Awards and decisions in investment arbitrations at ICSID |
+| [`ilc`](../../../ilc/skills/ilc/README.md) | The International Law Commission: articles with commentaries, reports, Yearbooks |
+| [`itlos`](../../../itlos/skills/itlos/README.md) | ITLOS case law |
+| [`pca`](../../../pca/skills/pca/README.md) | Awards in cases at the Permanent Court of Arbitration, such as UNCLOS Annex VII and investor-state arbitrations |
+| [`stortinget-historisk`](../../../stortinget-historisk/skills/stortinget-historisk/README.md) | Storting documents before 1993–94, and scanned printed pages to 2005 |
+| [`un-doc`](../../../un-doc/skills/un-doc/README.md) | UN resolutions, general comments, and views of the human rights treaty bodies |
+| [`unriaa`](../../../unriaa/skills/unriaa/README.md) | Awards in the UN's Reports of International Arbitral Awards (RIAA) |
 
 All skills are available in this repository (see below). You do not need all of
 them: kildesjekk reads the text first, and then names only the missing skills that
@@ -120,7 +120,7 @@ without them. Those references are then marked "source unavailable", and can be
 checked later with the same worklist.
 
 **Optional, not required:** niche skills such as
-[`nem-vedtak`](../nem-vedtak/README.md) (NEM's research-ethics decisions).
+[`nem-vedtak`](../../../nem-vedtak/skills/nem-vedtak/README.md) (NEM's research-ethics decisions).
 Kildesjekk does not use them by itself. If the text cites such a source, the
 end-of-run report says which skill could check those references, and it is
 used only if you ask.

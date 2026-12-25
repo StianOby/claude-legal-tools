@@ -198,13 +198,43 @@ with tempfile.TemporaryDirectory() as tmp:
     two = p(t("En"), fn(3), props=sect) + p(t("To"), fn(4)) + sect
     docx(path, two, settings='<w:footnotePr><w:numRestart w:val="eachSect"/></w:footnotePr>')
     ms = manuscript.Manuscript(path)
-    check("the repeated number is told apart", list(ms.notes), ["fn 1", "fn 1 (2)"])
-    check("and reported", any("restarts" in w for w in ms.warnings), True)
+    check("the repeated number is told apart", list(ms.notes), ["fn 1.1", "fn 2.1"])
+    check("and reported", any("begin again" in w for w in ms.warnings), True)
+    ref = p(t("Se note "), field(" NOTEREF n2 \\h ", "1"), t(" og "), field(" NOTEREF n2 \\f \\h ", "\u2077"))
+    docx(path, p(t("En"), fn(3), props=sect) + p(t("Kapittel"), style="Overskrift1") + p(t("To"), fn(4), marks="n2") + ref + sect,
+         settings='<w:footnotePr><w:numRestart w:val="eachSect"/></w:footnotePr>')
+    ms = manuscript.Manuscript(path)
+    check("a right reference to a restarted number, and a stale raised one", ms.annotations(ms.blocks[3]),
+          ['cross-reference: "1" -> note 2.1', 'cross-reference: "\u2077" -> note 2.1  (DIFFERS: the printed number does not match the target\'s)'])
+    check("the part is named by its heading", any("Kapittel" in w for w in ms.warnings), True)
+
+    print("audit of 25 December 2026")
+    q = lambda s: [s[a:b] for a, b, c in manuscript.quoted_spans(s) if c]
+    check("single, Swedish and reversed marks",
+          [q("the \u2018good faith\u2019 rule"), q("\u2018the State\u2019s duty\u2019 is"), q("\u201dgod tro\u201d er"), q("\xbbgod tro\xab er"),
+           q("\u201ca \u2018b\u2019 c\u201d"), q("\u2018a \u201cb\u201d c\u2019"), q("the State\u2019s duty and the States\u2019 duty")],
+          [["\u2018good faith\u2019"], ["\u2018the State\u2019s duty\u2019"], ["\u201dgod tro\u201d"], ["\xbbgod tro\xab"],
+           ["\u201ca \u2018b\u2019 c\u201d"], ["\u2018a \u201cb\u201d c\u2019"], []])
+    gone = "<w:rPr><w:del/></w:rPr>"
+    dele = "<w:del><w:r><w:delText>Slettet</w:delText></w:r></w:del>"
+    docx(path, p(t("Innledning"), style="Overskrift1") + p(dele, style="Overskrift1", props=gone)
+         + p(t("Dr\xf8ftelse Artikkel 31"), style="Overskrift1", marks="dr")
+         + p(t("Se kapittel "), field(" REF dr \\r \\h ", "2"), t(" om "), field(" REF dr \\h ", "Dr\xf8ftelse Artikkel 31"))
+         + p(t("Et \xabsitat over "), props=gone) + p(t("skillet\xbb her."))
+         + '<w:bookmarkStart w:id="77" w:name="mellom"/>' + p(t("Slutt"), style="Overskrift1") + '<w:bookmarkEnd w:id="77"/>'
+         + p(t("Se "), field(" REF mellom \\r \\h ", "3")))
+    ms = manuscript.Manuscript(path)
+    check("a deleted heading takes no number", [b.line() for b in ms.blocks if b.heading],
+          ["# 1. Innledning", "# 2. Dr\xf8ftelse Artikkel 31", "# 3. Slutt"])
+    check("cross-references: number, heading text, bookmark between paragraphs",
+          [a for b in ms.blocks for a in ms.annotations(b) if "DIFFERS" in a or "MISSING" in a], [])
+    check("a quotation across a deleted paragraph mark", [x[3] for x in ms.quotes()], ["\xabsitat over skillet\xbb"])
+    docx(path, two, settings='<w:footnotePr><w:numRestart w:val="eachSect"/></w:footnotePr>')
 
     print("the CLI")
     out = Path(tmp) / "out.md"
     check("text -o", manuscript.main(["text", str(path), "-o", str(out)]), 0)
-    check("writes the file", out.read_text(encoding="utf-8").startswith("En[fn 1]"), True)
+    check("writes the file", out.read_text(encoding="utf-8").startswith("En[fn 1.1]"), True)
     check("quotes", manuscript.main(["quotes", str(path)]), 0)
     out.write_text("not a docx", encoding="utf-8")
     check("a file that is not a .docx", manuscript.main(["text", str(out)]), 2)

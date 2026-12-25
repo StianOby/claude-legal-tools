@@ -2,11 +2,12 @@
 """word_manuscript.py - read a Word manuscript (.docx) for a source check.
 
     python word_manuscript.py text   MANUSCRIPT.docx -o manuscript.md
-    python word_manuscript.py quotes MANUSCRIPT.docx
+    python word_manuscript.py quotes MANUSCRIPT.docx [-o quotes.txt]
 
 `text` writes the manuscript as plain text: headings and lists with the
 numbers Word draws, italics and bold as *...* and **...**, note markers as
-[fn N] with the printed number, and each note right below the paragraph that
+[fn N] with the printed number ([fn 2.4]: note 4 of the second part, when the
+numbers begin again in each part), and each note right below the paragraph that
 carries its marker. Paragraphs set off from the text (block quotations) start
 with "> ". Two kinds of hidden field are written out on lines of their own:
 
@@ -21,7 +22,9 @@ references: that takes reading. Standard library only.
 """
 
 import argparse
+import copy
 import json
+import os
 import re
 import sys
 import zipfile
@@ -36,6 +39,8 @@ if hasattr(sys.stdout, "reconfigure"):
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 STRICT = b"http://purl.oclc.org/ooxml/wordprocessingml/main"
 MC = "{http://schemas.openxmlformats.org/markup-compatibility/2006}"
+MATH = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
+SUPERSCRIPTS = str.maketrans("\u2070\xb9\xb2\xb3\u2074\u2075\u2076\u2077\u2078\u2079", "0123456789", "^")
 
 # Content the reader does not see: deletions, the old place of moved text, and
 # the fallback copy of a drawing.
@@ -177,7 +182,7 @@ class Block:
         self.quote = False       # set off from the text
         self.notes = []          # labels of the notes whose markers it carries
         self.zotero = []
-        self.xrefs = []          # (shown text, bookmark name, is it to a note)
+        self.xrefs = []          # (shown text, bookmark name, is it to a note, does it show a number)
 
     def line(self):
         lead = "#" * self.heading + " " if self.heading else "> " if self.quote else ""
@@ -248,6 +253,10 @@ class Manuscript:
         self.notes = {}            # label ("fn 12") -> Note, in order of appearance
         self.raw_notes = {}
         self.note_rules = {}
+        self.printed = {}          # label -> the number as printed
+        self.parts = {}            # Word section -> its place among those with notes
+        self.last_heading = ""
+        self.pending = []          # bookmarks between two paragraphs
         self.sections = list(doc.iter(W + "sectPr"))
         self.section = 0
         self.count = {}
@@ -261,6 +270,14 @@ class Manuscript:
 
         self.blocks = self.story(doc.find(W + "body"))
 
+        for tag, what in ((W + "altChunk", "text inserted from another file"), (W + "subDoc", "a subdocument")):
+            if next(doc.iter(tag), None) is not None:
+                self.warnings.append("the manuscript has %s, which is NOT included here: ask the user for a file "
+                                     "where it is part of the text" % what)
+        if next(doc.iter(MATH + "oMath"), None) is not None:
+            self.warnings.append("the manuscript has equations: only their characters are given here")
+        if any(val(b, "name", "").startswith("ZOTERO_BREF") for b in doc.iter(W + "bookmarkStart")):
+            self.warnings.append("the Zotero citations are stored as bookmarks, so their keys cannot be read from the file")
         if any(next(r.iter(W + t), None) is not None for r in (doc, notes["fn"], notes["en"]) if r is not None
                for t in ("ins", "del", "moveTo", "moveFrom")):
             self.warnings.append("the manuscript has tracked changes; the text is read as if all were accepted")
@@ -301,6 +318,16 @@ class Manuscript:
             self.count[kind] = (self.section, n)
             fmt = self.note_rule(kind, "numFmt") or ("decimal" if kind == "fn" else "lowerRoman")
             shown = number(n, fmt)
+            if restart == "eachSect" and len(self.sections) > 1:
+                # The number alone does not say which note: "2.4" is note 4 of
+                # the second part that has notes.
+                if self.section not in self.parts:
+                    self.parts[self.section] = len(self.parts) + 1
+                    self.warn("the note numbers begin again in each part: [%s %d.%s] is note %s of part %d, which begins "
+                              "in or after the heading \"%s\". The printed number is the last one"
+                              % (kind, len(self.parts), shown, shown, len(self.parts), self.last_heading or "(none)"))
+                printed, shown = shown, "%d.%s" % (self.parts[self.section], shown)
+                self.printed["%s %s" % (kind, shown)] = printed
             if restart == "eachPage":
                 self.warn("the notes restart on every page, which a .docx file does not record: "
                           "the numbers here run on. Take the printed ones from a PDF")
@@ -311,7 +338,8 @@ class Manuscript:
                 k += 1
             label = "%s (%d)" % (label, k)
             if not custom:
-                self.warn('note numbers repeat (numbering restarts); the second note 1 is "1 (2)" and so on')
+                self.warn('note numbers repeat; the second note 1 is "1 (2)" and so on')
+            self.printed[label] = shown
         self.notes[label] = None                    # keep the order of appearance
         self.notes[label] = Note(self.story(node))
         return label
@@ -324,19 +352,41 @@ class Manuscript:
 
     def story(self, container):
         """The blocks of a body, note, cell or text box."""
-        blocks, fields = [], []
+        blocks, fields, held = [], [], []
         for el in self.children(container):
             if el.tag == W + "p":
+                # A paragraph mark deleted with tracked changes: what is left
+                # of the paragraph belongs to the next one, and an empty rest
+                # takes no number.
+                ppr = el.find(W + "pPr")
+                mark = None if ppr is None else ppr.find(W + "rPr")
+                if mark is not None and (mark.find(W + "del") is not None or mark.find(W + "moveFrom") is not None):
+                    if has_content(el):
+                        held += [c for c in el if c.tag != W + "pPr"]
+                    continue
+                if held:
+                    el = copy.copy(el)
+                    el[:] = [c for c in el if c.tag == W + "pPr"] + held + [c for c in el if c.tag != W + "pPr"]
+                    held = []
                 blocks.extend(self.paragraph(el, fields))
             elif el.tag == W + "tbl":
                 blocks.extend(self.table(el))
+        if held:
+            last = ET.Element(W + "p")
+            last.extend(held)
+            blocks.extend(self.paragraph(last, fields))
         return blocks
 
     def children(self, container):
         for el in container:
             if el.tag in HIDDEN:
                 continue
-            if el.tag in (W + "p", W + "tbl", W + "tr", W + "tc"):
+            if el.tag == W + "bookmarkStart":
+                self.open_bookmarks[val(el, "id")] = val(el, "name")
+                self.pending.append(val(el, "name"))
+            elif el.tag == W + "bookmarkEnd":
+                self.open_bookmarks.pop(val(el, "id"), None)
+            elif el.tag in (W + "p", W + "tbl", W + "tr", W + "tc"):
                 yield el
             elif el.tag not in (W + "sectPr", W + "tblPr", W + "trPr", W + "tcPr"):
                 yield from self.children(el)         # w:sdt, w:ins, w:customXml ...
@@ -385,11 +435,14 @@ class Manuscript:
         block.quote = not block.heading and (any(QUOTE_STYLE.search(n) for n in names)
                                              or (not block.label and left >= 400 and hanging == 0))
 
-        out, boxes, marks = [], [], []
+        out, boxes, marks = [], [], self.pending
+        self.pending = []
         self.inline(p, block, fields, out, boxes, marks)
         text = "".join(out).translate(st.SPACES)
         text = st.plain(text) if block.heading else st.finish(text)
         block.text = re.sub(r"[ \t]+", " ", text).strip()
+        if block.heading and block.text:
+            self.last_heading = (block.label + " " + st.plain(block.text)).strip()
         for name in marks:
             self.bookmarks.setdefault(name, (block.label, st.fold(block.text)[:80]))
         if ppr is not None and ppr.find(W + "sectPr") is not None:
@@ -428,6 +481,8 @@ class Manuscript:
                 field = {"instr": val(el, "instr", ""), "result": True, "at": len(out)}
                 self.inline(el, block, fields, out, boxes, marks)
                 self.field_done(field, block, out)
+            elif tag == MATH + "t":
+                out.append(el.text or "")
             else:                                    # hyperlink, ins, smartTag, sdt ...
                 self.inline(el, block, fields, out, boxes, marks)
 
@@ -439,7 +494,8 @@ class Manuscript:
         m = re.match(r"(REF|NOTEREF|PAGEREF)\s+(\S+)", instr)
         if m and m.group(1) != "PAGEREF":
             shown = st.plain("".join(out[field["at"]:])).translate(st.SPACES).strip()
-            block.xrefs.append((shown, m.group(2), m.group(1) == "NOTEREF"))
+            numbered = m.group(1) == "NOTEREF" or bool(re.search(r"\\[rnw]\b", instr))
+            block.xrefs.append((shown, m.group(2), m.group(1) == "NOTEREF", numbered))
 
     def run(self, r, block, fields, out, boxes):
         italic, bold, sup, hidden = self.emphasis(r.find(W + "rPr"))
@@ -503,7 +559,7 @@ class Manuscript:
                     block.notes.append(label)
                     out.append("[%s]" % label)
                     for name in self.open_bookmarks.values():
-                        self.note_marks[name] = label.split(" ", 1)[1]
+                        self.note_marks[name] = label
             elif tag == W + "txbxContent":
                 flush()
                 boxes.extend(self.story(el))
@@ -531,14 +587,16 @@ class Manuscript:
 
     def annotations(self, block):
         lines = ["zotero: " + z for z in block.zotero]
-        for shown, name, to_note in block.xrefs:
+        for shown, name, to_note, numbered in block.xrefs:
             label, text = (self.note_marks.get(name), "") if to_note else self.bookmarks.get(name, (None, ""))
             if label is None:
                 lines.append('cross-reference: "%s" -> TARGET MISSING in the file' % shown)
                 continue
-            target = "note %s" % label if to_note else (label + " " + text).strip()
-            bare = label.strip(" .()")
-            stale = bare and re.search(r"\d", shown) and shown.strip(" .()") != bare
+            target = "note %s" % label.split(" ", 1)[1] if to_note else (label + " " + text).strip()
+            bare = (self.printed.get(label, label) if to_note else label).strip(" .()")
+            shows = shown.translate(SUPERSCRIPTS).strip(" .()")
+            # A reference that shows the heading's words has no number to compare
+            stale = numbered and bare and re.search(r"\d", shows) and shows != bare
             lines.append('cross-reference: "%s" -> %s%s' % (
                 shown, target, "  (DIFFERS: the printed number does not match the target's)" if stale else ""))
         return lines
@@ -573,9 +631,7 @@ class Manuscript:
         found = []
         previous = None
         for section, where, block in self.walk():
-            if block.heading:
-                pass
-            elif block.quote and block.text:
+            if block.quote and block.text:
                 label = block.notes[0] if block.notes else None
                 relation = "directly after" if label and block.text.rstrip().endswith("[%s]" % block.notes[-1]) \
                     else "inside" if label else "none in it; the note before it is %s" % (previous or "-")
@@ -594,6 +650,23 @@ class Manuscript:
 
 
 PAIRS = {"\xab": "\xbb", "“": "”", "„": "“”"}
+OPENS = re.compile(r"(?:^|[\s(\[\u2013\u2014/*])$")   # what stands before an opening mark
+
+
+def closing(text, i):
+    """Where a passage opened by one of the marks that also close others
+    ends: 'x' in English single marks, ”x” and »x« (or »x»). -1: it is no
+    opening mark, or never closed."""
+    c = text[i]
+    if not OPENS.search(text[max(i - 1, 0):i]) or text[i + 1:i + 2].strip() == "":
+        return -1
+    if c == "\u2018":      # the first ’ that is no apostrophe ("the State’s")
+        m = re.compile("\u2019(?![^\\W\\d_])").search(text, i + 1)
+        return m.end() if m else -1
+    if c == "\u201d":
+        return text.find(c, i + 1) + 1 or -1
+    ends = [x for x in (text.find("\xab", i + 1), text.find("\xbb", i + 1)) if x > 0]
+    return min(ends) + 1 if ends else -1
 
 
 def quoted_spans(text):
@@ -606,6 +679,12 @@ def quoted_spans(text):
             spans.append((i, end + 1 if end > 0 else len(text), end > 0))
             i = end + 1 if end > 0 else len(text)
             continue
+        if c in "\u2018\u201d\xbb":
+            end = closing(text, i)
+            if end > 0:
+                spans.append((i, end, True))
+                i = end
+                continue
         if c in PAIRS:
             depth, j = 1, i + 1
             while j < len(text) and depth:
@@ -619,6 +698,19 @@ def quoted_spans(text):
             continue
         i += 1
     return spans
+
+
+def has_content(p):
+    """Whether a paragraph shows anything once the tracked deletions are gone."""
+    def shown(node):
+        for el in node:
+            if el.tag in HIDDEN or el.tag == W + "pPr":
+                continue
+            if el.tag in (W + "t", W + "sym", W + "fldChar", W + "footnoteReference", W + "endnoteReference",
+                          W + "drawing", MATH + "t") or shown(el):
+                return True
+        return False
+    return shown(p)
 
 
 def summary(ms):
@@ -641,6 +733,7 @@ def main(argv=None):
     t.add_argument("-o", "--out", help="write the text here and print only a summary")
     q = sub.add_parser("quotes", help="every quoted passage, with its section and the note that follows")
     q.add_argument("path")
+    q.add_argument("-o", "--out", help="write the list here and print only a summary")
     args = parser.parse_args(argv)
     try:
         ms = Manuscript(args.path)
@@ -648,10 +741,16 @@ def main(argv=None):
         print(e, file=sys.stderr)
         return 2
     if args.command == "quotes":
+        lines = []
         for section, where, _, text, label, relation in ms.quotes():
             place = "sec. %s" % section if where == "text" else where
             note = ("%s, %s" % (label, relation) if label else relation) if where == "text" else "in the note itself"
-            print("%s | %s | %s" % (place, note, text.replace("\n", " / ")))
+            lines.append("%s | %s | %s" % (place, note, text.replace("\n", " / ")))
+        if args.out:
+            Path(args.out).write_text("\n".join(lines) + "\n", encoding="utf-8")
+            print("wrote %s: %d passages" % (args.out, len(lines)))
+        else:
+            print("\n".join(lines))
         for w in ms.warnings:
             print("NOTE: " + w)
         return 0
@@ -666,4 +765,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except BrokenPipeError:              # "| head"
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(0)
