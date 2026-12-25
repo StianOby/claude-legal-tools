@@ -57,7 +57,7 @@ og stopp.
 2. Hvis `request_access` finnes og et verktøy sier at siden ikke er godkjent ennå:
    `request_access {url: "https://lovdata.no/register/traktater", scope: "site"}` og prøv igjen.
 3. Last inn hjelperen. Kjør `python3 {SKILL_DIR}/scripts/browser/paste.py {SKILL_DIR}/scripts/browser/norges_traktater.js`
-   i Bash. Den skriver en kopi uten kommentarer og innrykk (ca. 21 000 tegn i stedet for 30 000) og skriver ut
+   i Bash. Den skriver en kopi uten kommentarer og innrykk (ca. 26 000 tegn i stedet for 37 000) og skriver ut
    stien. Les den filen og send **hele** innholdet via `javascript_tool` (`action: "javascript_exec"`). Kort aldri
    ned hjelperen. Virker ikke `paste.py`, lim inn `norges_traktater.js` direkte. Idempotent — trygt å lime inn
    flere ganger; en eldre versjon i fanen byttes ut. `__nt.VERSION` er plugin-versjonen ved siste endring i
@@ -91,7 +91,8 @@ Grensen på ca. 45 000 tegn per `javascript_tool`-svar styrer formen på svarene
 
 - **`text` og `article` kommer i biter.** Svaret har `total` (tegn i hele teksten), `offset` og `next`
   (`null` når du har alt). Kall på nytt med `{offset: <next>}` til `next` er `null`, og sett bitene sammen i
-  rekkefølge. Korte artikler går i én bit. Ikke sitér fra en bit som slutter midt i et ledd uten å ha hentet neste.
+  rekkefølge. Korte artikler går i én bit. **`warning` og `amended`** i svaret betyr at registeret
+  har noe under «Endret/tillegg»: les «Er teksten gjeldende?» før du siterer. Ikke sitér fra en bit som slutter midt i et ledd uten å ha hentet neste.
 - **`search` og `meta` med mange ID-er** kan gi `{error: 'result_too_large'}`; kall da med færre treff eller ID-er
   (sidene ligger i fanens cache, så nytt kall går raskt). Med `full: true` hentes ett dokument per treff.
 - **Feil** kommer som `{error: 'invalid' | 'http_<n>' | 'network' | 'wrong_origin', detail}`; `detail` er en norsk
@@ -131,6 +132,20 @@ Ratifikasjons- og partsforhold endrer seg, og traktattekster oversettes og
 endres ved tilleggsprotokoller. **Aldri sitér eller parafraser traktattekst,
 og aldri rapporter dato eller status, uten å hente det via hjelperen.** All
 informasjon skal komme fra det live-hentede registeret — ikke fra treningsdata.
+
+---
+
+## Er teksten gjeldende?
+
+Lovdata har ofte traktaten slik den ble **undertegnet**. Senere endringer er egne traktater i registeret, og feltet
+`Endret/tillegg` i metadata lister dem. FN-pakten er 1945-teksten (artikkel 23 har «elleve medlemmer», artikkel 27
+«syv stemmer»; endringene trådte i kraft i 1965), og EØS-avtalens hoveddel er 1992-teksten (artikkel 126 nevner Sverige og
+Østerrike blant EFTA-statene). `text` og `article` gir derfor `amended` (feltet) og `warning` når feltet finnes.
+
+- Se på dokumentene i `amended`: feltet tar også med tilleggsprotokoller som ikke endrer teksten.
+- Skal brukeren ha gjeldende tekst: `eea-lex` for EØS-avtalen, `untc` for FN-deponerte traktater, ellers
+  endringsprotokollen selv. Siterer du likevel herfra, si at det er teksten fra undertegningen.
+- Et tomt felt er ingen garanti for at teksten er uendret.
 
 ---
 
@@ -210,7 +225,7 @@ Søket matcher Lovdatas **norske tittelfelter** — både `Tittel (norsk)` og
 `Korttittel (norsk)`. Engelske ord gir aldri treff. En forkortelse virker
 nøyaktig når Lovdata har lagt den inn i ett av de to feltene, og ikke
 ellers — og det går ikke an å gjette: `ECMWF` treffer fordi `1973-10-11-21`
-har `Korttittel (norsk): ECMWF`, mens `COTIF` ikke treffer noe.
+har `Korttittel (norsk): ECMWF`.
 
 Praktisk rekkefølge: prøv forkortelsen først (ett kall), og gå over til det
 norske faguttrykket hvis den gir null treff.
@@ -219,8 +234,7 @@ norske faguttrykket hvis den gir null treff.
 |-----------|--------------|---------------|
 | Haag-konvensjonen om foreldremyndighet (1996) | `"Haag 1996 barn"` | `"foreldremyndighet"` |
 | ILO-konvensjoner generelt | `"ILO"` alene | `"ILO nr. 87"` e.l., eller faglig term |
-| Overenskomsten om int. jernbanetransporter (COTIF) | `"COTIF"` | `"jernbanetransporter"` |
-| EMK | `"ECHR"`, `"human rights"` | `"menneskerettighetskonvensjonen"` |
+| EMK | `"ECHR"`, `"human rights"`, `"menneskerettighetskonvensjonen"` | `"EMK"` |
 | Flyktningkonvensjonen | `"refugee"`, `"1951 Refugee"` | `"flyktning"` |
 | Pan-Euro-Med-konvensjonen om opprinnelsesregler | `"Pan-Euro-Med"` | `"preferanseopprinnelsesregler"` |
 | Energichartertraktaten | `"energichartertraktaten"` | `"energichartertraktat"` |
@@ -274,7 +288,7 @@ i Lovdatas rekkefølge.
 
 Gi en liste for mange traktater på én gang: `await __nt.meta(["1948-12-09-1",
 "1951-07-28-1"])`. Duplikater droppes, og URL-er og fulle DokID-er går også. Et
-oppslag som feiler stopper ikke resten: raden får en `error`-nøkkel.
+oppslag som feiler (også en ID som ikke lar seg lese) stopper ikke resten: raden får en `error`-nøkkel.
 
 Skal du bygge et register over mange traktater, er `search(…, {full: true})`
 pluss `meta([…])` hele verktøykassen — ikke skriv en egen løkke over `meta`.

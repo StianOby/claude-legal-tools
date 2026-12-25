@@ -151,6 +151,25 @@ async function runCase(c) {
   const short = await nt.text('1948-12-09-1');
   check('short text is one chunk', short.next, null);
 
+  console.log('Amended treaties, article bounds, dotted numbers');
+  const c46 = await nt.article('1951-07-28-1', '46');
+  check('last article stops before the annex', [/VEDLEGG/.test(c46.body), /Underskrifter/.test(c46.body)], [false, true]);
+  check('next chapter heading left out', /Del IX/.test((await nt.article('1992-05-02-1', '117')).body), false);
+  check('Endret/tillegg gives a warning', [!!c46.amended, !!c46.warning, !!(await nt.text('1992-05-02-1')).warning], [true, true, true]);
+  check('no warning without the field', 'warning' in (await nt.article('1948-12-09-1', 'II')), false);
+  const para = await nt.article('1951-07-28-1', '1.1');
+  check('"1.1" falls back to article 1 with a note', [/^Artikkel 1\b/.test(para.body), /nr\. 1/.test(para.note)], [true, true]);
+  const artDiv = (key, head, t) => `<a name="ARTIKKEL_${key}"></a><div data-id="ARTIKKEL_${key}" class="paragraf"><h3 class="x"><span><span>${head}</span></span></h3><p>${t} som er lang nok til å telle som tekst.</p></div>`;
+  const realFetch = nt._deps.fetch;
+  nt._deps.fetch = async () => ({ ok: true, status: 200, text: async () => '<div id="documentBody"><div>'
+    + artDiv('1', 'Artikkel 1.', 'Hoveddel') + artDiv('1_1', 'Artikkel 1.', 'Protokoll') + artDiv('2_1', 'Artikkel 2.1 Virkeområde', 'Kapittel') + '</div><ul class="pager"></ul>' });
+  nt.cache.clear();
+  check('"2.1" as the article is numbered', /^Artikkel 2\.1/.test((await nt.article('2099-01-01-1', '2.1')).body), true);
+  check('"1.1" is not a second article 1', /Hoveddel/.test((await nt.article('2099-01-01-1', '1.1')).body), true);
+  check('"1_1" still is', /Protokoll/.test((await nt.article('2099-01-01-1', '1_1')).body), true);
+  nt._deps.fetch = realFetch;
+  nt.cache.clear();
+
   console.log('Errors are returned, not thrown');
   status = { all: 405 };
   nt.cache.clear();
