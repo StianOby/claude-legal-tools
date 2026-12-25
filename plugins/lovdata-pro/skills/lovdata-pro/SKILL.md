@@ -302,7 +302,8 @@ avgjørelser og uttalelser er `title` ofte bare id-en.
 - **Flere treff:** `search(…, { offset: nextOffset })` (samme `sort` og
   `bases`); `nextOffset` mangler på siste side.
 - **Pro søker på deler av sammensatte ord:** `tomtefeste` gir de samme 2117
-  treffene i Høyesterett som `feste`, også saker uten ordet. `totalHits` er
+  treffene i Høyesterett som `feste`, også saker uten ordet. Anførselstegn
+  hjelper ikke (`'"tomtefeste"'` ga også 2117 med `search`). `totalHits` er
   derfor ikke antall saker om emnet, og et treff er ikke bevis for at ordet
   står der. Velg ut fra `subject` og titlene; er de uklare for et treff du vil
   nevne, sjekk med `load()` og `grep`. Prøv også en mer særpreget form
