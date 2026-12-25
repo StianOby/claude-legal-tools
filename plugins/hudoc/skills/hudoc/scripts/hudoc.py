@@ -423,7 +423,9 @@ def reference_query(ref: str) -> tuple[str, int, Optional[str], list[str]]:
     if len(parts) > 1 and re.search(r"(?<![\w'’])\w(?![\w'’])", head):
         # Initials ("E.H. v. Norway"): a one-letter word matches inside
         # every title, but a phrase is matched as written.
-        clause = 'docname:"' + re.sub(r'["\\]', "", head).strip() + ' v."'
+        # Both languages: some judgments are only in French (A.S. v. France).
+        form = re.sub(r'["\\]', "", head).strip()
+        clause = f'(docname:"{form} v." OR docname:"{form} c.")'
     else:
         tokens = [t for t in re.findall(r"[\w'-]+", head) if len(t) > 1]
         if not tokens:
@@ -468,8 +470,9 @@ def _name_words(s: str) -> list[str]:
 
 def title_side(docname: str) -> str:
     """The applicant's side of a title: "CASE OF KURT v. TURKEY" -> "KURT"."""
-    head = _VERSUS_RE.split(docname, maxsplit=1)[0]
-    return re.sub(r"^\s*(?:case of|affaire)\s+", "", head, flags=re.IGNORECASE)
+    # "CASE OF" goes first: in "CASE OF V. v. THE UNITED KINGDOM" the
+    # applicant's own initial looks like the "v." between the parties.
+    return _VERSUS_RE.split(re.sub(r"^\s*(?:case of|affaire)\s+", "", docname, flags=re.IGNORECASE), maxsplit=1)[0]
 
 
 def name_level(row: dict, name: list[str]) -> int:
@@ -1025,7 +1028,7 @@ _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "me
 _SUP, _SUP_END = chr(6), chr(7)
 # Version of html_to_text's output, kept in judgment.format beside a text
 # made from HTML; a different (or missing) one is rebuilt by fetch_text.
-TEXT_FORMAT = "2"
+TEXT_FORMAT = "3"  # 3: a table row on one line
 _CSS_RULE = re.compile(r"\.([A-Za-z0-9_-]+)\s*\{([^}]*)\}", re.A)
 
 
@@ -1177,6 +1180,24 @@ def html_to_text(html: str, looks: Optional[list] = None) -> str:
     look = PLAIN                # of the <p> we are in
     stack: list[tuple] = [("", False, False, False)]  # open elements: (tag, italic, bold, sup)
 
+    rows: list[list] = []       # open <tr>s: [where each cell begins and ends, the open cell]
+
+    def target() -> list[str]:
+        return notes.setdefault(note, []) if note else blocks
+
+    def end_row(cells: list[tuple[int, int]]) -> None:
+        """One line per table row, cells divided by " | ", empty ones kept. Not
+        for a table that only lays the page out: long cells stay as they are."""
+        got = target()
+        texts = [" ".join(got[a:b]).replace("\n", " ") for a, b in cells]
+        if (len(cells) < 2 or not any(texts) or any(b - a > 6 or len(t) > 1500 or " | " in t for (a, b), t in zip(cells, texts))):
+            return
+        number = len(texts) == 2 and re.fullmatch(r"\d+\.", texts[0])
+        start = cells[0][0]
+        got[start:] = [(" " if number else " | ").join(t for t in texts if t or not number).rstrip()]
+        if looks is not None and not note:
+            looks[start:] = [PLAIN if number else SET_OFF]
+
     def flush() -> None:
         text = _clean_block("".join(parts))
         parts.clear()
@@ -1235,6 +1256,17 @@ def html_to_text(html: str, looks: Optional[list] = None) -> str:
         flush()
         if tag == "p":
             look = PLAIN if closing else _look(attrs, css)
+        if tag == "tr":
+            if not closing:
+                rows.append([[], None])
+            elif rows:
+                end_row(rows.pop()[0])
+        elif tag in ("td", "th") and rows:
+            if not closing:
+                rows[-1][1] = len(target())
+            elif rows[-1][1] is not None:
+                rows[-1][0].append((rows[-1][1], len(target())))
+                rows[-1][1] = None
         if tag == "div":
             if closing:
                 divs -= 1
@@ -1333,6 +1365,8 @@ def fetch_text(itemid: str) -> Path:
     try:
         html_path = fetch_html(itemid)
         text = html_to_text(html_path.read_text(encoding="utf-8", errors="replace"))
+        if not text.strip():
+            raise NoHtmlError(f"HUDOC's page for {itemid} holds only images")
         _write_text(txt_path, text)
         _write_text(format_path, TEXT_FORMAT)
         return txt_path
@@ -1348,6 +1382,8 @@ def fetch_text(itemid: str) -> Path:
     try:
         pdf_path = fetch_pdf(itemid)
         text = pdf_to_text(pdf_path)
+        if not re.search(r"\w", text):
+            raise RuntimeError(f"HUDOC has only page images of this document, no text. Give the user the PDF: {pdf_url(itemid)}")
         _write_text(txt_path, text)
         return txt_path
     except ChallengeError:
@@ -1390,8 +1426,12 @@ def parse_scl(scl: str) -> list[dict]:
         if not raw:
             continue
         m = _APPNO_IN_CITE.search(raw)
+        # Also "(dec.), 964/07", "no50015/99", "no: 76639/11" and lists the
+        # pattern stops in: every number in the entry.
+        listed = re.findall(r"(?<![\d/])" + _APPNO + r"(?![\d/])", raw)
         appnos = re.findall(_APPNO, m.group(1)) if m else []
-        name = _NAME_END.split(raw, maxsplit=1)[0]
+        appnos = listed if len(listed) > len(appnos) else appnos
+        name = re.split(r"\s+judgment of \d|\s+arr[êe]t du \d", _NAME_END.split(raw, maxsplit=1)[0], flags=re.IGNORECASE)[0]
         d = _DATE_IN_CITE.search(raw)
         out.append({"raw": raw, "name": name.strip(), "appnos": appnos, "date": d.group(1) if d else None})
     return out
@@ -1417,7 +1457,7 @@ _OPINION_EN = re.compile(
     r"(?:(?:supplementary|additional|joint|common|individual|partly|partially|concurring|dissenting|separate|and)[\s,/-]+)*"
     r"(?:opinion|declaration|statement)\s.*\b(?:judges?|lord|lady|sir|mr|mrs|ms|president)\b", re.IGNORECASE)
 _OPINION_FR = re.compile(
-    r"(?:opinion|d[ée]claration)\s.*(?:\bjuges?\b|\bMM?\.|\bM(?:\^me\^|me)\b)", re.IGNORECASE)
+    r"(?:opinion|d[ée]claration)[,\s].*(?:\bjuges?\b|\bMM?\.|\bM(?:\^me\^|me)\b)", re.IGNORECASE)
 _JOINED = re.compile(r"\bjoined\b|\brall|\bapprouv", re.IGNORECASE)
 
 
@@ -1617,7 +1657,7 @@ def paragraph(text: str, n: int, count: int = 1, which: Optional[str] = None, lo
 # ---------------------------------------------------------------------------
 
 COUNT_PAGE = 500          # rows per request when counting
-COUNT_MAX_ROWS = 20000    # stop reading beyond this; the result says so
+COUNT_MAX_ROWS = 10000    # HUDOC gives no rows beyond this; the result says so
 
 
 def tally_judgments(rows: list[dict]) -> dict:
@@ -1633,17 +1673,23 @@ def count_judgments(clause: str) -> dict:
     """Read every row the clause matches (up to COUNT_MAX_ROWS) and tally
     them with tally_judgments: the counting method SKILL.md describes."""
     fields = ["itemid", "appno", "kpdate", "isplaceholder"]
-    first = _query(clause, fields=fields, length=COUNT_PAGE)
+    # Sorted by a field that never ties: HUDOC's own ranking changes from one
+    # request to the next, so unsorted pages overlap and lose rows.
+    sort = "itemid Ascending"
+    first = _query(clause, fields=fields, length=COUNT_PAGE, sort=sort)
     total = int(first.get("resultcount") or 0)
     rows = _flatten_columns(first)
     while rows and len(rows) < min(total, COUNT_MAX_ROWS):
-        page = _flatten_columns(_query(clause, fields=fields, start=len(rows), length=COUNT_PAGE))
+        page = _flatten_columns(_query(clause, fields=fields, start=len(rows), length=COUNT_PAGE, sort=sort))
         if not page:
             break
         rows += page
+    unique = len({r.get("itemid") for r in rows})
     out = {"resultcount": total, **tally_judgments(rows)}
     if len(rows) < total:
         out["warning"] = f"only the first {len(rows)} of {total} rows were read; narrow the query"
+    elif unique < len(rows):
+        out["warning"] = f"HUDOC repeated {len(rows) - unique} rows between its pages, so some may be missing: run it again"
     out["counted"] = "distinct appno + date among rows that are not empty language stubs"
     return out
 

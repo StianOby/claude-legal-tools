@@ -185,8 +185,17 @@ def query(clause: str, sort: str = "", most: int = MAX_ROWS) -> tuple[list[dict]
             return out, total
 
 
+_CODES: dict[str, dict[str, str]] = {}  # read once in a run, also with --refresh
+
+
 def codes(name: str) -> dict[str, str]:
     """{code: label} of one of the site's own lists."""
+    if not _CODES:
+        _CODES.update(_all_codes())
+    return _CODES.get(name, {})
+
+
+def _all_codes() -> dict[str, dict[str, str]]:
     f = cache_dir() / "codes.json"
     if _fresh(f, CODES_TTL):
         lists = json.loads(f.read_text(encoding="utf-8"))
@@ -201,7 +210,7 @@ def codes(name: str) -> dict[str, str]:
         except (ValueError, KeyError, TypeError):
             raise SystemExit(CHANGED)
         _write(f, json.dumps(lists, ensure_ascii=False).encode("utf-8"))
-    return lists.get(name, {})
+    return lists
 
 
 # ---------------------------------------------------------------------------
@@ -318,9 +327,10 @@ def pair_key(r: dict) -> str:
     """The same for the English and the French version of a document."""
     k = kind(r)[0]
     if k == "CEC":
-        return "CEC " + val(r, "execappno")
+        # one judgment against two States has a record for each (Shamayev)
+        return f"CEC {val(r, 'execappno')} {val(r, 'execstate')}"
     if k == "HEXEC":
-        return re.sub(r"(?i)-.*", "", val(r, "execidentifier"))
+        return re.sub(r"(?i)-(?!ADD).*", "", re.sub(r"(?i)(-ADD)\w*", r"\1", val(r, "execidentifier")))
     return f"{k} {ref_of(r)}" if ref_of(r) != val(r, "execidentifier") else re.sub(r"[EF]$", "", val(r, "execidentifier"))
 
 
@@ -365,6 +375,7 @@ def state_code(s: str) -> str:
     if not s:
         return ""
     table = codes("Country Codes")
+    s = re.sub(r"(?i)^the\s+", "", s.strip())
     k = norm(s).upper()
     if k in table:
         return k
@@ -589,7 +600,10 @@ def cmd_case(a: argparse.Namespace) -> None:
         name = norm(split_name(" ".join(" ".join(a.case).split()))[0])
         same = [r for r in found if norm(applicants(val(r, "exectitle"))) == name]
         if len(same) != 1:
-            print(f"{len(found)} cases fit. Choose one by its application number:\n")
+            twice = len({val(r, "execappno") for r in found}) < len(found)
+            print(f"{len(found)} cases fit. " + ("One judgment is against several States, and each has a record of its own, with its own status: "
+                                                 "look at every one, by its record number (`case 004-...`):\n" if twice else
+                                                 "Choose one by its application number:\n"))
             for r in found[:a.limit or 20]:
                 print(case_lines(r))
             return
@@ -683,7 +697,9 @@ def cmd_cases(a: argparse.Namespace) -> None:
         c.append(is_("execsupervision", SUPERVISION[a.supervision]))
     if a.type:
         c.append(is_("exectype", *CASE_TYPES[a.type]))
-    c += period("execfinaljudgmentdate", a.since, a.until)
+    if a.since or a.until:
+        c += period("execfinaljudgmentdate", a.since or "1950", a.until)  # undated records have the year 1
+        note("some old British, Swedish and Swiss cases have no date of final judgment in HUDOC-EXEC: they are left out here.")
     if len(c) == 2 and not a.theme:
         raise SystemExit("Give --state, words, or another filter.")
     limit = a.limit or 40
@@ -762,6 +778,9 @@ def resolve(ref: str, lang: str = "") -> dict:
         found = find_case(s, lang or "ENG")
         if not found:
             raise SystemExit(f"No case record for {s}.")
+        if len(found) > 1:
+            raise SystemExit(f"{s} has {len(found)} records, one for each State. Give the record's number:\n"
+                             + "\n".join(f"  {val(r, 'execidentifier')}  {val(r, 'exectitle')}" for r in found))
         return found[0]
     bare = re.sub(r"(?<=[\da-z])[EF]$", "", s)
     if m := re.match(r"(?i)H/?Exec\s?\((\d{4})\)\s?(\d+)(.*)", s):
@@ -769,7 +788,8 @@ def resolve(ref: str, lang: str = "") -> dict:
         # memoranda (some 300) are listed and the number is found here.
         rows, _ = query(collection("HEXEC"))
         rows = [r for r in rows if re.match(rf"(?i)H/?EXEC\s?\({m.group(1)}\)\s?0*{int(m.group(2))}(?!\d)", val(r, "execidentifier"))
-                and (not m.group(3).startswith("-") or val(r, "execidentifier") == s)]
+                and (not m.group(3).startswith("-") or val(r, "execidentifier") == s)
+                and bool(re.match(r"(?i)\W*add", m.group(3))) == bool(re.search(r"(?i)-ADD", val(r, "execidentifier")))]
         if s.upper().endswith("-FRE"):
             lang = lang or "FRE"
     else:
@@ -1001,8 +1021,11 @@ def cmd_para(a: argparse.Namespace) -> None:
             body = blocks[paras[n]:end]
             while len(body) > 1 and is_heading(body[-1]) and n < len(paras):
                 body.pop()  # the heading of what comes next
-            if n == len(paras):
-                body = body[:4]
+            if n == len(paras):  # up to the footnotes or the next heading
+                stop = next((i for i, b in enumerate(body) if i and (is_heading(b) or _PART.fullmatch(b.replace("*", "").strip()))), len(body))
+                body, more = body[:stop][:12], len(body[:stop]) - 12
+                if more > 0:
+                    body.append(f"[{more} more blocks follow: read them in the .txt]")
             head = place_of(blocks, paras[n], {})
             print(f"\n[para. {n}]" + (f" {head}" if head else "") + "\n" + "\n\n".join(body))
 
@@ -1022,6 +1045,8 @@ def cmd_page(a: argparse.Namespace) -> None:
                 break
             p = pt.page_name(text, sum(len(x) + 1 for x in pages[:n - 1]), printed)
             print(f"\n[PDF page {n}{f', printed page {p}' if p else ''}]\n{pages[n - 1].strip()}")
+        if hi > lo + 19 and len(pages) - 1 > lo + 19:
+            print(f"\n[STOPPED at PDF page {lo + 19}, at most 20 at a time: go on with {lo + 20}-{min(hi, len(pages) - 1)}]")
 
 
 CONTENTS = re.compile(r"(?m)^.*\.{6,} *\d+ *$")  # a line in a table of contents: dots to a page number

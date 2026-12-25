@@ -39,10 +39,8 @@ const MINI_TEXT =
   'a. first lettered point\n\n' +
   'b. second lettered point\n\n' +
   'Mr A. Judge, President,\nMr B. Judge, judges,\n\n' +
-  'Application no.\n\n' +
-  'Applicant\n\n' +
-  '1/01\n\n' +
-  'Person A\n\n' +
+  'Application no. | Applicant\n\n' +
+  '1/01 | Person A\n\n' +
   'FOR THESE REASONS, THE COURT\n\n' +
   '1. *Holds*, unanimously, that there has been a violation of Article 8;\n\n' +
   'FOOTNOTES\n\n' +
@@ -260,7 +258,7 @@ function stub({ html = MINI_HTML, queryStatus = 200, queryBody = null, htmlStatu
     (await hd.grep('001-op', 'dissent.', 10)).hits.map((h) => [h.part, h.paragraph]), [[fx.parts[3], 1], ['footnotes', null]]);
   const p2 = (await hd.paragraph('001-4', 2)).text;
   check('paragraph 2 stops at FOR THESE REASONS',
-    [p2.startsWith('2. The Court reiterates'), p2.endsWith('Person A'), p2.split('\n\n').length], [true, true, 9]);
+    [p2.startsWith('2. The Court reiterates'), p2.endsWith('Person A'), p2.split('\n\n').length], [true, true, 7]);
   check('missing paragraph', (await hd.paragraph('001-4', 9)).error, 'not_found');
   const g = await hd.grep('001-4', 'margin of  appreciation', 10);
   check('grep: literal, whitespace-tolerant, with paragraph number', [g.total, g.hits[0].paragraph], [1, 2]);

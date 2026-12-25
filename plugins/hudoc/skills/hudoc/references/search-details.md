@@ -33,7 +33,7 @@ statistics (its manual points to the annual reports). A judgment that
 exists in both languages is two rows (HEJUD and HFJUD), and a stub is a
 third. For "how many judgments", add `--count-judgments` to the search
 (browser: `{countJudgments: true}`): it reads every matching row (up to
-20,000), leaves out the stubs and counts distinct `appno` + `kpdate`:
+10,000), leaves out the stubs and counts distinct `appno` + `kpdate`:
 
 ```bash
 python3 scripts/hudoc.py search 'article="8" AND respondent="ITA" AND (doctype:HEJUD OR doctype:HFJUD)' --count-judgments

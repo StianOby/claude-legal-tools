@@ -260,7 +260,8 @@
       if (parts.length > 1 && INITIAL_RE.test(head)) {
         // Initials ("E.H. v. Norway"): a one-letter word matches inside
         // every title, but a phrase is matched as written.
-        clause = `docname:"${head.replace(/["\\]/g, '').trim()} v."`;
+        const form = head.replace(/["\\]/g, '').trim();
+        clause = `(docname:"${form} v." OR docname:"${form} c.")`;
       } else {
         let tokens = (head.match(/[\p{L}\p{N}_'-]+/gu) || []).filter((t) => t.length > 1);
         if (!tokens.length) tokens = ref.match(/[\p{L}\p{N}_'-]+/gu) || [];
@@ -289,7 +290,7 @@
 
     // exact_titles … is_side_judgment in hudoc.py: same rules, same names.
     const INITIAL_RE = /(?<![\p{L}\p{N}_'’])[\p{L}\p{N}_](?![\p{L}\p{N}_'’])/u;
-    const titleSide = (docname) => String(docname).split(VERSUS_RE)[0].replace(/^\s*(?:case of|affaire)\s+/i, '');
+    const titleSide = (docname) => String(docname).replace(/^\s*(?:case of|affaire)\s+/i, '').split(VERSUS_RE)[0];
 
     function exactTitles(ref) {
       const at = ref.search(VERSUS_RE);
@@ -487,8 +488,10 @@
         raw = raw.trim();
         if (!raw) continue;
         const m = raw.match(APPNO_IN_CITE);
-        const appnos = m ? m[1].match(new RegExp(APPNO, 'g')) : [];
-        const name = raw.split(NAME_END)[0].trim();
+        const listed = raw.match(new RegExp('(?<![\\d/])' + APPNO + '(?![\\d/])', 'g')) || [];
+        let appnos = m ? m[1].match(new RegExp(APPNO, 'g')) : [];
+        if (listed.length > appnos.length) appnos = listed;
+        const name = raw.split(NAME_END)[0].split(/\s+judgment of \d|\s+arr[êe]t du \d/i)[0].trim();
         const d = raw.match(DATE_IN_CITE);
         out.push({ raw, name, appnos, date: d ? d[1] : null });
       }
@@ -701,6 +704,23 @@
       let look = PLAIN; // of the <p> we are in
       const stack = [['', false, false, false]]; // open elements: [tag, italic, bold, sup]
       const NUL = String.fromCharCode(0); const SOH = String.fromCharCode(1);
+      const rows = []; // open <tr>s: {cells: [[from, to]], open}
+      const target = () => {
+        if (!note) return blocks;
+        if (!notes.has(note)) notes.set(note, []);
+        return notes.get(note);
+      };
+      // end_row in hudoc.py: a table row on one line.
+      const endRow = (cells) => {
+        const got = target();
+        const texts = cells.map(([a, b]) => got.slice(a, b).join(' ').replace(/\n/g, ' '));
+        if (cells.length < 2 || !texts.some(Boolean)
+          || cells.some(([a, b], k) => b - a > 6 || texts[k].length > 1500 || texts[k].includes(' | '))) return;
+        const number = texts.length === 2 && /^\d+\.$/.test(texts[0]);
+        const start = cells[0][0];
+        got.splice(start, got.length, texts.filter((t) => t || !number).join(number ? ' ' : ' | ').replace(/\s+$/, ''));
+        if (looks && !note) looks.splice(start, looks.length, number ? PLAIN : SET_OFF);
+      };
       const flush = () => {
         const text = cleanBlock(parts.join(''));
         parts = [];
@@ -756,6 +776,17 @@
         if (!HTML_BLOCK.has(tag)) continue;
         flush();
         if (tag === 'p') look = closing ? PLAIN : lookOf(attrs, css);
+        const row = rows[rows.length - 1];
+        if (tag === 'tr') {
+          if (!closing) rows.push({ cells: [], open: null });
+          else if (row) endRow(rows.pop().cells);
+        } else if ((tag === 'td' || tag === 'th') && row) {
+          if (!closing) row.open = target().length;
+          else if (row.open !== null) {
+            row.cells.push([row.open, target().length]);
+            row.open = null;
+          }
+        }
         if (tag === 'div') {
           if (closing) {
             divs -= 1;
@@ -804,7 +835,7 @@
     // text is split into parts first (see parts() in hudoc.py: same rules).
     const OPERATIVE_RE = /^(?:•\s*)?(?:FOR THESE REASONS|PAR CES MOTIFS)/i;
     const OPINION_EN_RE = /^(?:(?:supplementary|additional|joint|common|individual|partly|partially|concurring|dissenting|separate|and)[\s,\/-]+)*(?:opinion|declaration|statement)\s.*\b(?:judges?|lord|lady|sir|mr|mrs|ms|president)\b/i;
-    const OPINION_FR_RE = /^(?:opinion|d[ée]claration)\s.*(?:\bjuges?\b|\bMM?\.|\bM(?:\^me\^|me)\b)/i;
+    const OPINION_FR_RE = /^(?:opinion|d[ée]claration)[,\s].*(?:\bjuges?\b|\bMM?\.|\bM(?:\^me\^|me)\b)/i;
     const JOINED_RE = /\bjoined\b|\brall|\bapprouv/i;
 
     function opinionHeading(block) {
@@ -1031,19 +1062,24 @@
         if (text) parts.push(zoneClause(zone, text));
       }
       if (countJudgments) {
-        // As count_judgments in hudoc.py: every row (up to 20,000), tallied.
+        // As count_judgments in hudoc.py: every row (up to 10,000), tallied.
         const cf = ['itemid', 'appno', 'kpdate', 'isplaceholder'];
-        const first = await query(parts.join(' AND '), { fields: cf, length: 500 });
+        const sort = 'itemid Ascending'; // never ties: unsorted pages overlap
+        const first = await query(parts.join(' AND '), { fields: cf, length: 500, sort });
         if (first.error) return first;
         const rows = first.rows;
-        while (rows.length && rows.length < Math.min(first.resultcount, 20000)) {
-          const more = await query(parts.join(' AND '), { fields: cf, start: rows.length, length: 500 });
+        while (rows.length && rows.length < Math.min(first.resultcount, 10000)) {
+          const more = await query(parts.join(' AND '), { fields: cf, start: rows.length, length: 500, sort });
           if (more.error) return more;
           if (!more.rows.length) break;
           rows.push(...more.rows);
         }
         const out = { resultcount: first.resultcount, ...tallyJudgments(rows) };
         if (rows.length < first.resultcount) out.warning = `only the first ${rows.length} of ${first.resultcount} rows were read; narrow the query`;
+        else {
+          const unique = new Set(rows.map((x) => x.itemid)).size;
+          if (unique < rows.length) out.warning = `HUDOC repeated ${rows.length - unique} rows between its pages, so some may be missing: run it again`;
+        }
         out.counted = 'distinct appno + date among rows that are not empty language stubs';
         return out;
       }
