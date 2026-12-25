@@ -146,6 +146,12 @@
       const s = String(raw).trim();
       const m = /(\d{4}-\d{2}-\d{2}-\d+)/.exec(s);
       if (!m) {
+        // "1951-07-28 nr 1", and Lovdata's own "28-07-1951 nr 1"
+        const nr = /(\d{4})-(\d{1,2})-(\d{1,2})\s*nr\.?\s*(\d+)/i.exec(s);
+        const dn = /(\d{1,2})[-.](\d{1,2})[-.](\d{4})\s*nr\.?\s*(\d+)/i.exec(s);
+        const p = (x) => x.padStart(2, '0');
+        if (nr) return `${nr[1]}-${p(nr[2])}-${p(nr[3])}-${nr[4]}`;
+        if (dn) return `${dn[3]}-${p(dn[2])}-${p(dn[1])}-${dn[4]}`;
         throw invalid(
           `Kjente ikke igjen traktat-ID: '${raw}'. Formatet er YYYY-MM-DD-N ` +
           '(f.eks. 1948-12-09-1), eventuelt hele DokID-en eller URL-en.');
@@ -243,9 +249,18 @@
       return unescape(inner.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).trim();
     }
 
+    // Neither a treaty nor the register: maintenance, a challenge, new markup.
+    // Never "no text" or "no hits", and not kept.
+    function unexpected(url) {
+      cache.delete(url);
+      throw new Failure('unexpected_page', `Siden på ${url} ser ikke ut som Lovdatas traktatregister (vedlikehold, `
+        + 'eller ny markup). Det betyr ikke at det ikke finnes treff eller tekst: prøv igjen senere, eller åpne siden i nettleseren.');
+    }
+
     async function searchRaw(query, o) {
       const scMap = { tittel: 'I tittel', tekst: 'I teksten' };
-      const scValue = scMap[String(o.context || 'tittel').toLowerCase()] || 'I tittel';
+      const scValue = scMap[String(o.context || 'tittel').toLowerCase()];
+      if (!scValue) throw invalid(`Ukjent context: '${o.context}'. Bruk 'tittel' eller 'tekst'.`);
       let country = o.country, year = o.year;
       if (country) country = await resolveOption('country', String(country), o.noCache);
       if (year) year = await resolveOption('year', String(year), o.noCache);
@@ -253,7 +268,8 @@
 
       const results = [];
       const seen = new Set();
-      let offset = 0, total = null;
+      const from = Math.max(0, o.offset | 0);
+      let offset = from - from % RESULTS_PER_PAGE, skip = from % RESULTS_PER_PAGE, total = null;
       while (results.length < maxResults) {
         const params = new URLSearchParams();
         if (query) { params.set('search', query); params.set('searchContext', scValue); }
@@ -264,6 +280,7 @@
         const html = await fetchHtml(qs ? `${REGISTER}?${qs}` : REGISTER, o.noCache);
         if (!html) break;
         if (total === null) total = hitCount(html);
+        if (total === null && !/<select[^>]*name="country"/.test(html)) unexpected(qs ? `${REGISTER}?${qs}` : REGISTER);
 
         let rows = [...html.matchAll(
           /<a\s+href="\/dokument\/TRAKTAT\/traktat\/(\d{4}-\d{2}-\d{2}-\d+)(?:\?[^"]*)?"[^>]*>\s*<strong>\s*(.*?)\s*<\/strong>/gs)]
@@ -278,21 +295,37 @@
         for (const [tid, inner] of rows) {
           if (seen.has(tid)) continue;
           seen.add(tid);
-          results.push({ id: tid, title: cleanTitle(inner), year: tid.slice(0, 4) });
+          if (skip > 0) { skip -= 1; newCount += 1; continue; }
+          // "05-09-2024 nr 19 Multilateral" under the title
+          const kind = new RegExp(`${tid}">[\\s\\S]{0,1500}?<span class="red">\\s*[\\d-]+ nr \\d+\\s+([^<]+?)\\s*</span>`).exec(html);
+          results.push({ id: tid, title: cleanTitle(inner), year: tid.slice(0, 4), ...(kind ? { type: kind[1] } : {}) });
           newCount += 1;
           if (results.length >= maxResults) break;
         }
         if (newCount === 0) break;
-        if (total !== null && seen.size >= total) break;
+        if (total !== null && offset + seen.size >= total) break;
         if (!/href="\?[^"]*offset=\d+/.test(html)) break;
         offset += RESULTS_PER_PAGE;
       }
-      return { total, shown: results.length, results };
+      const next = from + results.length;
+      return { total, shown: results.length, ...(from ? { offset: from } : {}), ...(total !== null && results.length && next < total ? { next } : {}), results };
     }
 
     // --- Document fetch / metadata ------------------------------------------
 
-    const fetchDocHtml = (tid, noCache) => fetchHtml(`${DOC_BASE}/${tid}`, noCache);
+    async function fetchDocHtml(tid, noCache) {
+      const html = await fetchHtml(`${DOC_BASE}/${tid}`, noCache);
+      if (html && !html.includes('id="documentBody"') && !/<table class="[^"]*\bmeta\b|id="metaField_/.test(html)) unexpected(`${DOC_BASE}/${tid}`);
+      return html;
+    }
+
+    // What the page has besides the Norwegian text
+    function extras(html, bodyHtml) {
+      const en = /href="(\/dokument\/TRAKTATEN\/traktat\/[^"]+)"[^>]*>[^<]*English version/.exec(html);
+      const images = [...bodyHtml.matchAll(/<img\b/gi)].length;
+      return { ...(en ? { english_url: ORIGIN + en[1] } : {}),
+        ...(images ? { images, images_note: `${images} bilde(r) i teksten er ikke med her (skjemaer, kart, formler): se siden.` } : {}) };
+    }
 
     function tdToText(raw) {
       raw = raw.replace(/<br\s*\/?>/gi, '\n');
@@ -686,7 +719,7 @@
 
     function tooLarge(result, what) {
       return { error: 'result_too_large', detail:
-        `${what} ga ${jsonLen(result)} tegn (grensen er ${PAGE_SIZE}). Bruk færre treff/ID-er per kall; ` +
+        `${what} ga ${jsonLen(result)} tegn (grensen er ${PAGE_SIZE}). Bruk færre treff/ID-er per kall (søk: max: 100, så offset: 100 …); ` +
         'sidene ligger allerede i hjelperens cache, så nytt kall er raskt.' };
     }
 
@@ -695,8 +728,8 @@
       return { error: 'exception', detail: String(e && e.stack || e) };
     }
 
-    // search(query, {year, country, context: 'tittel'|'tekst', max, full, noCache})
-    // -> {total, shown, results: [{id, title, year}], full_titles?: true}
+    // search(query, {year, country, context: 'tittel'|'tekst', max, offset, full, noCache})
+    // -> {total, shown, next?, results: [{id, title, year, type?}], full_titles?: true}
     async function search(query = '', opts = {}) {
       try {
         const o = Object.assign({}, opts);
@@ -758,7 +791,7 @@
         const bodyHtml = getBodyHtml(html);
         const url = `${DOC_BASE}/${tid}`;
         if (!bodyHasText(bodyHtml)) return { id: tid, url, body: '', available: false };
-        return chunked({ id: tid, url, body: stripHtml(bodyHtml), available: true, ...amendments(html) }, o);
+        return chunked({ id: tid, url, body: stripHtml(bodyHtml), available: true, ...extras(html, bodyHtml), ...amendments(html) }, o);
       } catch (e) { return fail(e); }
     }
 
@@ -790,6 +823,9 @@
           if (own.test(bodyHtml)) keys.push(`${dotted[1]}_${dotted[2]}`);
           else { keys.push(null, ...normalizeArticleKey(dotted[1])); suffix = 'nr. ' + dotted[2]; }
         }
+        // "1(2)", "II bokstav a", "1 A nr 2": the whole article, and a note
+        const lead = !dotted && !suffix && /^(\d+\s*[a-z]?|[ivxl]+)[\s(,]+(.+)$/i.exec(bare);
+        if (lead) { suffix = lead[2].replace(/[()]/g, ' ').trim(); keys.push(...normalizeArticleKey(lead[1])); }
         for (const key of keys) {
           if (key === null) continue;
           const sm = new RegExp(`<div[^>]+data-id="ARTIKKEL_${escapeRe(key)}"[^>]*>`, 'i').exec(bodyHtml);
@@ -797,10 +833,10 @@
           const rest = bodyHtml.slice(sm.index);
           const nxt = /<a[^>]+name="(?:ARTIKKEL_[^"]+|KAPITTEL_[^"]+)"/.exec(rest.slice(1));
           const chunk = ownDiv(rest) || (nxt ? rest.slice(0, 1 + nxt.index) : rest);
-          const out = { id: tid, article: art, body: stripHtml(chunk), available: true, url, ...amendments(html) };
+          const out = { id: tid, article: art, body: stripHtml(chunk), available: true, url, ...extras(html, chunk), ...amendments(html) };
           if (suffix && key !== keys[0]) {
             out.note = `Lovdata har ikke '${art}' som egen artikkel; dette er hele ` +
-              `artikkel ${key}. Finn ${dotted ? suffix : 'ledd/bokstav ' + suffix.toUpperCase()} i teksten.`;
+              `artikkel ${key}. Finn ${dotted ? suffix : lead ? `«${lead[2]}»` : 'ledd/bokstav ' + suffix.toUpperCase()} i teksten.`;
           }
           return chunked(out, o);
         }

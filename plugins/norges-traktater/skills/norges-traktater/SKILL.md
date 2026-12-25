@@ -147,6 +147,9 @@ Lovdata har ofte traktaten slik den ble **undertegnet**. Senere endringer er egn
   endringsprotokollen selv. Siterer du likevel herfra, si at det er teksten fra undertegningen.
 - Et tomt felt er ingen garanti for at teksten er uendret.
 
+`text` og `article` gir også `english_url` når Lovdata har en engelsk versjon (en lenke til brukeren; hjelperen leser bare
+den norske), og `images` når teksten har bilder (skjemaer, kart) som ikke er med: si fra om dem.
+
 ---
 
 ## Slik bruker du hjelperen
@@ -181,7 +184,8 @@ Valg:
   tekst), men treffene er sortert **nyest først, ikke etter relevans**, så
   toppen av listen er ferske avtaler som tilfeldigvis nevner ordet. Bruk
   tittelsøk når du leter etter en bestemt traktat.
-- `max: N` — antall treff (standard 20, henter flere sider automatisk)
+- `max: N` — antall treff (standard 20, henter flere sider automatisk). Over ca. 150 treff blir svaret for stort:
+  ta `max: 100` og fortsett med `offset: <next>` til `next` mangler
 - `full: true` — bytt registerets forkortede titler mot dokumentenes egne.
   Lovdata kutter titler rundt 200 tegn i trefflisten, så dette koster ett
   dokumentoppslag per treff (cachet i fanen; svaret får `full_title_failures`
@@ -583,7 +587,8 @@ si det i svaret, og bruk `untc`/`ets` hvis brukeren vil ha dem.
    `Eurojust`, `Frontex`, `Euratom`) — se «`country` er en innsnevring».
 4. Presenter en sortert liste med hele ID-en, dato og tittel, og si fra om
    hvilke deler av svaret som kommer fra partsfilteret og hvilke fra
-   tittelsøk.
+   tittelsøk. Listen viser hva registeret har, ikke hva Norge er bundet av
+   (se «Feilhåndtering»): kjør `meta([…])` før du sier det siste.
 5. Tilby `meta([…])` for de mest relevante.
 
 ### Bruker spør om Norges reservasjoner
@@ -608,8 +613,15 @@ og spør brukeren hvilken hvis det er flertydig.
 - **404 på `meta`**: ID-en finnes ikke. Sjekk format (skal være `YYYY-MM-DD-N`)
   og at det faktisk er en traktat (ikke en lov/forskrift). Er formatet
   riktig, se neste punkt.
-- **Traktaten finnes ikke i registeret**: Registeret inneholder det Norge er
-  folkerettslig bundet av. Instrumenter Norge aldri ratifiserte
+- **Et treff betyr ikke at Norge er part.** Registeret har også avtaler Norge
+  ikke er bundet av (EMK-protokoll 12, `2000-11-04-1`, som Norge ikke har
+  undertegnet; kloningsprotokollen, `1998-01-12-1`, som ikke er i kraft for
+  Norge). Se `Ikrafttredelsesdato Norge`, `Dato for dep av rat.dok el.likn`,
+  `Merknad` og `Fratredelsesdato` i `meta` før du sier at Norge er bundet.
+- **`{error: 'unexpected_page'}`**: Lovdata svarte med noe annet enn registeret
+  (vedlikehold, ny markup). Si det; det betyr aldri «ingen treff» eller «ingen
+  tekst».
+- **Traktaten finnes ikke i registeret**: Instrumenter Norge aldri ratifiserte
   (tiltredelsestraktaten av 1972, etter folkeavstemningen), og avtaler der
   Norge deltar via EØS/EFTA-siden uten å være selvstendig part, kan mangle
   helt selv om de ligger i EUs traktatdatabase. **Null treff er ikke

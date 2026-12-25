@@ -1,8 +1,8 @@
 # norges-traktater
 
 Skill that lets Claude search and retrieve Norwegian treaties from Lovdata's
-public treaty register (*Norges traktater*) — 3 457 agreements Norway is party
-to as of September 2026, with year ranges going back to 1661. Covers metadata
+public treaty register (*Norges traktater*) — 3 457 agreements as of September
+2026 (a few of them not binding on Norway), with year ranges going back to 1661. Covers metadata
 (signing date, ratification, entry into force for Norway, parties,
 reservations) and, for many conventions, the full Norwegian treaty text.
 `status()` reports the current counts, read live from the register.

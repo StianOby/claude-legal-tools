@@ -170,6 +170,28 @@ async function runCase(c) {
   nt._deps.fetch = realFetch;
   nt.cache.clear();
 
+  console.log('Audit of 25 December 2026');
+  const forms = await nt.meta(['1948-12-09-1', '1950-11-4 nr 1', '04-11-1950 nr 1', '28.07.1951 nr. 1', 'tull']);
+  check('ID forms, and an error row for the unreadable', forms.map((r) => [r.id, !!r.error]),
+    [['1948-12-09-1', false], ['1950-11-04-1', false], ['1951-07-28-1', false], ['tull', true]]);
+  const page2 = await nt.search('menneskerett', { offset: 20, max: 10 });
+  check('offset', [page2.results.length, page2.offset, 'next' in page2, requests.some((r) => /offset=20/.test(r))], [6, 20, false, true]);
+  const five = await nt.search('menneskerett', { offset: 5, max: 3 });
+  const eight = await nt.search('menneskerett', { max: 8 });
+  check('offset inside a page', [five.results, five.next], [eight.results.slice(5), 8]);
+  check('unknown context', (await nt.search('Wien', { context: 'fulltekst' })).error, 'invalid');
+  for (const pin of ['31(1)', '31 bokstav a']) {
+    const r = await nt.article('1951-07-28-1', pin);
+    check(`pinpoint ${pin}`, [/^Artikkel 31/.test(r.body), !!r.note], [true, true]);
+  }
+  const all51 = await nt.text('1951-07-28-1');
+  check('images are said to be missing', all51.images, 8);
+  nt.cache.clear();
+  nt._deps.fetch = async () => ({ ok: true, status: 200, text: async () => '<h1>Vedlikehold</h1>' });
+  check('another page is an error', [(await nt.text('1948-12-09-1')).error, (await nt.meta('1948-12-09-1')).error, (await nt.search('Wien')).error, nt.cache.size],
+    ['unexpected_page', 'unexpected_page', 'unexpected_page', 0]);
+  nt._deps.fetch = realFetch;
+
   console.log('Errors are returned, not thrown');
   status = { all: 405 };
   nt.cache.clear();
