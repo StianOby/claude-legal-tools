@@ -80,7 +80,7 @@ INDEX_SYNC_DAYS = 3
 
 BASE = "https://treaties.un.org"
 USER_AGENT = (
-    "untc-skill/1.6.18 (+https://github.com/StianOby/claude-legal-tools) "
+    "untc-skill/1.6.19 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib treaty research tool"
 )
 
@@ -2648,8 +2648,13 @@ def _fetch_text(ref=None, *, volume=None, reg_num=None, page=None, lang="en",
             e += 1
         if own(cited - 1):
             start, end = s, e + 1
-    if resolved_from and resolved_from["entry"].get("annex") == "A" and cited and start < cited - 1 < end:
-        start = action_start(pages, start, cited - 1)
+    at = cited - 1 if cited and start <= cited - 1 < end else None
+    if (at is not None and (resolved_from or {}).get("entry", {}).get("annex") == "A") \
+            or (volume_head(pages[start if at is None else at]) or ("",))[0] == "A":
+        if at is not None:
+            start = action_start(pages, start, at)
+        info["series"] = "A"  # A-24841 is the protocol, I-24841 the Convention
+        info["registered_as"] = "A-%s" % reg_num
     # The printed folios of the slice: what the citation gives, and the one
     # thing that shows at a glance whether the right pages were found.
     printed_range = _printed_span(pages, start, end - 1)
@@ -2675,7 +2680,7 @@ def _fetch_text(ref=None, *, volume=None, reg_num=None, page=None, lang="en",
     })
     info.update(_cut(pages[start:end], start, lang, full, volume_pdf(volume), stem,
                      "UNTS volume %d, registration No. %s, cut from the volume PDF %s"
-                     % (volume, reg_num, url_unts_volume(volume)), rerun,
+                     % (volume, info.get("registered_as", reg_num), url_unts_volume(volume)), rerun,
                      authentic, publication))
     entry = (resolved_from or {}).get("entry", {})
     if entry.get("via") == "contents-offset" and printed_range is None:

@@ -81,7 +81,7 @@ API_BASE = "https://conventions-ws.coe.int/WS_LFRConventions/"
 API_TOKEN = "hfghhgp2q5vgwg1hbn532kw71zgtww7e"
 
 USER_AGENT = (
-    "ets-skill/1.2.16 (+https://github.com/StianOby/claude-legal-tools) "
+    "ets-skill/1.2.17 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib treaty research tool"
 )
 
@@ -873,20 +873,28 @@ def _state_key(name):
 
 
 def known_state(ref, name, lang):
-    """The name as the treaty's own signature list has it, or None (also when
-    the list cannot be read)."""
+    """What the treaty's own signature list says of the State ("Norway has
+    neither signed nor ratified it."), or None when it does not have the name
+    or cannot be read."""
     want = _state_key(name)
     try:
         sigs = api_get("api/signatures", {"NumSte": ref}, lang=lang)
     except (Exception, SystemExit):
         return None
-    names = [row.get("LibPaysOrga") or "" for bucket in sigs or [] if isinstance(bucket, list) for row in bucket]
-    return next((n for n in names if _fold_name(n) == want), None) or next((n for n in names if want in _fold_name(n)), None)
+    rows = {row.get("LibPaysOrga") or "": row for bucket in sigs or [] if isinstance(bucket, list) for row in bucket}
+    name = next((n for n in rows if _fold_name(n) == want), None) or next((n for n in rows if want in _fold_name(n)), None)
+    if not name:
+        return None
+    says = {"parties": "is a party to it", "consented": "has ratified it, but it is not in force for it yet",
+            "signed_only": "has signed it, but not ratified", "former": "is no longer a party to it",
+            "no_action": "has neither signed nor ratified it"}
+    return name, says[_row_status(rows[name], _dt.date.today().isoformat())]
 
 
 def print_state(txt_path, name, known=None):
     """One state's part of a signatures or declarations file. known(name)
-    tells, when there is nothing, whether the name itself is right."""
+    tells, when there is nothing, whether the name itself is right, and where
+    that State stands."""
     want = _state_key(name)
     out, on = [], False
     for line in _read(Path(txt_path)).split("\n"):
@@ -904,8 +912,7 @@ def print_state(txt_path, name, known=None):
         if on:
             out.append(line)
     if not out and known and (listed := known(name)):
-        print(f"\n{listed} has no declarations or reservations to this treaty in the Council of Europe's list (the name is right: "
-              "it is on the treaty's list of signatures).")
+        print(f"\n{listed[0]} has no declarations or reservations to this treaty in the Council of Europe's list. It {listed[1]}.")
         return
     print("\n" + ("\n".join(out).rstrip() or f"Nothing for {name!r}: check the name as the Council of Europe writes it (English) in {txt_path}"))
 

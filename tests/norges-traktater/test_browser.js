@@ -189,6 +189,11 @@ async function runCase(c) {
   nt.cache.clear();
   check('not ratified is said', (await nt.meta('2000-11-04-1')).notes.map((n) => n.slice(0, 24)),
     ['Uten verdi i registeret:', 'Registeret har ingen nor', '«Avtalens ikrafttredelse']);
+  nt._deps.fetch = page([['Ikrafttredelsesdato Norge', '23-10-2003'], ['Dato for dep av rat.dok el.likn', '23-09-2003'],
+    ['Parter', 'Part: Island<br>Ratifisert/tiltrådt/godkjent etc.:<br>Ikrafttredelsesdato:<br>Part: Norge<br>Ratifisert/tiltrådt/godkjent etc.:<br>Ikrafttredelsesdato:<br>Merknad:']]);
+  nt.cache.clear();
+  check('blank dates in the list of parties', (await nt.meta('2000-05-25-2')).notes,
+    ['Partslisten mangler datoer for Norge som registerets egne felter har. Bruk feltene: Dato for dep av rat.dok el.likn: 23-09-2003; Ikrafttredelsesdato Norge: 23-10-2003.']);
   nt._deps.fetch = async () => ({ ok: true, status: 200, text: async () => '<p>0 treff</p><select name="country"></select>' });
   nt.cache.clear();
   check('no hits gives a hint', /stamme/.test((await nt.search('menneskerettigheter')).hint), true);

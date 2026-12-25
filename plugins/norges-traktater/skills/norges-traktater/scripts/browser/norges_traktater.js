@@ -22,7 +22,7 @@
 // the tab — pasted before a skill update — is replaced, dropping its cache;
 // the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '1.4.5';
+  const HELPER_VERSION = '1.4.6';
   if (root.window && root.window.__nt && root.window.__nt.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -404,6 +404,11 @@
       if (ordered['Avtalens ikrafttredelsesdato'] && lacks('Ikrafttredelsesdato Norge')) {
         notes.push('«Avtalens ikrafttredelsesdato» gjelder avtalen, ikke Norge: registeret har ingen ikrafttredelsesdato for Norge.');
       }
+      // The list of parties can lack what the fields have (2000-05-25-2).
+      const norway = String(ordered.Parter || '').split(/\n\s*\n/).find((p) => /^Part:\s*Norge\s*$/m.test(p)) || '';
+      const own = [['Dato for dep av rat.dok el.likn', /^Ratifisert[^:\n]*:[ \t]*$/m], ['Ikrafttredelsesdato Norge', /^Ikrafttredelsesdato:[ \t]*$/m]]
+        .filter(([label, blank]) => ordered[label] && blank.test(norway)).map(([label]) => `${label}: ${ordered[label]}`);
+      if (own.length) notes.push(`Partslisten mangler datoer for Norge som registerets egne felter har. Bruk feltene: ${own.join('; ')}.`);
       if (notes.length) out.notes = notes;
       return out;
     }

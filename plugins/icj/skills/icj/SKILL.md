@@ -78,7 +78,7 @@ Jurisdiction pages (the seven listed below) and the per-state declaration texts 
 - Jurisdiction and declaration pages are cached for 14 days, then re-fetched on the next read.
 - Case lists (`list-of-all-cases`, `pending-cases`, `decisions`) and case pages are cached for **one day**, so a new order in a pending case, or a case moving from pending to concluded, shows up the next day. For something from today, pass `--force-refresh`.
 
-When the user asks a question that hinges on the *current* state of jurisdiction (e.g., "does Iceland still accept compulsory jurisdiction"), run the command itself with `--force-refresh` before answering: the Court's server gives no dates, so `status` shows such pages as `UNKNOWN` and cannot tell whether they have changed. If the site cannot be reached from `Bash` (a reset or a timeout), do not retry: open the page in the browser pane and read the current position there (`https://www.icj-cij.org/declarations/<iso-2 code>` for one state's declaration, `/declarations` for the list, `/states-entitled-to-appear`, `/treaties`), and tell the user that the script failed (see **When a script fails, tell the user**). If the browser fails too, say that the current position could not be checked; never give a cached copy as the current position without its fetch date, and never answer from memory. When the question is about historical facts (e.g., what the Lotus judgment said), the cache age does not matter — case-law PDFs at `icj-cij.org` are immutable.
+When the user asks a question that hinges on the *current* state of jurisdiction (e.g., "does Iceland still accept compulsory jurisdiction"), run the command itself with `--force-refresh` before answering: the Court's server gives no dates, so `status` shows such pages as `UNKNOWN` and cannot tell whether they have changed. If the site cannot be reached from `Bash` (a reset or a timeout), do not retry: open the page in the browser pane and read the current position there (`https://www.icj-cij.org/declarations/<the Court's country code>` for one state's declaration, `/declarations` for the list, `/states-entitled-to-appear`, `/treaties`), and tell the user that the script failed (see **When a script fails, tell the user**). If the browser fails too, say that the current position could not be checked; never give a cached copy as the current position without its fetch date, and never answer from memory. When the question is about historical facts (e.g., what the Lotus judgment said), the cache age does not matter — case-law PDFs at `icj-cij.org` are immutable.
 
 ## Subcommands
 
@@ -117,8 +117,8 @@ See **Fetching judgments** for when and how to use it.
 
 ### `declarations` — Article 36(2) optional-clause declarations
 
-- `declarations list` — every state currently shown on `/declarations`, with ISO-2 country code and date of deposit.
-- `declarations show <state>` — full text of one state's declaration. `<state>` may be the ISO-2 code (`no`, `fi`, `gb`) or a unique name prefix (`Norway`, `United Kingdom`).
+- `declarations list` — every state currently shown on `/declarations`, with the Court's own country code and date of deposit.
+- `declarations show <state>` — full text of one state's declaration. `<state>` may be the Court's country code (`no`, `fi`, `gb`; mostly the ISO-2 code, but `cg` is the DR Congo) or a unique name prefix (`Norway`, `United Kingdom`). Prefer the name.
 - `declarations compare <state1> <state2> [<stateN> ...]` — print the texts side by side. Useful for deciding whether two states' declarations would intersect over a given subject matter (see workflow below).
 
 ## Workflow: "Could states X and Y litigate dispute Z at the ICJ?"

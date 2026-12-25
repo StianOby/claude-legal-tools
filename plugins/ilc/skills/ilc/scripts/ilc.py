@@ -18,7 +18,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from reader import page, plain  # noqa: E402
 
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 ILC = "https://legal.un.org/ilc/"
 ODS = "https://documents.un.org/api/symbol/access?s={}&l={}&t=pdf"  # the ILC's page links to docs.un.org for its reports since 2022
 LANGUAGES = ("en", "fr")
@@ -222,11 +222,13 @@ def reading(text: str, pos: int) -> str:
     """The sentence above a text in a report that says which reading it is from."""
     said = ""
     for m in re.finditer(rf"(?m){_TOP}\(?\d{{1,3}}[.)] [^\n]", text[:pos]):
-        near = re.sub(r"\s+", " ", re.sub(r"\[fn [^\]]*\]", "", text[m.start():m.start() + 420]))
+        near = re.sub(r"\s+", " ", re.sub(r"\[fn [^\]]*\]", "", text[m.start():m.start() + 1500]))
         if re.match(r"\S+ (?:The|A) (?:consolidated )?texts? of (?:the )?(?:\w+ )*(?:articles?|conclusions?|principles?|guidelines?|rules?)\b"
                     r".{0,250}\b(?:adopted|reading)\b", near, re.I):
             said = near
-    said = re.split(r"(?<=[a-z:])[.:] ?(?=[A-Z\d(]|$)", said)[0][:300]
+    whole, said = said, re.split(r"(?<=[a-z:])[.:] ?(?=[A-Z\d(]|$)", said)[0]
+    if said == whole and said:  # no end found: say that it goes on
+        said += " [...]"
     return said if re.search("adopted|reading", said) else ""
 
 
