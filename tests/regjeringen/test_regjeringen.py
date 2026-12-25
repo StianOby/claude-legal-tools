@@ -608,5 +608,12 @@ check("notes without a <p> keep their own numbers", rg.footnotes_for(_region, "a
 check("a note's second paragraph is kept", rg.footnotes_for(_region, "c[fn 3]").split("\n\n")[1:], ["[fn 3] Difi 2017.", "Se også rapporten."])
 check("session 1999-00", rg.encode_session("(1999-00)"), "19992000")
 
+check("a pinpoint after the citation", rg.gov_ref("Prop. 171 L (2012–2013) s. 33")["cite"], "Prop. 171 L (2012–2013)")
+check("a volume", rg.gov_ref("NOU 2001: 32 B s. 645")["cite"], "NOU 2001: 32")
+check("why it was refused", ["Tillegg" in rg.session_problem("Prop. 1 S Tillegg 1 (2024–2025)"), "four-digit" in rg.session_problem("T-1442/2021")], [True, True])
+check("a replaced rundskriv's date is not this one's", rg.rundskriv_own_date("Rundskriv G-05/2025 erstatter rundskriv av 12.03.2010\nG-05/2025 18.12.2025", "G-05/2025"), "18.12.2025")
+rg.parse_list("<p>Viser 41-44 av 44 treff.</p>")
+check("the last page has no next", rg.LAST_SHOWN, {"to": 44})
+
 print(f"{total - errors}/{total} passed")
 sys.exit(1 if errors else 0)

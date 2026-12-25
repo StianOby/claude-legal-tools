@@ -108,14 +108,20 @@ RDF_HEAD = """\
 RDF_TAIL = "</rdf:RDF>\n"
 
 
+def _legal(s: str) -> str:
+    """Without the characters XML 1.0 does not allow: one control character in
+    a title pasted from a PDF makes the whole file unreadable."""
+    return "".join(c for c in str(s) if c in "\t\n\r" or " " <= c <= chr(0xD7FF) or chr(0xE000) <= c <= chr(0xFFFD) or ord(c) > 0xFFFF)
+
+
 def _esc(s: str) -> str:
     """XML-escape an element's text."""
-    return _xml_escape(str(s).strip(), {'"': "&quot;"})
+    return _xml_escape(_legal(s).strip(), {'"': "&quot;"})
 
 
 def _esc_attr(s: str) -> str:
     """XML-escape an attribute value."""
-    return _xml_escape(str(s), {'"': "&quot;", "'": "&apos;"})
+    return _xml_escape(_legal(s), {'"': "&quot;", "'": "&apos;"})
 
 
 def _el(tag: str, value: str) -> str:

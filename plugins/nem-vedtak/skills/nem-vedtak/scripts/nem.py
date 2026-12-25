@@ -25,6 +25,7 @@ INCOMPLETE; run it again. Standard library only (Python >= 3.10).
 import argparse
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -38,7 +39,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from pathlib import Path
 
-from source_text import SPACES, fold, finish, mark_emphasis, mark_lists
+from source_text import SPACES, fold, finish, mark_emphasis, mark_lists, mark_superscripts
 
 BASE = "https://www.forskningsetikk.no"
 LIST_PATH = "/om-oss/komiteer-og-utvalg/nem/sok-i-nems-vedtak/"
@@ -155,7 +156,7 @@ def html_to_md(fragment, emphasis=True):
                s, flags=re.S | re.I)
     if emphasis:
         s = mark_emphasis(s)
-    s = mark_lists(s)
+    s = mark_superscripts(mark_lists(s))
     s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
     s = re.sub(r"</?(p|div|ul|ol|table|tr|blockquote|dl|dt|dd)\b[^>]*>", "\n\n", s, flags=re.I)
     s = re.sub(r"</t[dh]>", " | ", s, flags=re.I)
@@ -417,16 +418,34 @@ def fetch_facets(workers, deadline):
                 lst = result.setdefault(s, {}).setdefault(FACETS[p], [])
                 if v not in lst:
                     lst.append(v)
+    for keys in result.values():  # the threads finish in any order
+        for lst in keys.values():
+            lst.sort()
     return result, {FACETS[p]: filters.get(p, []) for p in FACETS}
 
 
 def load_index(root):
     f = root / "index.json"
-    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"vedtak": {}}
+    if not f.exists():
+        return {"vedtak": {}}
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except ValueError:
+        print(f"{f} is damaged (an interrupted sync?): run sync, which makes it anew", file=sys.stderr)
+        return {"vedtak": {}}
+
+
+def incomplete(idx):
+    """What the copy lacks, or ""."""
+    missing = idx.get("missing") or []
+    return (f"INCOMPLETE COPY: {len(missing)} of the site's {idx.get('site_count')} decisions are not in it. Run sync before "
+            "saying that NEM has no decision on something" if missing else "")
 
 
 def save_index(root, idx):
-    (root / "index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp = root / f"index.json.{os.getpid()}.tmp"  # a killed run must not leave half an index
+    tmp.write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, root / "index.json")
 
 
 README_TXT = """\
@@ -497,6 +516,8 @@ def cmd_sync(a):
                 try:
                     write(s, *f.result())
                     done += 1
+                    if done % 25 == 0:
+                        save_index(root, idx)
                 except Exception as e:
                     failed.append(f"{s}: {e}")
                 if time.time() > deadline:
@@ -529,11 +550,19 @@ def cmd_sync(a):
                     rec.update(new)
                     retagged += 1
 
+    for s in sm:
+        if s in ved:
+            ved[s].pop("removed", None)
     removed = [s for s in ved if s not in sm and not ved[s].get("removed")]
+    if len(removed) > max(5, len(ved) // 10):
+        print(f"WARNING: {len(removed)} of {len(ved)} decisions are not on the site's list this time. That is too many to be "
+              "removals, so they are kept; run sync again another day")
+        removed = []
     for s in removed:
         ved[s]["removed"] = True  # files in the user's folder are never deleted
     idx["source"], idx["last_sync"] = LIST_URL, date.today().isoformat()
     idx["count"] = sum(1 for v in ved.values() if not v.get("removed"))
+    idx["site_count"], idx["missing"] = len(sm), sorted(s for s in sm if s not in ved)
     save_index(root, idx)
 
     left = len(todo) - done - len(failed)
@@ -548,6 +577,8 @@ def cmd_sync(a):
         print("facets missing (utfall, emneord, … are empty); run sync again")
     if left > 0:
         print(f"INCOMPLETE: {left} decisions left; run sync again")
+    elif idx["missing"]:
+        print(incomplete(idx))
     else:
         print(f"OK: {idx['count']} decisions in {root / 'vedtak'}")
 
@@ -565,6 +596,8 @@ def cmd_status(a):
     srcs = {}
     for x in v:
         srcs[x.get("text_source")] = srcs.get(x.get("text_source"), 0) + 1
+    if incomplete(idx):
+        print(incomplete(idx))
     print("text source:", ", ".join(f"{k}: {n}" for k, n in srcs.items()))
 
 
@@ -606,8 +639,8 @@ def year_ok(saksnr, spec):
     if not saksnr:
         return False
     y = int(saksnr[:4])
-    lo, _, hi = spec.partition("-")
-    return int(lo) <= y <= int(hi or lo)
+    lo, dash, hi = spec.replace("\u2013", "-").replace(" ", "").partition("-")
+    return int(lo or 0) <= y <= int(hi or (9999 if dash else lo))
 
 
 def field_ok(meta, keys, needle):
@@ -647,9 +680,9 @@ def lov_matcher(needle, corpus):
 
 def cmd_search(a):
     if a.year:
-        m = re.fullmatch(r"(\d{4})(?:-(\d{4}))?", a.year.strip())
-        if not m or (m[2] and m[2] < m[1]):
-            sys.exit(f"--year {a.year}: use YYYY or YYYY-YYYY, the earlier year first")
+        m = re.fullmatch(r"(\d{4})?(?:\s*[-\u2013]\s*(\d{4})?)?", a.year.strip())
+        if not m or not (m[1] or m[2]) or (m[1] and m[2] and m[2] < m[1]):
+            sys.exit(f"--year {a.year}: use YYYY, YYYY-YYYY (the earlier year first), YYYY- or -YYYY")
     corpus = load_corpus(Path(a.dir))
     if a.regex:
         try:
@@ -672,7 +705,7 @@ def cmd_search(a):
                   + (f"; values: {'; '.join(vals[:25])}" + (" … (facets lists all)" if len(vals) > 25 else "")
                      if vals else ""), file=sys.stderr)
     filters = [f for f in filters if "helseforskningsloven" not in f[0]]
-    hits = []
+    hits, without = [], 0
     for slug, meta, body in corpus:
         if not lov_ok(meta) or not year_ok(meta.get("saksnr"), a.year):
             continue
@@ -683,6 +716,7 @@ def cmd_search(a):
         secs = [(h, fold(t)) for h, t in sections(body)
                 if not a.section or norm(a.section) in norm(h)]
         if a.section and not secs:
+            without += 1
             continue
         found, snips = set(), []
         for i, p in enumerate(pats):
@@ -703,6 +737,10 @@ def cmd_search(a):
                      "url": meta.get("url"), "file": file_name(meta.get("saksnr"), slug),
                      "snippets": snips})
     hits.sort(key=lambda h: tuple(map(int, (h["saksnr"] or "0/0").split("/"))), reverse=True)
+    for warning in (incomplete(load_index(Path(a.dir))),
+                    f"note: {without} decision(s) have no section matching {a.section!r} and were not searched" if without else ""):
+        if warning:
+            print(warning, file=sys.stderr)
     if a.json:
         print(json.dumps({"total": len(hits), "searched": len(corpus), "hits": hits[:a.limit]},
                          ensure_ascii=False, indent=1))
@@ -780,7 +818,7 @@ def pick(cands, ref):
         sys.exit(f"no NEM decision found for {ref!r} (it may still exist: try words from the title, "
                  "or the list on the site)")
     if len(cands) > 1:
-        print(f"{len(cands)} decisions match {ref!r}; showing the first. Others:", file=sys.stderr)
+        print(f"At least {len(cands)} decisions match {ref!r}; showing the first. Others:", file=sys.stderr)
         for c in cands[1:]:
             print("  ", *[x for x in (c if isinstance(c, tuple) else (c,)) if x], file=sys.stderr)
     return cands[0]
@@ -807,8 +845,8 @@ def cmd_get(a):
                     a.section, ", ".join(h for h, _ in sections(body) if h)))
             body = "\n".join(f"## {h}\n{t}" for h, t in secs)
         print(render_md(meta, body))
-    if live:
-        print("\n" + LIVE_NOTE)
+    if live:  # after --meta on stderr, so that stdout is JSON
+        print("\n" + LIVE_NOTE, file=sys.stderr if a.meta else sys.stdout)
 
 
 def cmd_pdf(a):
@@ -856,7 +894,7 @@ def main(argv=None):
     p.add_argument("--section", help="only sections whose heading contains this (e.g. vurdering)")
     for f in ("utfall", "emneord", "prinsipp", "lov", "forsteinstans", "institusjon", "klager"):
         p.add_argument("--" + f)
-    p.add_argument("--year", help="YYYY or YYYY-YYYY (from saksnr)")
+    p.add_argument("--year", help="YYYY, YYYY-YYYY, YYYY- or -YYYY (from saksnr)")
     p.add_argument("--context", type=int, default=200)
     p.add_argument("--snippets", type=int, default=3)
     p.add_argument("--limit", type=int, default=50)

@@ -137,8 +137,15 @@ def superscript(text: str) -> str:
     return f"{lead}^{core}^{trail}"
 
 
+def mark_superscripts(html: str) -> str:
+    """<sup>2</sup> -> ², in markup whose footnote marks are already written."""
+    return re.sub(r"<sup\b[^>]*>(.*?)</sup>", lambda m: superscript(re.sub(r"<[^>]+>", "", m.group(1))), html, flags=re.I | re.S)
+
+
 def list_label(n: int, kind: str) -> str:
     """The number the browser draws for item n of an <ol type=kind>."""
+    if n < 1:
+        return str(n)
     if kind in ("I", "i"):
         out = ""
         for value, numeral in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
@@ -160,24 +167,36 @@ _STYLE_KIND = {"lower-alpha": "a", "lower-latin": "a", "upper-alpha": "A", "uppe
                "lower-roman": "i", "upper-roman": "I", "decimal": "1"}
 
 
+def attr(attrs: str, name: str) -> str:
+    """An attribute's value, in double, single or no quotes, in any case; ""
+    without it. data-type is not type."""
+    m = re.search(rf"""(?:^|[\s"'])""" + name + r"""\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", attrs, re.I)
+    return (m.group(1) or m.group(2) or m.group(3) or "").strip() if m else ""
+
+
+def list_style(attrs: str) -> str:
+    """The numbering an inline style sets: a, A, i, I, 1, "none", or ""."""
+    m = re.search(r"list-style(?:-type)?\s*:\s*([^;]+)", attr(attrs, "style"), re.I)
+    words = m.group(1).lower().split() if m else []
+    return next((_STYLE_KIND[w] for w in words if w in _STYLE_KIND), "none" if "none" in words else "")
+
+
 def ol_kind(attrs: str) -> str:
-    """The numbering of an <ol> from its attributes: type="a|A|i|I|1", or an
-    inline list-style-type. Default decimal."""
-    m = re.search(r"list-style-type\s*:\s*([a-z-]+)", attrs, re.I)
-    if m and m.group(1).lower() in _STYLE_KIND:
-        return _STYLE_KIND[m.group(1).lower()]
-    m = re.search(r'\btype\s*=\s*"?([aAiI1])\b', attrs)
-    return m.group(1) if m else "1"
+    """The numbering of an <ol> (or one <li>) from its attributes:
+    type="a|A|i|I|1", or an inline list-style. Default decimal."""
+    style = list_style(attrs)
+    kind = attr(attrs, "type")
+    return style if style not in ("", "none") else kind if kind in ("a", "A", "i", "I", "1") else "1"
 
 
 def ol_start(attrs: str) -> int:
-    m = re.search(r'\bstart\s*=\s*"?(-?\d+)', attrs)
-    return int(m.group(1)) if m else 1
+    m = re.match(r"-?\d+", attr(attrs, "start"))
+    return int(m.group(0)) if m else 1
 
 
 def li_value(attrs: str) -> Optional[int]:
-    m = re.search(r'\bvalue\s*=\s*"?(-?\d+)', attrs)
-    return int(m.group(1)) if m else None
+    m = re.match(r"-?\d+", attr(attrs, "value"))
+    return int(m.group(0)) if m else None
 
 
 def mark_lists(html: str, bullet: str = "- ") -> str:
@@ -188,13 +207,16 @@ def mark_lists(html: str, bullet: str = "- ") -> str:
     stack: list = []
 
     def one(m: re.Match) -> str:
+        if not m.group(2):  # a comment
+            return m.group(0)
         closing, tag, attrs = m.group(1), m.group(2).lower(), m.group(3) or ""
         if tag in ("ol", "ul"):
             if closing:
                 if stack:
                     stack.pop()
             else:
-                stack.append([ol_kind(attrs), ol_start(attrs)] if tag == "ol" else None)
+                hidden = list_style(attrs) == "none"
+                stack.append([ol_kind(attrs), ol_start(attrs), hidden] if tag == "ol" else ["", 0, True] if hidden else None)
             return m.group(0)
         if closing:
             return m.group(0)
@@ -204,11 +226,14 @@ def mark_lists(html: str, bullet: str = "- ") -> str:
         value = li_value(attrs)
         if value is not None:
             top[1] = value
-        label = list_label(top[1], top[0])
+        own = list_style(attrs)
+        label = list_label(top[1], ol_kind(attrs) if own not in ("", "none") or attr(attrs, "type") else top[0])
         top[1] += 1
+        if own == "none" or top[2] and not own:
+            return m.group(0) + "\n"
         return f"{m.group(0)}\n{label}. "
 
-    return re.sub(r"<(/?)(ol|ul|li)\b([^>]*)>", one, html, flags=re.I)
+    return re.sub(r"<!--[\s\S]*?-->|<(/?)(ol|ul|li)\b([^>]*)>", one, html, flags=re.I)
 
 
 def fold(text: str) -> str:

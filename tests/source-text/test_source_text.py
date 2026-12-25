@@ -68,5 +68,16 @@ STX = chr(2)
 check("a stray control character is not emphasis", st.finish(st.mark_emphasis(f"ikke{STX}samtykke <i>a</i> og{STX} mer{chr(4)}")), "ikke-samtykke *a* og mer")
 check("fold: a + ring, non-breaking hyphen", st.fold("Hovedforma" + chr(0x30A) + "let C" + chr(0x2011) + "131/12"), "Hovedformålet C-131/12")
 
+
+import json  # noqa: E402
+import re  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+print("list markers as the browser draws them (list_markers.json, for both languages)")
+for markup, want in json.loads((Path(__file__).parent / "list_markers.json").read_text(encoding="utf-8")):
+    got = re.search(r"\n([^\n]*?)x", re.sub(r"<!--.*?-->|<[^>]+>", "", st.mark_lists(markup))).group(1)
+    check(markup, got, want + ". " if want else "")
+check("superscripts in markup", st.mark_superscripts("le 1<sup>er</sup> juillet, 5 m<SUP><b>2</b></SUP>"), "le 1^er^ juillet, 5 m²")
+
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)

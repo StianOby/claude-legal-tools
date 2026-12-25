@@ -1,0 +1,46 @@
+[
+ [
+  "<ol type='a'><li>x</li></ol>",
+  "a"
+ ],
+ [
+  "<OL TYPE=\"a\"><LI>x</LI></OL>",
+  "a"
+ ],
+ [
+  "<ol start='3'><li>x</li></ol>",
+  "3"
+ ],
+ [
+  "<ol><li value='7'>x</li></ol>",
+  "7"
+ ],
+ [
+  "<ol data-type=\"a\" data-start=\"4\"><li data-value=\"9\">x</li></ol>",
+  "1"
+ ],
+ [
+  "<ol style=\"list-style:lower-alpha inside\"><li>x</li></ol>",
+  "a"
+ ],
+ [
+  "<ol><li type=\"a\">x</li></ol>",
+  "a"
+ ],
+ [
+  "<ol><!-- <li>q</li> --><li>x</li></ol>",
+  "1"
+ ],
+ [
+  "<ol type=\"a\" start=\"0\"><li>x</li></ol>",
+  "0"
+ ],
+ [
+  "<ol style=\"list-style-type:none\"><li>x</li></ol>",
+  ""
+ ],
+ [
+  "<ul style=\"list-style:none\"><li>x</li></ul>",
+  ""
+ ]
+]

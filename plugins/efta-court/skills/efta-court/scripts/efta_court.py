@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa: E402
+from source_text import SPACES, finish, fold, mark_emphasis, mark_lists, mark_superscripts  # noqa: E402
 
 SITE = "https://eftacourt.int"
 DEFAULT_API = "https://api.eftacourt.int/api"
@@ -1581,7 +1581,7 @@ def html_to_text(fragment: str) -> str:
         return f"\n\n{'#' * (max(2, int(m.group(1))) - 1)} {inner}\n\n" if inner else "\n\n"
 
     s = re.sub(r"<h([1-6])[^>]*>(.*?)</h\1>", heading, s, flags=re.S | re.I)
-    s = mark_lists(mark_emphasis(s))
+    s = mark_superscripts(mark_lists(mark_emphasis(s)))
     s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
     s = re.sub(r"</?(p|div|ul|ol|table|tr|blockquote|li)\b[^>]*>", "\n\n", s, flags=re.I)
     s = re.sub(r"</t[dh]>", " | ", s, flags=re.I)

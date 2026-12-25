@@ -32,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pdf_text as pt  # noqa: E402
-from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa: E402
+from source_text import SPACES, finish, fold, mark_emphasis, mark_lists, mark_superscripts  # noqa: E402
 
 SITE = "https://www.itlos.org"
 USER_AGENT = "itlos-skill/0.2.3 (+https://github.com/StianOby/claude-legal-tools)"
@@ -157,7 +157,8 @@ def content(s: str) -> str:
 def html_to_text(s: str) -> str:
     s = re.sub(r"(?s)<!--.*?-->|<(script|style)\b.*?</\1>", "", s)
     s = re.sub(r"\s+", " ", s)
-    s = mark_emphasis(mark_lists(s))
+    s = mark_superscripts(mark_emphasis(mark_lists(s)))
+    s = re.sub(r"(?i)</t[dh]>\s*(?=<t[dh]\b)", " | ", s)
     s = re.sub(r"(?i)<br\s*/?>", "\n", s)
     s = re.sub(r"(?i)</?(p|div|h[1-6]|ul|ol|li|table|tr|hr|header)\b[^>]*>", "\n", s)
     s = finish(html.unescape(re.sub(r"<[^>]+>", "", s)).translate(SPACES))

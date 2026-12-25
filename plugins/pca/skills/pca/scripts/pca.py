@@ -34,7 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pdf_text as pt  # noqa: E402
 from pdf_text import norm  # noqa: E402
-from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
+from source_text import SPACES, finish, mark_emphasis, mark_lists, mark_superscripts  # noqa: E402
 
 SITE = "https://pca-cpa.org"
 LIST = "/en/cases/"
@@ -148,7 +148,8 @@ def page(path: str) -> str:
 
 def html_to_text(s: str) -> str:
     s = re.sub(r"(?s)<!--.*?-->|<(script|style)\b.*?</\1>", "", s)
-    s = mark_emphasis(mark_lists(re.sub(r"\s+", " ", s)))
+    s = mark_superscripts(mark_emphasis(mark_lists(re.sub(r"\s+", " ", s))))
+    s = re.sub(r"(?i)</t[dh]>\s*(?=<t[dh]\b)", " | ", s)
     s = re.sub(r"(?i)<br\s*/?>|</?(p|div|h[1-6]|ul|ol|li|table|tr|hr)\b[^>]*>", "\n", s)
     s = finish(html.unescape(re.sub(r"<[^>]+>", "", s)).translate(SPACES))
     return re.sub(r"\n{2,}", "\n", re.sub(r" *\n *", "\n", re.sub(r"[ \t]+", " ", s))).strip()

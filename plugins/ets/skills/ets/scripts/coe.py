@@ -58,7 +58,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from source_text import SPACES, finish, mark_emphasis, mark_lists
+from source_text import SPACES, finish, mark_emphasis, mark_lists, mark_superscripts
 
 # ---------------------------------------------------------------------------
 # Paths and constants
@@ -417,15 +417,15 @@ def download_document(url, stem: Path):
 
 # How an HTML document's .txt is made, written to <stem>.format beside it; a
 # .txt from an older converter is made again. 2 (ets 1.2.4): inline tags
-# leave no space, *italic*/**bold**, list numbers, " | " between table cells.
-HTML_TEXT_FORMAT = "2"
+# leave no space, *italic*/**bold**, list numbers, " | " between table cells. 3: superscripts.
+HTML_TEXT_FORMAT = "3"
 
 
 def _html_to_text(raw: str) -> str:
     """Text as the browser shows it (CLAUDE.md, "Source text")."""
     raw = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", raw)
     raw = re.sub(r"[\r\n\t]+", " ", raw)  # a newline in the markup is a space
-    raw = mark_lists(mark_emphasis(raw))
+    raw = mark_superscripts(mark_lists(mark_emphasis(raw)))
     raw = re.sub(r"(?i)<br\s*/?>", "\n", raw)
     raw = re.sub(r"(?i)</?(p|div|h\d|tr|table|ul|ol|dl|dt|dd|blockquote|section|article)\b[^>]*>",
                  "\n", raw)

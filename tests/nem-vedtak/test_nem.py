@@ -7,6 +7,7 @@ Run: python tests/nem-vedtak/test_nem.py
 
 import io
 import json
+import re
 import sys
 import tempfile
 from contextlib import redirect_stdout, redirect_stderr
@@ -170,6 +171,22 @@ with tempfile.TemporaryDirectory() as d:
     out = run("sync", "--dir", d, "--no-facets")
     check("older text format refetched", [c for c in calls if c.endswith("/") and c != nem.LIST_URL],
           [nem.LIST_URL + A + "/"])
+
+    # audit of 25 December 2026
+    whole = SITEMAP
+    SITEMAP = re.sub(rf"<url><loc>[^<]*{A}/</loc>.*?</url>", "", whole)
+    run("sync", "--dir", d, "--no-facets")
+    check("gone from the site", json.loads((Path(d) / "index.json").read_text(encoding="utf-8"))["count"], 1)
+    SITEMAP = whole
+    out = run("sync", "--dir", d, "--no-facets")
+    check("and back again", "OK: 2 decisions" in out, True)
+    idx = json.loads((Path(d) / "index.json").read_text(encoding="utf-8"))
+    (Path(d) / "index.json").write_text(json.dumps({**idx, "missing": ["x"], "site_count": 3}), encoding="utf-8")
+    check("an incomplete copy says so", "INCOMPLETE COPY: 1 of the site's 3" in run("status", "--dir", d), True)
+    (Path(d) / "index.json").write_text('{"vedtak": {"a', encoding="utf-8")
+    check("a damaged index is made anew", "OK: 2 decisions" in run("sync", "--dir", d), True)
+    check("years", [[y for y in (2010, 2015, 2020) if nem.year_ok(f"{y}/1", spec)] for spec in ("2015", "2015-", "-2015", "2010\u20132015")],
+          [[2015], [2015, 2020], [2010, 2015], [2010, 2015]])
 
     fa = Path(d) / "vedtak" / "2026-052_faktoranalyse-av-core-om.md"
     fa.write_text(fa.read_text(encoding="utf-8").replace("pasientgruppe", "pasient\xadgruppe"), encoding="utf-8")

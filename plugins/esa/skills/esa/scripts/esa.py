@@ -34,7 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pdf_text as pt  # noqa: E402
 from pdf_text import norm  # noqa: E402
-from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
+from source_text import SPACES, finish, mark_emphasis, mark_lists, mark_superscripts  # noqa: E402
 
 SITE = "https://www.eftasurv.int"
 API = SITE + "/cms/api/node"
@@ -214,7 +214,8 @@ def listing(path: str, params: dict, since: int | None = None, most: int = 0) ->
 
 def text_of_html(s: str) -> str:
     s = re.sub(r"(?s)<!--.*?-->|<(script|style)\b.*?</\1>", "", s or "")
-    s = mark_emphasis(mark_lists(re.sub(r"\s+", " ", s)))
+    s = mark_superscripts(mark_emphasis(mark_lists(re.sub(r"\s+", " ", s))))
+    s = re.sub(r"(?i)</t[dh]>\s*(?=<t[dh]\b)", " | ", s)
     s = re.sub(r"(?i)<br\s*/?>|</?(p|div|h[1-6]|ul|ol|li|table|tr|hr)\b[^>]*>", "\n", s)
     s = finish(html.unescape(re.sub(r"<[^>]+>", "", s)).translate(SPACES))
     return re.sub(r"\n{2,}", "\n", re.sub(r" *\n *", "\n", re.sub(r"[ \t]+", " ", s))).strip()

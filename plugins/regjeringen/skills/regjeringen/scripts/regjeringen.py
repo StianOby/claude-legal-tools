@@ -176,6 +176,12 @@ def gov_ref(ref):
     # The session's parentheses are often left out: "Prop 171 L 2012-2013",
     # "Ot.prp. nr. 3 for 1998-99".
     s = re.sub(r"(?i)\s+(?:for\s+)?(\d{4}\s*[-–/]\s*\d{2,4})$", r" (\1)", s)
+    # A page or section after the citation is not part of it.
+    pin = re.fullmatch(r"(?i)((?:[^()]*\([^)]*\))|NOU\s*\d{4}\s*(?::|\s|,?\s*nr\.?)\s*\d+(?:\s*(?:bind\s*)?[AB])?)\s*,?\s*"
+                       r"((?:på\s+)?(?:s\.|side|punkt|pkt\.?|kap\.?|kapittel)\s*\d.*)", s)
+    if pin:
+        s = pin[1].strip()
+        sys.stderr.write(f"[ref] {pin[2]!r} is not part of the citation and is not used here: pages REF N, or text REF --section N\n")
     pats = [
         (r"Prop\.?\s*(\d+)\s*(LS|L|S)?\s*\(([^)]+)\)", "PRP", "Prop. {n}{l} ({s})"),
         (r"Ot\.?\s*prp\.?\s*(?:nr\.?\s*)?(\d+)()\s*\(([^)]+)\)", "OTP", "Ot.prp. nr. {n} ({s})"),
@@ -199,9 +205,11 @@ def gov_ref(ref):
             return {"cite": cite, "budget": pre, "list": "prop"}
         sub = "LS0" if (n == 1 and letter == "LS") else "000"
         return {"cite": cite, "link": f"{BASE}/id/{code}{sess}{n:04d}{sub}DDDEPIS"}
-    m = re.fullmatch(r"NOU\s*(\d{4})\s*(?::|\s|,?\s*nr\.?)\s*(\d+)", s, re.I)
+    m = re.fullmatch(r"NOU\s*(\d{4})\s*(?::|\s|,?\s*nr\.?)\s*(\d+)(?:\s*(?:bind\s*)?([AB]))?", s, re.I)
     if m:
         y, n = int(m[1]), int(m[2])
+        if m[3]:
+            sys.stderr.write(f"[ref] volume {m[3].upper()}: both volumes are on one page of regjeringen.no; doc REF lists the PDFs, and --file N picks one\n")
         return {"cite": f"NOU {y}: {n}", "link": f"{BASE}/id/NOU{y}{y}{n:04d}000DDDEPIS"}
     return None
 
@@ -211,8 +219,12 @@ _RS = re.compile(r"(?<![A-Za-zÆØÅæøå])([A-ZÆØÅ]{1,4})\s*[- ]\s*(\d{1,3}
 
 def session_problem(ref):
     """Why a citation that names a document type was not understood, or ""."""
+    if re.match(r"\s*[A-ZÆØÅ]{1,4}\s*-\s*\d{4}\b(?!-\d)", ref):
+        return "a four-digit number (T-1442/2021) cannot be looked up: find it with search \"<subject>\" --type all. "
     if not re.match(r"(?i)\s*(Prop|Ot\.?\s*prp|St\.?\s*prp|Meld|St\.?\s*meld|Ot\.?\s*meld)\b", ref):
         return ""
+    if re.search(r"(?i)\btillegg\b", ref):
+        return "a Tillegg is a document of its own, without a fixed address: find it with search \"tillegg <title words>\" --type prop. "
     if not re.search(r"\d{4}\s*[-–/]\s*\d{2,4}", ref):
         return "the session is missing: numbers start again every session, so give it, as in Prop. 171 L (2012–2013). "
     if not encode_session(ref):
@@ -253,6 +265,9 @@ def rundskriv_own_date(text, nr=""):
     test C5, 2026-12-01). None when not found."""
     key = rundskriv_keys_in(nr)
     for ln in text.splitlines()[:80]:
+        # "… erstatter rundskriv av 12.03.2010" gives another one's date
+        if re.search(r"(?i)\b(erstatter|opphev\w*|avløser|endrer|viser til|jf\.?)\b", ln):
+            continue
         if key and any(same_rundskriv(key[0], k) for k in rundskriv_keys_in(ln)):
             m = re.search(_DATE, ln)
             if m:
@@ -285,11 +300,18 @@ def search_page(text, kind="all", page=1, newest=False):
     return parse_list(body)
 
 
+LAST_SHOWN = {}  # the last hit's number on the page read last
+
+
 def parse_list(body):
     """A result list page: (count, [hit]). Hearings also carry deadline
     and status (<p class="event-details">)."""
     m = re.search(r"([\d  ]+)\s*treff", html.unescape(body))
     count = int(re.sub(r"\D", "", m[1])) if m else 0
+    shown = re.search(r"Viser\s+\d+\s*[-–]\s*(\d+)\s+av\s", body)
+    LAST_SHOWN.clear()
+    if shown:
+        LAST_SHOWN["to"] = int(shown[1])
     hits = []
     for li in re.findall(r'<li class="listItem"[^>]*>(.*?)</li>', body, re.S):
         a = re.search(r'<a href="([^"]+)"[^>]*>(.*?)</a>', li, re.S)
@@ -319,7 +341,8 @@ def cmd_search(a):
         print(f"- {h['date']} | {h['type']} | {h['ministry']} | {h['title']}{sub}{hear}\n  {h['url']}")
         if a.excerpts and h["excerpt"]:
             print(f"  {h['excerpt'][:240]}")
-    if hits and count > a.page * len(hits):
+    # "Viser 21-40 av 44": pages have 10, 20 or 50 hits, and the last has fewer
+    if hits and count > LAST_SHOWN.get("to", a.page * len(hits)):
         nxt = a.page + 1
         if nxt <= MAX_SEARCH_PAGE:
             print(f"More: --page {nxt}. Or narrow the terms.")
@@ -1398,6 +1421,10 @@ def _ensure_pypdf():
         subprocess.call(base + PDF_PACKAGES, **quiet)
     import importlib
     importlib.invalidate_caches()
+    # A pypdf imported before cryptography was there keeps its fallback, and
+    # cannot open regjeringen.no's encrypted PDFs.
+    for name in [m for m in sys.modules if m.split(".")[0] in ("pypdf", "cryptography")]:
+        del sys.modules[name]
     return _have_pdf_packages()
 
 
@@ -1590,7 +1617,11 @@ def cmd_pages(a):
         more = (f"; the document has {len(pdfs)} PDFs, and a later volume continues the numbering: "
                 "try --file N (doc REF lists them)") if len(pdfs) > 1 else ""
         raise SystemExit(f"page {lo}-{hi} is not in this PDF ({kind} {labels[0][0]}-{labels[-1][0]}{more})")
-    head.append(f"{kind} {lo}-{hi}: {pdf_url}#page={first + 1}")
+    given = [n for n, _ in labels if lo <= n <= hi]
+    head.append(f"{kind} {given[0]}-{given[-1]}: {pdf_url}#page={first + 1}")
+    if given[-1] < hi and hi < 900:
+        head.append(f"NOTE: this PDF ends with p. {labels[-1][0]}; pages {given[-1] + 1}-{hi} are not in it."
+                    + (" The document has more PDFs: try --file N." if len(pdfs) > 1 else ""))
     if note:
         head.append(note)
     head.append("(PDF text: line breaks as printed, words hyphenated at line ends; no italics)")
