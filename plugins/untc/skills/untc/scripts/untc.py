@@ -80,7 +80,7 @@ INDEX_SYNC_DAYS = 3
 
 BASE = "https://treaties.un.org"
 USER_AGENT = (
-    "untc-skill/1.6.16 (+https://github.com/StianOby/claude-legal-tools) "
+    "untc-skill/1.6.17 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib treaty research tool"
 )
 
@@ -1131,7 +1131,7 @@ def unts_record(volume, reg, series="I", out_dir: Optional[Path] = None, *, forc
         if not own:
             return {"error": "no UNTS record registered as %s" % want}
         rec = unts_details(own[0]["objid"])
-        rec["related"] = [{k: r[k] for k in ("reg", "title", "objid", "registered")}
+        rec["related"] = [{k: r[k] for k in ("reg", "title", "objid", "registered", "volume")}
                           for r in rows if r["objid"] != own[0]["objid"]]
         if rows[0].get("of", 0) > len(rows):
             rec["related_note"] = ("%d of the %d records under this number are listed (the oldest and the newest); "
@@ -1142,6 +1142,23 @@ def unts_record(volume, reg, series="I", out_dir: Optional[Path] = None, *, forc
     if cache:
         _write_json(cache, rec)
     return rec
+
+
+def name_later_action(hit, record, volume):
+    """A cited page in Annex A belongs to a later action under the number (a
+    protocol, an amendment), not to the treaty that has the number: name it
+    from the UNTS record, or list the possible ones."""
+    if hit.get("annex") != "A":
+        return
+    own = [r for r in record.get("related") or [] if r["reg"] == "A-%s" % hit["reg"]]
+    if len(own) > 1:
+        own = [r for r in own if r.get("volume") == str(volume)] or own
+    hit["belongs_to"] = ("a later action registered under No. %s (Annex A), not the treaty with that number"
+                         % hit["reg"])
+    if len(own) == 1:
+        hit["title"] = own[0]["title"]
+    elif own:
+        hit["title_candidates"] = [r["title"] for r in own]
 
 
 def mtdsg_refs_of(rows, payload) -> dict:
@@ -2473,6 +2490,8 @@ def _fetch_text(ref=None, *, volume=None, reg_num=None, page=None, lang="en",
     # OCR, and the files that exist, so nothing is guessed. Without it (site
     # down, no record) the text still comes, as before.
     record = unts_record(volume, reg_num, series, out_dir, force=force)
+    if resolved_from:
+        name_later_action(resolved_from["entry"], record, volume)
     authentic = {a.lower() for a in record.get("authentic_texts") or []} or None
     publication = record.get("publication_format")
     docs = record.get("text_documents")

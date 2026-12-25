@@ -112,6 +112,19 @@ d = details(record(["English"], "Limited Publication",
 check("publication format", d["publication_format"], "Limited Publication")
 check("no actions table", d["participants_count"], 0)
 
+print("a page in Annex A is named after the later action")
+REL = [{"reg": "A-24841", "title": "Optional Protocol", "objid": "x", "registered": "", "volume": "2375"},
+       {"reg": "A-24841", "title": "Accession", "objid": "y", "registered": "", "volume": "1500"}]
+hit = {"reg": "24841", "annex": "A", "title": ""}
+untc.name_later_action(hit, {"related": REL}, 2375)
+check("the one in the volume", hit["title"], "Optional Protocol")
+hit = {"reg": "24841", "annex": "A", "title": ""}
+untc.name_later_action(hit, {"related": REL}, 9)
+check("several: listed, none chosen", (hit["title"], hit["title_candidates"]), ("", ["Optional Protocol", "Accession"]))
+hit = {"reg": "24841", "annex": "", "title": "Convention"}
+untc.name_later_action(hit, {"related": REL}, 2375)
+check("the treaty itself: untouched", hit, {"reg": "24841", "annex": "", "title": "Convention"})
+
 print("record lookup never raises")
 saved = untc.unts_find_reg
 try:

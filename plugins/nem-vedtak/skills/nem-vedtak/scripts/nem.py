@@ -45,7 +45,7 @@ BASE = "https://www.forskningsetikk.no"
 LIST_PATH = "/om-oss/komiteer-og-utvalg/nem/sok-i-nems-vedtak/"
 LIST_URL = BASE + LIST_PATH
 SITEMAP_URL = BASE + "/sitemaps/forskningsetikk/no/content.xml"
-UA = "nem-vedtak-skill/0.3.18 (+https://github.com/StianOby/claude-legal-tools)"
+UA = "nem-vedtak-skill/0.3.19 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_SIZE = 10
 # How a decision's text is converted. A decision in the copy with another
 # (or no) text_format is fetched again on the next sync. 2 (0.3.6): soft
@@ -271,7 +271,7 @@ def parse_sitemap(xml):
 
 FM_ORDER = ["saksnr", "saksnr_raw", "title", "sakstype", "url", "pdf", "lastmod",
             "institusjon", "klager", "forsteinstans", "henvisninger",
-            *FACET_KEYS, "text_source", "note"]
+            *FACET_KEYS, "text_source", "pdf_check", "note"]
 
 
 def render_md(meta, body):
@@ -336,7 +336,8 @@ def pdf_adds(pdf, web):
 
 def add_pdf_text(meta, body):
     """Append the PDF's text when it holds clearly more than the page, and
-    say so in meta["note"]."""
+    say so in meta["note"]; when it does not, say in meta["pdf_check"] that
+    the two were compared."""
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "vedtak.pdf"
         try:
@@ -352,7 +353,11 @@ def add_pdf_text(meta, body):
             meta["note"] = (f"NOTE: the PDF {why}, so it was not compared; the page may be a "
                             "shortened version of it: check the PDF before quoting.")
         return body
-    if size(txt) < 1.2 * size(body) or pdf_adds(txt, body) < 0.25:
+    adds = pdf_adds(txt, body)
+    if size(txt) < 1.2 * size(body) or adds < 0.25:
+        meta["pdf_check"] = (f"compared with the PDF: the page is not a shortened version; about {adds:.0%} of the "
+                             "PDF's wording is not on the page word for word (letterhead and small differences "
+                             "count too)")
         return body
     meta["text_source"] = "html+pdf"
     meta["note"] = (f"NOTE: the web page is a shortened version of this decision; the PDF is "

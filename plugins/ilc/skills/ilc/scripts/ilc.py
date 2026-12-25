@@ -18,7 +18,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from reader import page, plain  # noqa: E402
 
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 ILC = "https://legal.un.org/ilc/"
 ODS = "https://documents.un.org/api/symbol/access?s={}&l={}&t=pdf"  # the ILC's page links to docs.un.org for its reports since 2022
 LANGUAGES = ("en", "fr")
@@ -308,7 +308,7 @@ def cmd_article(a) -> None:
         ends = [p for _, p in chain[1:]] + [_last_end(body, chain[-1][1], len(body)) if chain else 0]
         got = [(n, p, e) for (n, p), e in zip(chain, ends) if any(lo <= n <= hi for lo, hi in asked)]
         if not got:
-            raise SystemExit(f"{where}\nThe commentary has paragraphs (1) to ({run}).")
+            raise SystemExit(f"{where}\nThere is no paragraph {a.para} in the commentary: it has paragraphs (1) to ({run}).")
         if max(hi for _, hi in asked) > run:
             print(f"[the commentary ends with paragraph ({run})]")
         for n, p, e in got:

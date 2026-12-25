@@ -245,6 +245,11 @@ async function main() {
     '[fn 1] Fotnotetekst.',
   ].join('\n'));
 
+  // The printed page of a section, whose "Side N" line is outside its text.
+  const I = lp._internal, paged = 'Side 9\nTekst\nSide 10\n## A\nTekst\n## B\nSide 11\nTekst\n### C';
+  check('page of a heading', I.headingOffsets(paged).map((o) => I.pageOfHeading(paged, o)), [10, 11, 11]);
+  check('no page numbers', I.pageOfHeading('## A\nTekst', 0), null);
+
   // Records without text point to the original PDF or the publication.
   r = await lp.load(['SDOK/forarbeid/dok5-200001']);
   check('PDF-only record', [r.metadataOnly, r.originalFile, /PDF/.test(r.warning)], [true, 'https://pro2.lovdata.no/api/static/SDOK/dok5-200001.pdf', true]);
@@ -334,6 +339,23 @@ async function main() {
   u.down.status = 500; u.down.only = 'documentMeta/';
   let d = await u.lp.load(['LTI/forskrift/2026-1']);
   check('a short text is a text', [d.shortText, d.metadataOnly, (await u.lp.page(d.path)).text], [true, undefined, '## Ikraftsetting\nLoven trer i kraft 1. april 2026.']);
+  // LTI/forskrift/2026-02-06-148 (live test 2026-12-25): a sentence and a PDF.
+  const s = makeTab();
+  const shortDoc = (id, line, meta) => Object.assign(s.routes, {
+    [`checkDocument/LTI/forskrift/${id}`]: () => s.json(200, { type: 'Success' }),
+    [`documentContent/LTI/forskrift/${id}`]: () => s.json(200, { version: 2, header: el('header'), toc: el('ul'), mainTags: [el('article', {}, [line])] }),
+    [`documentMeta/LTI/forskrift/${id}`]: () => s.json(200, Object.assign({ title: 'T' }, meta)),
+  });
+  const pdf = { externalVersions: [{ type: 'ORIGINAL_PDF', url: '/static/LTI/x.pdf' }] };
+  shortDoc('2026-2', 'Loven trer i kraft 1. april 2026.', pdf);
+  shortDoc('2026-3', 'Se PDF', pdf);
+  shortDoc('2026-4', 'Loven trer i kraft straks.', { publication: { url: 'https://lovdata.no/p' } });
+  let e2 = await s.lp.load(['LTI/forskrift/2026-2']);
+  check('a short text with a PDF beside it is a text', [e2.shortText, e2.metadataOnly, e2.warning, /x[.]pdf$/.test(e2.originalFile)], [true, undefined, undefined, true]);
+  e2 = await s.lp.load(['LTI/forskrift/2026-3']);
+  check('a line that only points is not', [e2.shortText, e2.metadataOnly], [undefined, true]);
+  e2 = await s.lp.load(['LTI/forskrift/2026-4']);
+  check('a short text with a publication is a text', [e2.shortText, e2.metadataOnly, e2.publication], [true, undefined, 'https://lovdata.no/p']);
   check('lists in the metadata', d.metadata.Endrer, 'lov/1990-06-29-50\nlov/2000-11-24-82');
   check('a title that could not be read is said, and read again', !!d.titleMissing, true);
   u.down.status = 0;

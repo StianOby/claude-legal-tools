@@ -261,6 +261,8 @@ effective date:
 `until=` is the end of its effect, whatever the reason: withdrawal, expiry,
 renewal in a new entry, or an amending protocol. Read the text (and the
 state's next entry) before calling a declaration withdrawn.
+`[reworded later …]` marks a text that was modified after `effect=`: give the
+date of the modification, which stands in the text's first line, too.
 
 `meta.json` holds the promoted-fields summary (`Numero_traite`,
 `Libelle_titre_ENG`, `Date_ste`, `Date_vigueur_ste`, the four PDF

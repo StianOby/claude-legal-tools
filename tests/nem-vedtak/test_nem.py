@@ -246,9 +246,11 @@ check("its headings are marked", [h for h, _ in nem.sections(body)],
 nem.pdf_text = lambda p: FULL[:1500]
 meta, body = nem.fetch_decision("x", nem.LIST_URL + "x/", Path("."))
 check("same text: nothing added", (meta["text_source"], "note" in meta), ("html", False))
+check("... and the comparison is said", "compared with the PDF" in nem.render_md(meta, body), True)
 nem.pdf_text = lambda p: None
 meta, body = nem.fetch_decision("x", nem.LIST_URL + "x/", Path("."))
 check("no pdftotext: said", "not compared" in meta["note"], True)
+check("... and no comparison is claimed", "pdf_check" in meta, False)
 
 print("numbers")
 check("forms", [nem.ref_saksnr(x) for x in ("NEM 2021/169", "NEM-sak 2021/169", "NEM-vedtak 2022-32", "Læring av feil")],

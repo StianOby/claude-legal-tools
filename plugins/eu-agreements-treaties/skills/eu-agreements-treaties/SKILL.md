@@ -97,10 +97,19 @@ cloud" and use the browser pane. Never suggest a VPN.
 2. If a tool says the site is not approved and `request_access` exists: `request_access {url:
    "https://www.consilium.europa.eu/", scope: "site"}` and retry. If the user
    declines, stop.
+   **Look at the tab before you load the helper** (`get_page_text`). Does it
+   show a browser check ("Checking your browser", "Verify you are human")
+   and not the database, wait a few seconds and look again; if it stays, ask
+   the user to tick the box (never do it yourself), and load the helper only
+   when the database shows. "Verification successful" can be in the text
+   while the box is still unticked. If the check comes back after the user
+   has ticked it twice, stop: the site refuses this browser for now. Say that
+   nothing could be checked, and give the page's address for the user's own
+   browser.
 3. Load the helper. Run `python3 {SKILL_DIR}/scripts/browser/paste.py
    {SKILL_DIR}/scripts/browser/consilium.js` in Bash. It writes a copy
-   without comments or indentation (about 38,000 characters instead of
-   55,000) and prints its path. Read that file and send **all** of it via
+   without comments or indentation (about 40,000 characters instead of
+   59,000) and prints its path. Read that file and send **all** of it via
    `javascript_tool` (`action: "javascript_exec"`). If `paste.py` fails,
    paste `consilium.js` itself. Never trim or shorten the helper.
    Idempotent; an older helper left in the tab from before a skill update

@@ -81,7 +81,7 @@ API_BASE = "https://conventions-ws.coe.int/WS_LFRConventions/"
 API_TOKEN = "hfghhgp2q5vgwg1hbn532kw71zgtww7e"
 
 USER_AGENT = (
-    "ets-skill/1.2.14 (+https://github.com/StianOby/claude-legal-tools) "
+    "ets-skill/1.2.15 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib treaty research tool"
 )
 
@@ -1111,8 +1111,11 @@ def _format_declarations(decls):
             head = f"  [{nature}] {where}  effect={eff}"
             if until:
                 head += f"  until={until}"
-            out.append(head)
             txt = _strip_html(d.get("texte_Decl") or "")
+            # The Treaty Office keeps the first date when a text is reworded.
+            if re.search(r"\b(?:and|as) (?:modified|amended) by\b", txt.split("\n")[0]):
+                head += "  [reworded later: effect= is the original's date, see the text]"
+            out.append(head)
             for line in txt.split("\n"):
                 if line.strip():
                     out.append(f"      {line.strip()}")

@@ -216,7 +216,8 @@ Flagg i svaret:
   har teksten, gi lenken du har, og stopp der.
 - **`shortText`** — teksten er svært kort. Les den med `page()`: den kan
   være hele dokumentet (en ikraftsettingsresolusjon på én setning), eller
-  bare vise til en PDF.
+  bare vise til en PDF. Har posten også `originalFile` eller `publication`,
+  er det et tillegg: teksten kan siteres.
 - **`titleMissing`** — tittelen kunne ikke leses nå: `load()` igjen.
 - **`alternatives`** — flere dokumenter deler referansen; `load()` tok det
   første. Sjekk tittelen.
@@ -234,6 +235,9 @@ await __lp.section(path, i)                   // én seksjon fra toc
 await __lp.toc(path, start)                   // resten av toc
 ```
 
+- `section()` gir `startsOnPage`: den trykte siden seksjonen begynner på.
+  «Side N» i teksten gjelder det som kommer etter linjen; står en slik linje
+  sist, er det siden neste seksjon begynner på.
 - Trykt side: `grep(path, "^Side 12$", 600, 3, true)`; `"Side 12"` alene treffer også side 120–129.
 - `grep` er bokstavelig (`"§ 4-6 (2)"` og `"(77)"` virker som de står),
   skiller ikke store og små bokstaver, og hopper over uthevingsmerker; `true`
