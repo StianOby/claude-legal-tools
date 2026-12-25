@@ -288,9 +288,9 @@ is known. The index is only used for name-based `lookup` / `fetch`.
 4. **For "what reservations did $STATE make"** open
    `status.<lang>.txt` and find **every** heading of the state:
    `grep -niE '^norway'`. The headings are in capitals with note numbers
-   attached (`FRANCE21,22`), so a search for the exact name misses them, and
+   attached (`FRANCE[fn 21][fn 22]`), so a search for the exact name misses them, and
    long names break over two lines ("UNITED KINGDOM OF GREAT BRITAIN AND
-   NORTHERN" / "IRELAND43"). A state can have several: reservations and
+   NORTHERN" / "IRELAND[fn 43]"). A state can have several: reservations and
    declarations, objections, and sections of the treaty's own (for the
    ICCPR: article 41 declarations, derogations). Then read the numbered notes
    on the heading and on the state's row in the table: a withdrawn reservation

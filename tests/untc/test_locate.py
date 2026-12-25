@@ -183,6 +183,33 @@ print("contents page-column sanity")
 check("the volume's last folio is found", untc.max_printed_page(V15), 298)
 
 print()
+
+# Audit of 25 December 2026. Vol. 2375: the number stands in every page's head,
+# with the page number above it on odd pages.
+V2375 = ["Volume 2375, A-24010\n234\n1\nNo. 24010. International Fund", "235\nVolume 2375, A-24631\n1\nNo. 24631. Multilateral\nCONVENTION ON THE PHYSICAL PROTECTION",
+         "Volume 2375, A-24841\n236\n1\n[ ENGLISH TEXT ]", "237\nVolume 2375, A-24841\nOPTIONAL PROTOCOL TO THE CONVENTION", "Volume 2375, A-24841\n238\n",
+         "239\nVolume 2375, A -2 5160\n1\nNo. 25160. Fund"]
+check("page number above the head", [untc.printed_page_of(p) for p in V2375[:5]], [234, 235, 236, 237, 238])
+check("the head's number, split by the OCR", untc.volume_head(V2375[5]), ("A", "25160"))
+check("the page is the OPCAT's, not the heading's before it", untc._reg_at_index(V2375, 3), "24841")
+check("found by its heads", untc.locate_in_volume(V2375, "24841"), (2, 5))
+check("aliases", [untc.ALIASES[k] for k in ("cisg", "ccw", "cwc", "bbnj", "moon treaty", "1967 protocol")],
+      ["X-10", "XXVI-2", "XXVI-3", "XXI-10", "XXIV-2", "V-5"])
+check("escaped twice", untc._twice("St. John&amp;#39;s"), "St. John's")
+
+
+class Page:
+    BITS = [("under article 41", 10.0), ("46", 6.5), ("\n", 10.0), ("FRANCE", 10.0), ("21,22", 6.5), ("\nIn 1998", 10.0), (" 2", 10.0)]
+
+    def extract_text(self, visitor_text=None):
+        for t, size in self.BITS:
+            if visitor_text:
+                visitor_text(t, None, [1, 0, 0, 1, 0, 0], None, size)
+        return "".join(t for t, _ in self.BITS)
+
+
+check("small numbers are notes", untc._page_with_notes(Page()), "under article 41[fn 46]\nFRANCE[fn 21][fn 22]\nIn 1998 2")
+
 if failures:
     print("%d failing check(s): %s" % (len(failures), ", ".join(failures)))
     sys.exit(1)

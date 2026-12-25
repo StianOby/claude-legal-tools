@@ -181,6 +181,25 @@ ALIASES = {
     "untoc":   "XVIII-12",
     "palermo convention": "XVIII-12",
     "uncac":   "XVIII-14",
+    "cisg":    "X-10",
+    "vienna sales convention": "X-10",
+    "ccw":     "XXVI-2",
+    "cwc":     "XXVI-3",
+    "chemical weapons convention": "XXVI-3",
+    "enmod":   "XXVI-1",
+    "unccd":   "XXVII-10",
+    "moon treaty": "XXIV-2",
+    "moon agreement": "XXIV-2",
+    "registration convention": "XXIV-1",
+    "1967 protocol": "V-5",
+    "new york arbitration convention": "XXII-1",
+    "trafficking protocol": "XVIII-12-a",
+    "montreal protocol": "XXVII-2-a",
+    "basel convention": "XXVII-3",
+    "stockholm convention": "XXVII-15",
+    "minamata convention": "XXVII-17",
+    "cartagena protocol": "XXVII-8-a",
+    "nagoya protocol": "XXVII-8-b",
 }
 
 # Well-known treaties that are registered in the UNTS but NOT deposited with
@@ -835,6 +854,11 @@ def unts_search(title, *, mode="phrase", timeout=120):
     return (count.group(1) if count else "0"), parse_unts_rows(page)
 
 
+def _twice(s: str) -> str:
+    """The site escapes twice: "St. John&amp;#39;s"."""
+    return html.unescape(html.unescape(s))
+
+
 def parse_unts_rows(page):
     """Result rows from a UNTS Online page. The cell attributes vary between
     responses (style="width:20%;" or width="20%"), so rows are read by cell
@@ -849,9 +873,9 @@ def parse_unts_rows(page):
             continue
         title_attr = re.search(r'title="([^"]*)"', cells[1][0])
         objid = re.search(r"objid=([0-9a-f]+)", tr)
-        text = lambda i: html.unescape(re.sub(r"<[^>]+>", "", cells[i][1])).strip()
+        text = lambda i: _twice(re.sub(r"<[^>]+>", "", cells[i][1])).strip()
         rows.append({"reg": text(0),
-                     "title": html.unescape(title_attr.group(1)).strip() if title_attr else text(1),
+                     "title": _twice(title_attr.group(1)).strip() if title_attr else text(1),
                      "objid": objid.group(1) if objid else "",
                      "concluded": text(3), "eif": text(4), "type": text(5)})
     return rows
@@ -1027,8 +1051,11 @@ def _unts_find_reg_once(reg, timeout):
         data = _hidden_fields(page)
         data.update(fields)
         req = urllib.request.Request(UNTS_ADVANCED_URL, data=urllib.parse.urlencode(data).encode())
-        return op.open(req, timeout=timeout).read().decode("utf-8", "replace")
+        r = op.open(req, timeout=timeout)
+        where[0] = r.geturl()
+        return r.read().decode("utf-8", "replace")
 
+    where = [UNTS_ADVANCED_URL]
     obj, attr = _UNTS_P + "drpSearchObj", _UNTS_P + "drpAttribute"
     page = op.open(UNTS_ADVANCED_URL, timeout=timeout).read().decode("utf-8", "replace")
     page = post(page, {"__EVENTTARGET": obj, obj: "ts_treaty"})
@@ -1036,6 +1063,25 @@ def _unts_find_reg_once(reg, timeout):
     page = post(page, {obj: "ts_treaty", attr: "registration_number", _UNTS_P + "txtFromNum": reg,
                        _UNTS_P + "txtToNum": reg, _UNTS_P + "btnAdd": "Add to Search Criteria"})
     page = post(page, {obj: "ts_treaty", _UNTS_P + "btnSubmit": "Search"})
+    rows = _reg_rows(page)
+    count = re.search(r"Record Count\s*:\s*([\d,]+)", page)
+    total = int(count.group(1).replace(",", "")) if count else len(rows)
+    if total > len(rows):
+        # Ten rows a page, newest first, so the treaty itself is on the last
+        # page (ECHR: 16 records). Sorted by date it is in the first rows.
+        grid = re.search(r"__doPostBack\((?:'|&#39;)([^'&]*dgTreaty)[^'&]*(?:'|&#39;),(?:'|&#39;)Sort\$Date_Reg", page)
+        data = _hidden_fields(page)
+        data.update({"__EVENTTARGET": grid.group(1) if grid else _UNTS_P + "dgTreaty", "__EVENTARGUMENT": "Sort$Date_Reg"})
+        req = urllib.request.Request(where[0], data=urllib.parse.urlencode(data).encode())
+        oldest = _reg_rows(op.open(req, timeout=timeout).read().decode("utf-8", "replace"))
+        seen = {r["objid"] for r in oldest}
+        rows = oldest + [r for r in rows if r["objid"] not in seen]
+    for r in rows:
+        r["of"] = total
+    return rows
+
+
+def _reg_rows(page):
     rows = []
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S):
         m = re.search(r"showDetails\.aspx\?objid=([0-9a-f]{16})", tr)
@@ -1044,9 +1090,9 @@ def _unts_find_reg_once(reg, timeout):
         cells = re.findall(r"<td([^>]*)>(.*?)</td>", tr, re.S)
         if len(cells) < 6:
             continue
-        text = lambda i: " ".join(html.unescape(re.sub(r"<[^>]+>", " ", cells[i][1])).split())
+        text = lambda i: " ".join(_twice(re.sub(r"<[^>]+>", " ", cells[i][1])).split())
         full = re.search(r'title="([^"]*)"', cells[0][0] + cells[0][1])
-        rows.append({"reg": text(1), "title": html.unescape(full.group(1)).strip() if full else text(0),
+        rows.append({"reg": text(1), "title": _twice(full.group(1)).strip() if full else text(0),
                      "objid": m.group(1), "registered": text(2), "type": text(3),
                      "concluded": text(4), "volume": text(5)})
     return rows
@@ -1087,6 +1133,9 @@ def unts_record(volume, reg, series="I", out_dir: Optional[Path] = None, *, forc
         rec = unts_details(own[0]["objid"])
         rec["related"] = [{k: r[k] for k in ("reg", "title", "objid", "registered")}
                           for r in rows if r["objid"] != own[0]["objid"]]
+        if rows[0].get("of", 0) > len(rows):
+            rec["related_note"] = ("%d of the %d records under this number are listed (the oldest and the newest); "
+                                   "the rest: %s" % (len(rows), rows[0]["of"], UNTS_ADVANCED_URL))
     except Exception as e:  # network, markup change: the text route goes on without it
         return {"error": "UNTS record not reachable (%s: %s)" % (type(e).__name__, e)}
     rec["_fetched"] = time.time()
@@ -1136,13 +1185,37 @@ def _pypdf_reader():
             return None
 
 
-def _pdf_pages_text(pdf_path: Path) -> Optional[list]:
-    """Per-page text via pypdf, or None if pypdf is unavailable."""
+_NOTE_MARK_RE = re.compile(r"(\s*)(\d{1,3}(?:\s*,\s*\d{1,3})*),?(\s*)")
+
+
+def _page_with_notes(page) -> str:
+    """The page's text with footnote numbers as [fn N]: they are printed much
+    smaller than the text, and "article 41" with note 46 reads "4146" without
+    this. The pieces join to exactly what extract_text returns."""
+    bits: list = []
+    whole = page.extract_text(visitor_text=lambda t, cm, tm, font, size: bits.append(
+        (t, round((size or 0) * (abs(tm[3]) or 1), 1)))) or ""
+    if "".join(t for t, _ in bits).strip() != whole.strip():
+        return whole
+    much: dict = {}
+    for t, size in bits:
+        much[size] = much.get(size, 0) + len(t.strip())
+    body = max(much, key=lambda k: much[k], default=0)
+    out = []
+    for t, size in bits:
+        m = _NOTE_MARK_RE.fullmatch(t) if 0 < size <= 0.72 * body else None
+        out.append(m.group(1) + "".join("[fn %s]" % n for n in re.findall(r"\d+", m.group(2))) + m.group(3) if m else t)
+    return "".join(out)
+
+
+def _pdf_pages_text(pdf_path: Path, *, notes=False) -> Optional[list]:
+    """Per-page text via pypdf, or None if pypdf is unavailable. notes: with
+    footnote numbers marked (the status documents)."""
     PdfReader = _pypdf_reader()
     if PdfReader is None:
         return None
     reader = PdfReader(str(pdf_path))
-    return [(p.extract_text() or "") for p in reader.pages]
+    return [_page_with_notes(p) if notes else (p.extract_text() or "") for p in reader.pages]
 
 
 def short_pages(heights: list, ratio: float = 0.85) -> list:
@@ -1190,16 +1263,19 @@ def _pdftotext(pdf_path: Path, txt_path: Path) -> bool:
     return r.returncode == 0 and _has_content(txt_path)
 
 
-def extract_text(pdf_path: Path, *, force=False) -> Path:
+def extract_text(pdf_path: Path, *, force=False, notes=False) -> Path:
     """Extract a PDF to <same name>.txt. pypdf is preferred: on the MTDSG
     status documents it gives one clean row per participant and readable
     reservation text; pdftotext is the fallback."""
     txt_path = pdf_path.with_suffix(".txt")
-    if _has_content(txt_path) and not force:
+    marked = pdf_path.with_suffix(".notes")  # the text has [fn N]
+    if _has_content(txt_path) and not force and (marked.exists() or not notes):
         return txt_path
-    pages = _pdf_pages_text(pdf_path)
+    pages = _pdf_pages_text(pdf_path, notes=notes)
     if pages is not None and any(p.strip() for p in pages):
         _write_text(txt_path, "\n\f\n".join(pages))
+        if notes:
+            _write_text(marked, "1")
         return txt_path
     if _pdftotext(pdf_path, txt_path):
         return txt_path
@@ -1250,7 +1326,7 @@ def parse_status_text(text):
     """
     out = {}
     head = text[:6000].replace(" ", " ").replace(" ", " ").replace("\xa0", " ")
-    head = head.replace("\f", "\n")
+    head = re.sub(r"\[fn [^\]]+\]", "", head.replace("\f", "\n"))
     part_pos = head.find("Participant")
     notes_m = re.search(r"^\s*Notes\s*:", head, re.M)
     header_end = min([p for p in (part_pos, notes_m.start() if notes_m else -1) if p > 0]
@@ -1281,12 +1357,15 @@ def parse_status_text(text):
             title_lines.append(s)
         break
     if title_lines:
-        out["title"] = _clean(" ".join(title_lines)).rstrip(".")
+        # a note number without a mark (pdftotext): "... COURT OF JUSTICE1"
+        out["title"] = re.sub(r"(?<=[A-Za-z]{3})\d{1,2}$", "", _clean(" ".join(title_lines)).rstrip("."))
 
     pd_m = re.search(r"^\s*([A-Z][^\n]*?),\s*(" + _DATE + r")\d{0,2}\s*$", head, re.M)
     if pd_m:
         out["place"] = _clean(pd_m.group(1))
         out["date"] = pd_m.group(2)
+    elif only := re.search(r"^\s*(" + _DATE + r")\d{0,2}\s*$", head, re.M):  # I-4: "15 October 1946", no place
+        out["date"] = only.group(1)
 
     # Segment the header by its labels.
     seg = {}
@@ -1304,7 +1383,7 @@ def parse_status_text(text):
         """The first non-blank segment of these labels, else the header."""
         return next((seg[lab] for lab in labels if _clean(seg.get(lab, ""))), head)
 
-    eif = seg.get("ENTRY INTO FORCE:", "")
+    eif = seg.get("ENTRY INTO FORCE:") or seg.get("ENTR\u00c9E EN VIGUEUR:") or ""
     if _clean(eif):
         out["entry_into_force"] = _clean(eif)
     # Treaties not in force carry this label instead (III-11, IV-2-a): the
@@ -1318,7 +1397,7 @@ def parse_status_text(text):
         out["registration_number"] = reg_m.group(2)
 
     stat_src = own("STATUS:")
-    sig_m = re.search(r"Signatories:\s*(\d+)", stat_src)
+    sig_m = re.search(r"(?:Signatories|Signataires)\s*:\s*(\d+)", stat_src)
     par_m = re.search(r"Parties:\s*(\d+)", stat_src)
     if sig_m:
         out["signatories"] = int(sig_m.group(1))
@@ -1394,7 +1473,7 @@ def fetch_status(ref, *, lang="en", force=False):
             "Check the ref on %s - optional protocols use the form IV-11-b, "
             "chapter XI refs the form XI-B-16." % (url, url_view_details(ref))
         )
-    txt = extract_text(pdf, force=force)
+    txt = extract_text(pdf, force=force, notes=True)
     text = txt.read_text(encoding="utf-8", errors="replace")
     meta = parse_status_text(text)
     meta["ref"] = ref.slug
@@ -1573,7 +1652,16 @@ def locate_in_volume(pages: list, reg: str, toc_end_hint: int = 0):
              if _page_starts_with_reg(pages[i], reg)
              and not _is_contents_page(pages[i])]
     if not cands:
-        return None
+        # No "No. NNN" heading on its first page: the pages with its number in
+        # their heads, the longest run of them.
+        runs: list = []
+        for i in range(toc_end_hint, len(pages)):
+            if (volume_head(pages[i]) or (None, None))[1] == reg:
+                if runs and runs[-1][1] == i:
+                    runs[-1][1] = i + 1
+                else:
+                    runs.append([i, i + 1])
+        return tuple(max(runs, key=lambda r: r[1] - r[0])) if runs else None
     start = cands[0]
     for i in cands:  # prefer the half-title over a body page's running header
         if _opens_with_reg(pages[i], reg):
@@ -1618,6 +1706,8 @@ def printed_page_of(page_text: str) -> Optional[int]:
     blank. The UN's files for volumes not yet out head them "I-56487" alone,
     with the file's own page numbers."""
     lines = [l.strip() for l in page_text.split("\n") if l.strip()][:2]
+    if len(lines) > 1 and re.fullmatch(r"\d{1,4}", lines[0]) and re.match(r"Volume\s+\d+\s*,", lines[1]):
+        lines.reverse()  # vol. 2375 has the number above the head on odd pages
     head = lines[0] if lines else ""
     if re.match(r"(?:Volume\s+\d+\s*,\s*)?(?:[IVX]+|A)\s*[^\w\s,]\s*\d+$", head):
         m = re.match(r"(\d{1,4})$", lines[1]) if len(lines) > 1 else None
@@ -1667,7 +1757,12 @@ def index_for_printed_page(pages: list, page: int) -> Optional[int]:
 
 def _reg_at_index(pages: list, idx: int, back: int = 200) -> Optional[str]:
     """The registration number whose text covers PDF page `idx`: the nearest
-    "No. NNN" heading at or before it, skipping contents pages."""
+    "No. NNN" heading at or before it, skipping contents pages. The newer
+    volumes name it in every page's head, and there a heading further back
+    can be another treaty's (2375 UNTS 237, the OPCAT)."""
+    for i in range(idx, max(-1, idx - 4), -1):
+        if head := volume_head(pages[i]):
+            return head[1]
     for i in range(idx, max(-1, idx - back), -1):
         if _is_contents_page(pages[i]):
             continue
@@ -1695,14 +1790,14 @@ def resolve_page_to_reg(volume: int, page: int, *, force=False) -> Optional[dict
 
 # "Volume 2173, A-27531": what every page of a volume from about 2100 on
 # (the first page seen without a folio in the text layer: vol. 2173) opens with.
-_VOLUME_HEAD_RE = re.compile(r"\s*Volume\s+\d+\s*,\s*([IVX1l]+|A)\s*[^\w\s,]\s*(\d+)\s*(?:\n|$)")
+_VOLUME_HEAD_RE = re.compile(r"\s*(?:\d{1,4}[^\S\n]*\n\s*)?Volume\s+\d+\s*,\s*([IVX1l]+|A)\s*[^\w\s,]\s*(\d(?:[^\S\n]?\d)*)\s*(?:\n|$)")
 
 
 def volume_head(page_text: str):
     """("A", "27531") from a page headed "Volume 2173, A-27531", or None."""
     m = _VOLUME_HEAD_RE.match(page_text)
     # OCR reads the I as 1 or l: "Volume 2187, 1-38544"
-    return (re.sub("[1l]", "I", m.group(1)), m.group(2)) if m else None
+    return (re.sub("[1l]", "I", m.group(1)), re.sub(r"\s", "", m.group(2))) if m else None
 
 
 def lacks_folios(pages: list) -> bool:
@@ -1797,7 +1892,9 @@ def _resolve_page(pages: list, toc: list, page: int) -> Optional[dict]:
         if e["reg"] == reg:
             hit["title"] = e["title"]
             break
-    if toc_hit is not None and toc_hit["reg"] != reg:
+    if (volume_head(pages[idx]) or ("",))[0] == "A":
+        hit["annex"] = "A"  # the contents are read for Part I and II only
+    elif toc_hit is not None and toc_hit["reg"] != reg:
         hit["warning"] = ("the parsed contents put p. %d under No. %s (%s); "
                           "the running headers put it under No. %s"
                           % (page, toc_hit["reg"], toc_hit["title"][:60], reg))
@@ -1848,7 +1945,7 @@ _HEAD_LINE_RE = re.compile(
     r"|.*(?:Treaty\s*\.?\s*Series|Recue\w*\s+des\s+Trait).*)\s*$", re.I)
 _PARTIES_RE = re.compile(
     r"^\s*Participants?\s+(?:Ratification|Accession|Signature|Acceptance|Approval"
-    r"|Succession|Definitive|Consent)", re.I | re.M)
+    r"|Succession|Definitive|Consent)|\A\s*Participants?\s*$", re.I | re.M)
 _RESERVATIONS_RE = re.compile(
     r"DECLARATIONS?\s+AND\s+RESERVA|RESERVATIONS?\s+AND\s+DECLARA"
     r"|D.CLARATIONS?\s+ET\s+R.SERVES"
@@ -2283,6 +2380,13 @@ def fetch_text(ref=None, **kw):
     w = info.get("resolved_from", {}).get("entry", {}).get("warning")
     if w:
         extra.append(w)
+    # A page left out as a translation or signatures may be the very one cited.
+    page = kw.get("page")
+    spans = [(p["kept"], p["part"], p["printed_pages"]) for p in info.get("parts") or [] if p.get("printed_pages")]
+    if page and spans and not any(k and a <= page <= b for k, _, (a, b) in spans):
+        gone = next((n for k, n, (a, b) in spans if a <= page <= b), None)
+        extra.append("the cited p. %d is NOT in the text file%s: run the command again with --full, and read that page"
+                     % (page, " (left out as %s)" % gone if gone else ""))
     # The ICCPR and its Optional Protocol are both No. 14668.
     blocks, signed = [], True
     for p in info.get("parts") or []:
@@ -2379,6 +2483,8 @@ def _fetch_text(ref=None, *, volume=None, reg_num=None, page=None, lang="en",
             "details_url", "authentic_texts", "publication_format", "attachments")}
         if record.get("related"):
             info["record"]["related"] = ["%s %s" % (r["reg"], r["title"]) for r in record["related"]]
+        if record.get("related_note"):
+            info["record"]["related_note"] = record["related_note"]
     part_url = next((d for d in docs or [] if "/Part/" in d and "/No%20Volume/" not in d), None)
     no_volume_url = next((d for d in docs or [] if "/No%20Volume/" in d), None)
 
@@ -2498,6 +2604,9 @@ def _fetch_text(ref=None, *, volume=None, reg_num=None, page=None, lang="en",
     # In Annex A one registration number can come back in several places of a
     # volume: take the one that holds the cited page.
     cited = (resolved_from or {}).get("entry", {}).get("pdf_page")
+    if cited is None and page is not None and (at := index_for_printed_page(pages, page)) is not None \
+            and (volume_head(pages[at]) or (None, None))[1] == reg_num:
+        cited = at + 1  # the page the status document cites
     if cited and not start <= cited - 1 < end:
         s = e = cited - 1
         own = lambda i: 0 <= i < len(pages) and (volume_head(pages[i]) or (None, None))[1] == reg_num
