@@ -44,7 +44,7 @@ from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa:
 
 SITE = "https://eftacourt.int"
 DEFAULT_API = "https://api.eftacourt.int/api"
-USER_AGENT = "efta-court-skill/2.1.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "efta-court-skill/2.1.3 (+https://github.com/StianOby/claude-legal-tools)"
 FIRST_YEAR = 1994  # the EFTA Court's first case is E-1/94
 DATA_TTL = 3600
 # The API collections the skill reads. Others (press, members …) are not used.

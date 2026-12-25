@@ -35,7 +35,7 @@ import pdf_text as pt  # noqa: E402
 from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.itlos.org"
-USER_AGENT = "itlos-skill/0.2.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "itlos-skill/0.2.3 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 PAGES = {
     "en": {"list": "/en/main/cases/list-of-cases/", "docket": "/en/main/cases/docket/",

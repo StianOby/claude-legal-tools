@@ -41,7 +41,7 @@ CASE = "/cases/case-database/case-detail?CaseNo="
 TABLES = "/cases/content/tables-of-decisions/"
 FILES = "icsidfiles.worldbank.org"
 PROBE = f"https://{FILES}/icsid/ICSIDBLOBS/OnlineAwards/C13/DC1270_En.pdf"  # 62 KB; the host's root gives 403
-USER_AGENT = "icsid-skill/0.1.5 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "icsid-skill/0.1.6 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 GAP = 0.5
 BULK_LIMIT, BULK_PAUSE = 60, 2.0  # more PDFs than this in an hour needs the user's word (--bulk)

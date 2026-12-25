@@ -38,7 +38,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.eftasurv.int"
 API = SITE + "/cms/api/node"
-USER_AGENT = "esa-skill/0.1.5 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "esa-skill/0.1.6 (+https://github.com/StianOby/claude-legal-tools)"
 DOCS = "/esa-at-a-glance/publications/public-access-to-documents/public-documents"
 AID = "/state-aid/state-aid-register"
 COMP = "/competition/competition-cases"
