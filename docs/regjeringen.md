@@ -78,9 +78,18 @@ NOU 1991: 1 has no HTML, only PDFs.
 |---|---|---|---|
 | Prop. 171 L (2012–2013), FrameMaker | 64 | yes | yes (position 33 → header "Prop. 171 L 33") |
 | Ot.prp. nr. 3 (2007–2008) | 7 | yes | yes |
-| St.meld. nr. 42 (1999–2000), `pdfa` | 101 | yes | yes |
-| NOU 1999: 2, `pdfa` | 132 | yes | yes |
+| St.meld. nr. 42 (1999–2000), `pdfa` | 101 | yes | **no: web edition** (web p. 60 = printed p. 42) |
+| NOU 1999: 2, `pdfa` | 132 | yes | **no: web edition** |
 | NOU 1991: 1, Xerox scan | 212 | **none** | page labels only |
+
+**`…/pdfa/` is a web edition, `…/pdfs/` the printed layout** (checked
+2026-12-25 on 11 and 10 documents, 1995–2019): the first is set anew in one
+column (median line 74–81 characters) with its own page numbers in the
+header, the second is the printed two-column page (47–49). Compared with the
+scans on nb.no: St.meld. nr. 42 (1999–2000) web p. 60 = printed p. 42; NOU
+1997: 4 has 1,015 web pages, 649 printed; NOU 1996: 21 has 219 and 159. The
+switch comes in 2002. "Printed page = PDF position" was first recorded from
+the header number alone, which is right only for `pdfs`.
 
 PDFs are 0.3–3.8 MB and load in under 0.3 s. Pinpoints ("s. 33") need
 the PDF; the scanned ones need OCR.

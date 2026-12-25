@@ -284,6 +284,21 @@ check("run() prints EXIT n last", _err.getvalue().rstrip().splitlines()[-1], "EX
 pages = ["Prop. 171 L\nForside", "2 Prop. 171 L\ntekst", "2012–2013 Prop. 171 L 3\ntekst", "4 Prop. 171 L\ntekst"]
 check("printed = position", rg.printed_numbers(pages, (2012, 2013))[0], 1)
 check("page_range", rg.page_range("33-35"), (33, 35))
+F = {"type": "NOU", "id": "NOU199919990002000DDDEPIS"}
+two_col, one_col = ["x" * 48 + "\n" + ("y" * 47 + "\n") * 40] * 8, [("x" * 76 + "\n") * 40] * 8
+check("web edition by path", rg.web_edition("/no/pdfa/nou199919990002000dddpdfa.pdf", [], F), True)
+check("printed layout by path", rg.web_edition("/no/pdfs/a.pdf", two_col, F), False)
+check("web edition by line length", rg.web_edition("/x.pdf", one_col, F), True)
+check("line length: not after 2003", rg.web_edition("/x.pdf", one_col, {"type": "NOU", "id": "NOU202320230001000DDDEPIS"}), False)
+check("line length: not a rundskriv", rg.web_edition("/x.pdf", one_col, {"type": "Rundskriv", "id": ""}), False)
+shift = [f"NOU {i + 1 + (i >= 10)}\ntekst" for i in range(18)] + ["uten tall"]
+check("numbers that shift midway", [n for n, _ in rg.page_labels(shift, *rg.printed_numbers(shift))],
+      list(range(1, 11)) + list(range(12, 21)))
+check("last page: not confirmed", rg.page_labels(shift, *rg.printed_numbers(shift))[-1][1], False)
+check("glyph names", rg.unreadable("/G31/G32" * 20), True)
+check("session without parentheses", rg.gov_ref("Prop 171 L 2012-2013")["cite"], "Prop. 171 L (2012–2013)")
+check("NOU 2023 nr. 1", rg.gov_ref("NOU 2023 nr. 1")["cite"], "NOU 2023: 1")
+check("session missing", "session is missing" in rg.session_problem("Prop. 171 L"), True)
 total += 1
 try:
     rg.page_range("35-33")
