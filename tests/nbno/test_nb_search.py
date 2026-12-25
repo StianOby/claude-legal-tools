@@ -25,7 +25,7 @@ def check(name, got, want):
 
 
 def item(i, year):
-    return {"id": f"id{i}", "metadata": {"title": f"T{i}", "originInfo": {"issued": year}},
+    return {"id": f"id{i}", "metadata": {"title": f"T : del {i}", "originInfo": {"issued": year}},
             "accessInfo": {}}
 
 
@@ -99,6 +99,34 @@ check("mixed years: json",
       [(h["year"], h["newest"]) for h in json.loads(run(["1990", "2005", "2005"], ["--json"]))["hits"]],
       [("2005", True), ("2005", True), ("1990", False)])
 check("single hit: no flag", "NEWEST" in run(["2005"]), False)
+
+print("nb_search: the record first, the full text only when it gives nothing")
+check("record search", "searchType=FIELD_RESTRICTED_SEARCH" in (filters(), urls[0])[1], True)
+check("--fulltext", "searchType" in (filters(fulltext=True), urls[0])[1], False)
+check("--date", filters(date="1940-04-09"), ["date:[19400409 TO 19400409]"])
+try:
+    ns.year_filter("1950-1814")
+    check("a range backwards", "accepted", "ValueError")
+except ValueError:
+    check("a range backwards", True, True)
+asked_full = []
+
+
+def by_kind(*a, **k):
+    asked_full.append(k["fulltext"])
+    return {"page": {"totalElements": 1}, "_embedded": {"items": [item(1, "2001")]}} if k["fulltext"] else {}
+
+
+ns.search = by_kind
+out = io.StringIO()
+with redirect_stdout(out):
+    ns.main(["x"])
+check("falls back and says so", (asked_full, "inside the items, as no record" in out.getvalue()), ([False, True], True))
+hits = [{"title": t, "creators": [c], "year": y, "excerpt": e} for t, c, y, e in (
+    ("Rettskildelære under debatt", "Boe, Erik", "2012", False), ("Rettskildelære", "Eckhoff, T", "2002", True),
+    ("Rettskildelære", "Eckhoff, T", "2001", False), ("Rettskildelære", "Eckhoff, T", "1997", False))]
+ns._mark_newest(hits)
+check("newest: not another book, not an excerpt", [h["newest"] for h in hits], [False, False, True, False])
 
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)

@@ -90,7 +90,7 @@ class NormalizedBook:
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.2.3"
+VERSION = "3.2.4"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -188,7 +188,10 @@ def book_to_item(book: NormalizedBook) -> dict:
 # ID handling
 # ---------------------------------------------------------------------------
 
-_URN_PREFIXES = ("URN:NBN:no-nb_", "urn:nbn:no-nb_", "urn:nbn:no-nb:")
+_URN_PREFIXES = ("URN:NBN:no-nb_", "urn:nbn:no-nb_", "urn:nbn:no-nb:", "no-nb_")
+# One page's URN: the item's id and the canvas name (_0033, _C1, _I1).
+_PAGE_URN_RE = re.compile(
+    r"^(digibok_\d{13}|digitidsskrift_\d{13}_\d{3})_(\d{4}|[CI]\d)$")
 # Underscores are part of many real ids, not just a separator after the
 # type: newspapers are digavis_aftenposten_morgen_1_20150107_156_7_2 and
 # journals digitidsskrift_2021052683055_001.
@@ -230,6 +233,12 @@ def normalise_id(raw: str) -> str:
     """The canonical id from an id, a URN, or an nb.no link with either a URN
     or the catalogue's hash (looked up)."""
     s = raw.strip()
+    if re.match(r"(?:www\.|urn\.)?nb\.no/", s):
+        s = "https://" + s
+    page = re.search(r"[?&]page=(\d+)", s)
+    if page:
+        print(f"[id] the link points to page={page.group(1)}, which is not used here: "
+              "choose pages with --pages or --start/--stop", file=sys.stderr)
     found = _HASH_RE.match(s)
     if found:
         s = resolve_hash(found.group(1))
@@ -244,6 +253,10 @@ def normalise_id(raw: str) -> str:
             "ERROR: no item in this link. Use a link to the item's own page, "
             "or click 'Referere/Sitere' on nb.no and paste the URN."
         )
+    one = _PAGE_URN_RE.match(s)
+    if one:
+        s = one.group(1)
+        print(f"[id] this names one page, canvas _{one.group(2)}, of {s}", file=sys.stderr)
     if not _TYPE_RE.match(s):
         raise SystemExit(
             f"ERROR: '{s}' is not a canonical nb.no media ID. Expected a type "
@@ -434,12 +447,19 @@ def normalize_metadata(api_blob: dict) -> NormalizedBook:
         date = "-".join(m8.groups())
         year = m8.group(1)
     publisher = (origin.get("publisher") or "").strip()
-    edition = _edition(origin.get("edition"))
+    urn = _squash((md.get("identifiers") or {}).get("urn"))
+    # A newspaper's "edition" is year-issue-part ("46-314-2"), not an edition.
+    edition = "" if "_digavis_" in urn else _edition(origin.get("edition"))
     # The volume of a multi-volume work: nb.no's part number, from its first
     # digit on ("B. 1" -> "1", "4 B" and "9a" as they are). Users tidy the rest.
     part = _squash(str(title_infos[0].get("partNumber") or "")) if title_infos else ""
     digit = re.search(r"\d", part)
     volume = part[digit.start():] if digit else part
+    # The volume's own title ("Norges nuværende Statsforfatning", vol. 2 3 of
+    # Norges offentlige Ret), by which the work is cited.
+    part_name = _squash(title_infos[0].get("partName")) if title_infos else ""
+    if part_name and "_digibok_" in urn and part_name not in (title, subtitle):
+        subtitle = f"{subtitle}. {part_name}" if subtitle else part_name
     place = _pick_place(md.get("geographic") or {})
 
     lang_code = ""

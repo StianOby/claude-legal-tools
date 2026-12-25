@@ -221,6 +221,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         count = len(labels)
         # nb_pages.py falls back on the scan numbers here and then reads the
         # page to check; a file is not looked at, so no guessing.
+        if page_range and args.page_offset is None and \
+                nb_pages.labels_are_scan_numbers(canonical, labels):
+            raise SystemExit(
+                "ERROR: nb.no only counts the scans of this item (1, 2, 3 …), so printed "
+                f"p. {page_range[0]} cannot be found by number. Find it with nb_pages.py "
+                "--start N --stop N, then run again with --start/--stop or --page-offset K "
+                "(the offset can change within a volume).")
         if page_range and args.page_offset is None and not nb_pages.canvas_range_for_labels(
                 labels, *page_range):
             raise SystemExit(f"ERROR: {unsettled(labels, *page_range)}.")

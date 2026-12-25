@@ -118,6 +118,7 @@ The scripts need an ID of the form `<type>_<key>`, e.g. `digibok_2008051600041`
 3. **Canonical ID** → use as-is.
 4. **Only a reference** (author, title, year):
    `python {SKILL_DIR}/scripts/nb_search.py "Eckhoff Rettskildelære" --year 2001`.
+   A newspaper issue: `"Aftenposten" --type avis --date 1940-04-09`.
    Use surname + one title word and narrow with `--year`. Pick the hit whose
    **year matches the reference** (another year is another edition, or another
    printing, "opplag", of the same one: the verso of the title page tells;
@@ -179,7 +180,10 @@ python {SKILL_DIR}/scripts/nb_pages.py --id "digibok_2008051600041" --out /tmp/t
 It writes `<out>/<base>.txt`, the text with each page under a line
 `=== printed p. 27 (canvas …_0027, page_0001.jpg) ===`, and the page images in
 `<out>/<base>/`. `cat` the text file; cite by the printed page in the line
-above the text.
+above the text. A line `=== scan 451, printed page not known … ===` gives no
+page to cite: nb.no only counts the scans of that item (journals above all).
+Read the printed number on the image, then re-run with `--pages` and
+`--page-offset`. The offset can change within a volume: check it for each range.
 
 | flag | purpose |
 | --- | --- |

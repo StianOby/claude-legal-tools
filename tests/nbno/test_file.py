@@ -77,6 +77,13 @@ def run(main, item, *argv, out=None):
     return code, buf.getvalue(), sorted(p.name for p in Path(out).iterdir()), out
 
 
+def _exit(main, argv):
+    try:
+        return main(argv)
+    except SystemExit as e:
+        return "only counts the scans" if "only counts the scans" in str(e) else str(e)
+
+
 print("nb_file: the whole item")
 code, log, files, out = run(nf.main, blob())
 check("exit 0, one PDF", (code, len(files), files[0].endswith(".pdf")), (0, 1, True))
@@ -97,6 +104,13 @@ check("the range is in the name", files[0].endswith("_p2-5.pdf"), True)
 code, _, _, _ = run(nf.main, blob(), "--start", "10")
 check("--start alone runs to the end", asked[-1]["pg"], "10-12")
 
+saved = [c["label"] for c in manifest["sequences"][0]["canvases"]]
+for i, c in enumerate(manifest["sequences"][0]["canvases"], start=1):
+    c["label"] = str(i)
+code, log, files, _ = run(lambda argv: _exit(nf.main, argv), blob(), "--pages", "4-6")
+check("labels that only count the scans: refused, no file", (code, files), ("only counts the scans", []))
+for c, label in zip(manifest["sequences"][0]["canvases"], saved):
+    c["label"] = label
 manifest["sequences"][0]["canvases"][0]["label"] = "4"
 try:
     run(nf.main, blob(), "--pages", "4-6")
