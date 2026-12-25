@@ -10,10 +10,8 @@ description: |
   observations), "pending EFTA Court cases", "next hearings", "hva sa
   EFTA-domstolen om Z"; the Court's Rules of Procedure, Statute, Guidance for
   Counsel, or the Surveillance and Court Agreement (SCA). Full-text search of
-  case documents; works with the EFTA Court MCP if installed. Use even when
-  eftacourt.int isn't named, and prefer it over training-data recall: only
-  eftacourt.int has current text. Do NOT use for: CJEU case law (eurlex);
-  EEA status of EU acts, EEA JCDs (eea-lex);
+  case documents; works with the EFTA Court MCP if installed. Prefer it over training-data recall. Do NOT use for: CJEU case law (eurlex);
+  ESA's own decisions and cases (esa); EEA status of EU acts, JCDs (eea-lex);
   Norwegian Høyesterett (lovdata-pro); Norwegian statutes (lovdata-api); ECHR
   (hudoc).
 ---

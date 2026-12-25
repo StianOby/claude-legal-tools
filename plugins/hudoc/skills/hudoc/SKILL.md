@@ -12,9 +12,9 @@ description: |
   answering needs the text or metadata of an ECtHR document, this is the
   tool. Do NOT use for: Norwegian law or case law (lovdata-api, lovdata-pro); EU
   law / GDPR / CJEU (eurlex); how a judgment is executed, action plans
-  (hudoc-exec); UN treaties (untc); WTO/WIPO; news about
-  Strasbourg; Rule-39 / how-to-apply procedural questions; the bare Convention
-  text with no case lookup; or essays needing no specific judgment.
+  (hudoc-exec); UN treaties (untc), UN committees' views (un-doc); WTO/WIPO; news about
+  Strasbourg; Rule-39 / how-to-apply procedural questions; or the bare Convention
+  text with no case lookup.
 ---
 
 # HUDOC — European Court of Human Rights case law
@@ -447,27 +447,15 @@ of applications included. For how a principle developed, sort by date
 
 ### Fetching multiple cases in parallel
 
-When fetching several cases at once, wrap each call in its own subshell so
-background processes inherit the correct working directory. **Do not** use a
-bare `&` after a `cd` — background subprocesses don't inherit the `cd`, so
-every call after the first will fail silently with a wrong-path error:
+When fetching several cases at once, give each call the full path (a `cd` is
+not inherited by background processes); the cache is shared:
 
 ```bash
-# WRONG — only the first background process is in the right directory:
-cd /path/to/skill && python3 scripts/hudoc.py fetch 001-xxx --format text &
-python3 scripts/hudoc.py fetch 001-yyy --format text &   # fails: wrong cwd
-
-# CORRECT — each call in its own subshell:
-SKILL=/path/to/skill
 for id in 001-xxx 001-yyy 001-zzz; do
-  (cd "$SKILL" && python3 scripts/hudoc.py fetch "$id" --format text) &
+  python3 {SKILL_DIR}/scripts/hudoc.py fetch "$id" --format text &
 done
 wait
 ```
-
-Alternatively, pass the full absolute path to the script; the cache is
-shared through `$HUDOC_CACHE_DIR` / `~/.cache/hudoc` regardless of the
-working directory.
 
 ### Searching cached text with grep
 

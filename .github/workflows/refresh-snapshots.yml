@@ -25,7 +25,11 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     steps:
+      # The token is given to the last step only: an installed package must
+      # not find one that can push to main.
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v7
         with:
@@ -34,12 +38,15 @@ jobs:
       # untc reads the status documents (PDF) of treaties the chapter pages
       # leave out, to get their titles.
       - name: Install what the refresh commands need
-        run: pip install --quiet -r plugins/untc/skills/untc/requirements.txt
+        # pinned, through a lock Dependabot keeps (14 days' cooldown)
+        run: pip install --quiet -c plugins/stortinget/skills/stortinget/scripts/requirements.txt pypdf
 
       - name: Refresh every snapshot that has a refresh command
         run: python3 .github/scripts/snapshots.py refresh --all
 
       - name: Commit and push the refreshed data
+        env:
+          TOKEN: ${{ github.token }}
         run: |
           git add snapshots.json data/
           if git diff --cached --quiet; then
@@ -51,4 +58,4 @@ jobs:
           count=$(python3 -c "import json; print(len(json.load(open('data/untc/index.json'))['treaties']))")
           git commit -m "untc: refresh untc-index snapshot ($(date -u +%F), $count records)" \
                      -m "Monthly run of .github/workflows/refresh-snapshots.yml."
-          git push origin HEAD:main
+          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main

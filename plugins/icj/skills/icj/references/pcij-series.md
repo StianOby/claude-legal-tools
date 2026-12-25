@@ -55,8 +55,7 @@ A/B 40, A/B 53, etc. Notable:
 
 ## Series C — Pleadings, Oral Arguments, Documents (out of scope here)
 
-Not exposed by this skill. A separate hearing-documents skill is planned
-to handle PCIJ Series C alongside ICJ pleadings/CRs.
+Not exposed by this skill.
 
 ## Series D, E, F (out of scope)
 

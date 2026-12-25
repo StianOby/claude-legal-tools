@@ -10,14 +10,13 @@ description: |
   Convention, Oviedo Convention, Bern Convention, Anti-Doping,
   Macolin, Convention 108, Faro Convention, Warsaw Convention, FCNM,
   Tromsø Convention, European Social Charter); CETS/ETS number ("ETS No. 5",
-  "CETS 210", "treaty 185"); asks like fetch the text, what
+  "CETS 210", "treaty 185"); asks like what
   reservations did [state] make to, list parties to, when did
-  [treaty] enter into force, get the explanatory report, add it to
+  [treaty] enter into force,  add it to
   Zotero (RDF or Zoteus). Do NOT
-  trigger for: ECtHR judgments or Strasbourg case law; EU law/GDPR/
+  trigger for: ECtHR case law (hudoc) or its execution (hudoc-exec); EU law/GDPR/
   directives (use eurlex); UN-deposited treaties (ICCPR, CEDAW, Rome
-  Statute, UNCLOS — use untc); Norwegian law (lovdata-api); WIPO/WTO; UN
-  GA/SC resolutions; drafting contractual clauses.
+  Statute, UNCLOS — use untc); Norwegian law (lovdata-api); WIPO/WTO; UN resolutions (un-doc); reports of monitoring bodies (CPT, GRECO, ECRI).
 ---
 
 # Council of Europe Treaty Office (ETS / CETS) skill
@@ -182,6 +181,10 @@ agreement, not a convention, so there is no GRECO treaty text here.
 The skill can fetch the conventions GRECO monitors: the Criminal Law
 Convention on Corruption (173), its Additional Protocol (191) and the
 Civil Law Convention on Corruption (174).
+
+The reports of the monitoring bodies are not here either: the CPT, ECRI, GRETA
+and the European Committee of Social Rights. Say so, and give the convention
+(126 for the CPT) only if that is what the user wants.
 
 ## Cache layout
 

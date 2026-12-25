@@ -12,7 +12,7 @@ description: |
   arbitrations has Norway been party to", "find the RIAA page for the South
   China Sea award", "check this RIAA reference". Volume and page, paragraphs,
   text by printed page. Prefer it over recall. Do NOT use for: pleadings,
-  pending or investor-state cases and PCA case files (pca); ICJ or PCIJ (icj);
+  pending cases and PCA case files (pca); investor-state cases (icsid, pca); ICJ or PCIJ (icj);
   ITLOS (itlos); treaties (untc).
 ---
 

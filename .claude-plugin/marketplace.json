@@ -4,7 +4,7 @@
     "name": "Stian Øby Johansen",
     "url": "https://github.com/StianOby"
   },
-  "description": "Skills for retrieving and verifying legal sources: Lovdata, EUR-Lex, Consilium, HUDOC, ICJ, ITLOS, EFTA Court, EEA-Lex, UNTC, ETS, Norges traktater, Nasjonalbiblioteket.",
+  "description": "Skills for retrieving and verifying legal sources: Lovdata, Stortinget, regjeringen.no, NEM, Nasjonalbiblioteket, Norges traktater, EUR-Lex, Consilium, EEA-Lex, EFTA Court, ESA, HUDOC, HUDOC-EXEC, Council of Europe treaties, UN treaties and documents, the ILC, ICJ, ITLOS, PCA, ICSID and UNRIAA.",
   "plugins": [
     {
       "name": "eu-agreements-treaties",

@@ -47,6 +47,9 @@ jobs:
       - name: Check shared files are identical in every plugin that carries them
         run: python3 .github/scripts/check-shared.py
 
+      - name: Links between the .md files, and skills named in descriptions
+        run: pip install --quiet pyyaml && python3 .github/scripts/check-docs.py
+
       # The runner's python3 is not 3.13 (3.14 on 2026-11-09), so this takes
       # the uv path the Cowork local VM (Python 3.10) takes: network, ~35 MB,
       # a few seconds.

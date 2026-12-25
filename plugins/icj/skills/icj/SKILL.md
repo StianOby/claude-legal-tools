@@ -11,8 +11,7 @@ description: |
   or PCIJ judgment or jurisdictional text, this is the right tool. Prefer over
   training-data recall — declarations change and only icj-cij.org is authoritative.
   Do NOT use for: ECtHR/Strasbourg (hudoc); CJEU/EU law (eurlex); Norwegian domestic
-  law (lovdata-api); Council of Europe treaties (ets); UN treaty status (untc); EFTA Court.
-  Pleadings and verbatim records are out of scope.
+  law (lovdata-api); Council of Europe treaties (ets); UN treaty status (untc); EFTA Court (efta-court); ITLOS (itlos); arbitration (pca, icsid, unriaa). Pleadings and verbatim records are out of scope.
 ---
 
 # ICJ — International Court of Justice
@@ -195,7 +194,7 @@ Do not use the Court's summary or press release in place of the judgment, or rec
 
 This skill does not expose:
 
-- **Pleadings, written observations, counter-memorials, or verbatim records of oral hearings.** Even when present in a case page, they are filtered out of `cases show` output. A separate skill will handle hearing documents.
+- **Pleadings, written observations, counter-memorials, or verbatim records of oral hearings.** Even when present in a case page, they are filtered out of `cases show` output.
 - **PDF download from icj-cij.org via simple HTTP.** It is blocked by Cloudflare; see **Fetching judgments** above.
 - **Translation.** Documents are surfaced in English by default. French URLs are noted when present but not parsed.
 - **Live-scraping every request.** Jurisdiction data is cached for 14 days, case lists and case pages for one day. The user-facing freshness contract is described above.
