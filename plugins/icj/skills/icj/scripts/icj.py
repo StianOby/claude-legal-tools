@@ -81,12 +81,15 @@ def _print_cases_list(payload):
         f"{payload['count_returned']} cases (of {payload['count_total']} total)  "
         f"source: {src}"
     )
-    for c in payload["cases"][:200]:
+    for c in payload["cases"]:
         cid = c["case_id"] if c["case_id"] is not None else "  -"
         print(
-            f"  [{cid}] {c['title'][:90]:<90}  "
+            f"  [{cid}] {c['title']:<90}  "
             f"{c['year_introduced']}/{c['year_concluded']}  {c['kind']}"
         )
+    if payload.get("undated_pending"):
+        print(f"  NOTE: {payload['undated_pending']} pending cases have no year on the site and are left out: see "
+              "`cases list --pending`, and `cases show <N>` for the date of the application.")
 
 
 def _print_case_show(payload):
@@ -186,8 +189,8 @@ def _print_corpus_fetch(payload):
 def _print_treaties(payload):
     print(f"Treaties conferring jurisdiction: {payload['count']} matched "
           f"(of {payload.get('count_total', '?')} listed)  source: {payload['url']}")
-    for t in payload["items"][:300]:
-        print(f"  - {t['year']} {t['date']:<12} {t['place']:<16} {t['title'][:110]}")
+    for t in payload["items"]:
+        print(f"  - {t['year']} {t['date']:<12} {t['place']:<16} {t['title']}")
         print(f"        parties: {t['parties']}")
         if t.get("url"):
             print(f"        {t['url']}")
@@ -460,6 +463,8 @@ def _main(argv=None):
         elif args.sub == "compare":
             payload = decl_mod.compare(args.states, force_refresh=args.force_refresh)
             emit(payload, as_json=args.json, human_fn=_print_decl_compare)
+            if any("error" in d for d in payload["declarations"]):
+                return 1
         return 0
 
     parser.error("no subcommand")

@@ -243,7 +243,9 @@ def list_all(*, force_refresh: bool = False, year: Optional[int] = None,
         return True
 
     filtered = [c for c in cases if keep(c)]
+    undated = sum(bool(c.get("pending")) for c in cases) if year is not None else 0
     return {
+        "undated_pending": undated,
         "source_url": PENDING_URL if pending else f"{LIST_ALL_URL} + {PENDING_URL}",
         "fetched_at": entry.fetched_at,
         "count_total": len(cases),

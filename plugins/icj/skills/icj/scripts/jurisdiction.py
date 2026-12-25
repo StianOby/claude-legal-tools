@@ -16,6 +16,7 @@ Pages handled:
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from _common import BASE, abs_url, fetch_cached
@@ -51,8 +52,12 @@ def _get_text_block(root: Node) -> str:
         if el is h1:
             capture = True
             continue
-        if capture and el.tag in ("p", "li", "h2", "h3", "h4"):
+        if capture and el.tag in ("p", "li", "h2", "h3", "h4", "h6"):
             t = el.get_text(emphasis=el.tag in ("p", "li"))
+            if t and el.tag == "h6":  # the opinions under each organ link to their cases
+                a = el.find("a")
+                case = re.search(r"/case/(\d+)", (a.get("href") or "") if a else "")
+                t = f"- {t}" + (f" (case {case.group(1)})" if case else "")
             if t:
                 parts.append(t)
     if parts:

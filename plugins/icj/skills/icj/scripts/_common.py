@@ -188,6 +188,8 @@ def fetch_cached(
     # Refetch
     r = http_get(url)
     text = r.text
+    if "top-menu" not in text.lower() and "top menu" not in text.lower():  # on every page of the site
+        raise RuntimeError(f"{url} did not return a page of the Court's site (a browser check or an error page?)")
     sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
     payload_path = _cache_path_for(url)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -297,6 +299,8 @@ NAME_TO_ISO2 = {
     "cyprus": "cy",
     "democratic republic of the congo": "cg",
     "drc": "cg",
+    "dr congo": "cg",
+    "cd": "cg",  # its ISO code; the Court's page is /declarations/cg
     "denmark": "dk",
     "djibouti": "dj",
     "dominica": "dm",
@@ -377,8 +381,8 @@ def resolve_state(name_or_code: str) -> Optional[str]:
         return NAME_TO_ISO2[s]
     if len(s) == 2 and s.isalpha():
         return s
-    # Try a unique prefix match.
-    matches = [code for name, code in NAME_TO_ISO2.items() if name.startswith(s)]
+    # Try the first whole words of a name; "Niger" must not match Nigeria.
+    matches = [code for name, code in NAME_TO_ISO2.items() if s and re.match(re.escape(s) + r"(?![\w-])", name)]
     matches = list(set(matches))
     if len(matches) == 1:
         return matches[0]
