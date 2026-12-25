@@ -85,6 +85,8 @@ class NormalizedBook:
     volume: str = ""                # the part number: "1" for "B. 1"
     edition: str = ""
     extra: str = ""                 # Zotero's Extra field
+    issue_id: str = ""              # what tells this issue or volume from others
+                                    # with its title and date ("46-720-2")
     thesis_type: str = ""           # set for a thesis: "PhD-avhandling" …
     university: str = ""
 
@@ -200,7 +202,7 @@ PICTURE_TYPES = ("digikart_", "digifoto_", "digimanus_")
 
 _TYPE_RE = re.compile(
     r"^(digibok|digavis|digifoto|digitidsskrift|digikart|digimanus|"
-    r"digiprogramrapport|pliktmonografi|pliktperiodika)_[0-9A-Za-z_]+$"
+    r"digiprogramrapport|digistorting|pliktmonografi|pliktperiodika|pliktavlevering)_[0-9A-Za-z_-]+$"
 )
 
 
@@ -318,8 +320,13 @@ def fetch_nb_metadata(canonical_id: str, timeout: float = 30.0) -> dict:
     url = f"https://api.nb.no/catalog/v1/items/{urn_form(canonical_id)}"
     headers = {"Accept": "application/json"}
     req = _request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        raise SystemExit(f"ERROR: nb.no's catalogue has no item {canonical_id} (HTTP 404). Check the id.")
 
 
 def _squash(value: Optional[str]) -> str:
@@ -515,6 +522,7 @@ def normalize_metadata(api_blob: dict) -> NormalizedBook:
         isbn=isbn,
         num_pages=num_pages,
         extra="\n".join(extras),
+        issue_id=issue_id_of(urn),
         thesis_type=thesis_type,
         university=university,
     )
@@ -572,6 +580,20 @@ def _slug(s: str, maxlen: int = 60) -> str:
     return s or "Untitled"
 
 
+def issue_id_of(urn: Optional[str]) -> str:
+    """"46-720-2" of digavis_aftenposten_null_null_19051218_46_720_2, the key
+    of a journal volume or a volume of Stortingsforhandlinger (nb.no gives
+    them all one title), else ""."""
+    urn = urn or ""
+    if m := re.search(r"digavis_.*_\d{8}_(\w+)$", urn):
+        return m.group(1).replace("_", "-")
+    if m := re.search(r"digitidsskrift_(\d+)_(\d+)$", urn):
+        return f"{m.group(1)[-6:]}-{m.group(2)}"
+    if m := re.search(r"digistorting_(.+)$", urn):
+        return m.group(1).replace("_", "-")
+    return ""
+
+
 def compute_basename(book: NormalizedBook) -> str:
     """Compose AUTHOR_TITLE_(YEAR), filesystem-safe.
 
@@ -596,7 +618,10 @@ def compute_basename(book: NormalizedBook) -> str:
     # A newspaper issue by its date: two issues of a year must not share a name.
     year = (book.date or book.year or "n.d.").strip()
     head = f"{_slug(surname, 30)}_" if surname else ""
-    return f"{head}{_slug(title_for_name, 60)}_({_slug(year, 10)})"
+    # Two issues of one day, or two volumes of one year, must not take each
+    # other's file.
+    tail = f"_{_slug(book.issue_id, 24)}" if book.issue_id else f"_b{_slug(book.volume, 12)}" if book.volume else ""
+    return f"{head}{_slug(title_for_name, 60)}_({_slug(year, 10)}){tail}"
 
 
 # ---------------------------------------------------------------------------

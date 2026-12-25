@@ -192,6 +192,9 @@ def main(argv=None) -> int:
     ap.add_argument("--max", type=int, default=10, help="Hits to print (default 10).")
     ap.add_argument("--json", action="store_true", help="Machine-readable output.")
     args = ap.parse_args(argv)
+    if args.max > 100:
+        print("[search] nb.no gives at most 100 hits at a time: showing 100. Narrow with --year or --type.", file=sys.stderr)
+        args.max = 100
 
     if args.type not in _MEDIATYPE:
         ap.error(f"--type must be one of: {', '.join(sorted(_MEDIATYPE))}")
@@ -229,7 +232,7 @@ def main(argv=None) -> int:
         print(json.dumps({"total": total, "fulltext": fulltext, "hits": hits}, ensure_ascii=False, indent=1))
         return 0
 
-    print(f"{total} hit(s) in the catalogue; showing {len(hits)}"
+    print(f"{total} hit(s) in the catalogue" + (f" of type {args.type}" if args.type else "") + f"; showing {len(hits)}"
           + (f" for year {args.year}" if args.year else "") + ".")
     if fulltext and hits:
         print("Searched the text inside the items"

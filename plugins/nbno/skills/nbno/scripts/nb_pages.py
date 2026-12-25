@@ -1460,6 +1460,9 @@ def select_range(canonical: str, args: argparse.Namespace,
         if counted and args.page_offset is None:
             print("[pages] nb.no only counts the scans of this item, so these are scan "
                   "numbers until the pages have been checked")
+        if not by_label and not counted and args.page_offset is None and any(labels.count(str(n)) > 1 for n in {first, last}):
+            from nb_file import unsettled
+            raise SystemExit(f"ERROR: {unsettled(labels, first, last)}.")
         offset = args.page_offset or 0
         if by_label:
             args.start, args.stop = by_label
