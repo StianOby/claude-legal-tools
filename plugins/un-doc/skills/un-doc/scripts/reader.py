@@ -347,6 +347,8 @@ def cmd_page(a) -> None:
         for n in range(lo, min(hi, lo + 19, len(pages) - 1) + 1):
             p = printed[n - 1]
             print(f"\n[PDF page {n}{f', printed page {p}' if p else ''}]\n{pages[n - 1].strip()}")
+        if hi > lo + 19 and len(pages) - 1 > lo + 19:
+            print(f"\n[STOPPED at PDF page {lo + 19}, at most 20 at a time: go on with {lo + 20}-{min(hi, len(pages) - 1)}]")
         if lo > len(pages) - 1:
             print(f"\nThe PDF has {len(pages) - 1} pages.")
 

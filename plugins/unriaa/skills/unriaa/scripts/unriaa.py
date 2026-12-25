@@ -605,6 +605,8 @@ def cmd_page(a: argparse.Namespace) -> None:
                 continue
             how = "" if sure else "; worked out from the page range, no number could be read on the page: check it"
             print(f"\n[p. {p}, PDF page {i + 1}{how}]\n{d.parts[i].strip()}")
+        if min(hi, d.last or hi) > lo + 19:
+            print(f"\n[STOPPED at p. {lo + 19}, at most 20 at a time: go on with {lo + 20}-{min(hi, d.last or hi)}]")
 
 
 def cmd_para(a: argparse.Namespace) -> None:

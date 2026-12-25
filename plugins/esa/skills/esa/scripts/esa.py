@@ -1012,6 +1012,8 @@ def cmd_page(a: argparse.Namespace) -> None:
                 break
             p = pt.page_name(text, sum(len(x) + 1 for x in pages[:n - 1]), printed)
             print(f"\n[PDF page {n}{f', printed page {p}' if p else ''}]\n{pages[n - 1].strip()}")
+        if hi > lo + 19 and len(pages) - 1 > lo + 19:
+            print(f"\n[STOPPED at PDF page {lo + 19}, at most 20 at a time: go on with {lo + 20}-{min(hi, len(pages) - 1)}]")
 
 
 def cmd_grep(a: argparse.Namespace) -> None:
