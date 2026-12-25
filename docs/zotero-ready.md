@@ -234,10 +234,11 @@ Treaties (Zotero `statute`):
     and depositary.
   - Status: an agreement with a past end of validity in Cellar gets the
     translator's `status: not in force`, word for word (real dates only:
-    Cellar writes 1001-01-01 for unknown and 9999-12-31 for open). One not
-    yet in force (no entry into force in the Council database) keeps the
-    dated line "status: not in force (as of …; EU perspective, Council
-    Treaties Office)". Never both.
+    Cellar writes 1001-01-01 for unknown and 9999-12-31 for open). One
+    without a date of entry into force in the Council database gets the
+    dated line "status: no entry-into-force date in the Council's database
+    (as of …)", never "not in force": the PEM Convention (2010035) has been in
+    force since 2012 and has no date there (maintainer, 2026-12-25). Never both.
   - URL is the ELI, or EUR-Lex by CELEX when there is no ELI.
   - `dateEnacted` is the agreement-level entry into force.
   - ELIs with an "(n)" suffix don't resolve on EUR-Lex. That is a bug in

@@ -246,7 +246,7 @@ test('isChallengeHtml recognises the Cloudflare page', () => {
 // async: runs last in the synthetic layer, then hands over to the fixtures.
 (async () => {
   // Canned response: two rows, one inside 2010–2020, one signed 2026.
-  const html = `<main><strong class="gsc-u-results-count">2 results</strong><ol>
+  const html = `<main><input name="Parties" type="hidden" value="NO"><strong class="gsc-u-results-count">3 results</strong><ol>
     <li><a href="/en/documents/treaties-agreements/agreement/?docLanguage=en&amp;id=2026005">A</a><p>Signature: <time datetime="3/26/2026 12:00:00 AM">26/03/2026</time></p></li>
     <li><a href="/en/documents/treaties-agreements/agreement/?docLanguage=en&amp;id=2015001">B</a><p>Signature: <time datetime="5/3/2015 12:00:00 AM">03/05/2015</time></p></li>
     <li><a href="/en/documents/treaties-agreements/agreement/?docLanguage=en&amp;id=2006052">C undated</a></li>
@@ -260,6 +260,18 @@ test('isChallengeHtml recognises the Cloudflare page', () => {
     assert.ok(!calls[0].includes('DateTo=31'), 'DateTo must not be sent to the site');
     assert.ok(calls[0].includes('DateFrom=01%2F01%2F2010'));
     assert.ok(r.notes.some((n) => /ignores DateTo/.test(n)));
+    // A maintenance page or a changed layout is never "0 agreements".
+    const real = cs._deps.fetch;
+    const answer = (body, url) => { cs._deps.fetch = async () => ({ status: 200, url, headers: { get: () => null }, text: async () => body }); };
+    answer('<main><h1>Site under maintenance</h1></main>');
+    assert.strictEqual((await cs.search({ parties: ['A'] })).error, 'unreadable_page');
+    assert.strictEqual((await cs.find('schengen')).error, 'unreadable_page');
+    assert.strictEqual((await cs.detail('2099001')).error, 'not_found');
+    answer(html, 'https://www.consilium.europa.eu/en/maintenance/');
+    assert.strictEqual((await cs.search({ parties: ['A'] })).error, 'redirected');
+    answer(html.replace('3 results', '101 results'));
+    assert.strictEqual((await cs.search({ parties: ['A'] })).error, 'unreadable_page');
+    cs._deps.fetch = real;
     assert.ok(r.notes.some((n) => /without a signature date/.test(n)));
     const bad = await cs.search({ parties: ['NO'], dateType: 'ratification', from: '2010' });
     assert.strictEqual(bad.error, 'unsupported_date_type');

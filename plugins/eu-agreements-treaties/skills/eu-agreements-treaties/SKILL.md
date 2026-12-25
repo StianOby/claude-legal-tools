@@ -290,7 +290,9 @@ All functions return `{error, detail}` rather than throwing:
 - `unsupported_date_type` / `bad_date` → only `signature`/`eif`; dates as
   `YYYY`, `YYYY-MM-DD` or `DD/MM/YYYY`.
 - `bad_id` → IDs are exactly seven digits.
-- `not_found` → the detail page had neither title nor ratification table;
+- `redirected` / `unreadable_page` → the site is down for maintenance or has a new layout. Never report "no
+  agreements" or a number from it: say that the database could not be read now.
+- `not_found` → the detail page had no ratification table, dates or OJ reference;
   check the ID, then try `find()` on the title.
 - `http_<n>` / `fetch_failed` → report once; do not hammer the site.
 - `not_cached` → the `key` is from a previous tab or before a navigation;
