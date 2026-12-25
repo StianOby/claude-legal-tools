@@ -29,13 +29,15 @@ manifest, and searches the record before the full text; the Zotero wording for a
 treaty without a date in the Council's database is "no entry-into-force date in the
 Council's database", never "not in force".
 
-Taken by default, and listed in the PR for the maintainer to overrule:
+Taken by default, and accepted by the maintainer on 2026-12-25:
 
 - a name that fits several treaties or cases gives a list (hudoc, ets, untc);
 - nem-vedtak reads the decision's PDF as well as the page from 2022 on;
 - bill numbers keep their letter and "Tillegg" in Zotero ("120 b");
 - ilc takes reports from 2022 on from documents.un.org;
 - the bare "Grunnloven" is the Bokmål text;
+- lovdata-pro no longer says that every hit has the search word: the new Pro matches
+  parts of compounds;
 - U+0002 between letters becomes a hyphen.
 
 ## Left open
