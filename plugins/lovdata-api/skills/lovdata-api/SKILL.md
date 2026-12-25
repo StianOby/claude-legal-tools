@@ -356,6 +356,12 @@ fortale), og «§ N: ny/endret § X i en annen lov» tekst en endringslov setter
 inn i en annen lov; siter aldri slike treff som § N. Finnes bestemmelsen ikke,
 avslutter `get` med kode 2.
 
+**Vedtatte endringer:** står det «Endres», «Oppheves» eller «Vert endra» ved lov …
+i noten, eller i `MERK:`, så si fra til brukeren med datoen; ny ordlyd står i
+endringsloven, som ligger i pakken. `search` skriver «IKKE I KRAFT» ved lover som
+venter på ikrafttredelse: barnelova og forvaltningsloven finnes i to utgaver.
+Oppgi pakkedatoen i svaret når teksten siteres.
+
 Fotnoter står som `[fn N]` i teksten og `[fn N] …` i fotnoteteksten under
 bestemmelsen («protokoll 3[fn 5]» = protokoll 3, fotnote 5). Ta ikke med
 markøren i sitater; `[fn N]` er fra scriptet, ikke fra lovteksten.

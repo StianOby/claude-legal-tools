@@ -24,7 +24,7 @@ Bruk:
 <dokid> kan også være LOV-2005-06-17-62, FOR-…, en lovdata.no-URL eller en
 entydig korttittel/forkortelse (aml, Grunnloven).
 
-Avslutningskoder: 0 ok; 1 feil; 6 api.lovdata.no avviste maskinen (HTTP
+Avslutningskoder: 0 ok; 1 feil; 2 bestemmelsen ble ikke funnet; 6 api.lovdata.no avviste maskinen (HTTP
 403/405 — slik svarer Lovdata Anthropics sky; bruk lokal rute, se SKILL.md).
 
 Tilstand og nedlastede data lagres i en skrivbar brukerkatalog (ikke i selve
@@ -53,9 +53,13 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from source_text import SPACES, finish, mark_emphasis, superscript
+from source_text import SPACES, finish, fold, list_label, mark_emphasis, ol_kind, ol_start, superscript
 
 # --- Konfigurasjon -----------------------------------------------------------
+
+VERSION = "1.2.20"  # plugin-versjonen (plugin.json)
+USER_AGENT = f"lovdata-api-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
+MAX_RESULTS = 15  # treff som `search` viser
 
 SKILL_DIR = Path(__file__).parent.parent  # skrivebeskyttet referansekatalog
 
@@ -159,7 +163,7 @@ def save_state(state: dict):
 
 def get_package_list(api_key: str | None = None) -> list[dict]:
     url = f"{API_BASE}/v1/publicData/list"
-    headers = {"Accept": "application/json"}
+    headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
     if api_key:
         headers["X-API-Key"] = api_key
     req = urllib.request.Request(url, headers=headers)
@@ -169,7 +173,7 @@ def get_package_list(api_key: str | None = None) -> list[dict]:
 
 def download_package(filename: str, dest: Path, api_key: str | None = None):
     url = f"{API_BASE}/v1/publicData/get/{filename}"
-    headers = {}
+    headers = {"User-Agent": USER_AGENT}
     if api_key:
         headers["X-API-Key"] = api_key
     req = urllib.request.Request(url, headers=headers)
@@ -332,7 +336,7 @@ def _is_nynorsk(path: str) -> bool:
     return path.endswith("-nn.xml")
 
 
-def search_index(index: dict, query: str, max_results: int = 15) -> list[dict]:
+def search_index(index: dict, query: str, max_results: int = MAX_RESULTS) -> list[dict]:
     """Søk i indeksen etter tittel, korttittel/forkortelse eller dokid (case-insensitive).
 
     En forkortelse eller korttittel («aml», «Grl.», «Grunnloven») treffer
@@ -366,19 +370,58 @@ def search_index(index: dict, query: str, max_results: int = 15) -> list[dict]:
             if meta["dokid"].startswith("NL/"):
                 score += 1
             results.append({**meta, "_score": score, "_path": path})
-    results.sort(key=lambda x: (-x["_score"], _is_nynorsk(x["_path"]), x["title"]))
+    # Forskriftene selv foran delegeringsvedtak, instrukser og stortingsvedtak.
+    results.sort(key=lambda x: (-x["_score"], _is_nynorsk(x["_path"]), x["dokid"].split("/")[0] in ("DEL", "INS", "STV"), x["title"]))
     return results[:max_results]
 
 
 _BLOCK_TAGS = r"</?(article|section|h1|h2|h3|h4|h5|h6|p|li|dd|dt|tr|div|ul|ol|table|thead|tbody|caption)[^>]*>"
 
 _MARK = "\x01"  # midlertidig markør for listepunkt, fjernes i _html_to_text
+_ROW = "\x06"  # midlertidig markør for en tabellrad
 
 
 def _list_marker(m: re.Match) -> str:
     """Behold bokstav/nummer fra <li data-name="a."> som tekst, slik at
     «bokstav a» i et ledd kan siteres og gjenfinnes."""
     return "\n" + _MARK + html.unescape(m.group(1)) + "\n"
+
+
+def _name_items(chunk: str) -> str:
+    """Gi <li> uten data-name det merket siden tegner: «-» i en <ul>, nummeret
+    i en <ol>. _list_marker skriver det så ut som de andre."""
+    stack: list = []
+
+    def one(m: re.Match) -> str:
+        closing, tag, attrs = m.group(1), m.group(2).lower(), m.group(3)
+        if tag != "li":
+            if closing:
+                del stack[-1:]
+            else:
+                stack.append([ol_kind(attrs), ol_start(attrs)] if tag == "ol" else None)
+            return m.group(0)
+        if closing:
+            return m.group(0)
+        top = stack[-1] if stack else None
+        label = "-"
+        if top:
+            label = list_label(top[1], top[0]) + "."
+            top[1] += 1
+        return m.group(0) if "data-name=" in attrs else f'<li data-name="{label}"{attrs}>'
+
+    return re.sub(r"<(/?)(ol|ul|li)\b([^>]*)>", one, chunk, flags=re.I)
+
+
+def _table_rows(chunk: str) -> str:
+    """Én linje per rad, celler skilt av « | »; tomme celler beholdes, ellers
+    havner tallene under feil kolonne."""
+    def row(m: re.Match) -> str:
+        cells = re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", m.group(1), flags=re.I | re.S)
+        flat = [re.sub(r"\s+", " ", re.sub(rf"{_BLOCK_TAGS}|<br\s*/?>", " ", c, flags=re.I)).strip() for c in cells]
+        return "\n" + (_ROW + " | ".join(flat) if any(re.sub(r"<[^>]+>", "", c).strip() for c in flat) else "") + "\n"
+
+    # Innerste tabell først: en rad som selv holder en tabell, tas av de vanlige reglene.
+    return re.sub(r"<tr\b[^>]*>((?:(?!<tr\b).)*?)</tr>", row, chunk, flags=re.I | re.S)
 
 
 # Fotnotehenvisning og -etikett. Markøren hindrer at fotnotetallet smelter
@@ -401,8 +444,10 @@ def _html_to_text(chunk: str) -> str:
     chunk = _SUP.sub(lambda m: superscript(html.unescape(m.group(1))), chunk)
     # Kursiv og fet: *in blanco*, **…** (source_text.finish nedenfor)
     chunk = mark_emphasis(chunk)
-    # Listepunkter: skriv ut markøren (a., 1., ...) før teksten
+    # Listepunkter: skriv ut markøren (a., 1., -) før teksten
+    chunk = _name_items(chunk)
     chunk = re.sub(r'<li[^>]*\sdata-name="([^"]+)"[^>]*>', _list_marker, chunk, flags=re.I)
+    chunk = _table_rows(chunk)
     # Blokknivå-tagger blir linjeskift; inline-tagger (span, a, ...) fjernes sporløst
     chunk = re.sub(_BLOCK_TAGS, "\n", chunk, flags=re.I)
     # Celleskille. Kun sluttag — matcher man også starttag blir separatoren doblet ("| |").
@@ -415,6 +460,10 @@ def _html_to_text(chunk: str) -> str:
     lines: list[str] = []
     pending_marker = ""
     for line in text.split("\n"):
+        if line.strip().startswith(_ROW):
+            lines.append(pending_marker + re.sub(r" {2,}", " ", line.strip()[1:].replace(_MARK, "")).rstrip())
+            pending_marker = ""
+            continue
         line = line.strip().strip("|").strip()
         if not line:
             continue
@@ -487,6 +536,31 @@ def split_pinpoint(para: str) -> tuple[str, str]:
     return (m.group(1).strip(), m.group(2).strip()) if m else (para, "")
 
 
+def other_law_note(content: str, pos: int, name: str) -> str:
+    """Merknad når paragrafen er ny ordlyd som loven setter inn i en annen lov
+    (barnelova 2025 «§ 26» er ekteskapsloven § 26)."""
+    target = re.findall(r'<article\b[^>]*class="document-change"[^>]*data-document="([^"]+)"', content[:pos])
+    law = f"NL/{target[-1]}" if target and target[-1].startswith("lov/") else target[-1] if target else "en annen lov"
+    return (f"MERK: Dette er IKKE {name} i denne loven, som ikke har noen slik paragraf. Det er ordlyden av {name} i {law}, "
+            f"som denne loven endrer. Siter den som {law} {name}, og sjekk der hva som gjelder nå.")
+
+
+def near_names(content: str, name: str) -> str:
+    """Hint når en bestemmelse ikke finnes: paragrafene i samme kapittel, og
+    artiklene som har nummeret («artikkel 6» -> gdpr/a6)."""
+    own = [x for x in dict.fromkeys(re.findall(r'<article class="legalArticle"[^>]*data-name="([^"]+)"', content))]
+    digits = re.sub(r"[^0-9a-zA-Z-]", "", name)
+    head = re.match(r"\d+", digits)
+    near = [x for x in own if head and re.match(rf"§{head.group(0)}(?!\d)", x)] or [x for x in own if x.startswith("§")][-3:]
+    arts = [x for x in own if head and re.search(rf"(?:^|/)a{re.escape(digits)}$", x, re.I)]
+    out = ""
+    if arts:
+        out += f" Artikler med dette nummeret: {', '.join(arts[:12])}."
+    if near:
+        out += f" Nærmeste paragrafer: {', '.join(near[:25])}{' …' if len(near) > 25 else ''}."
+    return out
+
+
 def duplicate_note(content: str, tag: str, name: str) -> str:
     """Merknad når samme navn står flere steder i dokumentet, ellers «»."""
     places = [m.start() for m in re.finditer(
@@ -537,7 +611,8 @@ def get_law_text(xml_path: str | Path, paragraph: str | None = None) -> str:
             if any("/" in n for n in names):
                 listing += (". Enkeltartikler heter <seksjon>/a<nr>, f.eks. emkn/a8 "
                             "eller emkn/p1/a1")
-            return ProvisionNotFound(f"{what} ble ikke funnet i dette dokumentet.{listing}")
+            return ProvisionNotFound(f"{what} ble ikke funnet i dette dokumentet.{listing}"
+                                     + (near_names(content, sec_name) if re.match(r"(?i)art", para) else ""))
         note = duplicate_note(content, m.group(1), sec_name)
         chunk = content[m.start():_element_end(content, m.start(), m.group(1).lower())]
     elif paragraph:
@@ -556,8 +631,14 @@ def get_law_text(xml_path: str | Path, paragraph: str | None = None) -> str:
             pattern2 = rf'<article[^>]*data-name="§\s*{re.escape(para_digits)}"'
             match = re.search(pattern2, content, flags=re.I)
         if not match:
-            return ProvisionNotFound(f"Paragraf {paragraph} ble ikke funnet i dette dokumentet.")
+            return ProvisionNotFound(f"Paragraf {paragraph} ble ikke funnet i dette dokumentet." + near_names(content, para_norm_nospace))
         note = duplicate_note(content, "article", para_norm_nospace)
+        if "futureLegalArticle" in match.group(0):
+            own = next((m for m in re.finditer(pattern, content, flags=re.I) if "futureLegalArticle" not in m.group(0)), None)
+            if own:
+                match = own
+            else:
+                note = other_law_note(content, match.start(), para_norm_nospace)
 
         start = match.start()
         # Til artikkelens egen slutt-tagg. Fotnoter er også
@@ -586,7 +667,9 @@ _INLINE_TAG = re.compile(r"</?(?:a|span|i|b|em|strong|sub|u)\b[^>]*>", re.I)
 def _plain(chunk: str) -> str:
     # Lenker og kursiv fjernes sporløst: «etter <a>§ 4-1</a>, krenker» skal
     # treffes av «etter § 4-1,». Øvrige tagger skiller ord.
-    chunk = _INLINE_TAG.sub("", chunk)
+    # Som i `get`: m² og uten myke bindestreker (fold også på søkeordet).
+    chunk = _SUP.sub(lambda m: superscript(html.unescape(m.group(1))), chunk)
+    chunk = fold(_INLINE_TAG.sub("", chunk))
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", chunk))).strip()
 
 
@@ -618,6 +701,8 @@ def _provisions(content: str):
         pos, prev = end, name
     if prev:
         yield f"vedlegg/annet etter {prev}", content[pos:]
+    else:  # ingen paragrafer: sjøveisreglene, delegeringsvedtak, eldre endringslover
+        yield "hele dokumentet (uten paragrafer)", content[max(content.find("</header>"), 0):]
 
 
 def find_text(index: dict, query: str, *, only: str | None = None,
@@ -637,7 +722,7 @@ def find_text(index: dict, query: str, *, only: str | None = None,
     ordrett først, deretter lover før forskrifter og flest forekomster først:
     {dokid, title, titleShort, provision, snippet, exact, count}.
     """
-    q = re.sub(r"\s+", " ", query.strip().lower())
+    q = re.sub(r"\s+", " ", fold(query).strip().lower())
     q = re.sub(r" ?\| ?", "|", q).strip("|")
     # Hvert ledd må treffe; et ledd treffer når ett av alternativene står i teksten.
     terms = [[a for a in t.split("|") if a] for t in ([q] if phrase else q.split(" "))]
@@ -661,7 +746,7 @@ def find_text(index: dict, query: str, *, only: str | None = None,
             content = index_path(path).read_text(encoding="utf-8")
         except OSError:
             continue
-        low = html.unescape(content.lower())
+        low = _plain(content).lower() if any(ord(c) > 0x2000 or c in "²³¹" for c in q) else fold(html.unescape(content.lower()))
         # Billig forhåndsfilter før teksten deles opp: ord for ord, siden en
         # lenke midt i uttrykket («etter <a …>§ 4-1</a>») bryter frasen i HTML-en.
         if not all(any(all(w in low for w in a.split(" ")) for a in alts) for alts in terms):
@@ -924,6 +1009,14 @@ def cmd_index(args, state: dict):
     print(f"Indekserte {len(index)} dokumenter")
 
 
+def not_in_force(value: str | None) -> bool:
+    """«Kongen bestemmer», «Kongen fastset» eller en dato som ikke er kommet."""
+    if not value:
+        return False
+    dates = re.findall(r"\d{4}-\d{2}-\d{2}", value)
+    return bool(re.search(r"(?i)kongen", value)) or bool(dates) and min(dates) > datetime.now().date().isoformat()
+
+
 def cmd_search(args, state: dict):
     """Søk i titler, korttitler og DokID."""
     index = _load_index()
@@ -931,13 +1024,16 @@ def cmd_search(args, state: dict):
     if not results:
         print(f"Ingen treff for '{args.query}'")
         return
-    print(f"Treff for '{args.query}' ({len(results)} resultater):\n")
+    print(f"Treff for '{args.query}' ({len(results)} resultater"
+          + (", listen er kuttet der: gjør søket smalere" if len(results) >= MAX_RESULTS else "") + "):\n")
     for r in results:
         lang = "  (nynorsk — hent med get --nn)" if _is_nynorsk(r["_path"]) else ""
         print(f"  [{r['base']}] {r['title']}{lang}")
         if r.get("titleShort"):
             print(f"         Korttittel: {r['titleShort']}")
         print(f"         DokID: {r['dokid']}  Sist endret: {r['lastChange'] or 'ukjent'}")
+        if not_in_force(r.get("dateInForce")):
+            print(f"         IKKE I KRAFT (eller bare delvis): Ikrafttredelse {r['dateInForce']}")
         print()
 
 
@@ -989,6 +1085,15 @@ def cmd_find(args, state: dict):
         print()
 
 
+_PENDING_RE = re.compile(r"(?:Endres|Oppheves|Tilføyes|Vert endra|Vert oppheva)\*{0,2} (?:ved|med) [^\n]{0,160}?\((?:i kraft|ikr\.|frå|fra)[^)]*\)")
+
+
+def pending_changes(text: str) -> list[str]:
+    """«Endres ved lov … (i kraft 1 jan 2027)» i notene til bestemmelsen."""
+    found = list(dict.fromkeys(m.group(0).replace("*", "") for m in _PENDING_RE.finditer(text)))
+    return found[:5] + ([f"og {len(found) - 5} til"] if len(found) > 5 else [])
+
+
 def cmd_get(args, state: dict):
     """Hent lovtekst for et dokid, evt. for en spesifikk paragraf eller et kapittel."""
     index = _load_index()
@@ -1035,6 +1140,11 @@ def cmd_get(args, state: dict):
     # ikraftsatt lov ligger i pakken side om side med den som gjelder.
     if meta.get("dateInForce"):
         header.append(f"Ikrafttredelse: {meta['dateInForce']}")
+    packages = [str(v.get("lastModified"))[:10] for v in (state.get("packages") or {}).values() if v.get("lastModified")]
+    if packages:
+        header.append(f"Lovdatas pakke per {max(packages)}")
+    if changes := pending_changes(text):
+        print("MERK: vedtatte endringer som kanskje ikke gjelder ennå (se noten i teksten): " + "; ".join(changes), file=sys.stderr)
     if paragraph:
         header.append(f"Paragraf: {paragraph}")
 

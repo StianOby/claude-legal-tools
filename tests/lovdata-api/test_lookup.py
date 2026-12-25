@@ -213,6 +213,28 @@ check("references", [lovdata.resolve_ref(_idx, x)[:2] for x in (
     "https://lovdata.no/dokument/NL/lov/2020-01-01-1/KAPITTEL_4", "https://lovdata.no/dokument/NL/lov/2020-01-01-1/emkn/a8")],
     [("x", None), ("x", "§ 2"), ("x", "§ 2"), ("x", "§2"), ("x", "kap4"), ("x", "emkn/a8")])
 
+_amend = ('<html><body><header></header><main><article class="legalArticle" data-name="§1"><article class="legalP">Egen paragraf.</article></article>'
+          '<article class="legalArticle" data-name="§17"><article class="document-change" data-document="lov/1991-07-04-47">'
+          '<article class="futureLegalArticle" data-name="§26">Mekling.</article><article class="futureLegalArticle" data-name="§1">Fremmed.</article>'
+          '</article></article></main></body></html>')
+with tempfile.TemporaryDirectory() as _d:
+    _f = Path(_d) / "t.xml"
+    _f.write_text(_amend, encoding="utf-8")
+    _t = lovdata.get_law_text(_f, "§ 26")
+    check("another law's paragraph says so", ("IKKE §26 i denne loven" in _t, "NL/lov/1991-07-04-47" in _t), (True, True))
+    check("the law's own paragraph wins", ("Egen paragraf" in lovdata.get_law_text(_f, "§ 1"), "IKKE" in lovdata.get_law_text(_f, "§ 1")), (True, False))
+    check("nearest paragraphs on a miss", "§17" in lovdata.get_law_text(_f, "§ 17-3"), True)
+check("bullets and drawn numbers", lovdata._html_to_text('<ul><li><p>ved sikt;</p></li></ul><ol type="a"><li><p>x</p></li><li data-name="q."><p>y</p></li></ol>'),
+      "- ved sikt;\na. x\nq. y")
+check("table rows keep empty cells", lovdata._html_to_text("<table><tr><td></td><td>A<br/>a</td><td>B</td></tr><tr><td>x</td><td>1</td><td>2</td></tr></table>"),
+      " | A a | B\nx | 1 | 2".strip(" "))
+check("search text: exponent, soft hyphen", lovdata._plain("20 m<sup>2</sup> radio\xadkommunikasjon"), "20 m² radiokommunikasjon")
+check("a document without paragraphs is searched", [n for n, _ in lovdata._provisions("<header></header><p>Styrbord</p>")], ["hele dokumentet (uten paragrafer)"])
+check("not in force", [lovdata.not_in_force(x) for x in ("Kongen bestemmer", "2006-01-01", "2999-01-01", "")], [True, False, True, False])
+check("pending amendments", lovdata.pending_changes("**Endres** ved lov 18 des 2026 nr. 90 (i kraft 1 jan 2027)."), ["Endres ved lov 18 des 2026 nr. 90 (i kraft 1 jan 2027)"])
+check("VERSION is the plugin's", lovdata.VERSION, __import__("json").loads(
+    (Path(__file__).resolve().parents[2] / "plugins/lovdata-api/.claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"])
+
 if failures:
     print("\n%d failure(s)" % len(failures))
     sys.exit(1)
