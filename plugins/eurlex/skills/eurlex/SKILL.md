@@ -60,9 +60,14 @@ In addition:
 
 - **`eurlex_fetch` and `eurlex_consolidated`:** pass `format: "plain"` (the
   default is `xhtml`).
-- **`eurlex_metadata`:** `null` means "not recorded". For staged application
-  read `dates_effect`, not only `date_application`. For a judgment, see "About a
-  case" below.
+- **`eurlex_metadata`:** `null` means "not recorded". **Its dates are those of
+  the act as adopted: later amendments are not shown, and nothing warns of them**
+  (AI Act: high-risk rules postponed in 2026, old dates still given). For when an
+  act or a part of it applies, or its transposition deadline, read the final and
+  transitional articles in the text from `eurlex_consolidated`. Use the metadata
+  dates only for an act that has not been amended, and then `dates_effect` (staged
+  application), not only `date_application`. For a judgment, see "About a case"
+  below.
 - **`eurlex_case_law`:** use `type: "JUDG"` when you want the judgment itself.
   `query` matches titles only; for words inside judgments see "Full-text search"
   below.
@@ -134,7 +139,7 @@ SELECT ?case ?how ?prov ?paras WHERE {
   ?a owl:annotatedTarget ?t ; owl:annotatedProperty ?rel ; owl:annotatedSource ?w ; ?ann ?prov .
   ?w cdm:resource_legal_id_celex ?case .
   FILTER(REGEX(STR(?prov), "^P3([^0-9]|$)"))
-  FILTER(REGEX(STR(?case), "^6....[CT]J"))
+  FILTER(REGEX(STR(?case), "^6....([CT]J|CV)"))
   OPTIONAL { ?a annot:fragment_citing_source ?paras }
 } ORDER BY DESC(?case) LIMIT 100
 ```
@@ -147,10 +152,10 @@ SELECT ?case ?how ?prov ?paras WHERE {
   unnumbered second paragraph (Article 47 of the Charter). Many decisions
   are tagged only with the article, so search that too: replace `; ?ann ?prov .`
   with `.` and the `?prov` filter with `OPTIONAL { ?a ?ann ?prov }`.
-- **Case types:** `[CT]J` is judgments; use `[CT][JCO]` to add AG opinions
-  and orders.
+- **Case types:** `[CT]J` is judgments and `CV` Opinions of the Court (2/13);
+  use `([CT][JCO]|C[VP])` to add AG opinions, AG views and orders.
 - **100 rows, or `truncated: true`** (100 is the tool's maximum) means there are
-  more: narrow the years in the `?case` filter (`^6202[0-9][CT]J`) and repeat.
+  more: narrow the years in the `?case` filter (`^6202[0-9]([CT]J|CV)`) and repeat.
   One case can have several rows.
 
 Then, for any article:
@@ -169,8 +174,9 @@ Then, for any article:
   Charte`, `article 4, paragraphe 3, TUE`. Other wordings are missed (`article 3,
   paragraphes 1 et 2`; `paragraphe 3, premier alinéa, TUE`).
   Look only at hits not already in the list. Many concern the same number in
-  another act or only mention the article: drop a hit without fetching it when
-  the snippet shows another act, and fetch the others before relying on them
+  another act or only mention the article: drop a hit without fetching it only when
+  the snippet shows the article itself, in another act (it is one passage of several,
+  so an act's name alone proves nothing), and fetch the others before relying on them
   (`FRA` if there is no `ENG`). Say which search found a case. If there are more than 50
   hits, give the number and say that only the newest 50 were listed.
 - **No full-text search for cases older than that**, nor for the provision's
@@ -346,7 +352,8 @@ python3 {SKILL_DIR}/scripts/case_law_search.py '"abuse of rights" tax' --type ju
   `eurlex_fetch` before relying on it, and quote from that, never from the
   snippet. If a hit has no CELEX, look the case number up with
   `eurlex_case_law`, and say so if the text cannot be fetched.
-- **Type codes:** `ARRET` judgment, `CONCL` AG opinion, `ORD` order; `_NP` marks
+- **Type codes:** `ARRET` judgment, `AVIS` Opinion of the Court (listed with
+  `--type judgment`), `CONCL` AG opinion, `PPO_AG` AG view, `ORD` order; `_NP` marks
   a decision not published in the Reports. **`_DR` is only a summary notice of
   such a decision.** The search has then matched the notice, not the text. The
   full text exists under the same CELEX, usually only in French and the
@@ -394,6 +401,12 @@ plain text in the same language; do not page from the start. Beyond the 300
 entries the outline can hold, go on by offset and read the paragraph numbers in
 the text.
 
+**Check the outline before using it.** It should run to about the end of the
+text, with each number once. It can take a section heading for a paragraph
+("4. Rules in other Member States" as paragraph 4 of the AG's opinion in Bosman)
+or a table cell. So check that the fetched passage begins with N and reads as a
+paragraph, not a heading, and that N-1 or N+1 is next to it.
+
 Quote verbatim with the paragraph number, keeping the source's characters (curly
 quotes, non-breaking hyphens). Never reconstruct a paragraph from memory; if
 the fetched text does not contain it, say so.
@@ -403,10 +416,15 @@ paragraphs, only from text you have fetched. Mark anything from memory as such,
 case names included. If a document could not be fetched, say that; do not guess
 why.
 
-**No outline.** The oldest judgments have unnumbered grounds (Van Gend en Loos,
-61962CJ0026: only the summary is numbered), so the outline is empty, though the
-tool's note calls the document "short" or "PDF". There is no paragraph N to
-cite: quote the passage and cite the case by its report page.
+**No outline, or paragraph N is not in it.** Common: most judgments before 2010,
+some from 2026 and some AG opinions have the number at the start of the paragraph's
+own line ("75 That provision …", in old texts "8IN THE ABSENCE …"), which the
+outline misses, whatever the tool's note says. Fetch the text (`max_chars` 50000,
+then on by offset) and find N between N-1 and N+1. In a few old texts the numbers
+stand inside running text ("… INVALID . 15 ON THE OTHER HAND"). Numbers in quoted
+legislation ("1. Member States …") and in the summary are not paragraphs. Only
+if the grounds carry no numbers (Van Gend en Loos, 61962CJ0026) quote the
+passage and cite the case by its report page.
 
 ## Consolidated versions
 
@@ -432,11 +450,15 @@ language; it is also in a footnote at the very end of the judgment.
 ## When something is missing
 
 - **"Document not found" for a CELEX ending in `(01)`, `(02)` …** (most
-  notices before October 2023, Council positions): a known fault in the server up to
+  notices before October 2023, Council positions, Opinions of the Court such as
+  1/17 and 1/20, some AG opinions): a known fault in the server up to
   2.5.4, not a missing document. The text is on EUR-Lex: give the user the link
   (`https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:52016XC0719(05)`),
   say that you have not read it, and offer to work from the PDF if they
   attach it.
+- **"Ambiguous alternatives (HTTP 300)":** a fault in fetching, not a missing
+  document. Try `FRA`, then another language; if all fail, give the EUR-Lex link
+  as above.
 - **"Document not found" otherwise:** check the CELEX with `eurlex_case_law` or
   `eurlex_search`, and try another language (`FRA` is the most complete for case
   law). If the document exists, perhaps only as PDF, give the user the EUR-Lex
