@@ -127,8 +127,9 @@ Every document has a tag. Attribute accordingly:
 - **THE STATE'S VIEW**: action plans and reports. "The Government considers that no further measures
   are needed" is not the Committee's view.
 - **THE APPLICANT'S / NGO'S / NHRI'S VIEW**: submissions under Rule 9, published at the sender's
-  own responsibility. A reply from the State is often in the same PDF: read the headings before you
-  attribute a passage.
+  own responsibility. A reply from the State is often in the same PDF ("AND THE GOVERNMENT'S REPLY"):
+  read the headings before you attribute a passage. A reply can also be a document of its own, filed
+  under the NGO or applicant it answers: `Government's reply`. `docs --type government` finds both.
 
 Communications can name private persons, children among them. Leave their names out unless the case
 name has them or the user's question is about them.

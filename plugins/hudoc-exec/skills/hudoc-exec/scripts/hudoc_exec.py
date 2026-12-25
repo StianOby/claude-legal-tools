@@ -34,7 +34,7 @@ from coe_html import html_to_text  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 SITE = "https://hudoc.exec.coe.int"
-USER_AGENT = "hudoc-exec-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "hudoc-exec-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
 RANKING = "44444444-b0a6-44c9-bb6b-5886b928f985"
 # What the site itself searches: its own records, and the Committee's
 # resolutions, which are kept in HUDOC
@@ -268,10 +268,36 @@ def dated(r: dict) -> str:
 INTERIM = re.compile(r"(?i)\s*\((?:interim resolution|r[eé]solution int[eé]rimaire)\)\s*")
 
 
+# The site files a government's reply under the sender it answers (NGO, NHRI …),
+# alone or in one PDF with the communication. Only the title tells.
+SENT_IN = ("apo", "ngo", "nhri", "igo", "nto", "obs", "gvo")
+NOT_THE_STATE = r"(?!\s*(?:the\s+|an?\s+)?(?:applicant|ngo|ong|nhri|association|director|department|secretariat|court))"
+REPLY = re.compile(r"(?i)\b(?:reply|replies|response)\s+(?:from|by|of)\b" + NOT_THE_STATE +
+                   r"|\br[ée]ponse\s+(?:des\s+autorit[ée]s|du\s+gouvernement)"
+                   r"|\bin\s+reply\s+to\b(?!\s+(?:the\s+)?(?:[\w-]+\s+)?(?:authorities|government))")
+SENDER = re.compile(r"(?i)\bcommunications?\s+(?:from|by|of|d['’e]|des|du)(?!\s*(?:the\s+)?(?:[\w-]+\s+){0,2}(?:authorit|autorit|government|gouvernement))")
+REPLY_TITLES = ("reply from", "reply by", "response from", "réponse des autorités", "réponse du gouvernement")
+
+
+def with_reply(r: dict, k: tuple[str, str, str]) -> tuple[str, str, str]:
+    """`k`, corrected where the title says that the government answers."""
+    title = val(r, "exectitle")
+    reply, sender = REPLY.search(title), SENDER.search(title)
+    if k[0] not in SENT_IN or not reply:
+        return k
+    # "Communication from Turkey … in reply to the applicant's communication"
+    if sender and sender.start() < reply.start() and not reply.group(0).lower().startswith("in"):
+        what, whose = ("Communication", "THE SENDER'S VIEW") if k[0] == "gvo" else k[1:]
+        return (k[0], what + " and the government's reply", whose + " AND THE GOVERNMENT'S REPLY, in one document: check whose page it is")
+    return (k[0], "Government's reply", "THE GOVERNMENT'S VIEW (the communication it answers may be in the same document: check whose page it is)")
+
+
 def kind(r: dict) -> tuple[str, str, str]:
     have = listed(r, "execdocumenttypecollection")
     k = next((k for k in KINDS if k[0] in have), ("", "Document", "author not given: read the document"))
-    return (k[0], "INTERIM resolution (does not close the case)", k[2]) if k[0] == "res" and INTERIM.search(val(r, "execresolutionnumber")) else k
+    if k[0] == "res" and INTERIM.search(val(r, "execresolutionnumber")):
+        return (k[0], "INTERIM resolution (does not close the case)", k[2])
+    return with_reply(r, k)
 
 
 def ref_of(r: dict) -> str:
@@ -414,7 +440,7 @@ def in_language(rows: list[dict], lang: str) -> list[dict]:
 
 
 def split_name(s: str) -> tuple[str, str]:
-    m = re.fullmatch(r"(?i)(.*\S)\s+(?:v|c|vs|contre|against)\.?\s+(.*)", s)
+    m = re.fullmatch(r"(?i)(.*\S)\s+(?:v|c|vs|contre|against|mot)\.?\s+(.*)", s)
     return (m.group(1), m.group(2)) if m else (s, "")
 
 
@@ -599,7 +625,9 @@ def cmd_case(a: argparse.Namespace) -> None:
     print(f"Record: {val(r, 'execidentifier')} (`get {val(r, 'execidentifier')}` gives the Secretariat's account of the status)\nURL: {url_of(r)}")
 
     if follows:
-        print("\nREPETITIVE CASE: it follows " + "; ".join(f"{n} ({x})" for x, n in follows)
+        names = "; ".join(f"{n} ({x})" for x, n in follows)
+        print(("\nLEADING AND REPETITIVE: HUDOC-EXEC classifies this case as both, and links it with " if "L" in listed(r, "exectype")
+               else "\nREPETITIVE CASE: it follows ") + names
               + ". The group's plans, decisions and notes are filed under the leading case, and are included below.")
     if group:
         open_ = [x for x in group if not status_line(x).startswith(("CLOSED", "DISC"))]
@@ -691,7 +719,11 @@ def cmd_docs(a: argparse.Namespace) -> None:
     c += period("execpublisheddate", a.since, a.until)
     if not c and not a.type and not a.theme:
         raise SystemExit("Give words, or a filter such as --state, --type or --meeting.")
-    c.append(collection(TYPES[a.type]) if a.type else collection(*dict.fromkeys(("acp", "acr", "obs", "CMDEC", "CMNOT", "HEXEC", "CMINF", "res"))))
+    if a.type == "government":
+        replies = " OR ".join(f"exectitle:{quoted(t)}" for t in REPLY_TITLES)
+        c.append(f"({collection('gvo')} OR ({collection('obs')} AND ({replies})))")
+    else:
+        c.append(collection(TYPES[a.type]) if a.type else collection(*dict.fromkeys(("acp", "acr", "obs", "CMDEC", "CMNOT", "HEXEC", "CMINF", "res"))))
     if a.lang:
         c.append(is_("execlanguage", a.lang))
     else:
