@@ -121,6 +121,25 @@ class Documents(unittest.TestCase):
         out = ilc._with_notes(text, 0, text.index("[fn 402] See"))
         self.assertIn("first part", out)
 
+    def test_full_has_the_notes_of_the_last_page(self):
+        text = ("Article 1. One\n\nText.\n\nCommentary\n\n(1) First.[fn 1]\n\n[fn 1] Note one.\n\fState responsibility 81\n\n(2) Second.[fn 2]\n\n"
+                "Article 2. Two\n\nText.\n\nCommentary\n\n(1) Other.[fn 3]\n\n[fn 2] Note two.\n[fn 3] Note three.\n\f"
+                + art(3, "Article 3. Three"))
+        a = SimpleNamespace(target=["doc", "1"], file=None, para=None, full=True, nth=0)
+        out = io.StringIO()
+        with mock.patch.object(ilc, "open_doc", lambda a: text), redirect_stdout(out):
+            ilc.cmd_article(a)
+        got = out.getvalue()
+        self.assertEqual([got.count(x) for x in ("Note one.", "Note two.", "Note three.")], [1, 1, 0], got)
+
+    def test_a_yearbook_text_can_be_provisional(self):
+        a = SimpleNamespace(target=["doc", "2"], file=None, para="1", full=False, nth=0, path="publications/yearbooks/english/ilc_1980_v2_p2.pdf")
+        out = io.StringIO()
+        with mock.patch.object(ilc, "open_doc", lambda a: TEXT), mock.patch.object(reader, "note", print), redirect_stdout(out):
+            ilc.cmd_article(a)
+        self.assertIn("first or second reading?", out.getvalue())
+        self.assertIn("Article 2. Title 2", out.getvalue())
+
     def test_paths(self):
         for given, path in (("A/56/10", "documentation/english/reports/a_56_10.pdf"), ("A/CN.4/507", "documentation/english/a_cn4_507.pdf"),
                             ("A/CN.4/507/Add.1", "documentation/english/a_cn4_507_add1.pdf"),

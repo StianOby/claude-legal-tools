@@ -18,7 +18,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from reader import page, plain  # noqa: E402
 
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 ILC = "https://legal.un.org/ilc/"
 ODS = "https://documents.un.org/api/symbol/access?s={}&l={}&t=pdf"  # the ILC's page links to docs.un.org for its reports since 2022
 LANGUAGES = ("en", "fr")
@@ -296,8 +296,14 @@ def cmd_article(a) -> None:
     where = f"[{found[at][0]} {wanted}, from PDF page {text[:start].count(chr(12)) + 1}{f', printed page {first}' if first else ''}]"
     if "/commentaries/" in getattr(a, "path", "") and first == str(text.count("\f", 0, start) + 1):
         reader.note("the printed page numbers are this PDF's own, not the annual report's or the Yearbook's.")
-    if "/reports/" in getattr(a, "path", "") and (said := reading(text, start)):
+    path = getattr(a, "path", "")
+    if "/reports/" in path and (said := reading(text, start)):
         reader.note(f"first or second reading? The report says above this text: \"{said}\"")
+    elif "/yearbooks/" in path:
+        said = reading(text, start)
+        reader.note("first or second reading? " + (f"The Yearbook says above this text: \"{said}\"" if said else
+                    "A Yearbook also prints texts adopted provisionally or on first reading, and this script did not find which this is: "
+                    "check the chapter's introduction, and do not give the text as final before that."))
     if unknown:
         reader.note("the heading of the next article was not recognised. It is left out here: see the pages that follow.")
     mark = _COMMENTARY.search(body)
@@ -311,6 +317,7 @@ def cmd_article(a) -> None:
             raise SystemExit(f"{where}\nThere is no paragraph {a.para} in the commentary: it has paragraphs (1) to ({run}).")
         if max(hi for _, hi in asked) > run:
             print(f"[the commentary ends with paragraph ({run})]")
+        print(f"\n{title(text, found[at])}")
         for n, p, e in got:
             pg = pt.page_name(text, start + p, printed)
             print(f"\n[commentary, para. ({n}), PDF page {text[:start + p].count(chr(12)) + 1}{f', printed page {pg}' if pg else ''}]\n"
@@ -320,11 +327,22 @@ def cmd_article(a) -> None:
         return
     print(f"\n{where}\n{_with_notes(text, start, start + mark.start())}\n\nThe commentary has paragraphs (1) to ({run}): --para 3, or --para 1-5.")
     if a.full:
-        print("\n" + body[mark.start():].replace("\f", "\n\n[next page]\n\n").strip())
+        whole = body[mark.start():]
+        print("\n" + whole.replace("\f", "\n\n[next page]\n\n").strip())
+        # The commentary ends above the notes of its last page.
+        rest = [n for k, n in _notes(text, start + mark.start(), end)[1] if not re.search(rf"(?m)^\[fn {re.escape(k)}\] ", whole)]
+        if rest:
+            print("\n[notes of the last page]\n\n" + "\n".join(rest))
 
 
 def _with_notes(body: str, start: int, end: int) -> str:
     """A paragraph across pages: its text, then its own footnotes."""
+    text, used = _notes(body, start, end)
+    return text + ("\n\n" + "\n".join(n for _, n in used) if used else "")
+
+
+def _notes(body: str, start: int, end: int) -> tuple[str, list[tuple[str, str]]]:
+    """(the text from start to end without the pages' notes, [(number, note)] for the notes it refers to)"""
     page_at = body.rfind("\f", 0, start) + 1
     own, notes, last, more = [], {}, "", False
     pos = page_at
@@ -350,9 +368,9 @@ def _with_notes(body: str, start: int, end: int) -> str:
         more = pos >= end  # one page more: the last note can go on there
     text = "\n[next page]\n".join(own)
     marks = list(dict.fromkeys(re.findall(r"(?<=\S)\[fn ([^\]]+)\]", text)))
-    used = [re.sub(r"\n\d{1,4}\s*\n?(?:GE\.\d\d-\d+)?\s*$|\nGE\.\d\d-\d+\s*(?:\d{1,4}\s*)?$", "", notes[k]) if k in notes else
-            f"[fn {k}] (the note was not found: see the page)" for k in marks]
-    return text + ("\n\n" + "\n".join(used) if used else "")
+    used = [(k, re.sub(r"\n\d{1,4}\s*\n?(?:GE\.\d\d-\d+)?\s*$|\nGE\.\d\d-\d+\s*(?:\d{1,4}\s*)?$", "", notes[k]) if k in notes else
+             f"[fn {k}] (the note was not found: see the page)") for k in marks]
+    return text, used
 
 
 _NAMES = {**dict.fromkeys(("arsiwa", "articles on state responsibility", "draft articles on state responsibility", "statsansvarsartiklene",

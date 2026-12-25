@@ -81,7 +81,7 @@ API_BASE = "https://conventions-ws.coe.int/WS_LFRConventions/"
 API_TOKEN = "hfghhgp2q5vgwg1hbn532kw71zgtww7e"
 
 USER_AGENT = (
-    "ets-skill/1.2.15 (+https://github.com/StianOby/claude-legal-tools) "
+    "ets-skill/1.2.16 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib treaty research tool"
 )
 
@@ -867,10 +867,27 @@ def closed(t):
                       + ". Tell the user."} if day else {}
 
 
-def print_state(txt_path, name):
-    """One state's part of a signatures or declarations file."""
+def _state_key(name):
     want = _fold_name(name)
-    want = {"turkey": "turkiye", "czechia": "czech republic", "uk": "united kingdom", "macedonia": "north macedonia"}.get(want, want)
+    return {"turkey": "turkiye", "czechia": "czech republic", "uk": "united kingdom", "macedonia": "north macedonia"}.get(want, want)
+
+
+def known_state(ref, name, lang):
+    """The name as the treaty's own signature list has it, or None (also when
+    the list cannot be read)."""
+    want = _state_key(name)
+    try:
+        sigs = api_get("api/signatures", {"NumSte": ref}, lang=lang)
+    except (Exception, SystemExit):
+        return None
+    names = [row.get("LibPaysOrga") or "" for bucket in sigs or [] if isinstance(bucket, list) for row in bucket]
+    return next((n for n in names if _fold_name(n) == want), None) or next((n for n in names if want in _fold_name(n)), None)
+
+
+def print_state(txt_path, name, known=None):
+    """One state's part of a signatures or declarations file. known(name)
+    tells, when there is nothing, whether the name itself is right."""
+    want = _state_key(name)
     out, on = [], False
     for line in _read(Path(txt_path)).split("\n"):
         head = re.match(r"=== (.+) ===$", line)
@@ -886,6 +903,10 @@ def print_state(txt_path, name):
             on = want in _fold_name(note.group(1))
         if on:
             out.append(line)
+    if not out and known and (listed := known(name)):
+        print(f"\n{listed} has no declarations or reservations to this treaty in the Council of Europe's list (the name is right: "
+              "it is on the treaty's list of signatures).")
+        return
     print("\n" + ("\n".join(out).rstrip() or f"Nothing for {name!r}: check the name as the Council of Europe writes it (English) in {txt_path}"))
 
 
@@ -1160,7 +1181,7 @@ def cmd_declarations(args):
         ),
     }, indent=2, ensure_ascii=False))
     if getattr(args, "state", None):
-        print_state(p_txt, args.state)
+        print_state(p_txt, args.state, known=lambda name: known_state(ref, name, args.lang))
 
 
 def cmd_fetch(args):

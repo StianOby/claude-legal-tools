@@ -123,7 +123,7 @@ The scripts need an ID of the form `<type>_<key>`, e.g. `digibok_2008051600041`
    **year matches the reference** (another year is another edition, or another
    printing, "opplag", of the same one: the verso of the title page tells;
    "Utdrag av …" is an excerpt). `[NEWEST of the hits shown]` marks the latest
-   edition when the hits span several years; add `--max 30` if more hits
+   edition when the hits span several years (books only: volumes and issues are not editions); add `--max 30` if more hits
    exist than are shown. `--type tidsskrift` / `avis` / `kart` / `foto` /
    `plakat` / `noter` / `manus` / `programrapport`, `--json`.
    **By topic or period** (no specific reference): `--year 1850-1899`

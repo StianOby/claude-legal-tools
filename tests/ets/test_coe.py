@@ -263,6 +263,17 @@ with tempfile.TemporaryDirectory() as d:
         with contextlib.redirect_stdout(b):
             coe.print_state(path, name)
         out.append(b.getvalue())
+_api, coe.api_get = coe.api_get, lambda *a, **k: [[{"LibPaysOrga": "Türkiye"}], [{"LibPaysOrga": "Canada"}], []]
+check("a state the treaty's list has", [coe.known_state("209", n, "en") for n in ("Turkey", "canada", "Narnia")], ["Türkiye", "Canada", None])
+coe.api_get = _api
+with tempfile.TemporaryDirectory() as d:
+    g = Path(d) / "d.txt"
+    g.write_text("=== Sweden ===\n  [Declaration] art. 1\n", encoding="utf-8")
+    b = io.StringIO()
+    with contextlib.redirect_stdout(b):
+        coe.print_state(g, "Norway", known=lambda n: "Norway")
+        coe.print_state(g, "Narnia", known=lambda n: None)
+    check("no declarations is not a wrong name", ["Norway has no declarations" in b.getvalue(), b.getvalue().count("Nothing for")], [True, 1])
 check("one state's part", ["A note." in out[0] and "1951" not in out[0], "1951" in out[1] and "1950" not in out[1],
                            "Text of it." in out[2] and "Declaration" not in out[2], out[3].strip().startswith("Nothing for")], [True] * 4)
 

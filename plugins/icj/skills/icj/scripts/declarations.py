@@ -29,7 +29,8 @@ def _per_state_url(cc: str) -> str:
 def index(*, force_refresh: bool = False) -> dict:
     """Return the list of states with deposited declarations.
 
-    Each entry: {state, deposit_date, iso2, url}.
+    Each entry: {state, deposit_date, court_code, url}. The code is the Court's
+    own: mostly ISO 3166, but not always (NOT_ISO).
     """
     html, entry, _ = fetch_cached(INDEX_URL, force_refresh=force_refresh)
     main = main_content(parse(html))
@@ -54,7 +55,7 @@ def index(*, force_refresh: bool = False) -> dict:
         items.append(
             {
                 "state": state_name,
-                "iso2": cc,
+                "court_code": cc,
                 "deposit_date": deposit_date,
                 "url": abs_url(a["href"]),
             }
@@ -77,8 +78,17 @@ def index(*, force_refresh: bool = False) -> dict:
 # --- Per-state text ------------------------------------------------------
 
 # Codes the Court's site uses for another State than ISO 3166 does.
-NOT_ISO = {"cg": "'cg' is the Court's code for the Democratic Republic of the Congo. In ISO 3166 it is the Republic of "
-                 "the Congo (Brazzaville), which is another State: for that one, ask by name."}
+# code: (the warning, the start of the other State's name on the Court's list).
+NOT_ISO = {"cg": ("'cg' is the Court's code for the Democratic Republic of the Congo. In ISO 3166 it is the Republic of "
+                  "the Congo (Brazzaville), which is another State", r"(?:republic of the )?congo\b")}
+
+
+def _not_iso(code: str, idx: dict) -> str:
+    said, other = NOT_ISO[code]
+    if found := next((s["state"] for s in idx["states"] if re.match(other, s["state"], re.I)), None):
+        return f"{said}: for that one, ask for {found!r}."
+    return f"{said}, and has no declaration on the Court's list ({idx['count']} States)."
+
 
 def show(name_or_code: str, *, force_refresh: bool = False) -> dict:
     """Return the full text of one state's declaration."""
@@ -87,7 +97,7 @@ def show(name_or_code: str, *, force_refresh: bool = False) -> dict:
         return {"error": f"no declarations found on {INDEX_URL}: has the page changed?"}
     q = name_or_code.strip().lower()
     cc = resolve_state(name_or_code)
-    if cc not in {s["iso2"] for s in idx["states"]}:
+    if cc not in {s["court_code"] for s in idx["states"]}:
         # The first whole words of a name on the live list. Never a substring:
         # "Mali" is in "Somalia", "Oman" in "Romania".
         found = [s for s in idx["states"] if q and re.match(re.escape(q) + r"(?![\w-])", s["state"].lower())]
@@ -103,7 +113,7 @@ def show(name_or_code: str, *, force_refresh: bool = False) -> dict:
                 "hint": (f"Another State on the list has a similar name: {'; '.join(near)}. " if near else "")
                         + "See `declarations list` for the names and codes.",
             }
-        cc = found[0]["iso2"]
+        cc = found[0]["court_code"]
     url = _per_state_url(cc)
     try:
         html, entry, _ = fetch_cached(url, force_refresh=force_refresh)
@@ -142,11 +152,11 @@ def show(name_or_code: str, *, force_refresh: bool = False) -> dict:
     if not text:
         return {"error": f"no declaration text found on {url}: has the page changed?"}
     return {
-        **({"warning": NOT_ISO[q]} if q in NOT_ISO else {}),
+        **({"warning": _not_iso(q, idx)} if q in NOT_ISO else {}),
         "url": url,
-        "iso2": cc,
+        "court_code": cc,
         "state": state_name,
-        "deposit_date": next((s["deposit_date"] for s in idx["states"] if s["iso2"] == cc), ""),
+        "deposit_date": next((s["deposit_date"] for s in idx["states"] if s["court_code"] == cc), ""),
         "fetched_at": entry.fetched_at,
         "text": text,
     }

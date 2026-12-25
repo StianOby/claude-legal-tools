@@ -54,7 +54,7 @@ import urllib.request
 
 API = "https://api.nb.no/catalog/v1/items"
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.2.5"
+VERSION = "3.2.6"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 _MEDIATYPE = {
@@ -131,6 +131,7 @@ def _hit(item: dict) -> dict:
     ai = item.get("accessInfo") or {}
     origin = md.get("originInfo") or {}
     urn = (md.get("identifiers") or {}).get("urn") or ""
+    digital = bool(ai.get("isDigital"))
     return {
         "id": urn.replace("URN:NBN:no-nb_", "") if urn else "",
         "urn": urn,
@@ -139,10 +140,12 @@ def _hit(item: dict) -> dict:
         "year": origin.get("issued") or "",
         "publisher": origin.get("publisher") or "",
         "pages": md.get("pageCount") or "",
-        "access": ai.get("accessAllowedFrom") or "?",
-        "viewability": ai.get("viewability") or "?",
+        # The catalogue gives undigitised records an access class too (often
+        # EVERYWHERE), which reads as "free" but has nothing behind it.
+        "access": (ai.get("accessAllowedFrom") or "?") if digital else "none",
+        "viewability": (ai.get("viewability") or "?") if digital else "NONE",
         "license": ai.get("license") or "?",
-        "digital": bool(ai.get("isDigital")),
+        "digital": digital,
         "excerpt": (md.get("title") or "").lower().startswith("utdrag"),
     }
 
@@ -226,7 +229,11 @@ def main(argv=None) -> int:
     hits = [_hit(it) for it in (data.get("_embedded") or {}).get("items", [])]
     # Newest first (stable, so equal years keep the catalogue's order).
     hits.sort(key=lambda h: _year_key(h["year"]), reverse=True)
-    _mark_newest(hits)
+    if _MEDIATYPE[args.type] == "bøker":
+        _mark_newest(hits)
+    else:  # the newest volume or issue shown is not a newest edition
+        for h in hits:
+            h["newest"] = False
 
     if args.json:
         print(json.dumps({"total": total, "fulltext": fulltext, "hits": hits}, ensure_ascii=False, indent=1))
@@ -259,8 +266,6 @@ def main(argv=None) -> int:
             print(f"  access: {h['access']}  viewability: {h['viewability']}  "
                   f"license: {h['license']}")
         else:
-            # The catalogue gives undigitised records an access class too
-            # (often EVERYWHERE), which reads as "free" but has nothing behind it.
             print("  access: none - not digitised, nothing to read")
     if hits:
         print("\naccess: EVERYWHERE = free; NORWAY = Norwegian IP (Bokhylla); "

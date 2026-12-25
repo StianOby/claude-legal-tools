@@ -164,7 +164,8 @@ await __nt.search("søkeord")
 Søker i traktattitler. Returnerer `{total, shown, results: [{id, title, year}]}`,
 der `total` er hvor mange treff søket ga totalt. **Si alltid fra til brukeren
 når `total` er større enn det du viste** — ellers ser en liste på 20 ut som om
-den er uttømmende.
+den er uttømmende. Null treff gir en `hint`: prøv ordstammen før du sier at
+traktaten ikke finnes.
 
 Avgrens med valg:
 
@@ -313,6 +314,11 @@ Tre ting varierer fra traktat til traktat:
   derfra.
 
 Har traktaten ingen fri tekst på lovdata.no, er `has_text` `false`.
+
+**`notes`** sier fra når registeret ikke har noen norsk ratifikasjon, når et
+felt står tomt, og når `Avtalens ikrafttredelsesdato` ikke gjelder Norge. Ta
+det med i svaret når spørsmålet er om Norge er bundet. Et tomt felt er ikke
+alene bevis: mange bilaterale avtaler trer i kraft uten ratifikasjon.
 
 #### Ikrafttredelsesfeltene er fritekst, ikke datoer
 

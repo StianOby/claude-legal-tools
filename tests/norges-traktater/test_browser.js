@@ -184,6 +184,16 @@ async function runCase(c) {
     const r = await nt.article('1951-07-28-1', pin);
     check(`pinpoint ${pin}`, [/^Artikkel 31/.test(r.body), !!r.note], [true, true]);
   }
+  const page = (rows) => async () => ({ ok: true, status: 200, text: async () => `<table class="meta">${rows.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('')}</table>` });
+  nt._deps.fetch = page([['Avtalens ikrafttredelsesdato', '01-04-2005'], ['Undertegningsdato Norge', '15-01-2003'], ['Ikrafttredelsesdato Norge', '']]);
+  nt.cache.clear();
+  check('not ratified is said', (await nt.meta('2000-11-04-1')).notes.map((n) => n.slice(0, 24)),
+    ['Uten verdi i registeret:', 'Registeret har ingen nor', '«Avtalens ikrafttredelse']);
+  nt._deps.fetch = async () => ({ ok: true, status: 200, text: async () => '<p>0 treff</p><select name="country"></select>' });
+  nt.cache.clear();
+  check('no hits gives a hint', /stamme/.test((await nt.search('menneskerettigheter')).hint), true);
+  nt._deps.fetch = realFetch;
+  nt.cache.clear();
   const all51 = await nt.text('1951-07-28-1');
   check('images are said to be missing', all51.images, 8);
   nt.cache.clear();

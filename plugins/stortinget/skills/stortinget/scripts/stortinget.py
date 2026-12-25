@@ -49,8 +49,8 @@ from source_text import (clean_controls, EM, EM_END, SPACES, STRONG, STRONG_END,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.3.13"
-UA = "stortinget-skill/0.3.13 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.3.14"
+UA = "stortinget-skill/0.3.14 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -1225,7 +1225,7 @@ def cmd_get(a):
                     " (#page= counts PDF pages: use this, do not put the printed number there)")
         if len(got) > 1:
             head.append("the other pages: " + ", ".join(
-                f"{l if printed else f'PDF p. {i}'} = #page={i}" for l, i in got[1:]))
+                f"{l if printed else f'PDF p. {i}'} = {page_link(meta['pdfs'][0], i)}" for l, i in got[1:]))
         print("\n".join(head + notes))
         print()
         print(text)
