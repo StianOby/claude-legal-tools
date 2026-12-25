@@ -295,11 +295,11 @@ Vanlige lover og forkortelser:
 - `NL/lov/2006-05-19-16` — offentleglova (offl.)
 - `NL/lov/2005-05-20-28` — straffeloven (strl.)
 - `NL/lov/1981-05-22-25` — straffeprosessloven (strpl.)
-- `NL/lov/2005-05-20-25` — tvisteloven (tvl.)
+- `NL/lov/2005-06-17-90` — tvisteloven (tvl.)
 - `NL/lov/1999-07-02-63` — pasientrettighetsloven
 - `NL/lov/1999-07-02-64` — helsepersonelloven
-- `NL/lov/1992-11-04-126` — arbeidstvistloven
-- `NL/lov/2013-06-21-58` — likestillings- og diskrimineringsloven
+- `NL/lov/2012-01-27-9` — arbeidstvistloven
+- `NL/lov/2017-06-16-51` — likestillings- og diskrimineringsloven
 - `NL/lov/2023-12-20-108` — digitalsikkerhetsloven
 - `NL/lov/2024-12-13-76` — ekomloven
 - `SF/forskrift/1996-12-06-1127` — internkontrollforskriften (HMS)
@@ -345,6 +345,16 @@ Bruk standard norsk juridisk siteringsform:
 - **Direkte sitat**: «Arbeidsgiver skal, så langt det er mulig, ...»
 
 Sitat skal alltid komme fra scriptet — ikke fra hukommelse.
+
+**Fotnoter kan være avgjørende:** «Trer i kraft når Kongen bestemmer» eller
+«Dette punktum er ikke satt i kraft» står ofte bare i fotnoten. Les dem, og si
+fra til brukeren når bestemmelsen eller en del av den ikke gjelder ennå.
+`MERK:` på stderr skal med i vurderingen: samme paragrafnavn kan stå flere
+steder (vedlegg), og ledd/bokstav i henvisningen må du finne i teksten selv.
+I `find` betyr «vedlegg/annet etter § N» tekst utenfor paragrafene (vedlegg,
+fortale), og «§ N: ny/endret § X i en annen lov» tekst en endringslov setter
+inn i en annen lov; siter aldri slike treff som § N. Finnes bestemmelsen ikke,
+avslutter `get` med kode 2.
 
 Fotnoter står som `[fn N]` i teksten og `[fn N] …` i fotnoteteksten under
 bestemmelsen («protokoll 3[fn 5]» = protokoll 3, fotnote 5). Ta ikke med

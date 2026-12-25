@@ -430,7 +430,7 @@ def _html_to_text(chunk: str) -> str:
     return "\n".join(lines).strip()
 
 
-_CHAPTER_RE = re.compile(r"^(?:kap(?:ittel|\.)?|chapter)\s*([0-9]+[A-Za-z]*)$", re.I)
+_CHAPTER_RE = re.compile(r"^(?:kap(?:ittel|\.)?|chapter)[\s_]*([0-9]+\s?[A-Za-z]?|[0-9]+[A-Za-z]*|[IVXL]+)$", re.I)
 
 
 def _element_end(content: str, start: int, tag: str) -> int:
@@ -470,6 +470,38 @@ def _section_name(para: str) -> str:
     return name
 
 
+# «§ 14-9 (2)», «§ 14-9 annet ledd bokstav b»: paragrafen hentes hel.
+_PINPOINT_RE = re.compile(
+    r"^(§?\s*\d+[\w-]*(?:\s[A-Za-z](?![\w.]))?)\s*,?\s*"
+    r"(\(\d+\).*|(?:første|fyrste|annet|andre|tredje|fjerde|femte|sjette|sjuende|syvende|åttende|niende|tiende|siste|\d+\.)"
+    r"\s+(?:ledd|punktum|setning).*|(?:ledd|bokstav|bokst\.|nr\.|punktum)\s.*)$", re.I)
+
+
+class ProvisionNotFound(str):
+    """Meldingen get_law_text gir når bestemmelsen ikke finnes (avslutter med kode 2)."""
+
+
+def split_pinpoint(para: str) -> tuple[str, str]:
+    """«§ 14-9 annet ledd» -> («§ 14-9», «annet ledd»); ellers (para, «»)."""
+    m = _PINPOINT_RE.match(para.strip())
+    return (m.group(1).strip(), m.group(2).strip()) if m else (para, "")
+
+
+def duplicate_note(content: str, tag: str, name: str) -> str:
+    """Merknad når samme navn står flere steder i dokumentet, ellers «»."""
+    places = [m.start() for m in re.finditer(
+        rf'<(?:{tag})\b[^>]*data-name="{re.escape(name)}"', content, flags=re.I)]
+    if len(places) < 2:
+        return ""
+    heads = []
+    for pos in places:
+        prev = re.findall(r"<h[1-3]\b(?![^>]*legalArticleHeader)[^>]*>(.*?)</h[1-3]>", content[:pos], flags=re.S)
+        heads.append(_plain(prev[-1])[:70] if prev else "hoveddelen")
+    return (f"MERK: {name} finnes {len(places)} steder i dokumentet; dette er det første. "
+            "Står under: " + "; ".join(f"({i}) {h}" for i, h in enumerate(heads, 1))
+            + ". Hent hele dokumentet med --out for de andre.")
+
+
 def get_law_text(xml_path: str | Path, paragraph: str | None = None) -> str:
     """
     Hent tekst fra en dokumentfil (XHTML, til tross for .xml-endelsen).
@@ -482,13 +514,16 @@ def get_law_text(xml_path: str | Path, paragraph: str | None = None) -> str:
     with open(xml_path, encoding="utf-8") as f:
         content = f.read()
 
+    if paragraph:
+        paragraph, _ = split_pinpoint(paragraph)
     para = paragraph.strip() if paragraph else None
     chap = _CHAPTER_RE.match(para) if para else None
+    note = ""
     # Navngitt seksjon: kapitler heter kap4, men vedlegg og konvensjoner har
     # egne navn (menneskerettsloven: emkn, spn, bkn, kdkn, crpdn, oskn ...).
     sec_name = None
     if chap:
-        sec_name = "kap" + chap.group(1)
+        sec_name = "kap" + re.sub(r"\s+", "", chap.group(1))
     elif para and re.fullmatch(r"[A-Za-zæøåÆØÅ][\w./ -]*", para):
         sec_name = _section_name(para)
     if sec_name:
@@ -502,7 +537,8 @@ def get_law_text(xml_path: str | Path, paragraph: str | None = None) -> str:
             if any("/" in n for n in names):
                 listing += (". Enkeltartikler heter <seksjon>/a<nr>, f.eks. emkn/a8 "
                             "eller emkn/p1/a1")
-            return f"{what} ble ikke funnet i dette dokumentet.{listing}"
+            return ProvisionNotFound(f"{what} ble ikke funnet i dette dokumentet.{listing}")
+        note = duplicate_note(content, m.group(1), sec_name)
         chunk = content[m.start():_element_end(content, m.start(), m.group(1).lower())]
     elif paragraph:
         # Normalize: ensure it starts with §
@@ -513,21 +549,21 @@ def get_law_text(xml_path: str | Path, paragraph: str | None = None) -> str:
 
         # Find the article with this data-name
         pattern = rf'<article[^>]*data-name="{re.escape(para_norm_nospace)}"'
-        match = re.search(pattern, content)
+        match = re.search(pattern, content) or re.search(pattern, content, flags=re.I)
         if not match:
             # Try with space: §\s*4-6
             para_digits = re.sub(r"[§\s]", "", para_norm)
             pattern2 = rf'<article[^>]*data-name="§\s*{re.escape(para_digits)}"'
-            match = re.search(pattern2, content)
+            match = re.search(pattern2, content, flags=re.I)
         if not match:
-            return f"Paragraf {paragraph} ble ikke funnet i dette dokumentet."
+            return ProvisionNotFound(f"Paragraf {paragraph} ble ikke funnet i dette dokumentet.")
+        note = duplicate_note(content, "article", para_norm_nospace)
 
         start = match.start()
-        # Avslutt på neste paragraf-artikkel eller seksjonsslutt — unngår at
-        # neste kapitteloverskrift lekker inn, og kutter ikke vilkårlig etter N tegn.
-        nxt = re.search(r"<article[^>]*data-name=|</section>", content[start + 10 :])
-        end = (start + 10 + nxt.start()) if nxt else len(content)
-        chunk = content[start:end]
+        # Til artikkelens egen slutt-tagg. Fotnoter er også
+        # <article data-name="1">, så «neste artikkel» kutter paragrafen
+        # ved første fotnote, og «ikke i kraft»-noter forsvinner.
+        chunk = content[start:_element_end(content, start, "article")]
     else:
         # Full document — hopp over header (metadata + innholdsfortegnelse), returner body-tekst
         header_end = content.find("</header>")
@@ -537,14 +573,51 @@ def get_law_text(xml_path: str | Path, paragraph: str | None = None) -> str:
             body_start = content.find("<body>")
             chunk = content[body_start:] if body_start >= 0 else content
 
-    return _html_to_text(chunk)
+    text = _html_to_text(chunk)
+    return f"{note}\n\n{text}" if note else text
 
 
 _PROVISION_START = re.compile(r'<article class="legalArticle"[^>]*data-name="([^"]+)"')
 
 
+_INLINE_TAG = re.compile(r"</?(?:a|span|i|b|em|strong|sub|u)\b[^>]*>", re.I)
+
+
 def _plain(chunk: str) -> str:
+    # Lenker og kursiv fjernes sporløst: «etter <a>§ 4-1</a>, krenker» skal
+    # treffes av «etter § 4-1,». Øvrige tagger skiller ord.
+    chunk = _INLINE_TAG.sub("", chunk)
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", chunk))).strip()
+
+
+_FUTURE_START = re.compile(r'<article class="futureLegalArticle"[^>]*data-name="([^"]+)"')
+
+
+def _provisions(content: str):
+    """(navn, html) for hver bestemmelse, og for teksten som står utenfor
+    paragrafene: vedlegg o.l. («vedlegg/annet etter § 22») og paragrafer en
+    endringslov setter inn i en annen lov («§ 26-2: ny § 10-30 i annen lov»)."""
+    pos, prev = 0, ""
+    for m in _PROVISION_START.finditer(content):
+        if m.start() < pos:
+            continue
+        if prev:
+            yield f"vedlegg/annet etter {prev}", content[pos:m.start()]
+        end = _element_end(content, m.start(), "article")
+        body, name = content[m.start():end], m.group(1)
+        rest, at = [], 0
+        for f in _FUTURE_START.finditer(body):
+            if f.start() < at:
+                continue
+            f_end = _element_end(body, f.start(), "article")
+            yield f"{name}: ny/endret {f.group(1)} i en annen lov", body[f.start():f_end]
+            rest.append(body[at:f.start()])
+            at = f_end
+        rest.append(body[at:])
+        yield name, " ".join(rest)
+        pos, prev = end, name
+    if prev:
+        yield f"vedlegg/annet etter {prev}", content[pos:]
 
 
 def find_text(index: dict, query: str, *, only: str | None = None,
@@ -588,13 +661,13 @@ def find_text(index: dict, query: str, *, only: str | None = None,
             content = index_path(path).read_text(encoding="utf-8")
         except OSError:
             continue
-        low = content.lower()
-        if not matches(low):
-            continue  # billig forhåndsfilter før teksten deles opp
-        starts = list(_PROVISION_START.finditer(content))
-        for i, m in enumerate(starts):
-            end = starts[i + 1].start() if i + 1 < len(starts) else len(content)
-            text = _plain(content[m.start():end])
+        low = html.unescape(content.lower())
+        # Billig forhåndsfilter før teksten deles opp: ord for ord, siden en
+        # lenke midt i uttrykket («etter <a …>§ 4-1</a>») bryter frasen i HTML-en.
+        if not all(any(all(w in low for w in a.split(" ")) for a in alts) for alts in terms):
+            continue
+        for provision, chunk in _provisions(content):
+            text = _plain(chunk)
             tl = text.lower()
             if not matches(tl):
                 continue
@@ -606,7 +679,7 @@ def find_text(index: dict, query: str, *, only: str | None = None,
                 "dokid": meta["dokid"],
                 "title": meta["title"],
                 "titleShort": meta.get("titleShort", ""),
-                "provision": m.group(1),
+                "provision": provision,
                 "snippet": ("…" if a else "") + text[a:b] + ("…" if b < len(text) else ""),
                 "exact": exact,
                 "count": tl.count(q) if exact else sum(tl.count(a) for t in terms for a in t),
@@ -642,6 +715,14 @@ _KIND_ID_RE = re.compile(
     r"^(?:(?P<base>[A-Z]+)/)?(?P<kind>lov|forskrift)/(?P<id>\d{4}-\d{2}-\d{2}(?:-\d+)?)$", re.I)
 
 
+_MONTHS = ["jan", "feb", "mar", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "des"]
+# «lov 17. juni 2005 nr. 62 § 4-6», «forskrift 6. desember 1996 nr. 1127»
+_CITATION_RE = re.compile(
+    r"^(?P<kind>lov|forskrift|forskr\.|for\.)(?:\s+av)?\s+(?P<d>\d{1,2})\.?\s*"
+    r"(?P<m>" + "|".join(_MONTHS) + r")[a-zæøå]*\.?\s+(?P<y>\d{4})\s+(?:nr\.?|nummer)\s*(?P<n>\d+)"
+    r"(?:\s+(?P<para>§.*))?$", re.I)
+
+
 def resolve_ref(index: dict, raw: str, nynorsk: bool = False):
     """Finn filsti for det brukeren oppga som dokument.
 
@@ -658,9 +739,20 @@ def resolve_ref(index: dict, raw: str, nynorsk: bool = False):
     m = _LOVDATA_URL_RE.match(urllib.parse.unquote(s))
     if m:
         kind, ident = m.group("kind"), m.group("id")
-        pm = re.search(r"§\s*([\w-]+)", m.group("rest") or "")
+        rest = (m.group("rest") or "").split("?")[0].strip("/# ")
+        pm = re.search(r"§\s*([\w-]+)", rest)
         if pm:
             para = pm.group(1)
+        elif rest:
+            # «/KAPITTEL_4» -> kap4, «/emkn/a8» -> emkn/a8
+            km = re.fullmatch(r"KAPITTEL_(\w+)", rest, re.I)
+            para = f"kap{km.group(1)}" if km else rest
+    elif _CITATION_RE.match(s):
+        m = _CITATION_RE.match(s)
+        kind = "lov" if m.group("kind").lower() in ("lov", "lov av") else "forskrift"
+        ident = "%s-%02d-%02d-%s" % (m.group("y"), _MONTHS.index(m.group("m").lower()[:3]) + 1,
+                                     int(m.group("d")), m.group("n"))
+        para = m.group("para")
     elif _LOVDATA_REF_RE.match(s):
         m = _LOVDATA_REF_RE.match(s)
         kind = "lov" if m.group("kind").upper() == "LOV" else "forskrift"
@@ -681,6 +773,12 @@ def resolve_ref(index: dict, raw: str, nynorsk: bool = False):
         if path:
             return path, para, None
         return None, None, f"Fant ikke {kind} {ident} i de frie pakkene."
+
+    # «arbeidsmiljøloven § 4-6», «LOV-2005-06-17-62-§4-6» i ett argument.
+    m = re.match(r"^(.+?)[\s,-]*(§.+)$", s)
+    if m:
+        path, _, problem = resolve_ref(index, m.group(1), nynorsk)
+        return path, (m.group(2) if path else None), problem
 
     # Korttittel eller forkortelse: bare når den peker på ett dokument.
     q = s.rstrip(".").lower()
@@ -918,6 +1016,16 @@ def cmd_get(args, state: dict):
         sys.exit(1)
     paragraph = getattr(args, "paragraph", None) or url_para
     text = get_law_text(file_path, paragraph)
+    if isinstance(text, ProvisionNotFound):
+        print(f"{meta['title']} ({meta['dokid']}): {text}", file=sys.stderr)
+        sys.exit(2)
+    if text.startswith("MERK: "):
+        note, _, text = text.partition("\n\n")
+        print(note, file=sys.stderr)
+    if paragraph and split_pinpoint(paragraph)[1]:
+        paragraph, pin = split_pinpoint(paragraph)
+        print(f"MERK: viser hele {paragraph}; «{pin}» må du finne i teksten (ledd uten nummer telles).",
+              file=sys.stderr)
 
     header = [f"=== {meta['title']} ==="]
     if meta.get("titleShort"):

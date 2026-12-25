@@ -182,6 +182,37 @@ check("no document list when nothing matches", "DokID" in hint, False)
 hint = lovdata.find_scope_hint(index, "deltid", "arbeidsmiljø")
 check("lists documents the word matches", "NL/lov/2005-06-17-62" in hint, True)
 
+print("Footnotes, pinpoints, links in phrases, annexes")
+_page = doc("Lov om test", "Testloven", "NL/lov/2020-01-01-1",
+    '<section class="section" data-name="kap1"><h2>Kapittel 1</h2>'
+    '<article class="legalArticle" data-name="§1"><h3>§ 1.<sup class="footnotereference"><a href="#f">1</a></sup></h3>'
+    '<article class="legalP">Første ledd, jf. <a href="lov/x">lov § 4-1</a>, gjelder.</article>'
+    '<article class="footnote" data-name="1"><span class="footnoteLabel">1</span> Trer i kraft når Kongen bestemmer.</article>'
+    '<article class="legalP">Annet ledd etter noten.</article></article>'
+    '<article class="legalArticle" data-name="§2B"><article class="legalP">I annen lov:</article>'
+    '<article class="futureLegalArticle" data-name="§9">Ny sats gjelder.</article></article></section>'
+    '<section class="section" data-name="vedlegg"><h2>Vedlegg</h2><article class="defaultP">Fentanyl</article>'
+    '<article class="legalArticle" data-name="§1">Vedleggets paragraf.</article></section>')
+with tempfile.TemporaryDirectory() as _d:
+    _f = Path(_d) / "t.xml"
+    _f.write_text(_page, encoding="utf-8")
+    _t = lovdata.get_law_text(_f, "§ 1")
+    check("footnote and the text after it are kept",
+          ("Trer i kraft når Kongen" in _t, "Annet ledd etter noten" in _t, "I annen lov" in _t), (True, True, False))
+    check("repeated name is announced", _t.startswith("MERK: §1 finnes 2 steder"), True)
+    check("pinpoint and letter case", "I annen lov" in lovdata.get_law_text(_f, "§ 2 b annet ledd bokstav c"), True)
+    check("not found", isinstance(lovdata.get_law_text(_f, "§ 7"), lovdata.ProvisionNotFound), True)
+check("split_pinpoint", [lovdata.split_pinpoint(x) for x in ("§ 14-9 (2)", "§ 14-12 B", "14-9", "emkn art 8")],
+      [("§ 14-9", "(2)"), ("§ 14-12 B", ""), ("14-9", ""), ("emkn art 8", "")])
+check("provisions", [n for n, c in lovdata._provisions(_page) if lovdata._plain(c)],
+      ["§1", "§2B: ny/endret §9 i en annen lov", "§2B", "vedlegg/annet etter §2B", "§1"])
+check("a link inside a phrase", "jf. lov § 4-1, gjelder" in lovdata._plain(_page), True)
+_idx = {"x": {"dokid": "NL/lov/2020-01-01-1", "title": "Lov om test", "titleShort": "Testloven"}}
+check("references", [lovdata.resolve_ref(_idx, x)[:2] for x in (
+    "lov 1. januar 2020 nr. 1", "lov 1. jan. 2020 nr. 1 § 2", "testloven § 2", "LOV-2020-01-01-1-§2",
+    "https://lovdata.no/dokument/NL/lov/2020-01-01-1/KAPITTEL_4", "https://lovdata.no/dokument/NL/lov/2020-01-01-1/emkn/a8")],
+    [("x", None), ("x", "§ 2"), ("x", "§ 2"), ("x", "§2"), ("x", "kap4"), ("x", "emkn/a8")])
+
 if failures:
     print("\n%d failure(s)" % len(failures))
     sys.exit(1)
