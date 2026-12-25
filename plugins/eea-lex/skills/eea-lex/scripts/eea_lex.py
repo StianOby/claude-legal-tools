@@ -39,7 +39,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -274,7 +274,9 @@ def roman(n: int) -> str:
 # Identifiers
 
 CELEX_RE = re.compile(r"^\s*([0-9])(\d{4})([A-Z]{1,2})(\d{4})(\(\d+\))?\s*$", re.IGNORECASE)
-_ACT_TYPES = (("directive", "L"), ("regulation", "R"), ("decision", "D"), ("recommendation", "H"))
+_ACT_TYPES = (("directive", "L"), ("regulation", "R"), ("decision", "D"), ("recommendation", "H"),
+              ("direktiv", "L"), ("forordning", "R"), ("beslutning", "D"), ("vedtak", "D"), ("rekommandasjon", "H"), ("anbefaling", "H"),
+              ("tilskipun", "L"), ("reglugerð", "R"), ("ákvörðun", "D"))
 
 
 def act_to_celex(s: str) -> str | None:
@@ -291,7 +293,7 @@ def act_to_celex(s: str) -> str | None:
     a, b = m.group(1), m.group(2)
     if letter == "L":
         year, num = a, b
-    elif re.search(r"\bno\.?\s*$", low[:m.start()]):
+    elif re.search(r"\bn[or]\.?\s*$", low[:m.start()]):
         num, year = a, b
     elif len(a) == 4 and 1952 <= int(a) <= datetime.now().year + 1:
         year, num = a, b
@@ -789,27 +791,64 @@ def sparql(query: str, timeout: int = 60) -> list:
 def cellar_jcd(n: int, year: int, adoption: str) -> dict | None:
     """The JCD's Cellar record (CELEX 2YYYYD####, English title), found by
     its adoption date and the number in its title; None if Cellar has none
-    yet. A query takes about 0.2 s (2026-10-23)."""
+    yet. A query takes about 0.2 s (2026-10-23). Cellar also writes "EEA
+    joint Committee" (122 titles, most of 2021 and 2023) and "no 246/2021",
+    and can have a wrong date (48/2019: 26 March for 29 March), so a second
+    query takes the days around it."""
+    day = date.fromisoformat(adoption)
+    return (_cellar_jcd(n, year, day, day)
+            or _cellar_jcd(n, year, day - timedelta(days=7), day + timedelta(days=7)))
+
+
+def _cellar_jcd(n: int, year: int, first: date, last: date) -> dict | None:
+    xsd = "http://www.w3.org/2001/XMLSchema#date"
+    when = (f'?work cdm:work_date_document "{first}"^^<{xsd}> .' if first == last else
+            f'?work cdm:work_date_document ?d . FILTER(?d >= "{first}"^^<{xsd}> && ?d <= "{last}"^^<{xsd}>)')
     q = f"""PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
 SELECT DISTINCT ?celex ?title WHERE {{
-  ?work cdm:work_date_document "{adoption}"^^<http://www.w3.org/2001/XMLSchema#date> ;
-        cdm:resource_legal_id_celex ?celex .
+  {when}
+  ?work cdm:resource_legal_id_celex ?celex .
   FILTER(STRSTARTS(STR(?celex), "2"))
   ?expr cdm:expression_belongs_to_work ?work ;
         cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/ENG> ;
         cdm:expression_title ?title .
-  FILTER(CONTAINS(STR(?title), "EEA Joint Committee"))
+  FILTER(CONTAINS(LCASE(STR(?title)), "eea joint committee"))
 }}"""
     return match_cellar_title(sparql(q), n, year)
 
 
 def match_cellar_title(bindings: list, n: int, year: int) -> dict | None:
-    pat = re.compile(rf"\bNo\W{{0,3}}0*{n}/(?:{year}|{year % 100:02d})(?!\d)")
+    pat = re.compile(rf"\bNo\W{{0,3}}0*{n}/(?:{year}|{year % 100:02d})(?!\d)", re.I)
     for b in bindings:
         title = b["title"]["value"]
         if pat.search(title):
             return {"celex": b["celex"]["value"], "title": re.sub(r"\s+", " ", title.replace("\xa0", " "))}
     return None
+
+
+def entry_from_factsheets(jcd: str, acts: list[dict]) -> dict | None:
+    """{date, celex} from the EEA-Lex factsheet of an act in the JCD. EFTA
+    does not regenerate the lists of past years, so a decision that entered
+    into force after its list was made has no date there."""
+    for a in [a for a in acts if a.get("celex")][:2]:
+        try:
+            fs = fetch_factsheet(a["celex"])
+        except (NotFound, urllib.error.URLError, TimeoutError):
+            continue
+        when = next((h["date"] for h in fs.get("history") or [] if "confirmed entry into force" in h["event"].lower()), "")
+        if re.search(rf"(?<!\d)0*{re.escape(jcd)}(?!\d)", fs.get("jcd") or "") and re.fullmatch(r"\d{4}-\d\d-\d\d", when):
+            return {"date": when, "celex": a["celex"]}
+    return None
+
+
+def awaited_jcd(jcd: str, refresh: bool = False) -> str:
+    """The States a JCD waits for by EFTA's report 5.2.2, or ""."""
+    try:
+        text = extract_pdf_text(cached_file(cache_dir() / "art103" / "awaited.pdf", AWAITED_PDF, 6 * 3600, refresh=refresh))
+    except (NotFound, urllib.error.URLError, TimeoutError):
+        return ""
+    row = next((r for r in parse_awaited(text or "")["rows"] if r["jcd"] == jcd), None)
+    return ", ".join(s["name"] for s in row["states"]) if row else ""
 
 
 def lookup_jcd(n: int, year: int, *, lang: str = "EN", text: bool = False, cellar: bool = True,
@@ -864,6 +903,12 @@ def lookup_jcd(n: int, year: int, *, lang: str = "EN", text: bool = False, cella
             out["notes"].append(f"No {JCD_LANGS[lang][0]} PDF of this JCD on www.efta.int.")
             out["pdf_url"] = ""
 
+    if not out.get("eif"):
+        if found := entry_from_factsheets(out["jcd"], out.get("acts") or []):
+            out["eif_factsheet"] = found
+        elif waits := awaited_jcd(out["jcd"], refresh):
+            out["eif_awaits"] = waits
+
     if cellar and out.get("adoption"):
         try:
             out["cellar"] = cellar_jcd(n, year, out["adoption"])
@@ -874,12 +919,23 @@ def lookup_jcd(n: int, year: int, *, lang: str = "EN", text: bool = False, cella
     return out
 
 
+def _entry(j: dict) -> str:
+    listed = f"EFTA's list of {j['list_report_date']}" if j.get("list_report_date") else "EFTA's yearly list"
+    if j.get("eif"):
+        return j["eif"]
+    if f := j.get("eif_factsheet"):
+        return f"{f['date']} (EEA-Lex factsheet of {f['celex']}; not in {listed})"
+    if j.get("eif_awaits"):
+        return f"not yet: awaits constitutional requirements in {j['eif_awaits']} (EFTA report 5.2.2; see `pending103`)"
+    return f"NOT FOUND in {listed} or a factsheet. It can be in force all the same: check the factsheet of an act it concerns."
+
+
 def jcd_summary(j: dict) -> str:
     lines = [f"EEA Joint Committee Decision No {j['jcd']}", "=" * 70]
     if j.get("title"):
         lines.append(f"Title:        {j['title']}")
     lines += [f"Adopted:      {j.get('adoption') or '-'}",
-              f"Entry into force (confirmed): {j.get('eif') or '-'}"]
+              f"Entry into force (confirmed): {_entry(j)}"]
     if "oj" in j:
         # EFTA's yearly lists are regenerated irregularly (the 2025 list was
         # still the one of 5.12.2025 in October 2026), so an empty column
@@ -898,6 +954,8 @@ def jcd_summary(j: dict) -> str:
         if c:
             lines.append(f"In the OJ (Cellar): CELEX {c['celex']} — {c['title']}")
             lines.append("  -> authentic text: use the eurlex skill with this CELEX number.")
+        elif j.get("oj"):
+            lines.append("Cellar: no record found, but EFTA's list has the OJ reference above: it IS published. Open it by that reference.")
         elif not j.get("cellar_error"):
             lines.append("Cellar: no record yet -> not yet in the OJ on EUR-Lex; the EFTA PDF below is the text to use.")
     lines.append(f"EFTA PDF:     {j.get('pdf_url') or '-'}")
@@ -1491,7 +1549,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--protocol", help="Protocol number, e.g. 31.")
     s.add_argument("--type", help="Regulation, Directive, Decision, Recommendation, Other.")
     s.add_argument("--year", type=int, help="Year of EU adoption.")
-    s.add_argument("--sort", help="relevance, jcd, jcd-asc, adopted, adopted-asc, proposal, proposal-asc, entry, entry-asc.")
+    s.add_argument("--sort", choices=sorted(SORTS), metavar="ORDER", help="relevance, jcd, jcd-asc, adopted, adopted-asc, proposal, proposal-asc, entry, entry-asc.")
     s.add_argument("--limit", type=int, default=24, help="Results per page: 6, 12, 24, 36, 48 or 60.")
     s.add_argument("--page", type=int, default=0, help="Zero-based page number.")
     s.add_argument("--details", action="store_true", help="Also fetch each hit's factsheet (status, JCD); 1 request per hit.")

@@ -127,8 +127,9 @@ means "not in EFTA's list", not "unpublished"; Cellar decides. For 1994–2005
 the lists have a layout the script does not read; dates and title then come
 from the JCD itself, and Cellar gives the CELEX.
 
-"Entry into force (confirmed): -" for a recent JCD usually means it waits for
-constitutional requirements; check `pending103 --jcd NNN/YYYY`.
+Where the list has no confirmed entry into force, `jcd` takes the date from an
+act's factsheet, or says which States' constitutional requirements it awaits
+(`pending103`). "NOT FOUND" does not mean that the decision is not in force.
 
 ### `agreement main | annex <N> | protocol <N> [--find <CELEX | phrase>]`
 
