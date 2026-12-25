@@ -110,16 +110,16 @@ language. The original is authoritative; the English version is a translation.
 | "Norwegian version of the request in E-8/26" | `get E-8/26 --type request --lang NO` |
 | "What did Norway argue in E-25/24?" | `get E-25/24 --type observations --party Norway` |
 | "Cases on collective action" | `search '"collective action"'` |
-| "State aid judgments since 2020 from Iceland" | `search "state aid" --type judgment --country IS` and filter by year |
+| "State aid judgments since 2020 from Iceland" | `search '"state aid"' --type judgment --since 2020 --country IS`; read the `[note]` too: it names matching actions against ESA, which have no State in the data |
 | "Which judgments cite Restamark / E-1/94?" | `cited-by E-1/94 --judgments` (see "Citing judgments" below) |
 | "Advisory opinions since 2022" | `list --procedure AO --since 2022` |
 | "Pending cases" / "ESA v Norway cases" | `list --pending`, `list --procedure INF --country NO` |
-| "Cases where Liechtenstein submitted observations" | `list --observer Liechtenstein` |
+| "Cases where Liechtenstein submitted observations" | `list --observer Liechtenstein`; nearly nothing before 2015, so add the MCP's `actor_profile` |
 | "Referrals from Høyesterett" | `list --court Høyesterett` |
 | "What subject areas?" | `subjects` (takes the same filters) |
 | "Next hearings / judgment dates" | `calendar` (`--days 180`, `--past 30`) |
 | "Rules of Procedure, Art. 97" | `texts get "rules of procedure"`, then grep the `.txt` |
-| "What do the procedural texts say about remote hearings?" | `texts search "remote"` |
+| "What do the procedural texts say about remote hearings?" | `texts search "remote"`, then `texts search '"video conference"'` |
 
 ## Commands
 
@@ -155,7 +155,8 @@ language. The original is authoritative; the English version is a translation.
   the parties, the EFTA States, ESA and the Commission, published for cases
   from about 2021 on. Pick one with `--party Norway` /
   `--party Commission` / `--doc N`. The diary in `case` shows who submitted
-  observations, for older cases too, even where the text is not published.
+  observations from about 2015 on, even where the text is not published. For
+  older cases, see the judgment's first pages or the MCP's `actor_profile`.
   Observations are in the submitter's language; the list shows `--` for
   their language because the site does not record it.
 - **`search "<query>"`**: matches the case details (ref, parties,
@@ -321,7 +322,8 @@ documents). Cached documents never count.
   both listed as Borgarting lagmannsrett, so `list --court` and the country
   column are wrong for them; `case` warns and `list --court` marks the
   row); side-record dates (E-2/12 INT is lodged 11 Oct 2012 on the site,
-  11 Oct 2013 in the order). Where the CLI marks a date or court, check
+  11 Oct 2013 in the order). Wrong judgment dates are corrected from the
+  judgment's first page, and `case` says so. Where the CLI marks a date or court, check
   the document before stating it.
 - **Before the Court:** ESA's letters of formal notice, reasoned opinions and
   decisions, and cases that ended with ESA, are in the `esa` skill, if installed.

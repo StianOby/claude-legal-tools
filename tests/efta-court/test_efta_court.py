@@ -398,7 +398,36 @@ check("list rows make no request", ec.case_summary(jd, jdata)["judgment_date"], 
 ec.snippets = lambda q, ids, api: {}
 s = ec.case_summary(jd, jdata, lookup=True)
 check("else the document date, marked", (s["judgment_date"], "unverified" in s["judgment_note"]), ("2013-04-09", True))
+
+print("wrong judgment dates on the site")
+def first_pages(q, ids, api):
+    asked.append((q, tuple(ids)))
+    texts = {"w-1": "ADVISORY OPINION OF THE COURT 27 June 1997* (Alcohol sales", "w-2": "JUDGMENT OF THE COURT 29 October 2008 (Failure",
+             "w-3": "… see the JUDGMENT OF THE COURT 1 May 2001 in another case"}
+    return {i: t for i, t in texts.items() if i in ids and ("advisory" in q) == t.startswith("ADVISORY")}
+asked = []
+wd3 = {"api": "x", "downloads": [dl("w-1", "Judgment"), dl("w-2", "Judgment"), dl("w-3", "Judgment")],
+       "cases": [case("a", "E-6/96", "A v B", ["w-1"], judgmentDate="1997-07-27"), case("b", "E-1/08", "A v B", ["w-2"], judgmentDate="2008-10-29"),
+                 case("c", "E-1/09", "A v B", ["w-3"], judgmentDate="2009-10-29")]}
+ec.snippets = first_pages
+ec.correct_dates(wd3)
+check("corrected from the first page; a right one and a passing mention are left", [c["judgmentDate"] for c in wd3["cases"]],
+      ["1997-06-27", "2008-10-29", "2009-10-29"])
+check("the site's own date is kept", [c.get("siteJudgmentDate") for c in wd3["cases"]], ["1997-07-27", None, None])
+check("case says so", "1997-07-27, which is wrong" in ec.case_summary(wd3["cases"][0], wd3)["judgment_note"], True)
+asked = []
+ec.correct_dates(wd3)
+check("the next refresh asks only for what was not read", {i for _, ids in asked for i in ids}, {"w-3"})
 ec.snippets = real_snippets
+
+print("filters")
+check("a State by name", [ec._state(x) for x in ("Iceland", "norge", "li")], ["IS", "NO", "LI"])
+try:
+    ec._state("ISX"); bad = False
+except argparse.ArgumentTypeError:
+    bad = True
+check("an unknown State is refused", bad, True)
+check("an action against ESA", ec.procedure_code({"procedure": "Infringement Proceedings", "type": "Direct Action", "parties": "X AS v EFTA Surveillance Authority"}), "DA")
 
 print("side record dates")
 sr = {"cases": [case("m", "E-2/12", "X", [], judgmentDate="2012-12-11"),

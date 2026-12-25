@@ -199,8 +199,46 @@ def load_data(refresh: bool = False) -> dict:
         raise SystemExit(f"Could not reach the EFTA Court API at {api}: {e}")
     data = {"fetched_at": time.time(), "api": api}
     data.update({n: _slim(n, r) for n, r in zip(COLLECTIONS, rows)})
+    correct_dates(data)
     _write(p, json.dumps(data, ensure_ascii=False))
     return data
+
+
+# A judgment opens with its date: "JUDGMENT OF THE COURT 29 October 2008",
+# "ADVISORY OPINION OF THE COURT 27 June 1997*" (until 1999).
+_FIRST_PAGE_RE = re.compile(r"\W{0,3}(?:JUDGMENT|ADVISORY OPINION) OF THE COURT\s*(?:\([\w ]+\)\s*)?(\d{1,2}\s+[A-Za-z]+\s+\d{4})")
+_FIRST_PAGE_QUERIES = ('"judgment of the court"', '"advisory opinion of the court"')
+
+
+def correct_dates(data: dict) -> None:
+    """The site's judgmentDate is typed by hand and sometimes wrong (E-6/96,
+    E-3/08, E-4/97, E-5/05 to E-9/05, December 2026). The server's snippet for
+    "judgment of the court" is the first page of the judgment, so all dates
+    are checked with some 15 small requests and no download; what was read is
+    kept, and later refreshes ask only for new judgments. The site's own date
+    moves to `siteJudgmentDate`."""
+    p = cache_dir() / "judgment-dates.json"
+    try:
+        read = json.loads(_read(p)) if _has_content(p) else {}
+    except json.JSONDecodeError:
+        read = {}
+    best = {}
+    for c in data.get("cases") or []:
+        docs = [d for d in case_documents(c, data) if d["type"] == "judgment"]
+        if docs and not withdrawn(c):
+            best[c["id"]] = sorted(docs, key=lambda d: d["lang"] != "EN")[0]["id"]
+    known = len(read)
+    for q in _FIRST_PAGE_QUERIES:
+        ask = sorted({i for i in best.values() if i not in read})
+        for i, snip in (snippets(q, ask, data["api"]) if ask else {}).items():
+            if (m := _FIRST_PAGE_RE.match(strip_html(snip))) and (d := text_date(m.group(1))):
+                read[i] = d
+    if len(read) > known:
+        _write(p, json.dumps(read))
+    for c in data.get("cases") or []:
+        d = read.get(best.get(c["id"], ""))
+        if d and d != (c.get("judgmentDate") or ""):
+            c["siteJudgmentDate"], c["judgmentDate"] = c.get("judgmentDate") or "", d
 
 
 # ---------------------------------------------------------------------------
@@ -266,10 +304,12 @@ def procedure_code(rec: dict) -> str:
     parties = (rec.get("parties") or "").lower().strip()
     if rec.get("type") == "Advisory Opinion" or "advisory" in proc:
         return "AO"
+    # E-2/13, an action against ESA, is "Infringement Proceedings" on the site.
+    if parties.endswith("v efta surveillance authority"):
+        return "DA"
     if "infringement" in proc or parties.startswith("efta surveillance authority v"):
         return "INF"
-    if rec.get("type") == "Direct Action" or "annulment" in proc or "failure to act" in proc \
-            or parties.endswith("v efta surveillance authority"):
+    if rec.get("type") == "Direct Action" or "annulment" in proc or "failure to act" in proc:
         return "DA"
     return ""
 
@@ -581,6 +621,9 @@ def case_summary(rec: dict, data: dict, lookup: bool = False) -> dict:
     if not jdate:
         jdate, jref = next((joined_judgments(data["cases"]).get(n, ("", "")) for n in ref_numbers(rec["ref"])[:1]),
                            ("", ""))
+    if "siteJudgmentDate" in rec:
+        jnote = "from the judgment's first page; the site's record " + (
+            f"says {rec['siteJudgmentDate']}, which is wrong" if rec["siteJudgmentDate"] else "has no date")
     is_withdrawn = withdrawn(rec)
     if not jdate and lookup and rec.get("status") == "Decided" and not is_withdrawn:
         try:
@@ -944,12 +987,31 @@ def _row(c: dict, jj: dict | None = None, court: bool = False) -> str:
             + (f"  [{subj}]" if subj else "") + flag)
 
 
+def _state(s: str) -> str:
+    """NO, IS or LI from a code or a name."""
+    names = {"no": "NO", "nor": "NO", "norway": "NO", "norge": "NO", "noreg": "NO", "is": "IS", "isl": "IS", "iceland": "IS",
+             "island": "IS", "li": "LI", "lie": "LI", "liechtenstein": "LI"}
+    if (k := fold(s).strip().casefold()) not in names:
+        raise argparse.ArgumentTypeError(f"{s!r}: give NO, IS or LI")
+    return names[k]
+
+
+NO_STATE = "Actions against ESA carry no State in the site's data"
+OBSERVER_NOTE = ("[warn] INCOMPLETE before about 2015: the site's diaries hardly record written observations in older cases. For those, "
+                 "use the EFTA Court MCP (actor_profile, find_cases) if it is installed; otherwise the first pages of the judgment or the "
+                 "report for the hearing name who submitted observations.")
+
+
+def _without_country(a: argparse.Namespace) -> argparse.Namespace:
+    return argparse.Namespace(**{**vars(a), "country": None})
+
+
 def _add_filters(p: argparse.ArgumentParser) -> None:
     p.add_argument("--year", type=int, help="year of the case number (2024 or 24)")
     p.add_argument("--since", type=int, help="case-number year from (2022 or 22)")
     p.add_argument("--until", type=int, help="case-number year up to")
-    p.add_argument("--country", help="NO, IS or LI (referring court's State; for ESA actions the State sued)")
-    p.add_argument("--procedure", help="AO, INF or DA")
+    p.add_argument("--country", type=_state, metavar="NO|IS|LI", help="NO, IS or LI (referring court's State; for ESA actions the State sued)")
+    p.add_argument("--procedure", choices=["AO", "INF", "DA"], type=str.upper, help="AO, INF or DA")
     p.add_argument("--status", choices=["pending", "decided", "withdrawn"], type=str.lower)
     p.add_argument("--pending", dest="status", action="store_const", const="pending")
     p.add_argument("--decided", dest="status", action="store_const", const="decided")
@@ -981,7 +1043,14 @@ def cmd_case(a: argparse.Namespace) -> None:
 def cmd_list(a: argparse.Namespace) -> None:
     data = load_data(a.refresh)
     rows = _filter(data, a)
+    if a.observer:
+        print(OBSERVER_NOTE, file=sys.stderr)
+    if a.country and (left := [c for c in _filter(data, _without_country(a)) if not country_code(c)]):
+        print(f"[note] {NO_STATE}: --country left out {len(left)} case(s) that match the other filters ({', '.join(c['ref'] for c in left[:12])}"
+              + (" …" if len(left) > 12 else "") + ").", file=sys.stderr)
     if a.json:
+        if len(rows) > a.limit:
+            print(f"[note] {a.limit} of {len(rows)} records; raise --limit.", file=sys.stderr)
         print(json.dumps([case_summary(c, data) | {"diary": None} for c in rows[:a.limit]], ensure_ascii=False, indent=1))
         return
     jj = joined_judgments(data["cases"])
@@ -1037,7 +1106,7 @@ def _other_bucket_note(ids: list[str], buckets: dict[str, str], want: str, q: st
 def cmd_search(a: argparse.Namespace) -> None:
     data = load_data(a.refresh)
     api = data["api"]
-    pool = _filter(data, a)
+    pool = _filter(data, _without_country(a))
     by_doc = _cases_by_doc(data)
     buckets = partition(data)
     type_want = norm_type(a.type) if a.type else None
@@ -1066,8 +1135,18 @@ def cmd_search(a: argparse.Namespace) -> None:
     found = dedupe_hits(list(hits.values()))
     if type_want:
         found = [h for h in found if h["docs"]]
+    if a.observer:
+        print(OBSERVER_NOTE, file=sys.stderr)
+    if a.country:
+        if left := [h["case"] for h in found if not country_code(h["case"])]:
+            print(f"[note] {NO_STATE}: --country left out {len(left)} match(es). See whether they concern the State:\n"
+                  + "\n".join(f"  {c['ref']}  {(c.get('parties') or '')[:90]}" for c in sorted(left, key=_sort_key)[:20])
+                  + ("\n  …" if len(left) > 20 else ""), file=sys.stderr)
+        found = [h for h in found if country_code(h["case"]) == a.country]
     ordered = sorted(found, key=lambda h: _sort_key(h["case"]), reverse=a.oldest)
     shown = ordered[:a.limit]
+    if a.json and len(ordered) > a.limit:
+        print(f"[note] {a.limit} of {len(ordered)} cases; raise --limit.", file=sys.stderr)
     want_snip = []
     for h in shown:
         if h["docs"]:
@@ -1564,7 +1643,7 @@ def cmd_texts(a: argparse.Namespace) -> None:
     # The HTML texts are not in the server's index: search them here.
     for t in cat:
         for v in t["versions"]:
-            if "html" in v and meta_match(html_to_text(v["html"]), a.arg):
+            if (t, v) not in found and (meta_match(t["title"], a.arg) or "html" in v and meta_match(html_to_text(v["html"]), a.arg)):
                 found.append((t, v))
     snip = snippets(a.arg, [v["id"] for _, v in found if "html" not in v], data["api"])
     print(f"{len(found)} procedural text version(s) match:")
