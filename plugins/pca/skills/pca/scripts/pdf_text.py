@@ -274,6 +274,22 @@ def textless_pages(pdf: Path, text: str) -> list[int]:
     return bare
 
 
+def is_ocr(pdf: Path, text: str) -> bool:
+    """True when nearly every page is a picture of a page with text laid under
+    it: the text was read by a machine, and can have wrong digits and names."""
+    pages = max(text.count("\f"), 1)
+    if is_scan(text) or not shutil.which("pdfimages"):
+        return False
+    r = subprocess.run(["pdfimages", "-list", str(pdf)], capture_output=True, check=False)
+    full = {m.group(1) for m in re.finditer(r"(?m)^\s*(\d+)\s+\d+\s+\w+\s+(\d+)\s+(\d+)\s", r.stdout.decode("ascii", "replace"))
+            if int(m.group(2)) >= 1000 and int(m.group(3)) >= 1400}
+    return len(full) >= 0.8 * pages
+
+
+OCR_TEXT = ("OCR TEXT: the pages are scans, and the text under them was read by a machine. Check every quotation, number and name against the "
+            "page image (pdftoppm -r 110 -png) before you give it as exact.")
+
+
 def printed_pages(text: str) -> list[Optional[int]]:
     """Each page's printed number, from its head or foot, kept only where
     neighbouring pages confirm it."""

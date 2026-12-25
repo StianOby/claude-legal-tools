@@ -246,6 +246,12 @@ def correct_dates(data: dict) -> None:
                 read[i] = d
     if len(read) > known:
         _write(p, json.dumps(read))
+    # Records whose only decision is an order: their "judgmentDate" is its date.
+    kinds = {c["id"]: {d["type"] for d in case_documents(c, data)} for c in data.get("cases") or []}
+    judged = {n for c in data.get("cases") or [] if "judgment" in kinds[c["id"]] for n in ref_numbers(c["ref"])}
+    for c in data.get("cases") or []:
+        if any(k.startswith("order") for k in kinds[c["id"]]) and not judged & set(ref_numbers(c["ref"])):
+            c["orderOnly"] = True
     for c in data.get("cases") or []:
         d = read.get(best.get(c["id"], ""))
         if d and d != (c.get("judgmentDate") or ""):
@@ -370,6 +376,10 @@ def case_language(rec: dict, data: dict) -> tuple[str, str]:
               and d.get("language") not in (None, "", "English")}
     if len(others) == 1:
         found = others.pop()
+        if lang == "English" and case_year(rec) >= 2015 and not any(
+                d.get("docType") == "Request for an Advisory Opinion" and d.get("language") == found for d in docs):
+            # E-18/24: a request in English, and a translated judgment
+            return lang, f"as the site says; the judgment also exists in {found}: check 'Language of the request' at its top"
         return found, "" if found == lang else f"from the document versions; the site says {lang or 'nothing'}"
     if lang == "English" and not any(d.get("docType") == "Request for an Advisory Opinion" for d in docs):
         return lang, "as the site says, unverified: check 'Language of the request' at the top of the judgment"
@@ -531,9 +541,12 @@ def case_documents(rec: dict, data: dict) -> list[dict]:
         for o in e.get("docs") or []:
             if not isinstance(o, dict) or not o.get("url"):
                 continue
+            party = o.get("label", "")
+            if re.fullmatch(r"(?i)\s*written observations?\s*", party):  # E-1/21: the diary line has the name
+                party = next(iter(observers({"diary": [e]})), "") or party
             docs.append({"id": _obs_id(o["url"]), "type": "observations", "type_label": "Written observations",
-                         "lang": "", "date": e.get("date") or "", "title": f"Written observations: {o.get('label', '')}",
-                         "party": o.get("label", ""), "file": o["url"],
+                         "lang": "", "date": e.get("date") or "", "title": f"Written observations: {party}",
+                         "party": party, "file": o["url"],
                          "record": rec["ref"], "record_id": rec["id"]})
     return docs
 
@@ -642,8 +655,8 @@ def case_summary(rec: dict, data: dict, lookup: bool = False) -> dict:
         except (urllib.error.URLError, OSError, json.JSONDecodeError):
             pass
     # A withdrawn case's "judgment date" is the date of the order ending it.
-    order_date = jdate if is_withdrawn else ""
-    if is_withdrawn:
+    order_date = jdate if is_withdrawn or rec.get("orderOnly") else ""
+    if order_date:
         jdate = jref = ""
     keywords = strip_html(rec.get("keywords") or "")
     description = strip_html(rec.get("description") or "")
@@ -701,7 +714,7 @@ def print_case(res: dict, data: dict) -> None:
         note = f"on {s['judgment_on']}" if s["judgment_on"] else s["judgment_note"]
         print(f"  Judgment: {s['judgment_date']}" + (f" ({note})" if note else ""))
     if s["order_date"]:
-        print(f"  Order ending the case: {s['order_date']}")
+        print(f"  Order ending the case: {s['order_date']}" + (" (there is no judgment: cite it as an order)" if s["status"] != "Withdrawn" else ""))
     if s["status"] == "Withdrawn":
         print("  Ended without a judgment (withdrawn or discontinued); see the order in the documents.")
     if s["subject_matter"]:
@@ -741,10 +754,12 @@ def extract_pdf_text(pdf: Path) -> tuple[str | None, str]:
         out = pdf.with_suffix(f".txt.{os.getpid()}.tmp")
         subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), str(out)], check=False,
                        stderr=subprocess.DEVNULL)
-        if _has_content(out):
-            text = _read(out)
-            out.unlink()
+        text = _read(out) if _has_content(out) else ""
+        out.unlink(missing_ok=True)
+        if text.strip():
             return text, EXTRACT_METHOD
+        if text:  # only page breaks: a scan, which pypdf cannot read either
+            return None, ""
     try:
         from pypdf import PdfReader  # type: ignore
     except ModuleNotFoundError:
@@ -806,9 +821,14 @@ def fetch_document(file_url: str, stem: Path, api: str, bulk: bool = False) -> t
         except urllib.error.HTTPError as e:
             raise SystemExit(f"Download failed: HTTP {e.code} for {url}")
         if not data.startswith(b"%PDF"):
-            raise SystemExit(f"{url} did not return a PDF (blocked or moved?).")
+            if b"<html" in data[:2000].lower():
+                raise SystemExit("The Court's site has a broken file for this document (a web page instead of the PDF). This is not a "
+                                 "block: try another language version or document, and give the user the case page.")
+            raise SystemExit("The Court's site did not return a PDF for this document. Give the user the case page.")
         _write_bytes(pdf, data)
         meta = {"file": urllib.parse.urlsplit(url).path}
+    if _has_content(txt) and not _read(txt).strip():
+        txt.unlink()  # left by a version that took a scan's page breaks for text
     if not _has_content(txt) or meta.get("method") != EXTRACT_METHOD:
         text, method = extract_pdf_text(pdf)
         if text:
@@ -828,7 +848,10 @@ def doc_stem(docs: list[dict], d: dict) -> str:
     """'judgment-EN'; a second document of the same type and language gets
     its date, else its list number; observations are named by party."""
     if d["type"] == "observations":
-        return "observations-" + (re.sub(r"[^A-Za-z0-9]+", "-", d.get("party", "")).strip("-")[:40] or str(d["n"]))
+        def name(x: dict) -> str:
+            return re.sub(r"[^A-Za-z0-9]+", "-", x.get("party", "")).strip("-")[:40]
+        twin = sum(x["type"] == "observations" and name(x) == name(d) for x in docs) > 1
+        return "observations-" + (f"{name(d)}-{d['n']}" if name(d) and twin else name(d) or str(d["n"]))
     base = f"{d['type']}-{d['lang'] or 'XX'}"
     same = [x for x in docs if x["type"] == d["type"] and x["lang"] == d["lang"]]
     if len(same) == 1:
@@ -858,6 +881,13 @@ def choose_doc(docs: list[dict], doc_type: str, lang: str, party: str | None = N
                   "Narrow with --party NAME or pick with --doc N.", file=sys.stderr)
         return cands[0]
     lang = lang.upper()
+    # The case's own documents first (documents_for lists them first): the
+    # joined record E-13/22 and E-1/23 holds the other case's request too.
+    own = [d for d in cands if d["record_id"] == docs[0]["record_id"]] if docs else []
+    if own and any(d["lang"] in (lang, "EN") for d in own):
+        cands = own
+    elif cands and docs and cands[0]["record_id"] != docs[0]["record_id"] and len(cands) > 1:
+        print("[note] these stand under the joined case and may belong to the other one: check the case number in the title.", file=sys.stderr)
     for L in (lang, "EN"):
         same = [d for d in cands if d["lang"] == L]
         if same:
@@ -925,7 +955,8 @@ def meta_match(text: str, q: str) -> bool:
 # Filters
 
 
-_OBS_RE = re.compile(r"\s*written observations (?:\w+ )*?(?:received |lodged )?from (.+)", re.I)
+_OBS_RE = re.compile(r"\s*written observations (?:\w+ )*?(?:received |lodged )?from (?P<a>.+)"
+                     r"|\s*(?P<b>(?:the )?(?:Go\w+ment|European|EFTA|ESA|Kingdom|Principality)\b.{0,80}?)\s+[-\u2013]\s+written observations", re.I)
 _STATE_PREFIX = re.compile(r"^(?:the )?(?:government of |kingdom of |principality of |republic of )*(?:the )?", re.I)
 
 
@@ -936,7 +967,7 @@ def observers(rec: dict) -> list[str]:
     for e in diary(rec):
         m = _OBS_RE.match(strip_html(e.get("description") or ""))
         if m:
-            out.append(m.group(1).strip(" ."))
+            out.append(re.sub(r"(?i)\bGor?vernment\b", "Government", (m["a"] or m["b"])).replace("Auhtority", "Authority").strip(" ."))
     return out
 
 
@@ -990,12 +1021,13 @@ def _row(c: dict, jj: dict | None = None, court: bool = False) -> str:
         j = next((jj[n][0] for n in ref_numbers(c["ref"])[:1] if n in jj), "")
     if withdrawn(c):
         j = ""  # the date of the order ending the case, not a judgment
+    flag_order = "  [decided by order]" if c.get("orderOnly") and j else ""
     subj = ", ".join(c.get("subjectMatter") or [])
     parties = " ".join((c.get("parties") or "").split())
     flag = f"  [court? description names {other}]" if court and (other := court_mismatch(c)) else ""
     return (f"{c['ref']:<14} {c.get('dateSubmitted') or '':<10} {j:<10} {status_label(c):<9} "
             f"{procedure_code(c) or '-':<3} {country_code(c) or '-':<2}  {parties[:90]}"
-            + (f"  [{subj}]" if subj else "") + flag)
+            + (f"  [{subj}]" if subj else "") + flag + flag_order)
 
 
 def _state(s: str) -> str:
@@ -1246,7 +1278,8 @@ def short_name(snips: list[str], canon: str, rec: dict) -> str:
     parties; two words, quoted, when they nearly always come together
     ('"Fokus Bank"'). '' if nothing recurs (an ESA action v a State)."""
     num, yy = canon[2:].split("/")
-    pat = re.compile(r"E\s*-\s*0*" + num + r"\s*/\s*" + yy + r"(?!\d)[\s,]+((?:" + _NAME_WORD.pattern + r")"
+    # ... after the last number of a joined case: "E-5/04, E-6/04 and E-7/04 Fesil"
+    pat = re.compile(r"E\s*-\s*0*" + num + r"\s*/\s*" + yy + r"(?!\d)(?:\s*(?:,|and|og|und|&)\s*E\s*-\s*\d+\s*/\s*\d\d)*[\s,]+((?!E\s*-\s*\d)(?:" + _NAME_WORD.pattern + r")"
                      r"(?:\s+" + _NAME_WORD.pattern + r")?)")
     one: dict[str, int] = {}
     two: dict[str, int] = {}
@@ -1307,6 +1340,11 @@ def cmd_cited_by(a: argparse.Namespace) -> None:
     nums = ref_numbers(a.case)
     canon = nums[0] if nums else normalise(a.case)
     own_ids = {res["main"]["id"]} | {c["id"] for c in res["joined"] + res["related"]}
+    # The other cases of a joined judgment carry the same PDF (E-5/04, E-6/04, E-7/04).
+    own_nos = {n for c in [res["main"]] + res["joined"] for n in ref_numbers(c["ref"])}
+    own_files = {urllib.parse.urlsplit(d["file"]).path for c in [res["main"]] + res["joined"] for d in case_documents(c, data) if d["file"]}
+    own_ids |= {c["id"] for c in data["cases"] if own_nos & set(ref_numbers(c["ref"]))
+                or any(urllib.parse.urlsplit(d["file"]).path in own_files for d in case_documents(c, data) if d["type"] == "judgment")}
     forms = [canon]
     num, yy = canon[2:].split("/")
     if len(num) == 1:
@@ -1402,6 +1440,8 @@ def cmd_cited_by(a: argparse.Namespace) -> None:
     jj = joined_judgments(data["cases"])
     print(ROW_HEADER)
     rows = sorted(ordered + extra, key=lambda h: _sort_key(h["case"]), reverse=True)
+    if len(rows) > a.limit:
+        print(f"[note] the newest {a.limit} of {len(rows)} are shown; raise --limit.")
     for h in rows[:a.limit]:
         print("\n" + _row(h["case"], jj) + (f"  {h['mark']}" if h.get("mark") else ""))
         kinds = sorted({f"{d['type']} {d['lang']}".strip() for d in h["docs"]})
@@ -1435,11 +1475,23 @@ def cmd_get(a: argparse.Namespace) -> None:
             raise SystemExit(f"No {a.type!r} document for {res['main']['ref']}. Available:\n" + format_documents(docs))
     stem = cache_dir() / "cases" / _key(chosen["record"]) / doc_stem(docs, chosen)
     pdf, txt = fetch_document(chosen["file"], stem, data["api"], a.bulk)
+    if not txt and a.doc is None:  # E-8/94: the newest copy is a scan, an older one has text
+        others = [d for d in docs if d is not chosen and (d["type"], d["lang"], d["record_id"]) == (chosen["type"], chosen["lang"], chosen["record_id"])]
+        for d in reversed(others):
+            pdf2, txt2 = fetch_document(d["file"], cache_dir() / "cases" / _key(d["record"]) / doc_stem(docs, d), data["api"], a.bulk)
+            if txt2:
+                print(f"[note] --doc {chosen['n']} is a scan without text; using --doc {d['n']}, another copy of the same document.", file=sys.stderr)
+                chosen, pdf, txt = d, pdf2, txt2
+                break
     rec = next(c for c in data["cases"] if c["id"] == chosen["record_id"])
     kind = f"{chosen['type']} {chosen['lang']}".strip()
-    print(f"{chosen['title']}  ({kind}, {chosen['date'] or 'no date'})")
+    decided = case_summary(rec, data)["judgment_date"] if chosen["type"] == "judgment" else ""
+    print(f"{chosen['title']}  ({kind}, " + (f"judgment of {decided}; " if decided else "") + f"file dated {chosen['date'] or '-'} on the site)")
     print(f"PDF:  {pdf}")
-    print(f"Text: {txt}" if txt else "Text: not extracted (no pdftotext or pypdf, or a scanned PDF)")
+    print(f"Text: {txt}" if txt else "Text: NOT EXTRACTED (a scanned PDF, or no pdftotext or pypdf here): read its pages as images (pdftoppm -r 110 -png). Do not "
+                                      "say that the document lacks something before you have.")
+    if txt and (bare := [i for i, x in enumerate(_read(txt).split("\f")[:-1], 1) if len(x.strip()) < 20]):
+        print(f"Pages without text: {', '.join(map(str, bare[:20]))}: look at them as images.")
     print(f"Case page: {case_page(rec)}")
 
 
@@ -1473,8 +1525,9 @@ def cmd_calendar(a: argparse.Namespace) -> None:
         for k, kind in (("hearingDate", "hearing"), ("judgmentDate", "judgment")):
             if c.get(k):
                 # A withdrawn case's judgmentDate is the order ending it.
-                label = "order (case withdrawn)" if gone and kind == "judgment" else kind
-                kind = "order" if gone and kind == "judgment" else kind
+                by_order = kind == "judgment" and (gone or c.get("orderOnly"))
+                label = "order (case withdrawn)" if gone and by_order else "order" if by_order else kind
+                kind = "order" if by_order else kind
                 items.append((c[k], kind, f"{c['ref']} — {label}: {c.get('parties', '')[:80]}", case_page(c)))
                 seen.add(c[k])
         for e in diary(c):
@@ -1781,6 +1834,8 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(str(e))
     except urllib.error.HTTPError as e:
         raise SystemExit(f"HTTP {e.code} from {e.url}")
+    except urllib.error.URLError as e:
+        raise SystemExit(f"Could not reach the EFTA Court's server ({e.reason}). Nothing can be concluded from this; try again later.")
     return 0
 
 

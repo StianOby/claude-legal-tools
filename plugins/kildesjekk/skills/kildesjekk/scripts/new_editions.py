@@ -34,7 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 API = "https://bibsys.alma.exlibrisgroup.com/view/sru/47BIBSYS_NETWORK"
 # The plugin's version (plugin.json); tests/kildesjekk checks that they agree.
-VERSION = "1.19.2"
+VERSION = "1.19.3"
 USER_AGENT = f"kildesjekk-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 PAGE, MAX_PAGES = 50, 4
 MARC = "{http://www.loc.gov/MARC21/slim}"

@@ -211,20 +211,37 @@ def print_events(events, want=("Saksside", "Lesevisning", "Saksliste")):
 
 # ---------------------------------------------------------------- search
 
+def years_wide(frm, to):
+    """The years to ask for. The site leaves out a session that is only partly
+    inside them, so 1905-1905 finds neither 1904-05 nor 1905-06: where sessions
+    span two years, ask for one year more on each side."""
+    def split(y):  # the session that ends in year y began the year before
+        return y == 1899 or 1902 <= y <= 1907 or y == 1946 or 1960 <= y <= 2005
+    frm, to = int(frm or 1814), int(to or 2005)
+    return (frm - 1 if split(frm) else frm), (to + 1 if split(to + 1) else to)
+
+
 def search_url(tab, text, frm=None, to=None, page=1, extra=None):
     q = {"tab": tab, "s": text}
     if frm or to:
-        q.update(y=str(frm or 1814), yw=str(to or 2005))
+        y, yw = years_wide(frm, to)
+        q.update(y=str(y), yw=str(yw))
     if page and page > 1:
         q["page"] = str(page)
     q.update(extra or {})
     return BASE + "?" + urllib.parse.urlencode(q)
 
 
+def say_years(a):
+    if (a.frm or a.to) and years_wide(a.frm, a.to) != (int(a.frm or 1814), int(a.to or 2005)):
+        print("NOTE: sessions spanned two years then, so every session that touches the years asked for is searched: see each hit's session.")
+
+
 def cmd_find(a):
     url = search_url("Index", a.text, a.frm, a.to, a.page)
     page = fetch(url)
     print(f"search: {url}")
+    say_years(a)
     print(f"result: {result_info(page) or 'none'}  (20 per page; --page N for more)")
     print_events(outline(results_html(page)), want=("Saksside",))
     return 0
@@ -234,6 +251,7 @@ def cmd_speaker(a):
     url = search_url("Speaker", a.name, a.frm, a.to, a.page)
     page = fetch(url)
     print(f"search: {url}")
+    say_years(a)
     print(f"result: {result_info(page) or 'none'}  (20 per page; --page N for more)")
     print("Each link is a printed page (the number) of the publication named above it.")
     print_events(outline(results_html(page)), want=("Lesevisning",))
@@ -269,6 +287,8 @@ def cmd_list(a):
         print_events(outline(content_html(page)), want=("Saksside",))
         return 0
     data, _ = json.JSONDecoder().raw_decode(page[i + len('"digiProceedingListPageProccedings":'):])
+    if not any(g.get("items") for g in data.get("resultGroups") or []):
+        print("No cases at this link: it may be wrong or out of date. Get a new one from `find` or `topic`.")
     for g in data.get("resultGroups") or []:
         print(f"\n## {clean(g.get('groupHeaderText'))}")
         for it in g.get("items") or []:
@@ -715,6 +735,9 @@ LOOK = ("CHECK: the page number could not be confirmed automatically. Look at {c
         "asked for 3687, the crop shows 3710 → --shift -23.")
 
 
+NEAR = 20  # pages from an anchor within which its offset holds; in 1993-94 it moves by 3 over 700 pages
+
+
 def resolve_positions(q, ids, first, last, at, shift, out_dir, check=True):
     """Printed range -> positions. Checks the first and the last page; corrects
     an unanchored guess once, and only when the corrected page then reads
@@ -750,6 +773,9 @@ def resolve_positions(q, ids, first, last, at, shift, out_dir, check=True):
         note.append("the page number was not confirmed from the header; the position rests on "
                     "the --at anchor" + (f" (crops: {' and '.join(str(p) for p in crops)})"
                                          if crops else ""))
+        if abs(first - at) > NEAR:
+            note.append(f"CHECK: page {first} is {abs(first - at)} pages from the anchor, and the numbering can shift inside a "
+                        "publication: look at the page's number before you cite it, or anchor nearer.")
         st = "anchored"
     if st == "ok":
         note.append(f"checked: the image at position {first + off} shows printed page {first}, "

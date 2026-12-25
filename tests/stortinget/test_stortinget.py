@@ -535,5 +535,20 @@ check("UA carries the version", st.UA, f"stortinget-skill/{manifest['version']} 
       "(+https://github.com/StianOby/claude-legal-tools)")
 check("UA is not a browser or urllib UA", bool(re.match(r"(Mozilla|Python-urllib)/", st.UA)), False)
 
+check("Tillegg is its own document", (st.parse_ref("Dokument 1 (2023-2024) Tillegg 1") or {}).get("id"), "dok1-202324-t001")
+check("Budsjett-innst. S. I", (st.parse_ref("Budsjett-innst. S. I (2004-2005)") or {}).get("id"), "innb-200405-00I")
+# Since 2017-18 a meeting's PDF opens with a cover and a blank page: they must not claim the pages of the meeting before.
+_MEET = {"a": ["cover", "", "100 x", "101 Møtet hevet"], "b": ["cover", "", "102 y", "103 z"]}
+_keep = st._meetings, st.fetch, st.pdf_pages, st.printed_numbers
+st._meetings = lambda s, c="s": [("2025-05-20", "refs-a", "a"), ("2025-05-21", "refs-b", "b")]
+st.fetch, st.pdf_pages = (lambda u, binary=False: u), (lambda d: _MEET[d])
+st.printed_numbers = lambda pages, years=(): ((98 if "100 x" in pages else 100), set())
+for page, want in (("101", ["2025-05-20"]), ("101-102", ["2025-05-20", "2025-05-21"])):
+    _o = io.StringIO() if "io" in globals() else __import__("io").StringIO()
+    with contextlib.redirect_stdout(_o):
+        st.main(["stid", "--session", "2024-2025", "--page", page])
+    check(f"stid {page}: the right meetings", [d for d in ("2025-05-20", "2025-05-21") if d in _o.getvalue()], want)
+st._meetings, st.fetch, st.pdf_pages, st.printed_numbers = _keep
+
 print(f"{total - errors}/{total} passed")
 sys.exit(1 if errors else 0)

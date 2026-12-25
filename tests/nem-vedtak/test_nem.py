@@ -251,5 +251,7 @@ with tempfile.TemporaryDirectory() as d:
 check("live note", out.rstrip().endswith(nem.LIVE_NOTE), True)
 check("live has no facet keys", "utfall:" in out, False)
 
+check("a + ring in the text is found by å", nem.norm("Hovedforma" + chr(0x30A) + "let") == nem.norm("Hovedformålet"), True)
+
 print(f"\n{'FAILED: ' + str(failures) if failures else 'all passed'}")
 sys.exit(1 if failures else 0)

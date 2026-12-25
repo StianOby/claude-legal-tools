@@ -273,5 +273,12 @@ print("the site has changed")
 esa.request = lambda *a, **k: b"<html></html>"
 check("not JSON", "did not answer in its usual form" in run("find", "new words")[1], True)
 
+print("annexes to the EEA Agreement, short numbers, impossible dates")
+check("a decision on an act in Annex XVIII is no annex", [esa.annexed({"title": x}) for x in (
+    "Letter of formal notice 248/01/COL - non-implementation of the act at point 29 of Annex XVIII to the EEA Agreement",
+    "Annex I to College Decision 070/20/COL")], [False, True])
+check("1/2005 is a number", esa.act_params(["1/2005"])[1], {"eu_ref": "1/2005"})
+check("a date long after the number", "from 1994" in esa.disagrees({"title": "Decision 45/94/COL", "date": 1526601600, "caseNumber": ""}), True)
+
 print(f"\n{failures} failures" if failures else "\nall passed")
 sys.exit(bool(failures))

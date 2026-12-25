@@ -339,6 +339,8 @@ def open_doc(a: argparse.Namespace, query: str | None) -> tuple[Path, str]:
             print("NOT A DECISION: a document of the case; a party's submission states that party's view.")
         elif _NOT_THE_AWARD.search(norm(d["title"])):
             print("Listed among the decisions, but by its title an opinion, a letter, an annex or the like, not the award itself.")
+    if pt.is_ocr(pdf, text):
+        print(pt.OCR_TEXT)
     if pt.is_scan(text):
         print("SCAN WITHOUT TEXT: this PDF has no usable text layer. Read its pages as images (pdftoppm -r 110 -png), or give the "
               "user the link.")

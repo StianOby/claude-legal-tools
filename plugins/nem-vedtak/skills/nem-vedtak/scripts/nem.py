@@ -51,7 +51,7 @@ PAGE_SIZE = 10
 # hyphens are kept, PDF text keeps its printed lines (pdftotext -raw).
 # 3 (0.3.7): *italic* and **bold**, <ol> numbers as the page draws them.
 # 4: the PDF's text is added where the page is only a shortened version.
-TEXT_FORMAT = 4
+TEXT_FORMAT = 5  # 5: stray control characters (2022/42 was italic from one on)
 # From 2022 many pages are shortened versions; none sampled from 2009-2020
 # was. `sync` compares page and PDF from this year on; a live `get` always.
 PDF_SINCE = 2021
@@ -571,7 +571,7 @@ def cmd_status(a):
 # ---------------------------------------------------------------- search
 
 def norm(s):
-    return re.sub(r"\s+", " ", s.replace("\xad", "")).casefold()
+    return re.sub(r"\s+", " ", fold(s)).casefold()
 
 
 def load_corpus(root):

@@ -60,7 +60,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
-from source_text import EM, EM_END, STRONG, STRONG_END, finish, superscript
+from source_text import clean_controls, EM, EM_END, STRONG, STRONG_END, finish, superscript
 
 # ---------------------------------------------------------------------------
 # Paths and constants
@@ -1162,6 +1162,7 @@ def html_to_text(html: str, looks: Optional[list] = None) -> str:
     `looks`, if given, is filled with the _look() of every block before
     "FOOTNOTES".
     """
+    html = clean_controls(html)
     blocks: list[str] = []
     notes: dict[str, list[str]] = {}
     parts: list[str] = []

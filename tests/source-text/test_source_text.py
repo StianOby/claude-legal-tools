@@ -64,5 +64,9 @@ print("spaces, fold")
 check("nbsp", "Art.\xa020 § 3".translate(st.SPACES), "Art. 20 § 3")
 check("fold", st.fold("*in blanco* helse\xadundersøkelse"), "in blanco helseundersøkelse")
 
+STX = chr(2)
+check("a stray control character is not emphasis", st.finish(st.mark_emphasis(f"ikke{STX}samtykke <i>a</i> og{STX} mer{chr(4)}")), "ikke-samtykke *a* og mer")
+check("fold: a + ring, non-breaking hyphen", st.fold("Hovedforma" + chr(0x30A) + "let C" + chr(0x2011) + "131/12"), "Hovedformålet C-131/12")
+
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)

@@ -51,7 +51,7 @@ from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 
-from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
+from source_text import (clean_controls, EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
@@ -159,6 +159,8 @@ def encode_session(text):
     y = int(m[1])
     y2 = m[2]
     y2 = int(y2) if len(y2) == 4 else int(str(y)[:4 - len(y2)] + y2)
+    if y2 < y and len(m[2]) == 2:  # 1999-00
+        y2 += 100
     if y2 != y + 1:
         return None
     return f"{y}{y + 1}"
@@ -791,7 +793,11 @@ class Conv(HTMLParser):
             return
         text = re.sub(r"[ \t\r\n\f]+", " ", text.translate(SPACES)).strip()
         if not text or not re.search(r"[^\x02-\x05 ]", text):
+            # an end of italics must not be lost with an empty paragraph
+            self.buf = [c for c in text if "\x02" <= c <= "\x05"]
             return
+        if self.fn_label is not None:  # a note whose text has no <p> of its own
+            self.pending, self.fn_label = self.fn_label, None
         if self.pending:
             text = self.pending + text
             self.pending = ""
@@ -953,7 +959,7 @@ def section_divs(region, anchor):
 
 def to_text(fragment):
     c = Conv()
-    c.feed(fragment)
+    c.feed(clean_controls(fragment))
     c.close()
     return c.text()
 
@@ -967,7 +973,12 @@ def footnotes_for(region, text):
     if i < 0:
         return ""
     notes = to_text(div_at(region, i))
-    keep = [ln for ln in notes.split("\n\n") if re.match(r"\[fn (\w+)\]", ln) and re.match(r"\[fn (\w+)\]", ln)[1] in nums]
+    keep, wanted = [], False
+    for ln in notes.split("\n\n"):
+        if m := re.match(r"\[fn (\w+)\]", ln):
+            wanted = m[1] in nums
+        if wanted and not ln.startswith("#"):  # a note can have several paragraphs
+            keep.append(ln)
     return "# Fotnoter\n\n" + "\n\n".join(keep) if keep else ""
 
 
@@ -1190,7 +1201,8 @@ def cmd_responses(a):
             return 2
         print(f"{len(pick)} respondents match \"{a.name}\": give the full name.")
         for r in pick:
-            print(f"- {r['name']}" + (f" | {r['group']}" if r["group"] else ""))
+            print(f"- {r['name']}" + (f" | {r['group']}" if r["group"] else "") + f"\n    {r['url']}")
+        print("Several have the same name? Then run responses with the link of the one you want.")
         return 3
     if not items:
         print("No responses published (yet).")
@@ -1305,6 +1317,13 @@ def cmd_text(a):
         want = a.section.strip().rstrip(".")
         hit = next(((c, an, t) for c, an, t in toc if re.match(rf"{re.escape(want)}\s", t)), None)
         if not hit:
+            up = want
+            while "." in up:
+                up = up.rsplit(".", 1)[0]
+                if any(re.match(rf"{re.escape(up)}\s", t) for _, _, t in toc):
+                    print(f"Section {want} is not in the table of contents, which can leave out the lowest level: get --section {up} "
+                          f"and look for the heading {want} in it.", file=sys.stderr)
+                    raise SystemExit(2)
             raise SystemExit(f"section {want} is not in the table of contents (doc REF lists it)")
         ch, anchor = hit[0], hit[1]
     if a.all:

@@ -106,7 +106,7 @@ class Search(unittest.TestCase):
                              "--to", "2021-12-31", "--page", "2", "--newest"], answer(hit()))
         p = post.call_args[0][0]
         self.assertEqual(p["filtersValue"], [
-            {"field": "docTypeCode", "values": ["ARRET", "ARRET_NP", "ARRET_DR", "AVIS"]},
+            {"field": "docTypeCode", "values": ["ARRET", "ARRET_NP", "ARRET_DR", "ARRET_EXT", "AVIS"]},
             {"field": "affairJurisdictionCode", "values": ["T"]},
             {"field": "docDate", "values": ["2020-01-01", "2021-12-31"]}])
         self.assertEqual(p["pagination"]["pageNumber"], 1)
@@ -219,6 +219,14 @@ class ZeroAndFailure(unittest.TestCase):
             with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(io.StringIO()):
                 cls.arguments(argv)
             self.assertEqual(e.exception.code, 2)
+
+
+class Extracts(unittest.TestCase):
+    def test_extracts_and_hyphens(self):
+        self.assertIn("ARRET_EXT", cls.TYPES["judgment"])
+        self.assertEqual(cls.arguments(['"C' + chr(0x2011) + '131/12"']).query, '"C-131/12"')
+        self.assertLess(cls.rank({"type": "ARRET"}), cls.rank({"type": "ARRET_EXT"}))
+        self.assertLess(cls.rank({"type": "ARRET_EXT"}), cls.rank({"type": "ARRET_DR"}))
 
 
 if __name__ == "__main__":

@@ -471,6 +471,8 @@ def open_doc(a: argparse.Namespace, query: str | None) -> tuple[Path, str]:
             print("LATER PROCEEDINGS: check whether what you cite still stands:\n" + "\n".join(f"  {x}" for x in after))
             if any("nnulment" in x for x in after):
                 print("  (`table annulment <party>` gives the result: rejected, annulled in part or in full)")
+    if pt.is_ocr(pdf, text):
+        print(pt.OCR_TEXT)
     if pt.is_scan(text):
         print("SCAN WITHOUT TEXT: this PDF has no usable text layer. Read its pages as images (pdftoppm -r 110 -png), or give the "
               "user the link.")

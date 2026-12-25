@@ -26,7 +26,9 @@ URL = "https://infocuriaws.curia.europa.eu/elastic-connector/search"
 LANGUAGES = ("BG CS DA DE EL EN ES ET FI FR GA HR HU IT LT LV MT NL PL PT RO "
              "SK SL SV").split()
 TYPES = {
-    "judgment": ["ARRET", "ARRET_NP", "ARRET_DR", "AVIS"],  # AVIS: Opinions of the Court
+    # AVIS: Opinions of the Court. ARRET_EXT: judgments published in extracts;
+    # some are there in full as well, others only so in the language searched
+    "judgment": ["ARRET", "ARRET_NP", "ARRET_DR", "ARRET_EXT", "AVIS"],
     "opinion": ["CONCL", "PPO_AG"],  # PPO_AG: views of the Advocate General
     "order": ["ORD", "ORD_NP", "ORD_DR", "ORD_EXT"],
 }
@@ -36,12 +38,13 @@ NATURES = {"RP": "preliminary reference", "PV": "appeal", "PVR": "appeal"}
 DOCUMENTS = {  # what a case's documents are called in the output, by type code
     "DDP": "request for a preliminary ruling", "DDP_COMM": "OJ notice",
     "REQ_COMM": "OJ notice", "PV_COMM": "OJ notice", "CONCL": "AG opinion",
-    "PPO_AG": "AG view", "ORD": "order", "ORD_NP": "order",
+    "PPO_AG": "AG view", "ORD": "order", "ORD_NP": "order", "ORD_EXT": "order",
 }
 TIMEOUT = 60
 WINDOW = 200  # characters of context on each side of the chosen match
 MARK = chr(1)  # stands for the start of the chosen highlighted match
 QUOTES = dict.fromkeys(map(ord, "“”„‟«»"), '"')  # InfoCuria ignores all but straight ones
+QUOTES |= dict.fromkeys((0x2010, 0x2011), "-")  # "C-131/12" as judgments print it: 1 hit, not 66
 MAX_HITS = 10_000  # InfoCuria answers HTTP 400 for hits beyond this
 
 
@@ -94,13 +97,19 @@ def post(payload):
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             body = r.read()
     except urllib.error.HTTPError as e:
-        raise SearchError(f"InfoCuria answered HTTP {e.code}") from e
+        raise SearchError(f"InfoCuria answered HTTP {e.code}"
+                          + (": it refused this query or page, so change it; the service is not down" if e.code == 400 else "")) from e
     except OSError as e:
         raise SearchError(f"could not reach InfoCuria: {e}") from e
     try:
         return json.loads(body)
     except ValueError as e:
         raise SearchError("InfoCuria's answer was not JSON") from e
+
+
+def rank(hit):
+    """The full text before extracts, and those before a summary notice."""
+    return 2 if is_notice(hit) else 1 if hit["type"].endswith("_EXT") else 0
 
 
 def parse(data, language="EN"):
@@ -121,7 +130,7 @@ def parse(data, language="EN"):
             # returned once for each: same ECLI, possibly another CELEX. A
             # summary notice (_DR) gives way to the decision itself.
             key = hit["ecli"] or hit["celex"] or c["id"]
-            if key not in hits or (is_notice(hits[key]) and not is_notice(hit)):
+            if key not in hits or rank(hit) < rank(hits[key]):
                 hits[key] = hit
     except (KeyError, TypeError, AttributeError) as e:
         raise SearchError("InfoCuria's answer has changed form") from e
@@ -310,6 +319,8 @@ def main(argv=None):
         if is_notice(h):
             print("   [summary notice; the full text is usually only in French and the "
                   "language of the case: fetch with FRA]")
+        if h["type"].endswith("_EXT"):
+            print("   [published in extracts: only some paragraphs are reproduced in the Reports]")
         if h["snippet"]:
             print(f"   {h['snippet']}")
     return 0

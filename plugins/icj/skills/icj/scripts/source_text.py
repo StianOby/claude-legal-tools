@@ -22,6 +22,7 @@ markers and soft hyphens, so a typed phrase finds the text.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Optional
 
 EM, EM_END, STRONG, STRONG_END = "\x02", "\x03", "\x04", "\x05"
@@ -45,6 +46,15 @@ def emphasis(tag: str, closing: bool) -> Optional[str]:
 _EMPHASIS_TAG_RE = re.compile(r"<(/?)(i|em|b|strong)(?:\s[^>]*)?>", re.I)
 
 
+def clean_controls(html: str) -> str:
+    """The source without stray control characters, which would be taken for
+    the emphasis placeholders and turn the rest of a text italic. Between two
+    letters U+0002 stands for the hyphen Word had there ("ikke\\x02samtykke",
+    NEM 2022/42; the decision's PDF prints the hyphen): it is written as one."""
+    html = re.sub(r"(?<=[^\W\d_])\x02(?=[^\W\d_])", "-", html)
+    return re.sub(r"[\x00-\x08\x0e-\x1f]", "", html)
+
+
 def mark_emphasis(html: str) -> str:
     """Replace the emphasis tags in an HTML string by placeholders (for
     converters that work on the markup with regular expressions). Whole tags
@@ -53,7 +63,7 @@ def mark_emphasis(html: str) -> str:
     def one(m: re.Match) -> str:
         e = _EMPHASIS_TAG_RE.fullmatch(m.group(0))
         return emphasis(e.group(2), bool(e.group(1))) if e else m.group(0)
-    return re.sub(r"<[^>]*>", one, html)
+    return re.sub(r"<[^>]*>", one, clean_controls(html))
 
 
 def finish(text: str) -> str:
@@ -203,5 +213,7 @@ def mark_lists(html: str, bullet: str = "- ") -> str:
 
 def fold(text: str) -> str:
     """The text as search matches it: without emphasis markers and soft
-    hyphens. Apply it to the query as well."""
-    return text.replace("*", "").replace("\xad", "")
+    hyphens, with "a" + ring written as one letter and non-breaking hyphens as
+    plain ones. Apply it to the query as well."""
+    text = unicodedata.normalize("NFC", text.replace("*", "").replace("\xad", ""))
+    return text.replace(chr(0x2010), "-").replace(chr(0x2011), "-")

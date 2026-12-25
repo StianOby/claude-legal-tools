@@ -25,8 +25,10 @@ description: |
 One CLI, `scripts/efta_court.py` (stdlib only), over the open JSON API
 behind eftacourt.int. It loads every case and document record in about two
 seconds and caches them for an hour, so filters see every case. Full-text
-search runs on the Court's server and covers the text of all published
-judgments, hearing reports, requests and orders.
+search runs on the Court's server and covers the text of nearly all published
+judgments, hearing reports, requests and orders. **Not searched:** written
+observations, and some 35 scanned documents (mostly requests and orders). So
+no hit in those is no proof: `get` the document and read it.
 
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
@@ -160,8 +162,8 @@ language. The original is authoritative; the English version is a translation.
   Observations are in the submitter's language; the list shows `--` for
   their language because the site does not record it.
 - **`search "<query>"`**: matches the case details (ref, parties,
-  keywords, subject matter, referring court) and the full text of every
-  case document (server). It prints matching cases, newest first, with the
+  keywords, subject matter, referring court) and the full text of the
+  case documents (server; not scans or written observations). It prints matching cases, newest first, with the
   document types hit and a snippet. Filters: everything `list` takes, plus
   `--type` (hits in that document type only) and `--lang EN|NO|IS|DE`;
   `--meta-only` skips the full text; `--oldest`, `--limit`, `--json`.

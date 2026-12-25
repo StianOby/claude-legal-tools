@@ -689,6 +689,8 @@
     // under a FOOTNOTES heading.
     // `looks`, if given, is filled with lookOf() of every block before FOOTNOTES.
     function htmlToText(html, looks = null) {
+      // clean_controls() in source_text.py
+      html = html.replace(/(?<=\p{L})\x02(?=\p{L})/gu, '-').replace(/[\x00-\x08\x0e-\x1f]/g, '');
       const blocks = [];
       const notes = new Map();
       let parts = [];

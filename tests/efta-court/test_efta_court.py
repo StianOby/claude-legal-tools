@@ -470,5 +470,17 @@ check("citation", ec.name_hit_kind("see, inter alia, Case E-1/04 Restamark [1994
                                    "paragraph 60", "Restamark", "E-1/94"), "citation")
 check("cannot tell", ec.name_hit_kind("the Restamark company imported", "Restamark", "E-1/94"), "unknown")
 
+print("joined cases, observations without a name, orders")
+JOINED = [dict(type="request", lang="EN", date=x, title=t, record_id=r, record=r, file=f, n=i, party="") for i, (x, t, r, f) in enumerate((
+    ("2023-02-22", "1/23 Request", "own", "a.pdf"), ("2022-11-04", "13/22 Request", "joined", "b.pdf")), 1)]
+check("a component gets its own request", ec.choose_doc(JOINED, "request", "EN")["title"], "1/23 Request")
+OBS = [dict(type="observations", lang="", date="", party=p, n=i) for i, p in enumerate(("Written observations", "Written observations", "Norway"), 1)]
+check("two files never share a name", [ec.doc_stem(OBS, d) for d in OBS],
+      ["observations-Written-observations-1", "observations-Written-observations-2", "observations-Norway"])
+check("observers in both forms", ec.observers({"diary": [
+    {"date": "2021-01-01", "description": "European Commission " + chr(0x2013) + " written observations"},
+    {"date": "2021-01-02", "description": "Written observations received from the Gorvernment of Norway"}]}),
+      ["European Commission", "the Government of Norway"])
+
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)

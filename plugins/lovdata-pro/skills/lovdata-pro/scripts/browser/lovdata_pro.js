@@ -728,8 +728,14 @@
     const ST_SUP = new Map(Array.from('0123456789+-−=()', (c, k) => [c, '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾'[k]]));
     const ST_EMPHASIS = { i: [ST_EM, ST_EM_END], em: [ST_EM, ST_EM_END], b: [ST_STRONG, ST_STRONG_END], strong: [ST_STRONG, ST_STRONG_END] };
 
+    // clean_controls() in source_text.py: stray control characters would be
+    // taken for the placeholders; U+0002 between letters is a lost hyphen.
+    function stCleanControls(html) {
+      return html.replace(/(?<=\p{L})\x02(?=\p{L})/gu, '-').replace(/[\x00-\x08\x0e-\x1f]/g, '');
+    }
+
     function stMarkEmphasis(html) {
-      return html.replace(/<[^>]*>/g, (tag) => {
+      return stCleanControls(html).replace(/<[^>]*>/g, (tag) => {
         const e = /^<(\/?)(i|em|b|strong)(?:\s[^>]*)?>$/i.exec(tag);
         return e ? ST_EMPHASIS[e[2].toLowerCase()][e[1] ? 1 : 0] : tag;
       });
@@ -836,7 +842,8 @@
     }
 
     function stFold(text) {
-      return text.replace(/\*/g, '').split(String.fromCharCode(0xad)).join('');
+      return text.replace(/\*/g, '').split(String.fromCharCode(0xad)).join('').normalize('NFC')
+        .replace(new RegExp('[' + String.fromCharCode(0x2010, 0x2011) + ']', 'g'), '-');
     }
     // --- end source text ---
 

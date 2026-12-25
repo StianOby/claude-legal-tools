@@ -597,5 +597,16 @@ check("UA carries the version", rg.UA, f"regjeringen-skill/{manifest['version']}
       "(+https://github.com/StianOby/claude-legal-tools)")
 check("UA is not a browser or urllib UA", bool(re.match(r"(Mozilla|Python-urllib)/", rg.UA)), False)
 
+def _fn(n, body):
+    return (f'<div id="fn{n}"><div data-footnote-text><span class="footnote_wrap"><a href="#fn{n}_doc" class="footnoteitem" '
+            f'aria-label="Fotnote {n}">{n}</a></span>{body}</div></div>')
+
+
+_region = ('<div class="footnotecontainer" data-longdoc-section>' + _fn(1, " EUT C 229.") + _fn(2, " EUT C 391.")
+           + _fn(3, "<p>Difi 2017.</p><p>Se også rapporten.</p>") + "</div>")
+check("notes without a <p> keep their own numbers", rg.footnotes_for(_region, "a[fn 1] b[fn 2]").split("\n\n")[1:], ["[fn 1] EUT C 229.", "[fn 2] EUT C 391."])
+check("a note's second paragraph is kept", rg.footnotes_for(_region, "c[fn 3]").split("\n\n")[1:], ["[fn 3] Difi 2017.", "Se også rapporten."])
+check("session 1999-00", rg.encode_session("(1999-00)"), "19992000")
+
 print(f"{total - errors}/{total} passed")
 sys.exit(1 if errors else 0)

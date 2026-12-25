@@ -341,5 +341,8 @@ except SystemExit as e:
     check("--at without pgid", "--at needs a link" in str(e), True)
 check("--at with pgid", h.offset_of({"pgid": "a_2"}, ["a_1", "a_2"], 425, None), (2 - 425, True))
 
+check("sessions over two years are asked for whole", [h.years_wide(*x) for x in ((1905, 1905), (1911, 1911), (1990, 1990), (1959, 1959), (None, 1850))],
+      [(1904, 1906), (1911, 1911), (1989, 1991), (1959, 1960), (1814, 1850)])
+
 print(f"{total - errors}/{total} passed")
 sys.exit(1 if errors else 0)

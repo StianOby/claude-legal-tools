@@ -352,7 +352,7 @@ python3 {SKILL_DIR}/scripts/case_law_search.py '"abuse of rights" tax' --type ju
   `eurlex_fetch` before relying on it, and quote from that, never from the
   snippet. If a hit has no CELEX, look the case number up with
   `eurlex_case_law`, and say so if the text cannot be fetched.
-- **Type codes:** `ARRET` judgment, `AVIS` Opinion of the Court (listed with
+- **Type codes:** `ARRET` judgment, `ARRET_EXT` judgment published in extracts, `AVIS` Opinion of the Court (listed with
   `--type judgment`), `CONCL` AG opinion, `PPO_AG` AG view, `ORD` order; `_NP` marks
   a decision not published in the Reports. **`_DR` is only a summary notice of
   such a decision.** The search has then matched the notice, not the text. The

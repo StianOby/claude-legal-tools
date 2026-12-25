@@ -237,7 +237,8 @@ def day(r: dict) -> str:
 
 
 def year(r: dict) -> int:
-    return int(day(r)[:4]) if r.get("date") else 0
+    d = day(r)[:4]
+    return int(d) if d.isdigit() else 0
 
 
 def number(r: dict) -> str:
@@ -269,6 +270,7 @@ def annexed(r: dict) -> bool:
     """By its title an annex to a decision. "Annex VI - Social Security" in a
     letter's title is an annex to the EEA Agreement."""
     title = r.get("title") or ""
+    title = re.sub(r"(?i)\b(?:of|to|impl\.|closure\s*-)\s+Annex(?:es)?\s+[IVXL]+\b|\bAnnex(?:es)?\s+[IVXL]+(?=\s+(?:to|of) the (?:EEA )?Agreement)", "", title)
     if not _ANY_COL.search(title):
         title = re.sub(r"\bAnnex(es)?\s+[IVXL]+\b", "", title)
     return bool(_ANNEXED.search(title))
@@ -284,6 +286,11 @@ def disagrees(r: dict) -> str:
     land = (r.get("country") or {}).get("name")
     if land and len(named) == 1 and land != named[0]:
         out.append(f"the title says {named[0]}, the database {land}")
+    # 45/94/COL of 3 June 1994 has the date it was put online, in 2018
+    if (m := re.search(r"(?<!\d)\d{1,4}/(\d\d)/COL", title)) and r.get("date"):
+        said = int(m.group(1)) + (1900 if int(m.group(1)) > 90 else 2000)
+        if year(r) > said + 1:
+            out.append(f"the decision number is from {said}, the database's date from {year(r)}")
     return "; ".join(out)
 
 
@@ -657,7 +664,7 @@ def act_params(words: list[str]) -> tuple[str, dict]:
     s = " ".join(words).strip()
     if m := re.fullmatch(r"(?i)(?:CELEX:?\s*)?(3\d{4}[A-Z]{1,2}\d{4}.*)", s):
         return f"CELEX {m.group(1).upper()}", {"celex_num": m.group(1).upper()}
-    if m := re.search(r"(?<!\d)(\d{2,4})/(\d{1,4})(?!\d)", s):
+    if m := re.search(r"(?<!\d)(\d{1,4})/(\d{1,4})(?!\d)", s):
         return f"EU reference {m.group(0)}", {"eu_ref": m.group(0)}
     return (f'"{s}" in the title', {"q": s}) if s else ("all acts", {})
 
@@ -672,7 +679,9 @@ def cmd_acts(a: argparse.Namespace) -> None:
             what += f", EEA compliance date in {v}" if key == "year" else f", {key.removeprefix('impl_status_')} {v}"
     if not params:
         raise SystemExit("Give an act (32016R0679, 2016/679), words of its title, or a status such as --norway NON.")
-    found, total = listing(ACTS, params)
+    # 25 acts a page: read as many as are asked for
+    found, total = listing(ACTS, params, most=max(MAX_PAGES, min(a.limit // 25 + 1, 80)))
+    read = len(found)
     if ref := params.get("eu_ref"):
         if not found and (m := re.fullmatch(r"19(\d\d/\d+)", ref)):  # the site writes 96/71, not 1996/71
             ref = m.group(1)
@@ -697,8 +706,9 @@ def cmd_acts(a: argparse.Namespace) -> None:
                         if x and not x.endswith(":"):  # a label with nothing after it
                             print(f"      {x}")
         print()
-    if total > a.limit:
-        print(f"{total - a.limit} more: raise --limit, or narrow.\n")
+    if total > min(a.limit, len(found)):
+        print(f"THE FIRST {min(a.limit, len(found))} OF {total} ARE SHOWN" + (f" (only {read} were read)" if read < total else "")
+              + f": raise --limit to {total}, or narrow (--year, a word of the title).\n")
     if found:
         note("the status is what the State has NOTIFIED to ESA. FUL does not mean that the implementation is right: ESA or the EFTA "
              "Court can have found a breach all the same. NON does not prove a breach either: compare the compliance date.")
@@ -859,6 +869,8 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
             print(f"TITLE AND DATABASE DISAGREE: {x}. Go by the document itself, and tell the user.")
         if annexed(r):
             print("By its title an annex or an accompanying text, not the decision itself.")
+    if pt.is_ocr(pdf, text):
+        print(pt.OCR_TEXT)
     if pt.is_scan(text):
         print("SCAN WITHOUT TEXT: this PDF has no usable text layer. Read its pages as images (pdftoppm -r 110 -png), or give the "
               "user the link.")
