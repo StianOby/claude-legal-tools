@@ -218,6 +218,24 @@ check("challenge by body", el.is_challenge(403, {}, b"<title>Just a moment...</t
 check("plain 403 is not a challenge", el.is_challenge(403, {}, b"Forbidden"), False)
 
 print()
+print("poppler's broken footnote marks, long entries, scans, phrases over a page")
+# As poppler 24.02 -raw gives annex 18: the raised mark is broken over the line
+Q1, Q2 = chr(0x201C), chr(0x201D)
+RAW = ("10.12.2026 - EEA AGREEMENT - ANNEX XVIII - p. 13\n32g.{117\n} 32003 L 0072: Council Directive 2003/72/EC (OJ L 207, p. 25).\n"
+       "32h.{118\n} 32003 L 0088: Directive 2003/88/EC\nof 4 November 2003 (OJ L 299, p. 9).\n" + "adaptation line\n" * 90 +
+       "the last " + Q1 + "words\n{118\n} Point inserted by Decision No 45/2004.\n\f10.12.2026 - EEA AGREEMENT - ANNEX XVIII - p. 14\n"
+       "of the" + Q2 + " adaptation\n32i.{119\n} 32005 L 0047: Council Directive 2005/47/EC.\n")
+raw = el.tidy(RAW)
+h = el.find_in_text(raw, "32003L0088")[0]
+check("only the act's own entry, whole, with its footnote",
+      ("32003 L 0072" in h["excerpt"], "32005 L 0047" in h["excerpt"], h["excerpt"].count("adaptation line"), h["excerpt"].endswith("adaptation"),
+       "45/2004" in h["footnotes"]["118"]), (False, False, 90, True, True))
+check("a phrase over a page break, straight quotation marks", len(el.find_in_text(raw, '"words of the" adaptation')), 1)
+check("hits beyond the limit are counted", el.find_in_text(raw, "adaptation line", 10)[-1]["more"], 80)
+IS = "35. gr.\nMisnotkun\ner á um í 30. og\n31. gr.\nLok\nII. KAFLI\nAnnað\n"
+check("a reference broken over the line does not end an article", el.find_article(IS, "IS", "35", "32004L0038")["text"].split("\n")[-1], "Lok")
+check("nor is it a heading", el.find_article(IS, "IS", "31", "32004L0038"), None)
+
 if failures:
     print(f"{failures} failure(s)")
     sys.exit(1)

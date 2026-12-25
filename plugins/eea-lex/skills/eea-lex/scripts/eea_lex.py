@@ -28,6 +28,7 @@ All text files are UTF-8; writes are atomic (temp file + rename).
 from __future__ import annotations
 
 import argparse
+import bisect
 import html
 import http.client
 import json
@@ -208,11 +209,23 @@ def cached_file(p: Path, url: str, max_age: float, *, refresh: bool = False) -> 
 # ---------------------------------------------------------------------------
 # PDF text
 
+def text_path(pdf: Path) -> Path:
+    """Where a PDF's text is kept. The 2 changes when the text does, so that
+    an update is not hidden by a file an older version made."""
+    return pdf.with_suffix(".2.txt")
+
+
+def tidy(text: str) -> str:
+    """poppler -raw breaks the line inside a raised footnote mark:
+    "32h.{118", "} 32003 L 0088". Written whole again, as the page shows it."""
+    return re.sub(r"\{(\d+)\n\}[ ]?", r"{\1} ", text)
+
+
 def extract_pdf_text(pdf: Path) -> str | None:
     """Text of a PDF with pages separated by form feeds, cached in <pdf>.txt
-    until the PDF changes. pdftotext -raw keeps the line order the parsers
+    (see text_path) until the PDF changes. pdftotext -raw keeps the line order the parsers
     below expect; pypdf is the fallback."""
-    txt = pdf.with_suffix(".txt")
+    txt = text_path(pdf)
     if _has_content(txt) and txt.stat().st_mtime >= pdf.stat().st_mtime:
         return _read(txt)
     text = None
@@ -223,8 +236,8 @@ def extract_pdf_text(pdf: Path) -> str | None:
             r = subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), str(tmp)], check=False,
                                stderr=subprocess.DEVNULL)
             if r.returncode == 0 and _has_content(tmp):
-                os.replace(tmp, txt)
-                text = _read(txt)
+                text = tidy(_read(tmp))
+                _write(txt, text)
         finally:
             tmp.unlink(missing_ok=True)
     if text is None:
@@ -304,10 +317,12 @@ def act_to_celex(s: str) -> str | None:
     a, b = m.group(1), m.group(2)
     if letter == "L":
         year, num = a, b
-    elif re.search(r"\bn[or]\.?\s*$", low[:m.start()]):
+    elif re.search(r"\bn[or]\.?\s*$", low[:m.start()]) and len(b) in (2, 4):
         num, year = a, b
+    elif letter == "R" and len(a) == 4 and int(a) < 2015 and re.fullmatch(r"19[5-9]\d|200\d|201[0-4]", b):
+        num, year = a, b   # "Regulation 2006/2004": number first before 2015
     elif len(a) == 4 and 1952 <= int(a) <= datetime.now().year + 1:
-        year, num = a, b
+        year, num = a, b   # also "nr. 2016/679", a common slip
     elif len(b) == 4 or (len(a) > 2 and len(b) == 2):
         num, year = a, b
     else:
@@ -550,6 +565,10 @@ def search(keyword=None, filters=(), **kw) -> dict:
     url = search_url(keyword, list(filters), **kw)
     res = parse_listing(fetch_text(url))
     res["url"] = url
+    if keyword and not res["items"] and '"' not in keyword and re.search(r"\((?:19|20)\d\d\)\s*\d", keyword):
+        # COM(2025) 102 is found only as a phrase
+        again = search(f'"{keyword.strip()}"', filters, **kw)
+        return again | {"quoted": True} if again["items"] else res
     return res
 
 
@@ -558,10 +577,12 @@ def _celex_from_keyword(s: str) -> tuple[str | None, list[dict]]:
     search: the card whose EU title starts with the cited number."""
     res = search(s, [], per_page=24)
     num = re.search(r"\d{1,4}/\d{1,4}", s)
+    letter = next((c for word, c in _ACT_TYPES if word in s.lower()), "")
     hits = []
     for it in res["items"]:
         head = it["title"][:120]
-        if num and re.search(rf"(?<![\d/]){re.escape(num.group(0))}(?![\d/])", head) and it["celex"]:
+        if num and re.search(rf"(?<![\d/]){re.escape(num.group(0))}(?![\d/])", head) and it["celex"] \
+                and (not letter or it["id"][5:6].upper() == letter):  # "Decision 1/2003" is not Regulation 1/2003
             hits.append(it)
     if len(hits) == 1:
         return hits[0]["id"], res["items"]
@@ -907,7 +928,7 @@ def lookup_jcd(n: int, year: int, *, lang: str = "EN", text: bool = False, cella
             pdf, url = get_jcd_pdf(n, year, lang, refresh)
             out["pdf"], out["pdf_url"] = str(pdf), url
             body = extract_pdf_text(pdf)
-            out["text_file"] = str(pdf.with_suffix(".txt")) if body else ""
+            out["text_file"] = str(text_path(pdf)) if body else ""
             if not body:
                 out["notes"].append("Text extraction failed: install poppler-utils (pdftotext) or pypdf.")
         except NotFound:
@@ -954,7 +975,7 @@ def jcd_summary(j: dict) -> str:
         none = f"(none in EFTA's list of {j.get('list_report_date') or '?'})"
         lines += [f"OJ:           {j['oj'] or none}",
                   f"EEA Suppl.:   {j['supplement'] or none}",
-                  f"Amends:       {j.get('annex') or '-'}"]
+                  f"Amends:       {j.get('annex') or '-'} (the one area EFTA's list gives; the title can name more)"]
     if j.get("acts"):
         lines.append("Acts incorporated or concerned:")
         for a in j["acts"]:
@@ -1062,13 +1083,32 @@ def celex_pattern(celex: str) -> re.Pattern:
     return re.compile(rf"(?<!\d){sector}\s?(?:{year}|{year[2:]})\s*{typ}\s*{num}(?!\d)")
 
 
+# Quotation marks, apostrophes and dashes match whichever kind is typed.
+_DOUBLE = '"' + "".join(map(chr, (0x201C, 0x201D, 0x201E, 0xAB, 0xBB)))
+_SINGLE = "'" + "".join(map(chr, (0x2018, 0x2019, 0x201A, 0x2BC)))
+_DASHES = "".join(map(chr, (0x2010, 0x2011, 0x2012, 0x2013, 0x2014)))
+
+
+def without_furniture(text: str, celex: str = "") -> str:
+    """The text with page headers and foot-of-page notes blanked, every
+    character still in its place: a phrase that runs over a page is found."""
+    out, in_notes = [], False
+    for ln in text.split("\n"):
+        s = ln.lstrip("\f")
+        head = bool(_PAGE_HEADER.match(s)) or bool(celex) and _is_furniture(s.strip(), celex)
+        in_notes = not head and (in_notes and not ln.startswith("\f") or bool(re.match(r"^\{\d+\}\s", s)))
+        out.append(re.sub(r"[^\f]", " ", ln) if head or in_notes else ln)
+    return "\n".join(out)
+
+
 def phrase_re(q: str) -> re.Pattern:
     """q in text that keeps the PDF's line breaks: a space matches any
     whitespace, and a word may break at a hyphen and a line end."""
     brk = r"(?:-[ \t]*\n\s*)?"
     parts = []
     for word in q.split():
-        chars = [r"-\s*" if c == "-" else re.escape(c) for c in word]
+        chars = [rf"[-{_DASHES}]\s*" if c == "-" or c in _DASHES else f"[{_DOUBLE}]" if c in _DOUBLE else f"[{_SINGLE}]" if c in _SINGLE
+                 else re.escape(c) for c in word]
         parts.append(brk.join(chars))
     return re.compile(r"\s+".join(parts), re.IGNORECASE)
 
@@ -1076,7 +1116,7 @@ def phrase_re(q: str) -> re.Pattern:
 _ENTRY_START = re.compile(r"^(?:\d+[a-z]*\.(?:\{\d+\})?\s|\[\s*\]|[A-Z]{1,4}\.\s|CHAPTER|PART|ACTS OF WHICH)")
 
 
-def find_in_text(text: str, query: str, max_hits: int = 10) -> list[dict]:
+def find_in_text(text: str, query: str, max_hits: int = 10, celex: str = "") -> list[dict]:
     """Hits for a CELEX number (the whole annex entry, with the footnotes it
     cites, which say which JCD inserted or amended it) or a phrase (a few
     lines around each hit). Pages are counted from the PDF's form feeds."""
@@ -1089,11 +1129,18 @@ def find_in_text(text: str, query: str, max_hits: int = 10) -> list[dict]:
         pos += len(ln) + 1
     hits: list[dict] = []
     seen_lines: set[int] = set()
-    for m in pat.finditer(text):
-        li = max(i for i, o in enumerate(offsets) if o <= m.start())
+    found = {m.start() for m in pat.finditer(text)}
+    if not is_celex:
+        found |= {m.start() for m in pat.finditer(without_furniture(text, celex))}
+    for at in sorted(found):
+        li = bisect.bisect_right(offsets, at) - 1
         if li in seen_lines:
             continue
-        page = text.count("\f", 0, m.start()) + 1
+        if len(hits) >= max_hits:
+            hits[-1]["more"] = hits[-1].get("more", 0) + 1
+            seen_lines.add(li)
+            continue
+        page = text.count("\f", 0, at) + 1
         if is_celex:
             start = li
             while start > 0 and not _ENTRY_START.match(lines[start].lstrip("\f")) and li - start < 6 \
@@ -1102,7 +1149,7 @@ def find_in_text(text: str, query: str, max_hits: int = 10) -> list[dict]:
             # Footnotes sit at the foot of each page, up to the next page
             # header; they are left out here and quoted separately below.
             excerpt, in_notes = [], False
-            for j in range(start, min(len(lines), li + 60)):
+            for j in range(start, len(lines)):
                 ln = lines[j].lstrip("\f")
                 if _PAGE_HEADER.match(ln):
                     in_notes = False
@@ -1114,6 +1161,8 @@ def find_in_text(text: str, query: str, max_hits: int = 10) -> list[dict]:
                 # The entry runs to the next numbered point; its "as amended
                 # by:" indents and adaptations belong to it.
                 if j > li and _ENTRY_START.match(ln):
+                    if re.match(r"\d+\.\s(?!\d{3,5}\s?[A-Z]\s?\d)", ln):  # a new point, or a numbered text inside an adaptation
+                        excerpt.append(f"[the entry ends here, unless this next line belongs to it: \"{ln[:80]}\" (line {j + 1} of the text file)]")
                     break
                 excerpt.append(ln)
             seen_lines.update(range(start, li + 1))
@@ -1126,8 +1175,6 @@ def find_in_text(text: str, query: str, max_hits: int = 10) -> list[dict]:
                 marks.append(x)
         hits.append({"page": page, "excerpt": "\n".join(excerpt).strip(),
                      "footnotes": {x: footnote(lines, x) for x in marks}})
-        if len(hits) >= max_hits:
-            break
     return hits
 
 
@@ -1153,7 +1200,7 @@ def get_agreement(part: str, number: str | None, find: str | None, max_hits: int
         pdf = cached_file(cache_dir() / "agreement" / f"{key}.pdf", info["url"], DAY, refresh=refresh)
         text = extract_pdf_text(pdf)
         r = {"part": key, "title": info["title"], "url": info["url"], "pdf": str(pdf),
-             "text_file": str(pdf.with_suffix(".txt")) if text else "",
+             "text_file": str(text_path(pdf)) if text else "",
              "version_date": version_date(text or "")}
         if find and text:
             r["query"] = find
@@ -1169,7 +1216,9 @@ def agreement_summary(results: list[dict]) -> str:
                   f"  URL:  {r['url']}", f"  TEXT: {r['text_file'] or '(extraction failed: install pdftotext or pypdf)'}"]
         if "hits" in r:
             if not r["hits"]:
-                lines.append(f"  No match for {r['query']!r}.")
+                lines.append(f"  No match for {r['query']!r}. Before you say that it is not there, try two or three words of it.")
+            elif r["hits"][-1].get("more"):
+                lines.append(f"  The first {len(r['hits'])} of {len(r['hits']) + r['hits'][-1]['more']} places (--max N shows more):")
             for h in r["hits"]:
                 lines.append(f"  --- p. {h['page']}")
                 lines += [f"  {x}" for x in h["excerpt"].splitlines()]
@@ -1198,7 +1247,10 @@ _SPLIT_HEADER = re.compile(r"(?:\d{1,2}\.\d{1,2}\.\d{4}\s+)?Nr\.\s*\d+/\d+(?:\s+
                            r"|(?:EØS-tillegget|EES-viðbætir)\b.*")
 _ARTICLE_HEAD = {"NO": lambda n: rf"^Artikkel {n}$", "IS": lambda n: rf"^{n}\. gr\.$"}
 _ANY_ARTICLE = {"NO": re.compile(r"^Artikkel \d+[a-z]?$"), "IS": re.compile(r"^\d+[a-z]?\. gr\.$")}
-_PART_HEAD = re.compile(r"^(?:KAPITTEL|AVSNITT|KAFLI|ÞÁTTUR|VEDLEGG|VIÐAUKI)\b")
+_PART_HEAD = re.compile(r"^(?:(?:[IVXL]+\.\s*)?(?:KAFLI|ÞÁTTUR|BÁLKUR)|KAPITTEL|AVSNITT|AVDELING|VEDLEGG|VIÐAUKI)\b"
+                        r"|^(?:Kapittel|Avsnitt|Avdeling|Del)\s+(?:\d+|[IVXL]+)$|^\d+\.\s(?:þáttur|kafli|bálkur)\b", )
+# "… í 30. og" / "31. gr.": a reference broken over the line, not a heading
+_RUNS_ON = re.compile(r"(?:[,(]|\b(?:og|eða|í|til|eller|i|jf\.|sbr\.|við|samkvæmt))$")
 
 
 def translation_link(fs: dict, lang: str) -> dict | None:
@@ -1244,15 +1296,15 @@ def find_article(text: str, lang: str, n: str, celex: str) -> dict | None:
     lines = text.split("\n")
     head = re.compile(_ARTICLE_HEAD[lang](re.escape(n)))
     for i, ln in enumerate(lines):
-        if head.match(ln.lstrip("\f").strip()):
+        if head.match(ln.lstrip("\f").strip()) and not (i and _RUNS_ON.search(lines[i - 1].strip())):
             out, pages = [], []
             page_no = text.count("\f", 0, sum(len(x) + 1 for x in lines[:i])) + 1
-            for j in range(i, min(len(lines), i + 400)):
+            for j in range(i, len(lines)):
                 cur = lines[j]
                 if "\f" in cur:
                     page_no += cur.count("\f")
                 s = cur.lstrip("\f").strip()
-                if j > i and (_ANY_ARTICLE[lang].match(s) or _PART_HEAD.match(s)):
+                if j > i and (_ANY_ARTICLE[lang].match(s) and not _RUNS_ON.search(out[-1] if out else "") or _PART_HEAD.match(s)):
                     break
                 if not s or _is_furniture(s, celex):
                     continue
@@ -1275,12 +1327,21 @@ def get_translation(act: str, lang: str, article: str | None, find: str | None, 
     text = extract_pdf_text(pdf)
     out: dict[str, Any] = {"celex": celex, "lang": lang, "label": link["label"], "url": link["url"],
                            "factsheet": fs["url"], "pdf": str(pdf),
-                           "text_file": str(pdf.with_suffix(".txt")) if text else ""}
+                           "text_file": str(text_path(pdf)) if text else ""}
     if not text:
         out["note"] = "Text extraction failed: install poppler-utils (pdftotext) or pypdf."
         return out
     out.update(describe_translation(text, celex))
     pages = text.split("\f")
+    bare = [i for i, x in enumerate(pages, 1)
+            if len("".join(s for ln in x.splitlines() if (s := ln.strip()) and not _is_furniture(s, celex))) < 60]
+    if pages and not pages[-1].strip():
+        bare = [i for i in bare if i < len(pages)]
+    if bare:
+        out["note"] = (f"{len(bare)} of {len(pages) - (not pages[-1].strip())} pages have no text in the PDF (a scan), so NOTHING IS "
+                       "SHOWN BY A MISSING HIT. Read the pages as images (pdftoppm -r 110 -png), or give the user the link. "
+                       f"PDF page {', '.join(map(str, bare[:20]))}{' ...' if len(bare) > 20 else ''}")
+        out["bare_pages"] = len(bare)
     if article:
         art = find_article(text, lang, article.strip(), celex)
         if art:
@@ -1288,7 +1349,7 @@ def get_translation(act: str, lang: str, article: str | None, find: str | None, 
                                                    if k - 1 < len(pages)) if p]
         out["article_hit"] = art
     if find:
-        hits = find_in_text(text, find, max_hits)
+        hits = find_in_text(text, find, max_hits, celex)
         for h in hits:
             h["supplement_page"] = supplement_page(pages[h["page"] - 1]) if h["page"] - 1 < len(pages) else ""
         out["hits"] = hits
@@ -1309,7 +1370,8 @@ def translation_summary(t: dict) -> str:
     if "article_hit" in t:
         a = t["article_hit"]
         if not a:
-            lines.append("Article not found as a heading in the text; use --find or read the text file.")
+            lines.append("Article not found as a heading in the text; use --find or read the text file."
+                         + (" It can stand on a page without text." if t.get("bare_pages") else ""))
         else:
             where = ", ".join(a.get("supplement_pages") or []) or f"PDF p. {', '.join(map(str, a['pdf_pages']))}"
             lines += [f"--- Article {a['article']} ({where})", a["text"]]
@@ -1317,7 +1379,10 @@ def translation_summary(t: dict) -> str:
         lines.append(f"--- PDF p. {h['page']}" + (f" = Supplement {h['supplement_page']}" if h.get("supplement_page") else ""))
         lines += h["excerpt"].splitlines()
     if "hits" in t and not t["hits"]:
-        lines.append("No match.")
+        lines.append("No match in the pages that have text: this says nothing about the others." if t.get("bare_pages") else
+                     "No match. Before you say that it is not there, try two or three words of it.")
+    elif t.get("hits") and t["hits"][-1].get("more"):
+        lines.append(f"The first {len(t['hits'])} of {len(t['hits']) + t['hits'][-1]['more']} places (--max N shows more).")
     return "\n".join(lines) + "\n"
 
 
@@ -1447,8 +1512,8 @@ def resolve_act(act: str) -> str:
     if found:
         return found
     if not items:
-        raise SystemExit(f"EEA-Lex has nothing for {act!r}. The act may have no EEA relevance, "
-                         "or not be registered yet.")
+        raise SystemExit(f"EEA-Lex's search found nothing for {act!r}. That does not show that the act has no EEA "
+                         "relevance: run the command again with its CELEX number (eurlex skill).")
     print(f"No single factsheet for {act!r}. EEA-Lex keyword hits:")
     for it in items[:12]:
         print(f"  {it['id']:12} {it['document'] + '  ' if it['document'] else ''}{it['title'][:150]}")
@@ -1481,6 +1546,8 @@ def cmd_search(args) -> None:
     if args.json:
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return
+    if res.get("quoted"):
+        print("[note] nothing as typed; searched for as a phrase, in quotation marks")
     print(f"{res['total']} items / {res['pages']} pages (page {args.page + 1})  {res['url']}")
     for it in res["items"]:
         doc = f"{it['document']}  " if it["document"] else ""
