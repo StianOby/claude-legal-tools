@@ -46,6 +46,7 @@ ACTS = "/internal-market/implementing-eea-law-national-law/implementation-status
 PAGE_TTL = 6 * 3600
 GAP = 0.3            # seconds between requests
 MAX_PAGES = 12       # pages of one listing (50 documents each) read for one question
+AID_PAGES = 40       # the state aid register is small (806 in December 2026): read all of it
 MAX_READ = 100       # press releases opened for one `news --word`
 WORDS_PER_NUMBER = 250  # more than this between two numbers: not paragraphs (docs/esa.md)
 LATE = 0.4  # a short run that begins after this share of the words: a list, not paragraphs (docs/esa.md)
@@ -188,12 +189,12 @@ def node(path: str, params: dict | None = None) -> dict:
     return out
 
 
-def listing(path: str, params: dict, since: int | None = None) -> tuple[list[dict], int]:
+def listing(path: str, params: dict, since: int | None = None, most: int = 0) -> tuple[list[dict], int]:
     """(the records, how many the site has). Newest first; the undated come
     last. With since, reading stops at the first older record."""
     out: list[dict] = []
     total = 0
-    for p in range(1, MAX_PAGES + 1):
+    for p in range(1, (most or MAX_PAGES) + 1):
         try:
             data = node(path, params | ({"page": p} if p > 1 else {}))["listing"]["data"]
             total, got = data["nodesCount"], data["nodes"]
@@ -522,10 +523,15 @@ def show_related(o: dict) -> None:
         print(doc_lines(r, rel))
     for x in att:
         print(f"  {inline(x.get('description'))}\n    {absolute(x['url'])}")
-    if not rel and not att:
+    files = [x for x in o.get("relatedLinks") or [] if re.match(r"(?i)(https?://(www\.)?eftasurv\.int)?/cms/sites/", x.get("url") or "")]
+    if files and not rel and not att:
+        print("\nDocuments (open with `get <link>`):")
+        for x in files:
+            print(f"  {inline(x.get('title')) or 'file'}\n    {absolute(x['url'])}")
+    if not rel and not att and not files:
         print("\nNo document on this page. Look for it with `find` or `decision`; otherwise tell the user that ESA has not put it "
               "online here" + (", and give the link to the Official Journal above: only the user can open it." if oj_lines(o) else "."))
-    more = [f"  {inline(x.get('title')) or 'link'} | {x['url']}" for x in o.get("relatedLinks") or [] if x.get("url")]
+    more = [f"  {inline(x.get('title')) or 'link'} | {x['url']}" for x in o.get("relatedLinks") or [] if x.get("url") and (rel or att or x not in files)]
     more += [f"  {day(x)} {inline(x.get('title'))} | {SITE}{x['alias']}" for x in o.get("relatedContent") or [] if x.get("alias")]
     if more:
         print("\nPress releases and links:\n" + "\n".join(more))
@@ -561,15 +567,17 @@ def cmd_stateaid(a: argparse.Namespace) -> None:
         total = len(found)
     else:
         params = {k: v for k, v in (("q", phrase), ("country", a.country), ("year", a.year)) if v}
-        found, total = listing(AID, params, a.since)
+        found, total = listing(AID, params, a.since, AID_PAGES)
+    read = len(found)
+    cut = read < total and not (a.since and found and found[-1].get("date") and year(found[-1]) < a.since)
     if a.since:
         found = [r for r in found if year(r) >= a.since]
     if a.decision:
         found = [r for r in found if norm(a.decision) in norm(r.get("decisionType") or "")]
-    if len(found) == 1:
+    if len(found) == 1 and not cut:
         return show_register(found[0])
     print(f"State aid register: {len(found)} decision{'s' * (len(found) != 1)}"
-          + (f" (of {total}; not all read)" if len(found) < total and not (a.since or a.decision) else "") + "\n")
+          + (f" (READ SO FAR: {read} of {total} in the register; the oldest are missing)" if cut else "") + "\n")
     for r in found[:a.limit]:
         court = inline(r.get("decisionEftaProcedure"))
         print(f"  {number(r):<14} {day(r)} | {inline(r.get('decisionType')) or 'type not given'} | {inline(r.get('title'))}"
@@ -660,7 +668,7 @@ def cmd_acts(a: argparse.Namespace) -> None:
     for key, v in (("impl_status_nor", a.norway), ("impl_status_icel", a.iceland), ("impl_status_liech", a.liechtenstein), ("year", a.year)):
         if v:
             params[key] = v
-            what += f", {key.removeprefix('impl_status_')} {v}"
+            what += f", EEA compliance date in {v}" if key == "year" else f", {key.removeprefix('impl_status_')} {v}"
     if not params:
         raise SystemExit("Give an act (32016R0679, 2016/679), words of its title, or a status such as --norway NON.")
     found, total = listing(ACTS, params)
@@ -776,13 +784,48 @@ def fetch(url: str) -> tuple[Path, str]:
     return pdf, text_of(pdf, txt)
 
 
-_DECISION_HEAD = re.compile(r"EFTA\s+SURVEILLANCE\s+AUTHORITY\s+DECISION\s+of\s+(\d{1,2}\s+[A-Z][a-z]+\s+\d{4})")
+_DECISION_HEAD = re.compile(r"EFTA\s+SURVEILLANCE\s+AUTHORITY\s+(?:DELEGATED\s+)?DECISION\s+(?:\*\s*)?of\s+(\d{1,2}\s+[A-Z][a-z]+\s+\d{4})")
 
 
 def first_page_date(text: str) -> str:
     """The date in the head of a College Decision, or ""."""
     m = _DECISION_HEAD.search(text[:1500])
     return " ".join(m.group(1).split()) if m else ""
+
+
+# "Decision No: 083/20/COL" on a line of its own in the head: the document is a
+# College Decision (or a formal step or annex adopted by one), also when it is
+# written as a letter ("Brussels, 4 June 2020 ... Subject: ..."). A cover letter
+# can name the decision there too: only its title tells.
+_HEAD_NO = re.compile(r"(?mi)^[ \t]*Dec(?:ision|\.)?[ \t]*No[:.]?[ \t]*(\d{1,4}/\d{2,4})/C.L\b[ \t]*$")
+_HEAD_DOC = re.compile(r"(?mi)^[ \t]*(?:Document|Event)[ \t]+No[:.]?[ \t]*(\d{5,8})[ \t]*$")
+_HEAD_DATE = re.compile(r"(?m)\bBrussels,[ \t]+(\d{1,2}[ \t]+[A-Z][a-z]+[ \t]+\d{4})\b")
+
+
+def first_page(text: str, title: str = "") -> tuple[str, str, str]:
+    """(decision number, date, document number) in the head of a College
+    Decision, or empty strings."""
+    head = text.split("\f")[0][:1500]
+    if not (m := _HEAD_NO.search(head)):
+        return "", first_page_date(text), ""
+    date, no = first_page_date(text) or (d.group(1) if (d := _HEAD_DATE.search(head)) else ""), _HEAD_DOC.search(head)
+    if re.search(r"(?i)cover letter", title):
+        return "", "", ""
+    return m.group(1), " ".join(date.split()), no.group(1) if no else ""
+
+
+def record_differs(r: dict, date: str, doc_no: str) -> str:
+    """Where the head of a decision gives another date or document number than
+    the database, which often has those of the published version."""
+    out = []
+    try:
+        if date and r.get("date") and datetime.strptime(date, "%d %B %Y").strftime("%Y-%m-%d") != day(r):
+            out.append(date)
+    except ValueError:  # a misread month
+        pass
+    if doc_no and number(r) and doc_no != number(r):
+        out.append(f"Document No {doc_no}")
+    return ", ".join(out)
 
 
 def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
@@ -801,13 +844,16 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
         r = resolve(ref)
         pdf, text = fetch(url_of(r))
         print(inline(r["title"]))
-        dated = "" if r.get("date") else first_page_date(text)
+        dec_no, head_date, head_doc = first_page(text, r.get("title") or "")
+        dated = "" if r.get("date") else head_date
         if not r.get("from_url"):
             print(" | ".join(x for x in (" ".join(r["type"].split()), "" if dated else day(r), f"case {inline(r['caseNumber'])}" if r.get("caseNumber") else "",
                                          f"Document No {number(r)}" if number(r) else "") if x))
         print(f"URL: {absolute(url_of(r))}\n"
               + (f"Decision of {dated}, from its first page. " if dated else "")
-              + AUTHOR_LINE[ESA if dated and author(r) == UNKNOWN else "letter" if author(r) == ESA and _LETTER.search(" ".join(r["type"].split())) else author(r)])
+              + AUTHOR_LINE[ESA if dec_no and author(r) in (ESA, UNKNOWN) or dated and author(r) == UNKNOWN else "letter" if author(r) == ESA and _LETTER.search(" ".join(r["type"].split())) else author(r)])
+        if dec_no and (x := record_differs(r, head_date, head_doc)):
+            print(f"THE FIRST PAGE SAYS: {x}. Cite that; the database's own date and number can be those of the published version.")
         if x := disagrees(r):
             print(f"TITLE AND DATABASE DISAGREE: {x}. Go by the document itself, and tell the user.")
         if annexed(r):
@@ -954,6 +1000,8 @@ def cmd_para(a: argparse.Namespace) -> None:
 def cmd_page(a: argparse.Namespace) -> None:
     ref, spec = split_target(a)
     wanted = pt.ranges(spec)
+    if any(lo < 1 for lo, _ in wanted):
+        raise SystemExit("PDF pages are counted from 1.")
     _, text = open_doc(a, ref)
     pages, printed = text.split("\f"), pt.printed_pages(text)
     for lo, hi in wanted:
@@ -1067,7 +1115,7 @@ def build_parser() -> argparse.ArgumentParser:
     for land in ("norway", "iceland", "liechtenstein"):
         p.add_argument(f"--{land}", choices=list(STATUS), type=str.upper)
     p.add_argument("--country", type=country, metavar="NO|IS|LI", help="show only this State")
-    p.add_argument("--year", type=int, help="year of the act")
+    p.add_argument("--year", type=int, help="year of the EEA compliance date, not of the act")
     p.add_argument("--measures", action="store_true", help="show the national measures also in a long list")
     p = add("get", cmd_get, "download a document and its text", doc)
     p.add_argument("doc", nargs="?")

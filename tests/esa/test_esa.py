@@ -71,6 +71,7 @@ REGISTER = [
      "decisionEftaProcedure": "<p>E-1/96</p>"},
     {"title": "Aid to coasts", "alias": "/r/coasts", "number": "072/18/COL", "date": 1530000000},
     {"title": "Aid to ships", "alias": "/r/ships", "number": "215/06/COL", "date": 1150000000},
+    {"title": "Aid to barns", "alias": "/r/barns", "number": "106/95/COL", "date": 800000000, "decisionType": "Negative"},
 ]
 NEWS = [{"title": "ESA tells Norway about widgets", "alias": "/newsroom/updates/widgets", "summary": "A reasoned opinion.", "date": 1760000000},
         {"title": "ESA tells Iceland about widgets", "alias": "/newsroom/updates/old", "summary": "A reasoned opinion.", "date": 1600000000}]
@@ -172,7 +173,11 @@ check("--word", (": 0 documents" in run("find", "widget", "--word")[0], ": 0 doc
 check("formal steps point to the news", "`news reasoned opinion --since 2025`" in run("find", "--type", "reasoned-opinion", "--since", "2025")[0], True)
 most, esa.MAX_PAGES = esa.MAX_PAGES, 1
 check("a cut search says so", "READ SO FAR" in run("find", "aland", "--refresh")[0], True)
+check("the state aid register is read to the end all the same", "2 decisions" in run("stateaid", "--decision", "negative", "--refresh")[0], True)
 esa.MAX_PAGES = most
+most, esa.AID_PAGES = esa.AID_PAGES, 1
+check("or says that it is not", "READ SO FAR" in run("stateaid", "--decision", "negative", "--limit", "5", "--refresh")[0], True)
+esa.AID_PAGES = most
 check("no hit is not proof", "does not mean" in run("find", "zzz")[0], True)
 check("nothing asked", "Give a word" in run("find")[1], True)
 
@@ -243,6 +248,15 @@ check("nothing asked", "Give a word" in run("news")[1], True)
 print("date on the first page")
 check("a College Decision", esa.first_page_date("Dec No: 1/14/COL\n\nEFTA SURVEILLANCE AUTHORITY DECISION\n\nof 8 May 2014\n\nconcerning"), "8 May 2014")
 check("not a decision", esa.first_page_date("Letter referring to a decision of 8 May 2014"), "")
+
+letter = "    Brussels, 4 June 2020\n    Case No: 85200\n    Document No: 1135571\n    Decision No 050/20/CCL\n\nMinistry\n\nSubject: Aid\n"
+check("a decision written as a letter", esa.first_page(letter), ("050/20", "4 June 2020", "1135571"))
+check("a cover letter", esa.first_page("Brussels, 4 June 2020\nDocument No: 1135571\nSubject: Reasoned opinion\nDecision No 050/20/COL is attached.\n")[0], "")
+check("also with the number in its head", esa.first_page(letter, "Reasoned Opinion Cover Letter - College Decision 050/20/COL")[0], "")
+check("the record has another date and number", esa.record_differs({"date": 1597708800, "number": "1148286"}, "4 June 2020", "1135571"),
+      "4 June 2020, Document No 1135571")
+check("the same", esa.record_differs({"date": 1591228800, "number": "1135571"}, "4 June 2020", "1135571"), "")
+check("page 0", "counted from 1" in run("page", "1000001", "0")[1], True)
 
 print("acts")
 check("95/46 is not 95/467", "0 acts" in run("acts", "95/46")[0], True)
