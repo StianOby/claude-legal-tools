@@ -85,6 +85,7 @@ out = io.StringIO()
 with redirect_stdout(out):
     ns.main(["x"])
 check("text", "license: ccbyncnd" in out.getvalue(), True)
+check("says that only books were searched", "Books only." in out.getvalue(), True)
 out = io.StringIO()
 with redirect_stdout(out):
     ns.main(["x", "--json"])

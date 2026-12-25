@@ -54,7 +54,7 @@ import urllib.request
 
 API = "https://api.nb.no/catalog/v1/items"
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.2.4"
+VERSION = "3.2.5"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 _MEDIATYPE = {
@@ -234,6 +234,8 @@ def main(argv=None) -> int:
 
     print(f"{total} hit(s) in the catalogue" + (f" of type {args.type}" if args.type else "") + f"; showing {len(hits)}"
           + (f" for year {args.year}" if args.year else "") + ".")
+    if _MEDIATYPE[args.type] == "bøker":
+        print("Books only. Journals: --type tidsskrift. Newspapers: --type avis. Everything: --type all.")
     if fulltext and hits:
         print("Searched the text inside the items"
               + ("" if args.fulltext else ", as no record has all these words")

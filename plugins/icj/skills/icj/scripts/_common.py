@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Optional
 
 USER_AGENT = (
-    "icj-skill/1.2.7 (+https://github.com/StianOby/claude-legal-tools) "
+    "icj-skill/1.2.8 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib; reads public ICJ pages for legal research"
 )
 BASE = "https://www.icj-cij.org"

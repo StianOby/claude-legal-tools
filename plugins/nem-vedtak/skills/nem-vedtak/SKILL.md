@@ -1,7 +1,7 @@
 ---
 name: nem-vedtak
 description: |
-  NEM-vedtak: use when the user needs decisions from NEM — Den nasjonale forskningsetiske komité for medisin og helsefag, the appeal body for REK decisions under helseforskningsloven — from forskningsetikk.no. Triggers: NEM-vedtak, NEM-sak, a NEM saksnr (NEM 2021/169, 2022-32), "klage på REK-vedtak", "hva har NEM sagt om dispensasjon fra taushetsplikten / samtykke / sårbare grupper / utsatt offentlighet", "NEM practice on hfl. § 35", "NEM decisions where the appellant won", or a forskningsetikk.no/…/sok-i-nems-vedtak/ link. Covers all ~234 appeal decisions since 2009: full text, outcome, REK, institution, keywords, research-ethics principles, statutes. One known decision is fetched live; searches use a local copy on the user's computer (asks first) with phrase/regex search and filters the site lacks. Do NOT use for: REK's own decisions; the other national research ethics committees (NENT, NESH, Granskingsutvalget); Norwegian statutes (lovdata-api); court decisions (lovdata-pro).
+  NEM-vedtak: use when the user needs decisions from NEM — Den nasjonale forskningsetiske komité for medisin og helsefag, the appeal body for REK decisions under helseforskningsloven — from forskningsetikk.no. Triggers: NEM-vedtak, NEM-sak, a NEM saksnr (NEM 2021/169, 2022-32), "klage på REK-vedtak", "hva har NEM sagt om dispensasjon fra taushetsplikten / samtykke / sårbare grupper / utsatt offentlighet", "NEM practice on hfl. § 35", "NEM decisions where the appellant won", or a forskningsetikk.no/…/sok-i-nems-vedtak/ link. Covers all ~237 appeal decisions since 2009: full text, outcome, REK, institution, keywords, research-ethics principles, statutes. One known decision is fetched live; searches use a local copy on the user's computer (asks first) with phrase/regex search and filters the site lacks. Do NOT use for: REK's own decisions; the other national research ethics committees (NENT, NESH, Granskingsutvalget); Norwegian statutes (lovdata-api); court decisions (lovdata-pro).
 ---
 
 # NEM-vedtak — NEM's appeal decisions
@@ -56,7 +56,7 @@ this once per conversation, before the first search:
    that folder, and run `sync`); if there are several, say where the others
    are.
 2. **Otherwise ask** before searching. For example: "Shall I keep a local copy
-   of all NEM decisions (about 3 MB, roughly 15 seconds) in a folder on your
+   of all NEM decisions (about 3 MB; a few minutes the first time) in a folder on your
    computer? It stays between sessions, allows exact-phrase searches, and
    shows each decision's outcome, keywords and principles. It needs a
    connected folder (e.g. Claude-legal-work). If you already have a copy
@@ -105,6 +105,10 @@ headings — usually **Sammendrag**, **Vedtak fra NEM**, **Saksgang**,
 and never present the web text as the decision. If the note says that the PDF
 could not be read or compared, fetch it with `pdf` and look at it, or tell
 the user that the quotation is from the web version.
+
+**`pdf_check`** says that the page was compared with the PDF and is not a
+shortened version: quote the page. With neither `pdf_check` nor `note`,
+nothing was compared (no PDF, or an older decision in the local copy).
 
 A few saksnr are shared by two pages (e.g. NEM 2010/202 "Læring av feil ved
 legevakt I" and "II"). `get` then shows the first and lists the others on

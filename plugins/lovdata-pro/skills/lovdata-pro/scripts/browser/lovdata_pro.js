@@ -27,7 +27,7 @@
 // The markers must be on lines of their own and never nest; no code outside
 // a block may name anything defined inside one.
 (() => {
-  const HELPER_VERSION = '1.5.10';
+  const HELPER_VERSION = '1.5.11';
   const HELPER_SITE = 'all';
   // When Lovdata has no text of a Storting document, resolve's `stortinget`
   // link points to it on stortinget.no (SKILL.md, Feilhåndtering).
@@ -1252,10 +1252,15 @@
       // Without this flag the caller sees a successful load and has nothing
       // to quote.
       // A short text is not a missing one: "Loven trer i kraft 1. april 2026."
-      // is a whole commencement resolution.
+      // is a whole commencement resolution, also when the record has the
+      // original PDF beside it (LTI/forskrift/2026-02-06-148). Only a line that
+      // does nothing but point ("Se PDF") leaves the record without text.
       const bodyText = entry.fullText.split('\n').filter(l => l && !/^(#{1,6} |Side \d+$)/.test(l)).join(' ').trim();
-      if (out.totalChars < 200 && bodyText && !entry.originalFile && !entry.publication) {
+      const onlyPoints = !!(entry.originalFile || entry.publication) && /^se .{1,80}$/i.test(bodyText);
+      if (out.totalChars < 200 && bodyText && !onlyPoints) {
         out.shortText = true;
+        if (entry.originalFile) out.originalFile = entry.originalFile;
+        if (entry.publication) out.publication = entry.publication;
         out.hint = 'a very short text: read it with page(). It can be the whole document (a commencement resolution), or only a line that points elsewhere ("Se PDF")';
       } else if (out.totalChars < 200) {
         out.metadataOnly = true;
@@ -1324,11 +1329,24 @@
       offset = Math.max(0, offset | 0);
       const slice = fitSlice(text, offset, PAGE_SIZE, PAGE_SIZE - 500 - jsonLen(title));
       const out = { i: idx, title, text: slice };
+      const starts = headingOffsets(entry.fullText);
+      const printed = starts.length === entry.toc.length ? pageOfHeading(entry.fullText, starts[idx]) : null;
+      if (printed) out.startsOnPage = printed;
       const end = offset + slice.length;
       if (offset > 0 || end < text.length) {
         Object.assign(out, { offset, next: end < text.length ? end : null, total: text.length });
       }
       return out;
+    }
+
+    // The printed page a heading stands on, or null. Its "Side N" line comes
+    // before the heading, so section() does not have it; or right after, when
+    // the page number is inside the heading in the markup.
+    function pageOfHeading(fullText, at) {
+      const after = fullText.slice(at).match(/^[^\n]*\nSide (\d+)(?:\n|$)/);
+      if (after) return Number(after[1]);
+      const before = fullText.slice(0, at).match(/^Side \d+$/gm);
+      return before ? Number(before[before.length - 1].slice(5)) : null;
     }
 
     // Heading lines in toText()'s output ("## Title") appear in the same
@@ -1614,7 +1632,7 @@
       stats,
       PAGE_SIZE,
       // exposed for unit testing / debugging only:
-      _internal: { fitSlice, fitToc, toText, inlineText, buildToc, headingRange, backend },
+      _internal: { fitSlice, fitToc, toText, inlineText, buildToc, headingRange, headingOffsets, pageOfHeading, backend },
     };
     //#site pro2
     lp.versions = metered('versions', versions);

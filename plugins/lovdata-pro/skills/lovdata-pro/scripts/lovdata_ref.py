@@ -311,9 +311,11 @@ def _sentence(s):
 def left_over(ref):
     """Words after the reference that were not understood, or ""."""
     s, _ = split_pinpoint(_sentence(ref))
-    m = (re.match(r"(?!Rt|RG)[^()]*\(\s*\d{4}\s*[-\u2013/]\s*\d{2,4}\s*\)\s*,?\s*(\S.*)$", s, re.I)
-         or re.match(r"NOU\s*\d{4}\s*[:\s]\s*\d+(?:\s*,?\s*(?:bind\s*)?[AB]\b(?:\s*(?:og|and|&)\s*[AB]\b)?)?\s*,?\s*(\S.*)$", s, re.I))
-    rest = m.group(1).strip() if m else ""
+    # The whole reference first, then the rest: in one pattern, a reference with
+    # nothing after it would give up its own last character.
+    m = (re.match(r"(?!Rt|RG)[^()]*\(\s*\d{4}\s*[-\u2013/]\s*\d{2,4}\s*\)", s, re.I)
+         or re.match(r"NOU\s*\d{4}\s*[:\s]\s*\d+(?:\s*,?\s*(?:bind\s*)?[AB]\b(?:\s*(?:og|and|&)\s*[AB]\b)?)?", s, re.I))
+    rest = re.sub(r"^\s*,?\s*", "", s[m.end():]).strip() if m else ""
     return "" if re.fullmatch(r"\([^)]*\)", rest) else rest
 
 

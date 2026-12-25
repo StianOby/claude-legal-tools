@@ -281,7 +281,8 @@ Cite the Storting's own form, with session and page where there is one:
 31 (2024–2025)*, *S.tid. (2024–2025) s. 3696*, *Innst. S. nr. 200
 (1995–96) punkt 2*. Give the stortinget.no URL; to link a page pinpoint
 to the PDF, copy the `page link:` line that `get REF --page N` prints
-(it starts `https://www.stortinget.no/globalassets/…`). Its `#page=`
+(it starts `https://www.stortinget.no/globalassets/…`; for a range, `the other
+pages:` has the number for each). Its `#page=`
 counts PDF pages, which can differ from printed ones (a cover, Dokument
 12's continued numbering), so never type the printed number into
 `#page=` yourself. Quote verbatim, with the

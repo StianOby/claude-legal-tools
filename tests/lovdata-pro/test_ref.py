@@ -158,6 +158,10 @@ def main():
     if lovdata_ref.explain("NOU 2022: 8 vedlegg 2").get("unparsed") != "vedlegg 2":
         print("FAIL explain(NOU 2022: 8 vedlegg 2) unparsed")
         errors += 1
+    for ref in ("NOU 1984: 18", "NOU 1984: 31", "NOU 2001: 32 A", "NOU 2001: 32 A og B"):
+        if "unparsed" in lovdata_ref.explain(ref):
+            print(f"FAIL explain({ref}) unparsed = {lovdata_ref.explain(ref)['unparsed']!r}")
+            errors += 1
     for ref, want in STORTINGET:
         got = lovdata_ref.explain(ref).get("stortinget")
         if got != want:

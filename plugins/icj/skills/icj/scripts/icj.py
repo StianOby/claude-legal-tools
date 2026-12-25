@@ -19,6 +19,7 @@ Common flags:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
@@ -62,6 +63,8 @@ def _print_decl_show(payload):
                 print(f"  {k}: {payload[k]}")
         return
     print(f"=== {payload['state']}  ({payload['iso2']}) ===")
+    if payload.get("warning"):
+        print(f"WARNING: {payload['warning']}")
     print(f"source: {payload['url']}")
     print(f"deposited: {payload.get('deposit_date') or 'no date on the list'}  fetched: "
           f"{time.strftime('%Y-%m-%d', time.gmtime(payload['fetched_at']))}")
@@ -256,7 +259,12 @@ def main(argv=None):
     """Run the CLI; a failed fetch is one line on stderr and exit status 1,
     not a traceback."""
     try:
-        return _main(argv)
+        code = _main(argv)
+        sys.stdout.flush()
+        return code
+    except BrokenPipeError:  # `| head` has read enough
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
     except RuntimeError as e:  # http_get's error after its retries
         sys.stderr.write(f"icj: error: {e} [{USER_AGENT.split()[0]}]\n")
         return 1

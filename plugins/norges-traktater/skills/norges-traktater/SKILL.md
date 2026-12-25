@@ -50,14 +50,15 @@ suffiks (`tabs_context`, `preview_start`, `navigate`, `javascript_tool`, …). `
 miljøer; mangler det, gå rett til `preview_start`/`navigate`. Mangler browserverktøyene helt: si det til brukeren
 og stopp.
 
-1. `tabs_context` — finnes det allerede en fane på `lovdata.no`? Gjenbruk den. Er det ingen faner:
+1. `tabs_context` — finnes det allerede en fane på `lovdata.no`? Gjenbruk den, men aldri en
+   Lovdata Pro-fane (`pro2.lovdata.no` eller `lovdata.no/pro`): åpne da en egen. Er det ingen faner:
    `preview_start {url: "https://lovdata.no/register/traktater"}`. Står en annen skills fane åpen (f.eks. nb.no),
    åpne en egen fane med `tabs_create` og `navigate` — `preview_start` gjenbruker fanen som er fremme, og den
    andre skillen mister da hjelperen og tilstanden sin.
 2. Hvis `request_access` finnes og et verktøy sier at siden ikke er godkjent ennå:
    `request_access {url: "https://lovdata.no/register/traktater", scope: "site"}` og prøv igjen.
 3. Last inn hjelperen. Kjør `python3 {SKILL_DIR}/scripts/browser/paste.py {SKILL_DIR}/scripts/browser/norges_traktater.js`
-   i Bash. Den skriver en kopi uten kommentarer og innrykk (ca. 26 000 tegn i stedet for 37 000) og skriver ut
+   i Bash. Den skriver en kopi uten kommentarer og innrykk (ca. 29 000 tegn i stedet for 41 000) og skriver ut
    stien. Les den filen og send **hele** innholdet via `javascript_tool` (`action: "javascript_exec"`). Kort aldri
    ned hjelperen. Virker ikke `paste.py`, lim inn `norges_traktater.js` direkte. Idempotent — trygt å lime inn
    flere ganger; en eldre versjon i fanen byttes ut. `__nt.VERSION` er plugin-versjonen ved siste endring i
@@ -614,8 +615,8 @@ og spør brukeren hvilken hvis det er flertydig.
   og at det faktisk er en traktat (ikke en lov/forskrift). Er formatet
   riktig, se neste punkt.
 - **Et treff betyr ikke at Norge er part.** Registeret har også avtaler Norge
-  ikke er bundet av (EMK-protokoll 12, `2000-11-04-1`, som Norge ikke har
-  undertegnet; kloningsprotokollen, `1998-01-12-1`, som ikke er i kraft for
+  ikke er bundet av (EMK-protokoll 12, `2000-11-04-1`, som Norge undertegnet
+  15. januar 2003, men ikke har ratifisert; kloningsprotokollen, `1998-01-12-1`, som ikke er i kraft for
   Norge). Se `Ikrafttredelsesdato Norge`, `Dato for dep av rat.dok el.likn`,
   `Merknad` og `Fratredelsesdato` i `meta` før du sier at Norge er bundet.
 - **`{error: 'unexpected_page'}`**: Lovdata svarte med noe annet enn registeret

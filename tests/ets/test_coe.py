@@ -111,6 +111,9 @@ check("counts", coe._signature_counts(SIGS, "2026-12-25"),
 print("declarations: one entry per declaration")
 DECL = {"numero_Declaration": "1", "nature_Dec": "Reservation", "code_Pays": {"Value": "Poland"},
         "date_Effet": "2015-08-01", "date_Effet_Retrait": "2021-01-31", "texte_Decl": "<p>Text</p>"}
+later = {**DECL, "texte_Decl": "<p><b>Reservation made at the time of signature - and modified by a letter dated 17 January 1977</b></p><p>Text.</p>"}
+check("a reworded reservation is marked", "[reworded later" in coe._format_declarations([later]), True)
+check("others are not", "[reworded later" in coe._format_declarations([DECL]), False)
 out = coe._format_declarations([{**DECL, "numero_Article": a} for a in ("59", "44", "0")])
 check("merged, articles in order", out.splitlines()[1:3],
       ["  [Reservation] art. 44, 59  effect=2015-08-01  until=2021-01-31", "      Text"])

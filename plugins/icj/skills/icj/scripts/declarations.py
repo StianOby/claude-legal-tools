@@ -76,6 +76,10 @@ def index(*, force_refresh: bool = False) -> dict:
 
 # --- Per-state text ------------------------------------------------------
 
+# Codes the Court's site uses for another State than ISO 3166 does.
+NOT_ISO = {"cg": "'cg' is the Court's code for the Democratic Republic of the Congo. In ISO 3166 it is the Republic of "
+                 "the Congo (Brazzaville), which is another State: for that one, ask by name."}
+
 def show(name_or_code: str, *, force_refresh: bool = False) -> dict:
     """Return the full text of one state's declaration."""
     idx = index(force_refresh=force_refresh)
@@ -138,6 +142,7 @@ def show(name_or_code: str, *, force_refresh: bool = False) -> dict:
     if not text:
         return {"error": f"no declaration text found on {url}: has the page changed?"}
     return {
+        **({"warning": NOT_ISO[q]} if q in NOT_ISO else {}),
         "url": url,
         "iso2": cc,
         "state": state_name,
