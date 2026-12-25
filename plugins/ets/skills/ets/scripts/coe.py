@@ -43,6 +43,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import html as _html
+import http.client
 import json
 import os
 import re
@@ -243,14 +244,14 @@ def _read(p: Path) -> str:
 
 def _write(p: Path, text: str) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, p)
 
 
 def _write_bytes(p: Path, data: bytes) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
     tmp.write_bytes(data)
     os.replace(tmp, p)
 
@@ -377,9 +378,19 @@ def download_document(url, stem: Path):
     print(f"downloading {url} -> {stem}.*", file=sys.stderr)
     headers = {"User-Agent": USER_AGENT, "Accept": "application/pdf,text/html,*/*"}
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, context=SSL_CONTEXT, timeout=120) as r:
-        data = r.read()
-        ctype = (r.headers.get("Content-Type") or "").lower()
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(req, context=SSL_CONTEXT, timeout=120) as r:
+                data = r.read()
+                ctype = (r.headers.get("Content-Type") or "").lower()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code not in (502, 503, 504) or attempt == 2:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
+            if attempt == 2:
+                raise e if isinstance(e, urllib.error.URLError) else urllib.error.URLError(e) from e
+        time.sleep(2)
     if data.startswith(b"%PDF"):
         _write_bytes(pdf_p, data)
         _write(url_p, url)
@@ -437,7 +448,7 @@ def extract_text(doc_path: Path, kind: str):
         return txt_path
     pdftotext = shutil.which("pdftotext")
     if pdftotext:
-        tmp = txt_path.with_name(txt_path.name + ".tmp")
+        tmp = txt_path.with_name(f"{txt_path.name}.{os.getpid()}.tmp")
         proc = subprocess.run(
             [pdftotext, "-layout", "-enc", "UTF-8", str(doc_path), str(tmp)],
             check=False, capture_output=True, text=True,

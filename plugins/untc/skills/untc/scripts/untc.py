@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import http.client
 import http.cookiejar
 import json
 import os
@@ -218,7 +219,7 @@ UNTS_ONLY = {
 
 def _write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8", newline="\n")
     os.replace(tmp, path)
 
@@ -253,7 +254,7 @@ def http_get(url, *, binary=False, timeout=60, retries=2):
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = resp.read()
             return data if binary else data.decode("utf-8", errors="replace")
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
             last = e
             if isinstance(e, urllib.error.HTTPError) and e.code < 500:
                 break
@@ -269,7 +270,7 @@ def download_pdf(url, dest: Path, *, force=False, timeout=180) -> Path:
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    tmp = dest.with_name(dest.name + ".part")
+    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.part")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             head = resp.read(1024)
@@ -278,6 +279,10 @@ def download_pdf(url, dest: Path, *, force=False, timeout=180) -> Path:
             with open(tmp, "wb") as f:
                 f.write(head)
                 shutil.copyfileobj(resp, f)
+            size = resp.headers.get("Content-Length")
+        # copyfileobj does not notice when the connection closes early
+        if size and size.isdigit() and not resp.headers.get("Content-Encoding") and tmp.stat().st_size < int(size):
+            raise urllib.error.URLError(f"the download was cut off ({tmp.stat().st_size} of {size} bytes); run the command again")
         os.replace(tmp, dest)
     except urllib.error.HTTPError as e:
         if e.code == 404:
@@ -2167,7 +2172,7 @@ def write_pdf_pages(src: Path, idxs: list, dest: Path) -> bool:
     for i in idxs:
         writer.add_page(reader.pages[i])
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(dest.name + ".tmp")
+    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.tmp")
     with open(tmp, "wb") as f:
         writer.write(f)
     os.replace(tmp, dest)

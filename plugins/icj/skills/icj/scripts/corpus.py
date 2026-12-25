@@ -163,7 +163,7 @@ def _index(corpus: str, kind: str, lang: str) -> tuple[str, list[dict]]:
     except zipfile.BadZipFile as e:
         raise CorpusError(f"unreadable index of {archive}: {e}")
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(entries), encoding="utf-8")
     os.replace(tmp, path)
     return archive, entries

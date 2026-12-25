@@ -15,6 +15,7 @@ import argparse
 import copy
 import hashlib
 import html
+import http.client
 import os
 import re
 import sys
@@ -87,7 +88,7 @@ def request(url: str, timeout: int = 60) -> bytes:
                 raise SystemExit(f"BLOCKED: HTTP {e.code} for {url}\nDo not retry. Give the user this link.")
             if e.code < 500 or attempt == 2:
                 raise SystemExit(f"HTTP {e.code} for {url}")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             if attempt == 2:
                 raise SystemExit(f"Could not reach {url}: {e}")
         time.sleep(1)

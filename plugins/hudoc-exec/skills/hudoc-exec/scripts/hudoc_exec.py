@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -148,7 +149,7 @@ def request(url: str, timeout: int = 90, tries: int = 3) -> bytes:
                                  "blocked, tell the user and give the link; if they download the PDF, read it with --file.")
             if e.code < 500 or attempt == tries:
                 raise SystemExit(f"HTTP {e.code} for {url}")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             if attempt == tries:
                 raise SystemExit(f"Could not reach {url}: {e}")
         finally:

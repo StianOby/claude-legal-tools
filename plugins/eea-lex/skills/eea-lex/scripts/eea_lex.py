@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import http.client
 import json
 import os
 import re
@@ -95,14 +96,14 @@ def _read(p: Path) -> str:
 
 def _write(p: Path, text: str) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, p)
 
 
 def _write_bytes(p: Path, data: bytes) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
     tmp.write_bytes(data)
     os.replace(tmp, p)
 
@@ -169,6 +170,10 @@ def _request(url: str, *, accept: str = "*/*", timeout: int = 60) -> bytes:
                 time.sleep(15 if e.code == 429 else 3)
                 continue
             raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
+            if attempt:
+                raise e if isinstance(e, urllib.error.URLError) else urllib.error.URLError(e) from e
+            time.sleep(2)
         finally:
             if polite:
                 _last_request = time.time()
@@ -212,10 +217,16 @@ def extract_pdf_text(pdf: Path) -> str | None:
         return _read(txt)
     text = None
     if shutil.which("pdftotext"):
-        subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), str(txt)], check=False,
-                       stderr=subprocess.DEVNULL)
-        if _has_content(txt):
-            text = _read(txt)
+        # not straight into txt: a run that is stopped would leave half a text there
+        tmp = txt.with_name(f"{txt.name}.{os.getpid()}.tmp")
+        try:
+            r = subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), str(tmp)], check=False,
+                               stderr=subprocess.DEVNULL)
+            if r.returncode == 0 and _has_content(tmp):
+                os.replace(tmp, txt)
+                text = _read(txt)
+        finally:
+            tmp.unlink(missing_ok=True)
     if text is None:
         try:
             from pypdf import PdfReader  # type: ignore

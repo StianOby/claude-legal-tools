@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import http.client
 import json
 import os
 import re
@@ -162,14 +163,14 @@ def _write_bytes(p: Path, data: bytes) -> None:
     """Write via a temp file + rename so an interrupted download never
     leaves a partial file that later counts as a cache hit."""
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
     tmp.write_bytes(data)
     os.replace(tmp, p)
 
 
 def _write_text(p: Path, text: str) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, p)
 
@@ -228,7 +229,10 @@ def _http_get(url: str, *, accept: str = "application/json", retries: int = 3) -
                 ) from None
             body = raw[:300].decode("utf-8", errors="replace")
             raise RuntimeError(f"HTTP {e.code} from {url}: {body}") from None
-        except urllib.error.URLError as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
+            if attempt <= retries:
+                time.sleep(2 ** (attempt - 1))
+                continue
             raise RuntimeError(f"Network error fetching {url}: {e}") from None
 
 

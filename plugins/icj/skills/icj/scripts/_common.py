@@ -16,6 +16,7 @@ No third-party packages are required.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -81,7 +82,7 @@ def http_get(url: str, *, timeout: int = 30, retries: int = 2) -> Response:
             last_exc = e
             if e.code < 500:
                 break
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
             last_exc = e
             # The site resets every connection from some networks (the Cowork
             # cloud, 2026-12-15), after ~5 s each: retrying only costs time.
@@ -145,7 +146,7 @@ def _load_manifest() -> dict[str, CacheEntry]:
 
 def _save_manifest(manifest: dict[str, CacheEntry]) -> None:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = MANIFEST_PATH.with_suffix(".json.tmp")
+    tmp = MANIFEST_PATH.with_suffix(f".json.{os.getpid()}.tmp")
     tmp.write_text(
         json.dumps({url: e.to_json() for url, e in manifest.items()}, indent=2, sort_keys=True),
         encoding="utf-8",
@@ -193,7 +194,7 @@ def fetch_cached(
     sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
     payload_path = _cache_path_for(url)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = payload_path.with_name(payload_path.name + ".tmp")
+    tmp = payload_path.with_name(f"{payload_path.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, payload_path)
     entry = CacheEntry(

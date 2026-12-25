@@ -295,7 +295,7 @@ def index_path(key: str) -> Path:
 
 
 def _save_index(index: dict):
-    tmp = INDEX_FILE.with_name(INDEX_FILE.name + ".tmp")
+    tmp = INDEX_FILE.with_name(f"{INDEX_FILE.name}.{os.getpid()}.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(index, f, ensure_ascii=False)
     os.replace(tmp, INDEX_FILE)

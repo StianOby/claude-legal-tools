@@ -427,7 +427,12 @@ def main(argv=None) -> None:
     r.add_argument("--full", action="store_true", help="the whole commentary")
     r.set_defaults(run=cmd_article)
     reader.add_commands(sub, LANGUAGES, grep=cmd_grep)
-    a = p.parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
+        a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])
+        a.cmd = argv[0]
+    else:
+        a = p.parse_args(argv)
     a.run(a)
 
 

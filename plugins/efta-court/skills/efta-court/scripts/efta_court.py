@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import http.client
 import json
 import os
 import re
@@ -101,14 +102,14 @@ def _read(p: Path) -> str:
 
 def _write(p: Path, text: str) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, p)
 
 
 def _write_bytes(p: Path, data: bytes) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
     tmp.write_bytes(data)
     os.replace(tmp, p)
 
@@ -126,8 +127,18 @@ def _has_content(p: Path) -> bool:
 
 def _request(url: str, *, accept: str = "application/json", timeout: int = 60) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as e:
+            if e.code not in (502, 503, 504) or attempt == 2:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
+            if attempt == 2:
+                raise e if isinstance(e, urllib.error.URLError) else urllib.error.URLError(e) from e
+        time.sleep(2)
+    raise AssertionError
 
 
 def fetch_json(url: str) -> Any:
@@ -727,7 +738,7 @@ EXTRACT_METHOD = "pdftotext -raw"
 
 def extract_pdf_text(pdf: Path) -> tuple[str | None, str]:
     if shutil.which("pdftotext"):
-        out = pdf.with_suffix(".txt.tmp")
+        out = pdf.with_suffix(f".txt.{os.getpid()}.tmp")
         subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), str(out)], check=False,
                        stderr=subprocess.DEVNULL)
         if _has_content(out):

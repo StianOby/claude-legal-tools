@@ -13,6 +13,7 @@ from __future__ import annotations
 import bisect
 import hashlib
 import html
+import http.client
 import os
 import re
 import sys
@@ -96,7 +97,7 @@ def request(url: str) -> bytes | None:
                                  "link; if they download the PDF, read it with --file.")
             if e.code < 500 or attempt == 2:
                 raise SystemExit(f"HTTP {e.code} for {url}")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             if attempt == 2:
                 raise SystemExit(f"Could not reach {url}: {e}")
         finally:
