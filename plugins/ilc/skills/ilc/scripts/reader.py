@@ -335,18 +335,30 @@ def cmd_para(a) -> None:
         print("\n" + out)
 
 
+def between(printed: list) -> dict[int, int]:
+    """{index: number} for pages without a printed number (a chapter's first
+    page) whose nearest numbered neighbours on both sides agree on it."""
+    out, known = {}, [i for i, p in enumerate(printed) if p]
+    for i, j in zip(known, known[1:]):
+        if 1 < j - i <= 4 and printed[j] - printed[i] == j - i:
+            out |= {k: printed[i] + k - i for k in range(i + 1, j)}
+    return out
+
+
 def cmd_page(a) -> None:
     wanted = pt.ranges(a.target.pop())
     text = OPEN(a)
     pages, printed = text.split("\f"), pt.printed_pages(text)
+    guessed = between(printed)
     for lo, hi in wanted:
         if a.printed:
-            lo, hi = (next((i + 1 for i, p in enumerate(printed) if p == x), 0) for x in (lo, hi))
+            lo, hi = (next((i + 1 for i, p in enumerate(printed) if (p or guessed.get(i)) == x), 0) for x in (lo, hi))
             if not (lo and hi):
                 raise SystemExit("No page with that printed number was recognised. Ask by the PDF's own page number, without --printed.")
         for n in range(lo, min(hi, lo + 19, len(pages) - 1) + 1):
             p = printed[n - 1]
-            print(f"\n[PDF page {n}{f', printed page {p}' if p else ''}]\n{pages[n - 1].strip()}")
+            name = f", printed page {p}" if p else f", printed page {guessed[n - 1]}: no number was read on it, but the pages around it give this" if n - 1 in guessed else ""
+            print(f"\n[PDF page {n}{name}]\n{pages[n - 1].strip()}")
         if hi > lo + 19 and len(pages) - 1 > lo + 19:
             print(f"\n[STOPPED at PDF page {lo + 19}, at most 20 at a time: go on with {lo + 20}-{min(hi, len(pages) - 1)}]")
         if lo > len(pages) - 1:

@@ -106,9 +106,13 @@ cloud" and use the browser pane. Never suggest a VPN.
    browser panel (it opens in the background) and click the button or box
    (never do it yourself), and load the helper only when the database shows.
    "Verification successful" can be in the text while it still waits for the
-   click. If the check comes back after the user has clicked twice, stop: the site refuses this browser for now. Say that
-   nothing could be checked, and give the page's address for the user's own
-   browser.
+   click. **The check gets two tries in all.** If it comes back after the
+   click, or the page says "Stuck looping? Please troubleshoot." (it has no
+   button), or the tab has disappeared, open the address once more (in a new
+   tab if the old one is gone) and ask for one more click. If the database
+   does not show after that, stop: the site refuses this browser for now. Say
+   that nothing could be checked, and give the page's address for the user's
+   own browser.
 3. Load the helper. Run `python3 {SKILL_DIR}/scripts/browser/paste.py
    {SKILL_DIR}/scripts/browser/consilium.js` in Bash. It writes a copy
    without comments or indentation (about 40,000 characters instead of
@@ -292,7 +296,8 @@ All functions return `{error, detail}` rather than throwing:
 - `challenge` → Cloudflare page. Wait, retry `ready()` up to three times,
   then ask the user to click "Verify you are human" in the tab. Never work around it.
 - `wrong_origin` → the tab left the site; navigate back and load the helper again (step 3).
-- A browser tool says the tab is gone, or `tabs_context` lists no tabs → the pane was closed. Start over at step 1
+- A browser tool says the tab is gone, or `tabs_context` lists no tabs → the pane was closed. (During the browser
+  check this counts as one of its two tries, step 2.) Start over at step 1
   (`preview_start`), load the helper again and run `ready()`. Results you already have stay valid; only the
   helper's cache is lost.
 - `unknown_party` → show the `suggestions` to the user; do not search.

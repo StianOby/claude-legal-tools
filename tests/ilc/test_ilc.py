@@ -140,6 +140,15 @@ class Documents(unittest.TestCase):
         self.assertIn("first or second reading?", out.getvalue())
         self.assertIn("Article 2. Title 2", out.getvalue())
 
+    def test_the_reading_note_is_the_whole_sentence(self):
+        said = ("34. The texts of all the articles of Part 1 of the draft, concerning the origin of international responsibility, adopted by the "
+                "Commission on first reading at its twenty-fifth to thirty-first sessions and at the present session, and the texts of articles 33 to 35 "
+                "and the commentaries thereto, adopted by the Commission at the present session, are reproduced below")
+        self.assertEqual(ilc.reading(f"\n\n{said}.\n\nTEXTS\n\n", 9999), said)
+
+    def test_a_page_without_a_number_between_two(self):
+        self.assertEqual(reader.between([None, 19, None, 21, 22, None, 30, None]), {2: 20})
+
     def test_paths(self):
         for given, path in (("A/56/10", "documentation/english/reports/a_56_10.pdf"), ("A/CN.4/507", "documentation/english/a_cn4_507.pdf"),
                             ("A/CN.4/507/Add.1", "documentation/english/a_cn4_507_add1.pdf"),

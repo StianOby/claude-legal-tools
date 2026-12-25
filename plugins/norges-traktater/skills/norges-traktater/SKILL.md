@@ -58,7 +58,7 @@ og stopp.
 2. Hvis `request_access` finnes og et verktøy sier at siden ikke er godkjent ennå:
    `request_access {url: "https://lovdata.no/register/traktater", scope: "site"}` og prøv igjen.
 3. Last inn hjelperen. Kjør `python3 {SKILL_DIR}/scripts/browser/paste.py {SKILL_DIR}/scripts/browser/norges_traktater.js`
-   i Bash. Den skriver en kopi uten kommentarer og innrykk (ca. 29 000 tegn i stedet for 41 000) og skriver ut
+   i Bash. Den skriver en kopi uten kommentarer og innrykk (ca. 31 000 tegn i stedet for 43 000) og skriver ut
    stien. Les den filen og send **hele** innholdet via `javascript_tool` (`action: "javascript_exec"`). Kort aldri
    ned hjelperen. Virker ikke `paste.py`, lim inn `norges_traktater.js` direkte. Idempotent — trygt å lime inn
    flere ganger; en eldre versjon i fanen byttes ut. `__nt.VERSION` er plugin-versjonen ved siste endring i
@@ -236,6 +236,11 @@ har `Korttittel (norsk): ECMWF`.
 Praktisk rekkefølge: prøv forkortelsen først (ett kall), og gå over til det
 norske faguttrykket hvis den gir null treff.
 
+En protokoll har ofte ikke hovedkonvensjonens ord i tittelen: barnekonvensjonens
+to protokoller fra 2000 treffes ikke av «menneskerett». Spør brukeren om en
+protokoll, eller om alle traktater på et felt, søk også på «protokoll» (gjerne
+med `year`).
+
 | Vil finne | Fungerer IKKE | Bruk i stedet |
 |-----------|--------------|---------------|
 | Haag-konvensjonen om foreldremyndighet (1996) | `"Haag 1996 barn"` | `"foreldremyndighet"` |
@@ -316,7 +321,7 @@ Tre ting varierer fra traktat til traktat:
 Har traktaten ingen fri tekst på lovdata.no, er `has_text` `false`.
 
 **`notes`** sier fra når registeret ikke har noen norsk ratifikasjon, når et
-felt står tomt, og når `Avtalens ikrafttredelsesdato` ikke gjelder Norge. Ta
+felt står tomt, når partslisten mangler datoer som feltene har, og når `Avtalens ikrafttredelsesdato` ikke gjelder Norge. Ta
 det med i svaret når spørsmålet er om Norge er bundet. Et tomt felt er ikke
 alene bevis: mange bilaterale avtaler trer i kraft uten ratifikasjon.
 
