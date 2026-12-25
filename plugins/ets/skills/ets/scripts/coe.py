@@ -184,6 +184,11 @@ ALIASES = {
     "ai":                 "225",
     # Norwegian
     "emk":                "005",
+    "emrk":               "005",
+    "cedh":               "005",
+    "ecrml":              "148",
+    "european charter for regional or minority languages": "148",
+    "den europeiske sosialpakt": "035",
     "den europeiske menneskerettskonvensjon": "005",
     "den europeiske menneskerettskonvensjonen": "005",
     "minoritetsspråkpakten": "148",
@@ -217,6 +222,7 @@ META_FIELDS = [
     "Libelle_titre_FRE",
     "Date_ste",
     "Date_vigueur_ste",
+    "Date_closed_to_legal_act",
     "Code_lieu_ste",
     "Numero_enreg_onu",
     "Date_enreg_onu",
@@ -813,6 +819,8 @@ def cmd_lookup(args):
         return
     for score, ref, title in hits[: args.limit]:
         print(f"  {ref}  {title}")
+    if len(hits) > args.limit:
+        print(f"{args.limit} of {len(hits)} shown, best match first: --limit {len(hits)} for all, or add a word")
 
 
 def _lookup_hits(idx, args):
@@ -844,8 +852,46 @@ def _lookup_hits(idx, args):
             if w in haystack:
                 score += 5
         if score:
-            scored[ref] = (score, label(t))
-    return sorted(((s, ref, lbl) for ref, (s, lbl) in scored.items()), reverse=True)
+            scored[ref] = (score, bool(t.get("Numero_traite_parent")), label(t))
+    # best first; among equals a treaty before its protocols, then the shortest title
+    return [(s, ref, lbl) for ref, (s, _, lbl) in sorted(scored.items(), key=lambda x: (-x[1][0], x[1][1], len(x[1][2])))]
+
+
+def closed(t):
+    """{"closed": …} for a protocol that nobody can join any more, such as
+    ECHR Protocols 9 and 11; {} for the rest."""
+    day = (t.get("Date_closed_to_legal_act") or "")[:10]
+    parent = t.get("Numero_traite_parent")
+    return {"closed": f"closed to signature and ratification since {day}: an amending protocol that has taken effect, or one that was "
+                      "replaced" + (f". For the law in force read the treaty it belongs to ({parent})" if parent else "")
+                      + ". Tell the user."} if day else {}
+
+
+def print_state(txt_path, name):
+    """One state's part of a signatures or declarations file."""
+    want = _fold_name(name)
+    want = {"turkey": "turkiye", "czechia": "czech republic", "uk": "united kingdom", "macedonia": "north macedonia"}.get(want, want)
+    out, on = [], False
+    for line in _read(Path(txt_path)).split("\n"):
+        head = re.match(r"=== (.+) ===$", line)
+        row = re.match(r"  (\S.*?)\s{2,}", line)
+        note = re.match(r"      note \((.+?)\): ", line)
+        if head and head.group(1) not in ("Member states", "Non-member states", "Organisations"):
+            on = want in _fold_name(head.group(1))
+        elif head:
+            on = False
+        elif row and not line.startswith("  [") and not line.startswith("      "):
+            on = want in _fold_name(row.group(1))
+        elif note:
+            on = want in _fold_name(note.group(1))
+        if on:
+            out.append(line)
+    print("\n" + ("\n".join(out).rstrip() or f"Nothing for {name!r}: check the name as the Council of Europe writes it (English) in {txt_path}"))
+
+
+def _fold_name(s):
+    s = unicodedata.normalize("NFKD", s.casefold().strip())
+    return "".join(c for c in s if not unicodedata.combining(c))
 
 
 def _pick_url(t, field: str, lang: str):
@@ -877,6 +923,7 @@ def cmd_text(args):
     print(json.dumps({
         "ref": ref,
         "title": t.get("Libelle_titre_ENG"),
+        **closed(t),
         "lang": lang_used,
         "format": kind,
         "document": str(doc),
@@ -994,6 +1041,7 @@ def cmd_signatures(args):
     print(json.dumps({
         "ref": ref,
         "title": t.get("Libelle_titre_ENG"),
+        **closed(t),
         "counts_today": _signature_counts(sigs),
         "json": str(p_json),
         "txt": str(p_txt),
@@ -1002,6 +1050,8 @@ def cmd_signatures(args):
             f"?module=signatures-by-treaty&treatynum={ref}"
         ),
     }, indent=2, ensure_ascii=False))
+    if getattr(args, "state", None):
+        print_state(p_txt, args.state)
 
 
 def _strip_html(s):
@@ -1096,6 +1146,7 @@ def cmd_declarations(args):
     print(json.dumps({
         "ref": ref,
         "title": t.get("Libelle_titre_ENG"),
+        **closed(t),
         "count": len(distinct),
         "by_nature": natures,
         "json": str(p_json),
@@ -1105,17 +1156,27 @@ def cmd_declarations(args):
             f"?module=declarations-by-treaty&numSte={ref}"
         ),
     }, indent=2, ensure_ascii=False))
+    if getattr(args, "state", None):
+        print_state(p_txt, args.state)
 
 
 def cmd_fetch(args):
     """Combo: resolve a name/number, then pull all four artefacts."""
     ref, score, source = lookup_ref(args.ref)
     print(f"resolved '{args.ref}' -> {ref} (via {source}, score {score})", file=sys.stderr)
-    sub = argparse.Namespace(ref=ref, lang=args.lang)
-    cmd_text(sub)
-    cmd_report(sub)
-    cmd_signatures(sub)
-    cmd_declarations(sub)
+    sub = argparse.Namespace(ref=ref, lang=args.lang, state=None)
+    # The documents and the data come from two hosts: one that refuses must
+    # not cost the other.
+    missing = []
+    for name, step in (("text", cmd_text), ("report", cmd_report), ("signatures", cmd_signatures), ("declarations", cmd_declarations)):
+        try:
+            step(sub)
+        except (SystemExit, urllib.error.URLError, OSError) as e:
+            missing.append(name)
+            print(f"MISSING: {name}: {e}", file=sys.stderr)
+    if missing:
+        print(f"NOT FETCHED: {', '.join(missing)}. Say so to the user.")
+        return 1
 
 
 def cmd_show(args):
@@ -1131,6 +1192,10 @@ def cmd_show(args):
     if suffix is None:
         raise SystemExit(f"unknown kind: {args.kind}")
     p = treaty_dir(ref) / suffix
+    english = treaty_dir(ref) / suffix.replace(f".{args.lang}.", ".en.")
+    if not _has_content(p) and _has_content(english):
+        print(f"[not cached in {args.lang}: this is the English]", file=sys.stderr)
+        p = english
     if not _has_content(p):
         raise SystemExit(f"not cached: {p}\n(run `coe.py fetch {ref}` first)")
     sys.stdout.write(_read(p))
@@ -1175,6 +1240,8 @@ def main():
         p = sub.add_parser(name, help=helptext)
         p.add_argument("ref", help="CETS number or name (e.g. 005, ECHR, 'Istanbul Convention')")
         p.add_argument("--lang", default=DEFAULT_LANG, choices=list(LANG_CODE))
+        if name in ("signatures", "declarations"):
+            p.add_argument("--state", help="print this state's part of the file too (its English name: Norway)")
         p.set_defaults(func=func)
 
     p = sub.add_parser("fetch", help="resolve and download all four artefacts")

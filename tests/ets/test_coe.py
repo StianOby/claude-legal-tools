@@ -11,6 +11,7 @@ import tempfile
 import time
 from contextlib import redirect_stderr
 from pathlib import Path
+from types import SimpleNamespace
 
 os.environ["ETS_CACHE_DIR"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "ets" / "skills" / "ets" / "scripts"))
@@ -240,6 +241,44 @@ with tempfile.TemporaryDirectory() as d:
     txt = coe.extract_text(doc, "html")
     check("text from an older converter is made again", "*Convention*" in txt.read_text(encoding="utf-8"), True)
     check("format recorded", (Path(d) / "text.en.format").read_text(encoding="utf-8"), coe.HTML_TEXT_FORMAT)
+
+print("audit of 25 December 2026")
+import contextlib  # noqa: E402
+import io  # noqa: E402
+import tempfile  # noqa: E402
+
+check("closed", [bool(coe.closed({"Date_closed_to_legal_act": "1998-11-01T00:00:00", "Numero_traite_parent": "005"})), coe.closed({})], [True, {}])
+check("aliases", [coe.ALIASES[k] for k in ("cedh", "ecrml")], ["005", "148"])
+with tempfile.TemporaryDirectory() as d:
+    f = Path(d) / "s.txt"
+    f.write_text("=== Member states ===\n  Norway                [R] sig=1950\n      note (Norway): A note.\n  Türkiye                   sig=1951\n", encoding="utf-8")
+    g = Path(d) / "d.txt"
+    g.write_text("=== Norway ===\n  [Reservation] art. 9\n      Text of it.\n\n=== Sweden ===\n  [Declaration] art. 1\n", encoding="utf-8")
+    out = []
+    for path, name in ((f, "norway"), (f, "Turkey"), (g, "Norway"), (g, "Narnia")):
+        b = io.StringIO()
+        with contextlib.redirect_stdout(b):
+            coe.print_state(path, name)
+        out.append(b.getvalue())
+check("one state's part", ["A note." in out[0] and "1951" not in out[0], "1951" in out[1] and "1950" not in out[1],
+                           "Text of it." in out[2] and "Declaration" not in out[2], out[3].strip().startswith("Nothing for")], [True] * 4)
+
+
+def _no(args):
+    raise SystemExit("HTTP 403")
+
+
+saved = {n: getattr(coe, n) for n in ("cmd_text", "cmd_report", "cmd_signatures", "cmd_declarations", "lookup_ref")}
+ran = []
+coe.lookup_ref = lambda ref: ("201", 1, "test")
+coe.cmd_text = coe.cmd_report = _no
+coe.cmd_signatures = coe.cmd_declarations = lambda a: ran.append(a.ref)
+b = io.StringIO()
+with contextlib.redirect_stdout(b), contextlib.redirect_stderr(io.StringIO()):
+    rc = coe.cmd_fetch(SimpleNamespace(ref="201", lang="en"))
+check("one refused document does not cost the rest", [rc, ran, "NOT FETCHED: text, report" in b.getvalue()], [1, ["201", "201"], True])
+for n, v in saved.items():
+    setattr(coe, n, v)
 
 print("the User-Agent carries the plugin's version and the repo link")
 _plugin = Path(__file__).resolve().parents[2] / "plugins" / "ets" / ".claude-plugin" / "plugin.json"

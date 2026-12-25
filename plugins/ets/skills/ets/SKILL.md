@@ -125,7 +125,7 @@ Concrete invocations:
 |---|---|
 | "get me the ECHR" / "fetch the European Convention on Human Rights" | `python3 scripts/coe.py fetch ECHR` |
 | "pull CETS 210" / "Istanbul Convention text" | `python3 scripts/coe.py fetch 210` |
-| "what reservations did Türkiye make to the ECHR?" | `python3 scripts/coe.py declarations 005`, then read the `txt` path it prints (`<cache>/treaties/005/declarations.en.txt`) and grep for the state |
+| "what reservations did Türkiye make to the ECHR?" | `python3 scripts/coe.py declarations 005 --state Türkiye` (the state's English name; also on `signatures`) |
 | "ratification status of the Cybercrime Convention" | `python3 scripts/coe.py signatures 185` |
 | "Explanatory Report to the Lanzarote Convention" | `python3 scripts/coe.py report 201` |
 | "I just want the text of CETS 108" | `python3 scripts/coe.py text 108` |
@@ -152,6 +152,8 @@ Available subcommands (`python3 scripts/coe.py --help` shows all):
 - `report <ref>` — download + extract the Explanatory Report.
 - `signatures <ref>` — fetch + flatten the signature/ratification
   table to plain text.
+- A `closed` field in the output: nobody can join this protocol any more
+  (ECHR Protocols 9 and 11). Tell the user, and read the treaty it amended.
 - `declarations <ref>` — fetch + flatten the declarations and
   reservations to plain text.
 - `fetch <ref-or-name>` — combo: resolve a name to a number, then
