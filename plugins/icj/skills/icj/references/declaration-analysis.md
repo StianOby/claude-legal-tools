@@ -48,20 +48,27 @@ compulsory jurisdiction under the optional clause is unavailable.
 For a hypothetical Norway–Finland territorial dispute, the relevant
 reservations would typically be:
 
-- **Other-method-of-settlement reservations.** If the parties have a
-  bilateral or regional settlement mechanism that covers boundary
-  questions, that may exclude ICJ jurisdiction. (Norway and Finland are
-  both parties to the European Convention for the Peaceful Settlement of
-  Disputes (ETS 23) and to UNCLOS for maritime boundaries.)
-- **Norway's UNCLOS carve-out.** Norway's declaration excludes "all
-  disputes concerning the law of the sea" insofar as those disputes are
-  subject to UNCLOS Part XV. A pure land-territory dispute is not covered
-  by this carve-out; a maritime delimitation dispute is.
-- **Time-bar reservations.** Both declarations should be checked for any
-  reservation excluding disputes arising before a particular date or
-  involving facts before a particular date.
-- **Subject-matter exclusions.** Read each declaration in full — sometimes
-  there are state-specific carve-outs (defence, internal affairs).
+- **Finland's time limit.** "This declaration shall apply only to disputes
+  arising in regard to situations or facts subsequent to 25 June 1958."
+  Norway can invoke it by reciprocity. For an old boundary, this is the
+  first question.
+- **Norway's law of the sea clause.** It does not exclude the law of the
+  sea. It says that the "limitations and exceptions" of UNCLOS and the Fish
+  Stocks Agreement, and of the Norwegian declarations under them, "shall
+  apply to all disputes concerning the law of the sea". It does not affect
+  a pure land dispute. For a maritime one, read both States' article 287
+  and 298 declarations (`itlos` skill). [Reading] Norway's article 298
+  declaration rejects only Annex VII arbitration, and both States choose
+  the ICJ under article 287, so the clause does not appear to keep a
+  delimitation dispute from the ICJ. Say that this is an interpretation.
+- **Other reservations.** Neither declaration has more. Do not add any from
+  memory.
+- **Treaties are a separate basis**, not a reservation: check with
+  `ets`/`untc` that both States are parties (Finland is not a party to
+  ETS 23, the European Convention for the Peaceful Settlement of Disputes).
+
+The declarations were read on 24 December 2026. Fetch them again
+(`declarations compare no fi --force-refresh`) before relying on this.
 
 ## Step 5 — Conclude
 

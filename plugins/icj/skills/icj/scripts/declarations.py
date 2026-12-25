@@ -141,6 +141,7 @@ def show(name_or_code: str, *, force_refresh: bool = False) -> dict:
         "url": url,
         "iso2": cc,
         "state": state_name,
+        "deposit_date": next((s["deposit_date"] for s in idx["states"] if s["iso2"] == cc), ""),
         "fetched_at": entry.fetched_at,
         "text": text,
     }

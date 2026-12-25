@@ -187,6 +187,25 @@ check("all", [r["state"] for r in jurisdiction.states()["states"]], ["Afghanista
 check("filtered", [r["state"] for r in jurisdiction.states(with_declaration=True)["states"]], ["Australia"])
 jurisdiction.fetch_cached = _real_fetch
 
+print("audit of 25 December 2026")
+import pcij  # noqa: E402
+import time as _time  # noqa: E402
+from types import SimpleNamespace  # noqa: E402
+
+pcij.list_cases = lambda series=None, force_refresh=False: {
+    k: v for k, v in {"a": {"url": "u", "fetched_at": 0, "cases": [{"code": "A09", "title": "Factory at Chorzów (Jurisdiction)"}, {"code": "A10", "title": '"Lotus"'},
+                                                                   {"code": "A17", "title": "Factory at Chorzów (Merits)"}]},
+                      "ab": {"url": "u", "fetched_at": 0, "cases": [{"code": "A/B53", "title": "Legal Status of Eastern Greenland"}]}}.items() if series in (None, k)}
+check("PCIJ by name", pcij.show("lotus")["case"]["code"], "A10")
+check("PCIJ, a citation", pcij.show("P.C.I.J., Series A/B, No. 53")["case"]["code"], "A/B53")
+check("PCIJ, several", [m["code"] for m in pcij.show("chorzow")["matches"]], ["A09", "A17"])
+check("PCIJ, no such code", "which has A09 to A17" in pcij.show("A25")["error"], True)
+
+_common._load_manifest = lambda: {"u": SimpleNamespace(fetched_at=_time.time(), last_modified=None, etag=None)}
+_common.http_head = lambda url: SimpleNamespace(status=200, headers={})
+_r = _common.freshness_report(["u"])[0]
+check("a server without dates cannot tell", [_r["changed"], _r.get("no_validators")], [False, True])
+
 print("the User-Agent carries the plugin's version and the repo link")
 _plugin = Path(__file__).resolve().parents[2] / "plugins" / "icj" / ".claude-plugin" / "plugin.json"
 _version = __import__("json").loads(_plugin.read_text(encoding="utf-8"))["version"]

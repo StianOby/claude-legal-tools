@@ -262,6 +262,7 @@ def freshness_report(urls: list[str], *, ttl: int = DEFAULT_TTL) -> list[dict]:
                 reason = "ETag differs"
             elif not srv_lm and not srv_etag:
                 # Server gives no validators — fall back to TTL-based suspicion.
+                info["no_validators"] = True
                 if info["age_days"] > ttl_days:
                     changed = True
                     reason = f"no Last-Modified/ETag from server; cache older than {ttl_days:g} days"
@@ -281,8 +282,8 @@ def freshness_report(urls: list[str], *, ttl: int = DEFAULT_TTL) -> list[dict]:
 # Mapping for the states with a deposited Article 36(2) declaration
 # (checked against the live /declarations index, September 2026).
 # The skill resolves user input ("Norway") -> ISO-2 ("no") via this table.
-# When a state is absent here, declarations.show falls back to a substring
-# search across the live declarations index.
+# When a state is absent here, declarations.show looks for its first whole
+# words in the live declarations index.
 NAME_TO_ISO2 = {
     "australia": "au",
     "austria": "at",

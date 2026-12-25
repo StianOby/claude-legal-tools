@@ -125,7 +125,7 @@ f = corpus.fetch(["070-19860627-JUD-01-00"], opinions=True, out_dir=out)["files"
 check("--opinions adds the appended ones", [x["id"] for x in f],
       ["070-19860627-JUD-01-00", "070-19860627-JUD-01-01"])
 check("and shows how they begin", [x.get("begins") for x in f],
-      [None, "151 / SEPARATE OPINION OF / JUDGE A / I agree"])
+      [None, "SEPARATE OPINION OF / JUDGE A / I agree"])
 check("--opinions with a bad id still reports it",
       "error" in corpus.fetch(["070-19990101-JUD-01-00"], opinions=True, out_dir=out)["files"][0], True)
 

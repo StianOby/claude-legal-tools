@@ -161,7 +161,7 @@ def treaties(*, force_refresh: bool = False, year: Optional[int] = None,
             cells = tr.find_all("td")
             if len(cells) == 5:
                 yr, date, place, title, parties = (c.get_text() for c in cells)
-                last_year = yr or last_year
+                yr = last_year = yr or last_year  # one row of 1988 has an empty Year cell
             elif len(cells) == 4:
                 # The Year cell spans several rows (rowspan): carry it forward.
                 yr = last_year
@@ -183,6 +183,7 @@ def treaties(*, force_refresh: bool = False, year: Optional[int] = None,
                 }
             )
     total = len(items)
+    many = sum(i["parties"].strip().lower() == "multilateral" for i in items)
     if year is not None:
         items = [i for i in items if i["year"] == str(year)]
     if search:
@@ -193,6 +194,8 @@ def treaties(*, force_refresh: bool = False, year: Optional[int] = None,
         "fetched_at": entry.fetched_at,
         "intro": "\n\n".join(intro),
         "count_total": total,
+        "count_multilateral": many,
+        "searched": search or "",
         "count": len(items),
         "items": items,
     }

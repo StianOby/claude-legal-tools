@@ -18,6 +18,7 @@ are organisational documents and indexes.
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Optional
 
 from _common import BASE, abs_url, fetch_cached
@@ -104,9 +105,10 @@ def list_cases(series: Optional[str] = None, *, force_refresh: bool = False) -> 
 
 def show(code: str, *, force_refresh: bool = False) -> dict:
     """Return a single PCIJ case by its code (A10, B04, A/B53)."""
-    norm = _normalise_code(code)
+    # "Series A No. 10", "P.C.I.J., Series A/B, No. 53"
+    norm = _normalise_code(re.sub(r"(?i)^p\.?\s*c\.?\s*i\.?\s*j\.?\W*|\bseries\b|\bnos?\b\.?|,", " ", code))
     if norm is None:
-        return {"error": f"unrecognised PCIJ code: {code!r}"}
+        return _by_name(code, force_refresh)
     if norm.startswith("A/B"):
         series = "ab"
     elif norm.startswith("A"):
@@ -125,4 +127,27 @@ def show(code: str, *, force_refresh: bool = False) -> dict:
                 "source_url": payload[series]["url"],
                 "fetched_at": payload[series]["fetched_at"],
             }
-    return {"error": f"PCIJ code {norm} not found in series {series.upper()}"}
+    return {"error": f"PCIJ code {norm} not found in series {series.upper()}, which has {cases[0]['code']} to {cases[-1]['code']}"
+            if cases else f"PCIJ code {norm} not found in series {series.upper()}"}
+
+
+def _by_name(name: str, force_refresh: bool) -> dict:
+    """The case whose title has every word of the name ("Lotus")."""
+    words = re.findall(r"\w+", _plain(name))
+    if not words:
+        return {"error": f"unrecognised PCIJ code: {name!r}"}
+    found = []
+    for series, data in list_cases(None, force_refresh=force_refresh).items():
+        if isinstance(data, dict):
+            found += [(series, data, c) for c in data["cases"] if all(re.search(rf"\b{re.escape(w)}", _plain(c.get("title") or "")) for w in words)]
+    if len(found) == 1:
+        series, data, c = found[0]
+        return {"series": series, "case": c, "source_url": data["url"], "fetched_at": data["fetched_at"]}
+    if found:
+        return {"error": f"{name!r} fits several cases: give the code", "matches": [c for _, _, c in found]}
+    return {"error": f"{name!r} is neither a PCIJ code (A10, B04, A/B53) nor words of a title: see `pcij list`"}
+
+
+def _plain(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s)
+    return "".join(ch for ch in s if not unicodedata.combining(ch)).lower()

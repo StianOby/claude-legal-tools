@@ -45,8 +45,8 @@ Pleadings, written observations, and verbatim records of hearings are deliberate
 | Later judgment/opinion PDFs (Cloudflare blocks every script) | the user's download (see **Fetching judgments**) |
 
 Cowork runs in the cloud: `Bash` has Anthropic's IP, not the user's; only the browser pane is
-sure to have the user's IP and logins. `icj-cij.org` often
-resets connections from the cloud: do not retry, use the `corpus` commands or the browser pane (see **Fetching judgments**).
+sure to have the user's IP and logins. `icj-cij.org` sometimes
+resets connections from the cloud: try once more, then use the `corpus` commands or the browser pane (see **Fetching judgments**).
 If a page is needed that neither has, tell the user "This source is blocked from Anthropic's cloud".
 
 **When a script fails, tell the user**, also when another route then gave the answer: the
@@ -79,7 +79,7 @@ Jurisdiction pages (the seven listed below) and the per-state declaration texts 
 - Jurisdiction and declaration pages are cached for 14 days, then re-fetched on the next read.
 - Case lists (`list-of-all-cases`, `pending-cases`, `decisions`) and case pages are cached for **one day**, so a new order in a pending case, or a case moving from pending to concluded, shows up the next day. For something from today, pass `--force-refresh`.
 
-When the user asks a question that hinges on the *current* state of jurisdiction (e.g., "does Iceland still accept compulsory jurisdiction"), run `status` first; if anything is stale or changed, run `refresh` before answering. If the site cannot be reached from `Bash` (a reset or a timeout), do not retry: open the page in the browser pane and read the current position there (`https://www.icj-cij.org/declarations/<iso-2 code>` for one state's declaration, `/declarations` for the list, `/states-entitled-to-appear`, `/treaties`), and tell the user that the script failed (see **When a script fails, tell the user**). If the browser fails too, say that the current position could not be checked; never give a cached copy as the current position without its fetch date, and never answer from memory. When the question is about historical facts (e.g., what the Lotus judgment said), the cache age does not matter — case-law PDFs at `icj-cij.org` are immutable.
+When the user asks a question that hinges on the *current* state of jurisdiction (e.g., "does Iceland still accept compulsory jurisdiction"), run the command itself with `--force-refresh` before answering: the Court's server gives no dates, so `status` shows such pages as `UNKNOWN` and cannot tell whether they have changed. If the site cannot be reached from `Bash` (a reset or a timeout), do not retry: open the page in the browser pane and read the current position there (`https://www.icj-cij.org/declarations/<iso-2 code>` for one state's declaration, `/declarations` for the list, `/states-entitled-to-appear`, `/treaties`), and tell the user that the script failed (see **When a script fails, tell the user**). If the browser fails too, say that the current position could not be checked; never give a cached copy as the current position without its fetch date, and never answer from memory. When the question is about historical facts (e.g., what the Lotus judgment said), the cache age does not matter — case-law PDFs at `icj-cij.org` are immutable.
 
 ## Subcommands
 
@@ -87,7 +87,7 @@ The CLI groups functionality by data type. Each subcommand prints either machine
 
 ### `cases` — ICJ contentious + advisory cases
 
-- `cases list [--pending] [--year YYYY] [--country XX] [--advisory] [--contentious]` — list the Court's cases. The site's `list-of-all-cases` page holds only *concluded* cases (with years and type); pending cases live on `pending-cases` with title only. The default merges both (pending entries carry `"pending": true`, blank years, and a case type inferred from the title); `--pending` shows only the pending ones.
+- `cases list [--pending] [--year YYYY] [--country "Norway"] [--advisory] [--contentious]` — list the Court's cases. The site's `list-of-all-cases` page holds only *concluded* cases (with years and type); pending cases live on `pending-cases` with title only. The default merges both (pending entries carry `"pending": true`, blank years, and a case type inferred from the title); `--pending` shows only the pending ones. Because they have no year, `--year` leaves them out, and says how many.
 - `cases show <case_id>` — show a case: title and links to all judgments / orders / advisory opinions / summaries / press releases / institution documents, grouped by section. The documents are read from the per-section subpages (`/case/<N>/orders`, `/judgments`, `/press-releases`, `/institution-proceedings`, `/summaries`, `/other-documents`, and for advisory cases `/request-advisory-opinion`, `/advisory-opinions`) — the case page itself only lists "latest developments". **Pleadings and oral proceedings are intentionally omitted** unless you pass `--include-pleadings` (see "Out of scope" below).
 - `cases recent [--limit N]` — the latest decisions across all cases (mirrors the `/decisions` page).
 - `cases search "query"` — word search over case titles: every word must start a word of the title, in any order, ignoring accents and case, so `"Bosnia Genocide"`, `"Ukraine v. Russia"` (Russian Federation), `"Gabcikovo"` and `"Nicaragua v. USA"` all work. Common nicknames whose words are not in the title (`"Israeli Wall"`, `"Tehran hostages"`, `"Yerodia"`, `"Rohingya"`, `"Bakassi"`, `"Cumaraswamy"`, `"Mortished"`, `"Habré"`, `"Nicaragua"` for Military and Paramilitary Activities) put that case first. `CERD` is read as "racial discrimination", and "Yugoslavia" falls back to "Serbia and Montenegro", the name the Court now uses in those titles. Word order is ignored, so "USA v Iran" lists every United States/Iran case — check the parties in the title. PCIJ cases (Lotus, Chorzów) are not here — use `pcij list`.
@@ -95,7 +95,7 @@ The CLI groups functionality by data type. Each subcommand prints either machine
 ### `pcij` — Permanent Court of International Justice (1922-1946)
 
 - `pcij list [--series a|b|ab]` — list PCIJ cases in Series A (Judgments 1923-1930), Series B (Advisory Opinions 1923-1930), or Series A/B (from 1931). Default: all three.
-- `pcij show <code>` — show a PCIJ case (e.g. `A10` for Lotus, `B04` for Nationality Decrees in Tunis and Morocco, `A/B53` for Eastern Greenland). Lists judgment, dissenting opinions, declarations, orders, annexes — each with its PDF URL.
+- `pcij show <code or name>` — show a PCIJ case (e.g. `A10` or `lotus`, `B04` for Nationality Decrees in Tunis and Morocco, `A/B53` for Eastern Greenland). Lists judgment, dissenting opinions, declarations, orders, annexes — each with its PDF URL.
 
 PCIJ Series C (pleadings/oral arguments), Series D (organisational acts), Series E (annual reports) and Series F (indexes) are listed in `references/pcij-series.md` for completeness but are not exposed as commands — the same hearing-documents-out-of-scope rule applies.
 
@@ -113,7 +113,7 @@ See **Fetching judgments** for when and how to use it.
 - `jurisdiction non-un` — text of `/states-not-members` (states that became party to the Statute without being UN members).
 - `jurisdiction non-parties` — text of `/states-not-parties` (states not party to the Statute to which the Court may be open under Art. 35(2) and SC Resolution 9 (1946)).
 - `jurisdiction basis` — text of `/basis-of-jurisdiction` (the Court's own description of how jurisdiction can be founded: special agreement, treaty clause, optional clause, forum prorogatum, Article 35).
-- `jurisdiction treaties [--year YYYY] [--search QUERY]` — the table of treaties that confer jurisdiction on the Court (year, date, place, title and clause, contracting parties). `--search` matches title and parties; note the page lists treaties *notified to the Registry*, so well-known compromissory clauses (Genocide Convention Art. IX) may be absent — check the convention itself via `untc` or `ets`.
+- `jurisdiction treaties [--year YYYY] [--search QUERY]` — the table of treaties that confer jurisdiction on the Court (year, date, place, title and clause, contracting parties). `--search` matches title and parties; note the page lists treaties *notified to the Registry*, so a compromissory clause may be missing — check the convention itself via `untc` or `ets`. A search for a State finds bilateral treaties only: multilateral ones are listed without their parties (`--search Multilateral`).
 - `jurisdiction organs` — text of `/organs-agencies-authorized` (UN organs and specialized agencies entitled to request advisory opinions, with the list of opinions each has requested).
 
 ### `declarations` — Article 36(2) optional-clause declarations
@@ -129,8 +129,8 @@ This is the headline use case the user described — e.g. *would Norway's and Fi
 1. **Confirm both states are parties to the Statute.** Run `jurisdiction states` and check both are listed (all UN members are; otherwise check `non-un` or `non-parties`).
 2. **Confirm both have made a declaration under Article 36(2).** Run `declarations list` — if either is missing, compulsory jurisdiction under the optional clause is unavailable and you must look for a treaty basis (`jurisdiction treaties`) or special agreement (`jurisdiction basis`).
 3. **Pull both texts.** `declarations compare no fi`. Read the full text — the date the declaration came into force, its duration / termination clause, and crucially the *reservations*.
-4. **Apply reciprocity.** Under Article 36(2) and the Court's case law (Norwegian Loans, Interhandel), each state can invoke the other's reservations against it. So a dispute is covered by the optional clause only if it falls outside *both* states' reservations.
-5. **Map reservations to the dispute.** Common reservation categories: disputes covered by another method of settlement; disputes arising before a date X; disputes with members of the Commonwealth; disputes concerning the law of the sea (e.g. Norway's UNCLOS carve-out); disputes concerning national defence or military activities; disputes that the state notifies in advance.
+4. **Apply reciprocity.** Under Article 36(2) and the Court's case law (Norwegian Loans, Interhandel), each state can invoke the other's reservations against it. So a dispute is covered by the optional clause only if it falls outside *both* states' reservations. Reciprocity covers scope and substance, not the formal conditions of a declaration's creation, duration or extinction (*Nicaragua*, 1984, para. 62).
+5. **Map reservations to the dispute.** Common reservation categories: disputes covered by another method of settlement; disputes arising before a date X; disputes with members of the Commonwealth; disputes concerning the law of the sea (e.g. Norway and Iceland, which apply the UNCLOS limits and their own UNCLOS declarations to such disputes: read those too, with `itlos`); disputes concerning national defence or military activities; disputes that the state notifies in advance.
 6. **Conclude.** Either the dispute fits within both declarations (compulsory jurisdiction available); or it does not, in which case the parties would need a special agreement or another jurisdictional treaty.
 
 Always quote the relevant reservation language verbatim from the declaration text — paraphrasing reservations changes their legal effect. The text keeps the Court's emphasis as `*italic*` and `**bold**` (e.g. "*ipso facto*"); it is part of the text, so keep it in quotations. A plain `grep` for a phrase can miss it across a marker: grep for a single word.
@@ -163,12 +163,12 @@ python3 {SKILL_DIR}/scripts/icj.py corpus list 70
 python3 {SKILL_DIR}/scripts/icj.py corpus fetch 070-19860627-JUD-01-00 --out /tmp/icj
 ```
 
-- In an id, the last number is the document: `00` is the decision itself, `01`, `02` … the appended declarations and opinions. The list does not name their authors. To find out who wrote what, run `corpus fetch <id ending in 00> --opinions`: the `begins:` line for each one shows its heading.
+- In an id, the last number is the document: `00` is the decision itself, `01`, `02` … the appended declarations and opinions. The list does not name their authors. To find out who wrote what, run `corpus fetch <id ending in 00> --opinions`: the `begins:` line for each one shows its heading. A few declarations are printed inside the decision itself and are not listed (Judge Hackworth's in *Fisheries*, 1951, stands at the end of the judgment).
 - A case often has several judgments and orders. Pick by date, and check it against what the user cites.
 - `corpus list` shows nothing after 16 October 2023. For a case still pending then, check `cases show` for later decisions before saying what the Court decided.
 - **The text** of scanned decisions (ICJ up to 2004, PCIJ) is machine-read: good, but single characters can be wrong, and it cannot show italics. Before giving a verbatim quotation from one, or calling a user's quotation wrong, check the passage in the PDF (`--pdf`; render the page with `pdftoppm -r 100 -png -f <p> -l <p>` and read the image). Emphasis can only be checked there too.
 - **Finding a passage:** lines are broken as printed and words can be hyphenated across them, so `grep` for a short phrase or a paragraph number (`grep -n "^ *176\."`).
-- **Page pinpoints:** use the page number in the header at the top of the page ("92 MILITARY AND PARAMILITARY ACTIVITIES (JUDGMENT)"; in later ones in lower case, "674 territorial and maritime dispute (judgment)"), which is the page in the I.C.J. Reports. A bare number at the foot of a page ("82") is the separate print's own numbering, and the position in the file is neither; cite neither of them. To list the headers: `grep -niE "\((judgment|order|advisory opinion|[a-z]+\. op\.|decl\.)[^)]*\)" <file>`.
+- **Page pinpoints:** use the page number in the header at the top of the page ("92 MILITARY AND PARAMILITARY ACTIVITIES (JUDGMENT)"; in later ones in lower case, "674 territorial and maritime dispute (judgment)"), which is the page in the I.C.J. Reports. A bare number at the foot of a page ("82") is the separate print's own numbering, and the position in the file is neither; cite neither of them. To list the headers: `grep -niE "\((judgment|order|advisory opinion|[a-z]+\. op\.|decl\.)[^)]*\)" <file>`. The oldest have other forms ("THE CORFU CHANNEL CASE (MERITS) 5"; PCIJ: "JUDGMENT No. 9.—THE CASE OF THE S.S. "LOTUS" 18"), and the machine reading gets some wrong ("ro" for 10): check against the pages beside it.
 - PCIJ texts hold the English pages only; the PDFs are bilingual. `--lang fr` gives the French text.
 - In the answer, cite the Court's decision and link to its PDF on `icj-cij.org` as usual, and say once that the text was read from CD-ICJ or CD-PCIJ (the `source:` line). If the site cannot be reached, so that `cases show` gives no PDF URL, link to the case page `https://www.icj-cij.org/case/<N>` for an ICJ case, and to the corpus's DOI for a PCIJ case; do not construct a PDF URL yourself.
 
@@ -176,7 +176,7 @@ python3 {SKILL_DIR}/scripts/icj.py corpus fetch 070-19860627-JUD-01-00 --out /tm
 
 Cloudflare answers every script that asks `icj-cij.org` for a PDF with a 403 challenge page, whatever the User-Agent, and normally stops the internal browser too. The HTML pages are not affected in the browser. So the normal route is that the **user downloads the PDF** in their own browser, which passes the check:
 
-1. **Get the PDF URL** from `cases show <N>`. If the CLI cannot reach the site (normal from the cloud sandbox), open `https://www.icj-cij.org/case/<N>/judgments` in the internal browser (or `/orders`, `/advisory-opinions`) and read the links with page JavaScript:
+1. **Get the PDF URL** from `cases show <N>`. If the CLI cannot reach the site, open `https://www.icj-cij.org/case/<N>/judgments` in the internal browser (or `/orders`, `/advisory-opinions`) and read the links with page JavaScript:
    ```javascript
    [...document.querySelectorAll('main a[href$=".pdf"]')].map(a => a.textContent.trim() + ' | ' + a.href)
    ```
