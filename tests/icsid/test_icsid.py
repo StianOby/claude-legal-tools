@@ -204,5 +204,14 @@ check("CMS v Argentina", [i.has_words([w for w in q.split() if w not in i._FORMS
                           for q in ("cms v argentina", "cms corp v argentine", "cms v chile")], [True, True, False])
 check("Turkey under both names", [i.has_words(["turkey"], x) for x in ("a v. republic of turkiye", "a v. republic of turkey")], [True, True])
 
+
+# audit of 25 December 2026
+check("days", [i.day_of(x) for x in ("September 13, 2016", "Registered: May 8, 2020", "undated")], ["2016-09-13", "2020-05-08", ""])
+ORIGINAL = {"name": "Original Proceeding", "rows": [("", "Date Registered", "April 20, 1998")]}
+ANNULMENT = {"name": "Annulment Proceeding", "rows": [("", "Date Registered", "May 8, 2020"), ("", "Outcome of Proceeding", "Annulled in part")]}
+AFTER = {"proceedings": [ORIGINAL, ANNULMENT]}
+check("proceedings begun after the document", [i.later(AFTER, {"date": d, "proceeding": "Resubmission Proceeding"}) for d in ("September 13, 2016", "June 1, 2021")],
+      [["Annulment Proceeding: Annulled in part"], []])
+
 print("FAILED" if failures else "all ok")
 sys.exit(1 if failures else 0)

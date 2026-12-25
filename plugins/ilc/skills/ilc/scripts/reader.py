@@ -199,7 +199,7 @@ def link(url: str) -> str:
 
 
 _TOP = r"(?:^|(?<=\f))"  # a line's start, also at the top of a page
-_UNIT = re.compile(rf"(?m){_TOP}(\d{{1,2}})(?:\.(\d{{1,2}})\.?|\.) +(?=[A-Z\u00c0-\u00dd\u0400-\u042f\u201c\u00ab\"(\[])")
+_UNIT = re.compile(rf"(?m){_TOP}(\d{{1,2}})(?:\. ?(\d{{1,2}})\.?|\.) +(?=[A-Z\u00c0-\u00dd\u0400-\u042f\u201c\u00ab\"(\[])")
 # The heading of an annex or an opinion: a short line, with a capital, so not a
 # sentence that happens to break before "individual opinion".
 _OPINION = re.compile(rf"(?m){_TOP}[ ]*(?:(?:Annex|ANNEX|Appendix|APPENDIX|Appendice|Anexo)\b[^\n]{{0,30}}$|"
@@ -364,6 +364,9 @@ def grep_in(text: str, words: list[str], limit: int, where: list[tuple[int, str]
     phrase = " ".join(words)
     if not pt.norm(phrase):
         raise SystemExit("Give the document (in quotation marks) and the phrase; with --file, the phrase only.")
+    if chr(0x33FF) < phrase[:1] < chr(0xA000):
+        grep_chinese(text, phrase, limit)
+        return
     if where := where or places(text):
         grep_placed(text, phrase, limit, where)
         return
@@ -374,6 +377,17 @@ def grep_in(text: str, words: list[str], limit: int, where: list[tuple[int, str]
         print(f"  - {x}")
     if not ex:
         note("only this form of the words was looked for: try another form, or one word of it.")
+
+
+def grep_chinese(text: str, phrase: str, limit: int) -> None:
+    """Chinese has no spaces between words, and a line can break inside one."""
+    at = [i for i, c in enumerate(text) if not c.isspace()]
+    flat, printed = "".join(text[i] for i in at), pt.printed_pages(text)
+    hits = [m.start() for m in re.finditer(re.escape(re.sub(r"\s+", "", phrase)), flat)]
+    print(f"\n{pt.times(len(hits))}" + (f"; the first {limit} (--limit N):" if len(hits) > limit else ":"))
+    for h in hits[:limit]:
+        pg, pr = text.count("\f", 0, at[h]) + 1, pt.page_name(text, at[h], printed)
+        print(f"  - PDF page {pg}{f' (printed {pr})' if pr else ''}: ...{flat[max(h - 30, 0):h + 50]}...")
 
 
 def grep_placed(text: str, words: str, limit: int, where: list[tuple[int, str]]) -> None:
@@ -388,6 +402,10 @@ def grep_placed(text: str, words: str, limit: int, where: list[tuple[int, str]])
         pos = at[m.start()]
         lo, hi = max(at[max(m.start() - 90, 0)], text.rfind("\f", 0, pos) + 1), at[min(m.end() + 110, len(at) - 1)]
         hits.append((pos, text[lo:hi]))
+    flat2, at2 = pt.normed(text, loose=True)  # past footnote marks and divided words
+    for m in pt.loose_pattern(phrase).finditer(flat2):
+        if (pos := at2[m.start()]) not in {p for p, _ in hits}:
+            hits.append((pos, text[max(at2[max(m.start() - 90, 0)], text.rfind("\f", 0, pos) + 1):at2[min(m.end() + 110, len(at2) - 1)]]))
     once = {p for p, _ in hits}
     hits = sorted(hits + [(a, cut) for a, _, cut in pt.across(text, rx, 2 * len(phrase) + 80, own=starts) if a not in once])
     for h in hits:
@@ -399,7 +417,7 @@ def grep_placed(text: str, words: str, limit: int, where: list[tuple[int, str]])
         pos, cut = hs[0]
         pg, pr = text[:pos].count("\f") + 1, pt.page_name(text, pos, printed)
         print(f"  - {name}, PDF page {pg}{f' (printed {pr})' if pr else ''}{f', {len(hs)} times' if len(hs) > 1 else ''}: ..."
-              + re.sub(r"\s+", " ", re.sub(r"(?<=\w)-\n(?=[a-zß-öø-ÿ])", "", cut)).strip() + "...")
+              + re.sub(r"\s+", " ", re.sub(r"(?<=\w)-\n(?=[a-zß-öø-ÿ])", "-", cut)).strip() + "...")
     if hits:
         note("a hit in a footnote is placed under the last paragraph on its page. Read the place before you cite it.")
     else:

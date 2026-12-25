@@ -91,7 +91,8 @@ quoting. A plain `grep` in the text file can miss a phrase across lines; the
 - **Cite** the commentaries by the Yearbook or the report, with the printed page:
   *Yearbook of the International Law Commission*, 2001, vol. II (Part Two), p. 40,
   commentary to article 4, para. (3). Which pages a PDF of commentaries prints
-  differs: the Yearbook's (1966, 2001), the report's (jus cogens 2022), or only its
+  differs: the Yearbook's (1966, 2001; also reports taken from the Yearbook, such as
+  A/56/10: `PAGE NUMBERS ARE THE YEARBOOK'S`), the report's (jus cogens 2022), or only its
   own (2026). The script says so for the last kind: take the page from the report
   then (`article A/81/10 7`), never "A/81/10, p. 11" from the separate PDF.
 - **`OLD PRINT`:** Yearbooks before 1998 and the 1966 text are scans. The columns

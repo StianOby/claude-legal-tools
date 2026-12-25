@@ -107,10 +107,20 @@ class Grep(unittest.TestCase):
         with mock.patch.object(ilc, "open_doc", lambda a: text), redirect_stdout(out):
             ilc.cmd_grep(a)
         self.assertIn("Article 4, commentary para. (3), PDF page 2", out.getvalue())
-        self.assertIn("a rule of international law, accepted", out.getvalue().casefold())
+        self.assertIn("a rule of inter-national law, accepted", out.getvalue().casefold())
 
 
 class Documents(unittest.TestCase):
+    def test_more_paths(self):
+        for given, path in (("YILC 2001 vol II(2)", "publications/yearbooks/english/ilc_2001_v2_p2.pdf"), ("YILC 1949", "publications/yearbooks/english/ilc_1949_v1.pdf"),
+                            ("A/CN.4/SR.2672", "documentation/english/summary_records/a_cn4_sr2672.pdf"), ("a/56/10, p. 40", "documentation/english/reports/a_56_10.pdf")):
+            self.assertEqual(ilc.report_path(given), path, given)
+
+    def test_notes_that_go_on_over_the_page(self):
+        text = "A State acts in necessity.[fn 402] It may not rely on it.\n[fn 402] See the first part\n\f[fn continued] and the second part.\n\f"
+        out = ilc._with_notes(text, 0, text.index("[fn 402] See"))
+        self.assertIn("first part", out)
+
     def test_paths(self):
         for given, path in (("A/56/10", "documentation/english/reports/a_56_10.pdf"), ("A/CN.4/507", "documentation/english/a_cn4_507.pdf"),
                             ("A/CN.4/507/Add.1", "documentation/english/a_cn4_507_add1.pdf"),

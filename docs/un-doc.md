@@ -111,7 +111,7 @@ Not built: sorting, regions, sessions, exact phrase.
   words tell the contents list and the French column from the text. Without a
   heading `para` refuses. `in_turn` reads the numbers, since a resolution can have
   one or two. Before, resolution 678 para. 3 gave resolution 668's. Checked on 21
-  resolutions of 1950-1993: 18 read, 3 refused (418, 1962 (XVIII), 3281 (XXIX)).
+  resolutions of 1950-1993: 17 read, 4 refused (among them 418, 1962 (XVIII), 3281 (XXIX)).
 - **Corrigenda:** `/Corr.1` of a general comment is asked for once a month.
 - **No such document:** the system answers with an HTML page, or with a one-page PDF
   that says so (CAT/C/23/D/121/1998). Both count as not found.

@@ -56,6 +56,10 @@ def tidy(symbol: str) -> str:
 def candidates(text: str) -> list[str]:
     """Symbols to try, in order; empty when the citation says too little."""
     t = re.sub(r"\s+", " ", text).strip()
+    t = re.sub(r"(?i),?\s+(?:at\s+)?(?:paras?\.?|paragraphs?|avsnitt|avsn\.?|premiss)\s*\d.*$", "", t)  # a pinpoint after the document
+    t = re.sub(r"(?i)^UN[ -]?Doc(?:ument)?\.?\s*", "", t)
+    if re.match(r"(?i)[as]/res/", t):
+        t = t[:6].upper() + t[6:]
     if _SYMBOL.fullmatch(t):
         s = tidy(t)
         lettered = re.fullmatch(r"(A/RES/\d+) ?[A-Z](\(.*\))", s)  # 2200A(XXI) is filed as 2200(XXI)
@@ -67,8 +71,22 @@ def candidates(text: str) -> list[str]:
         new = f"{_ROOT.get(name, name + '/C')}/GC/{n}"
         old = _OLD.get(gc)
         return [old, new] if old else [new, f"{new}/Rev.1"]
-    security = re.search(r"\b(?:security council|s\.?c\.?|unsc|sikkerhetsrådet\w*)\b", t, re.I)
-    if security and (m := re.search(r"\b(\d{1,4})\s*\(\s*((?:19|20)\d\d)\s*\)", t) or re.search(r"\b(\d{1,4}) (?:of|av|fra) ((?:19|20)\d\d)", t)):
+    # Other bodies' resolutions are not the General Assembly's, though their
+    # numbers look alike: HRC 53/21 is not A/RES/53/21.
+    if re.search(r"\b(?:human rights council|hrc|menneskerett\w*råd\w*)\b", t, re.I):
+        m = re.search(r"\b(S-\d+/\d+|\d{1,2}/\d{1,3})\b", t)
+        kind = "DEC" if re.search(r"(?i)\bdecision|\bbeslutning", t) else "RES"
+        return [f"A/HRC/{kind}/{m.group(1)}"] if m else []
+    if re.search(r"\b(?:ecosoc|economic and social council)\b", t, re.I):
+        if m := re.search(rf"\b(\d{{1,4}})\s*(?:[A-Z]\s*)?\(\s*({ROMAN.pattern})\s*\)", t):
+            return [f"E/RES/{m.group(1)}({m.group(2)})"]
+        m = re.search(r"\b((?:19|20)\d\d/\d{1,3})\b", t)
+        return [f"E/RES/{m.group(1)}"] if m else []
+    if re.search(r"(?i)\b(?:trusteeship|commission on|committee on|unesco|who|ilo|imo|iaea)\b", t):
+        return []
+    security = re.search(r"\b(?:security council|s\.?c\.?|unscr?|sikkerhetsrådet\w*)\b", t, re.I)
+    if security and (m := re.search(r"\b(\d{1,4})\s*\(\s*((?:19|20)\d\d)\s*\)", t) or re.search(r"\b(\d{1,4}) (?:of|av|fra) ((?:19|20)\d\d)", t)
+                     or re.search(r"\b(\d{1,4})\s*\(\s*\d{1,2} \w+ ((?:19|20)\d\d)\s*\)", t)):
         return [f"S/RES/{m.group(1)}({m.group(2)})"]
     if security:
         return []

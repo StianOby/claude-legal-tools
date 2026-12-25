@@ -284,6 +284,32 @@ _NOT_THE_AWARD = re.compile(r"\b(opinion|declaration of|dissent\w*|separate|conc
                             r"appendix|appendices|map|press|translation|extracts?|summary|communication|stipulation)\b")
 
 
+_AN_AWARD = re.compile(r"(final |partial |interim |first |second )*(award|laudo( \w+)?|sentence)\b.{0,40}?\b(incl\w*|encl\w*|with|and|y|et|avec|con)\b")
+
+
+def not_the_award(title: str) -> bool:
+    """By its title an opinion, a letter ... "Final Award Incl. Dissenting
+    Opinions" is the award."""
+    t = norm(title)
+    return bool(_NOT_THE_AWARD.search(t)) and not _AN_AWARD.match(t)
+
+
+def front_date(text: str, listed: str) -> str:
+    """The dates on the first pages, when the PCA's list gives another one:
+    11 of the 13 awards it dates 28 April 2004 in case 2001-02 are of other days."""
+    month = "|".join("january february march april may june july august september october november december janvier février mars avril mai juin "
+                     "juillet août septembre octobre novembre décembre enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split())
+    found = {}
+    for m in re.finditer(rf"(?i)\b(\d{{1,2}})(?:st|nd|rd|th|er)?\s+(?:de\s+)?({month})\s+(?:de\s+)?(\d{{4}})\b|\b({month})\s+(\d{{1,2}}),?\s+(\d{{4}})\b",
+                         "\f".join(text.split("\f")[:3])):
+        day, mon, yr = (m[1], m[2], m[3]) if m[1] else (m[5], m[4], m[6])
+        found.setdefault((int(day), yr), f"{int(day)} {mon} {yr}")
+    own = re.match(r"(\d{1,2}) \w+ (\d{4})", listed or "")
+    if not found or not own or (int(own[1]), own[2]) in found:
+        return ""
+    return "; ".join(list(found.values())[:4])
+
+
 def example(a: argparse.Namespace, no: str, n: int) -> str:
     """The command to run next, ready to copy."""
     rest = getattr(a, "target", [])[1:]
@@ -302,7 +328,10 @@ def pick(case: dict, a: argparse.Namespace) -> dict:
     sel = [d for d in docs if d["type"] == (a.type or "decision")
            and all(w in norm(f"{d['title']} {d['date']} {d['language']}") for w in words)]
     if not (a.type or a.match):
-        sel = [d for d in sel if not _NOT_THE_AWARD.search(norm(d["title"]))] or sel
+        out = [d for d in sel if not_the_award(d["title"])]
+        if out and len(out) < len(sel):
+            sel = [d for d in sel if d not in out]
+            print("Left out by title (ask with --doc N): " + "; ".join(f"[{d['n']}] {d['title']}" for d in out[:12]) + (" ..." if len(out) > 12 else ""))
     if len(sel) == 1:
         return sel[0]
     kinds = Counter(d["type"] for d in docs)
@@ -337,7 +366,9 @@ def open_doc(a: argparse.Namespace, query: str | None) -> tuple[Path, str]:
               f"URL: {absolute(d['url'])}")
         if d["type"] != "decision":
             print("NOT A DECISION: a document of the case; a party's submission states that party's view.")
-        elif _NOT_THE_AWARD.search(norm(d["title"])):
+        elif said := front_date(text, d["date"]):
+            print(f"CHECK THE DATE: the PCA's list says {d['date']}, but the document's first pages have {said}. Cite the date on the document.")
+        if d["type"] == "decision" and not_the_award(d["title"]):
             print("Listed among the decisions, but by its title an opinion, a letter, an annex or the like, not the award itself.")
     if pt.is_ocr(pdf, text):
         print(pt.OCR_TEXT)
@@ -461,7 +492,7 @@ def cmd_search(a: argparse.Namespace) -> None:
 def cmd_cases(a: argparse.Namespace) -> None:
     words = norm(" ".join(a.words)).split()
     cases = [c for c in case_list() if (not a.pending or c["state"] == "pending")
-             and (not a.type or c["group"].startswith(CASE_TYPES[a.type]))
+             and (not a.type or CASE_TYPES[a.type].lower() in c["group"].lower())
              and all(w in norm(f"{c['no']} {c['title']}") for w in words)]
     last = None
     for c in cases:
@@ -497,7 +528,7 @@ def cmd_case(a: argparse.Namespace) -> None:
     for k, v in c["fields"].items():
         if v and v != "-" and k != "Case number" and (a.full or k.startswith(SHORT)):
             print(f"{k}: " + v.replace("\n", "; "))
-    if not a.full and any(k.startswith("Representatives") and v for k, v in c["fields"].items()):
+    if not a.full and any(k.startswith("Representatives") and v and v != "-" for k, v in c["fields"].items()):
         print("(Agents and counsel: --full)")
     if not c["docs"]:
         print("\n" + NO_DOCS.format(c["no"]))

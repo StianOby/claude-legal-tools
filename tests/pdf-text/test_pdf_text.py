@@ -67,7 +67,7 @@ check("printed pages", pt.printed_pages(TEXT)[2:5], [1, 2, 3])
 check("page N of M", pt.printed_pages("".join(f"x\n{n} de 9\f" for n in range(1, 6)))[:5], [1, 2, 3, 4, 5])
 check("para_text", pt.para_text(TEXT, 4, 4), "[para. 4, PDF page 4, printed page 2]\n4. The historic\nrights of B are not in issue.")
 check("last paragraph", pt.para_text(TEXT, 7, 7).endswith("signatures included]"), True)
-check("beyond the last", pt.para_text(TEXT, 9, 9), "The last numbered paragraph is 7; there is no para. 9.")
+check("beyond the last", pt.para_text(TEXT, 9, 9), "The last numbered paragraph recognised is 7; there is no para. 9 in the text.")
 n, ex = pt.excerpts(TEXT, "historic rights")
 check("over a line break", (n, ex[0].startswith("para. 4, PDF page 4, printed page 2: ...")), (1, True))
 check("divided word", pt.excerpts(TEXT, "low-tide elevation")[0], 1)
@@ -189,6 +189,21 @@ if pt.shutil.which("pdftotext"):
     except SystemExit as e:
         got = str(e)
     check("an error, not a scan", got.startswith("NO TEXT: pdftotext could not read no-such-file.pdf ("), True)
+
+
+# audit of 25 December 2026
+NOTES = "The State shall take every measure[fn 28] that is needed against life-\nthreatening risks and the ele-\nments,45 the sources.\f"
+check("a search goes past footnote marks and divided words",
+      [bool(pt.excerpts(NOTES, w)[1]) for w in ("measure that is needed", "life-threatening", "elements, the sources", "not in the text")], [True, True, True, False])
+PART2 = "".join(f"{n}. The Tribunal finds in this paragraph that the claim is well founded.\n\n" for n in range(133, 150)) + "\f"
+check("a part that goes on from another document", [n for n, _ in pt.paragraphs(PART2)], list(range(133, 150)))
+check("and says so", "133-149" in pt.numbering(PART2) and "goes on from another document" in pt.numbering(PART2), True)
+DOTTED = "4.11 The author claims a violation.\n\n4.12 The State party objects.\n\n4.13 It adds a point.\n\n" + "Filler text here.\n" * 700 + "as held in paragraph\n9.4 above, the claim fails.\n\f"
+check("a dotted number with its neighbours", "The State party objects" in pt.dotted_text(DOTTED, "4.12"), True)
+check("a reference at a line start is no paragraph", "probably a reference" in pt.dotted_text(DOTTED, "9.4"), True)
+
+TOC = "CONTENTS\n" + "\n".join(f"({n}) The Complaint of kind {w}   {90 + 5 * n}" for n, w in enumerate("abcdef", 1)) + "\n\f"
+check("a table of contents is no paragraph", pt.paragraphs(TOC + "".join(f"{n}. The Committee finds that the text is long enough.\n\n" for n in range(1, 21)) + "\f")[0][1] > len(TOC) - 2, True)
 
 print("FAILED" if failures else "all ok")
 sys.exit(1 if failures else 0)

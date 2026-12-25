@@ -23,7 +23,7 @@ _WORD = re.compile(rf"<word xMin{_NUM} yMin{_NUM} xMax{_NUM} yMax{_NUM}>(.*?)</w
 _SPACES = dict.fromkeys((0x07, 0xA0, 0x202F), " ")
 # Raise it whenever this file changes what it writes: the text files in the
 # cache carry it in their names, so that an update is not hidden by an old one.
-LAYOUT = 2
+LAYOUT = 3
 _MARK = re.compile(r"\d{1,4}|\*{1,3}|†|‡")
 
 
@@ -291,13 +291,15 @@ def _page(body: str, width: float, height: float, unfinished: bool) -> tuple[str
                 bands.append([[ln]])
                 top = ln.y0
     wanted = {w.text for ln in lines for w in ln.words[1:] if w.text.isdigit() and ln.raised(w)}
-    text, notes = [], []
+    text, notes, goes_on = [], [], False
     for band in bands:
         for column in band:
             t, n = _split_notes(column, body_size, _unfinished(notes) if notes else unfinished, wanted)
             text += [_set(t)] if t else []
+            if n and not notes and not (n[0].opens_note or _opens(n[0], wanted)):
+                goes_on = True
             notes += n
-    parts = ("   ".join(ln.text for ln in _joined(head)), "\n".join(text), "\n".join(_note(ln, wanted) for ln in notes))
+    parts = ("   ".join(ln.text for ln in _joined(head)), "\n".join(text), ("[fn continued] " if goes_on else "") + "\n".join(_note(ln, wanted) for ln in notes))
     return "\n\n".join(p for p in parts if p), _unfinished(notes)
 
 

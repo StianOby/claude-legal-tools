@@ -26,7 +26,11 @@ LANGUAGES = ("en", "fr")
 
 def report_path(text: str) -> str | None:
     """The file on legal.un.org for ILC reports, documents and Yearbooks."""
-    t = re.sub(r"\s+", "", text)
+    # "A/CN.4/507 and Add.1", "a/56/10, p. 40"
+    t = re.sub(r"\s+", "", re.sub(r"(?i)\s+and\s+(?:add|corr)\..*$|,\s*(?:pp?|paras?)\.?\s*\d.*$", "", text))
+    t = re.sub(r"(?i)^a/cn\.4/", "A/CN.4/", re.sub(r"(?i)^a/(?=\d)", "A/", t))
+    if m := re.fullmatch(r"(?i)A/CN\.4/SR\.?(\d+)", t):
+        return f"documentation/english/summary_records/a_cn4_sr{m.group(1)}.pdf"
     if m := re.fullmatch(r"A/(\d{2,3})/10", t):
         return f"documentation/english/reports/a_{m.group(1)}_10.pdf"
     if m := re.fullmatch(r"A/CN\.4/(\d+)((?:/(?:Add|Corr|Rev)\.\d+)*)", t):
@@ -34,12 +38,12 @@ def report_path(text: str) -> str | None:
     m = re.search(r"\b(?:yearbook|ybilc|yilc)\b.*?((?:19|20)\d\d)", text, re.I) or re.search(r"((?:19|20)\d\d)\D*\b(?:yearbook|ybilc|yilc)\b", text, re.I)
     if m:
         rest = text[:m.start(1)] + " " + text[m.end(1):]
-        vol = re.search(r"\bvol(?:ume|\.)?\s*(II|I|2|1)\b", rest, re.I)
-        part = re.search(r"\b(?:part|pt\.?)\s*(two|one|2|1|II|I)\b|\(\s*(2|1)\s*\)", rest, re.I)
-        two = {"two", "2", "ii"}
-        v = 2 if not vol or vol.group(1).casefold() in two else 1
-        p = (part.group(1) or part.group(2)).casefold() if part else ""
-        return f"publications/yearbooks/english/ilc_{m.group(1)}_v{v}" + (f"_p{2 if p in two else 1}" if p and v == 2 else "") + ".pdf"
+        vol = re.search(r"\bvol(?:ume|\.)?\s*(II|I|2|1)\b|(?<=[-, ])(II|I)(?=[/-]\d)", rest, re.I)
+        part = re.search(r"\b(?:part|pt\.?)\s*(three|two|one|3|2|1|III|II|I)\b|\(\s*(3|2|1)\s*\)|\bII?[/-](3|2|1)\b", rest, re.I)
+        number = {"one": 1, "1": 1, "i": 1, "two": 2, "2": 2, "ii": 2, "three": 3, "3": 3, "iii": 3}
+        v = number[(vol.group(1) or vol.group(2)).casefold()] if vol else 1 if m.group(1) == "1949" else 2  # 1949 has one volume
+        p = number[next(x for x in part.groups() if x).casefold()] if part else 0
+        return f"publications/yearbooks/english/ilc_{m.group(1)}_v{v}" + (f"_p{p}" if p else "") + ".pdf"
     return None
 
 
@@ -76,6 +80,8 @@ def open_doc(a) -> str:
     a.path = path
     a.text_file = reader.text_file(a.pdf)
     print(f"URL: {reader.link(url)}")
+    if (y := re.search(r"Extract from the Yearbook of the International Law Commission\W*(\d{4}\W+vol\W+[IV]+(?:\s*\(\d\))?)", re.sub(r"\s+", " ", text[:3000]))):
+        print(f"PAGE NUMBERS ARE THE YEARBOOK'S ({re.sub(' ,', ',', y.group(1))}): cite the Yearbook with them, never the document (\"A/56/10, p. 40\").")
     if reader.garbled(text):
         year = re.search(r"_(\d{4})(?:_\w+)?\.pdf$", path)
         report = f"A/{int(year.group(1)) - 1945}/10" if year else ""
@@ -298,19 +304,21 @@ def cmd_article(a) -> None:
     chain = _numbered(body, mark.start())
     run = chain[-1][0] if chain else 0
     if a.para:
-        lo, hi = pt.ranges(a.para)[0]
+        asked = pt.ranges(a.para)
         ends = [p for _, p in chain[1:]] + [_last_end(body, chain[-1][1], len(body)) if chain else 0]
-        got = [(n, p, e) for (n, p), e in zip(chain, ends) if lo <= n <= hi]
+        got = [(n, p, e) for (n, p), e in zip(chain, ends) if any(lo <= n <= hi for lo, hi in asked)]
         if not got:
             raise SystemExit(f"{where}\nThe commentary has paragraphs (1) to ({run}).")
+        if max(hi for _, hi in asked) > run:
+            print(f"[the commentary ends with paragraph ({run})]")
         for n, p, e in got:
             pg = pt.page_name(text, start + p, printed)
             print(f"\n[commentary, para. ({n}), PDF page {text[:start + p].count(chr(12)) + 1}{f', printed page {pg}' if pg else ''}]\n"
-                  + _with_notes(body, p, e))
+                  + _with_notes(text, start + p, start + e))
             if n == run and e < len(body):
                 print("[the last paragraph of this commentary: what follows it on these pages can be another part of the document]")
         return
-    print(f"\n{where}\n{_with_notes(body, 0, mark.start())}\n\nThe commentary has paragraphs (1) to ({run}): --para 3, or --para 1-5.")
+    print(f"\n{where}\n{_with_notes(text, start, start + mark.start())}\n\nThe commentary has paragraphs (1) to ({run}): --para 3, or --para 1-5.")
     if a.full:
         print("\n" + body[mark.start():].replace("\f", "\n\n[next page]\n\n").strip())
 
@@ -318,7 +326,7 @@ def cmd_article(a) -> None:
 def _with_notes(body: str, start: int, end: int) -> str:
     """A paragraph across pages: its text, then its own footnotes."""
     page_at = body.rfind("\f", 0, start) + 1
-    own, notes = [], {}
+    own, notes, last, more = [], {}, "", False
     pos = page_at
     for pg in body[page_at:].split("\f"):
         m = re.search(r"(?m)^\[fn [^\]]+\] ", pg)
@@ -330,13 +338,20 @@ def _with_notes(body: str, start: int, end: int) -> str:
         if chunk.strip():
             own.append(chunk.strip())
         for n in re.split(r"(?m)^(?=\[fn [^\]]+\] )", pg[foot:]):
-            if k := re.match(r"\[fn ([^\]]+)\]", n):
-                notes[k.group(1)] = n.strip()
+            if n.startswith("[fn continued]"):  # the end of the last note on the page before
+                if last:
+                    notes[last] += "\n" + n.removeprefix("[fn continued]").strip()
+            elif k := re.match(r"\[fn ([^\]]+)\]", n):
+                last = k.group(1)
+                notes[last] = n.strip()
         pos += len(pg) + 1
-        if pos >= end:
+        if more:
             break
+        more = pos >= end  # one page more: the last note can go on there
     text = "\n[next page]\n".join(own)
-    used = [notes[k] for k in re.findall(r"(?<=\S)\[fn ([^\]]+)\]", text) if k in notes]
+    marks = list(dict.fromkeys(re.findall(r"(?<=\S)\[fn ([^\]]+)\]", text)))
+    used = [re.sub(r"\n\d{1,4}\s*\n?(?:GE\.\d\d-\d+)?\s*$|\nGE\.\d\d-\d+\s*(?:\d{1,4}\s*)?$", "", notes[k]) if k in notes else
+            f"[fn {k}] (the note was not found: see the page)" for k in marks]
     return text + ("\n\n" + "\n".join(used) if used else "")
 
 
@@ -401,8 +416,11 @@ def cmd_topic(a) -> None:
             if shown <= a.limit:
                 about = plain(m.group(1).split("</td>")[0])
                 print(f"\n  [{head}] {about if len(about) < 420 else about[:200] + ' ... ' + about[-200:]}")
-                for u, name in found[:6]:
+                found.sort(key=lambda x: "summary_records" in x[0])  # the documents first
+                for u, name in found[:20]:
                     print(f"    {name}: {u}")
+                if len(found) > 20:
+                    print(f"    + {len(found) - 20} more in this row: see the Guide")
     print(f"\n{shown} entries" + (f", {a.limit} shown (--limit N)" if shown > a.limit else ""))
 
 

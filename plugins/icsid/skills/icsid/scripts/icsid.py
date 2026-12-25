@@ -56,6 +56,7 @@ TOPICS = {
 DOC_TYPES = {"award": "Awards", "decision": "Decisions", "opinion": "Separate and dissenting opinions",
              "order": "Procedural orders", "pleading": "Pleadings, submissions and evidence", "transcript": "Hearings", "other": "Other"}
 _TYPE = [
+    ("award", r"decision\b.*\band (the )?(final )?award$"),
     ("award", r"(\w+ ){0,2}(of (the )?)?(award|laudo|sentence)\b"),
     ("opinion", r".*\b(dissent\w*|separate opinion|concurring|individual opinion|opinion (disidente|individual)|voto)\b"),
     ("order", r"(\w+ ){0,3}(to |of )?(the )?procedural order|(resolucion|ordonnance) (procesal|de procedure)|letter from the tribunal|annex \w+: |annex\b.*procedural order"),
@@ -195,6 +196,11 @@ def resolve_case(query: str, cases: list[dict]) -> dict:
     asked = re.sub(r"^(icsid )?case no\W*", "", norm(query))
     if exact := [c for c in cases if norm(c["no"]) == asked]:
         return exact[0]
+    # "ICSID Case Nos. ARB/12/14 and 12/40", "ARB/2003/9", "ARB/AF/99/1", "Caso CIADI N.º ARB/02/8 (anulación)"
+    dashed = re.sub("[" + "".join(map(chr, range(0x2010, 0x2016))) + "]", "-", query)
+    loose = re.search(r"(?i)\b(arb|conc|unct|adm|adhoc)\W{0,2}(af\b)?\W{0,3}(?:19|20)?(\d\d?)\s*[/-]\s*0*(\d+)", dashed)
+    if loose and not _NUMBER.fullmatch(query):
+        query = f"{loose.group(1)}{'(AF)' if loose.group(2) else ''}/{int(loose.group(3)):02d}/{loose.group(4)}"
     if m := _NUMBER.fullmatch(query):
         want = f"{m.group(1).lower()}{'(af)' if m.group(2) else ''}/{m.group(3)}/{m.group(4)}"
         if hit := [c for c in cases if want in numbers(c["no"])]:
@@ -214,7 +220,8 @@ def resolve_case(query: str, cases: list[dict]) -> dict:
 STATES = {"argentina": "argentine", "turkey": "turkiye", "turkiye": "turkey", "vietnam": "viet nam", "slovakia": "slovak", "czechia": "czech",
           "kyrgyzstan": "kyrgyz", "laos": "lao", "uae": "united arab emirates", "greece": "hellenic", "switzerland": "swiss", "france": "french",
           "italy": "italian", "portugal": "portuguese", "lebanon": "lebanese", "gabon": "gabonese", "usa": "united states of america",
-          "uk": "united kingdom", "drc": "democratic republic of the congo", "tunisia": "tunisian", "poland": "polish"}
+          "mexico": "mexican", "spain": "espana", "hungary": "hungarian", "ivory coast": "cote d'ivoire", "russia": "russian", "germany": "german",
+          "netherlands": "dutch", "iran": "islamic republic of iran", "ukraine": "ukrainian", "uk": "united kingdom", "drc": "democratic republic of the congo", "tunisia": "tunisian", "poland": "polish"}
 _FORMS = {"v", "vs", "c", "the", "and", "of", "case", "corp", "corporation", "co", "company", "inc", "ltd", "limited", "llc", "ag", "sa", "gmbh", "bv", "plc", "lp"}
 
 
@@ -309,11 +316,21 @@ def doc_line(d: dict) -> str:
     return f"  [{d['n']}] {d['title']}" + (f" | {d['date']}" if d["date"] else "") + " | " + ", ".join(t for t, _ in d["files"])
 
 
-def later(case: dict) -> list[str]:
-    """The proceedings after the award, with their outcome."""
-    out = []
+def day_of(s: str) -> str:
+    """"September 13, 2016" -> "2016-09-13"; "" when there is no date."""
+    m = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\.? (\d{1,2}), (\d{4})", s, re.I)
+    return f"{m[3]}-{'jan feb mar apr may jun jul aug sep oct nov dec'.split().index(m[1].lower()) + 1:02d}-{int(m[2]):02d}" if m else ""
+
+
+def later(case: dict, d: dict) -> list[str]:
+    """The proceedings registered after document d, with their outcome. By
+    date: a resubmission award has an annulment after it too (Pey Casado),
+    and ICSID files some awards under their rectification (Maffezini)."""
+    out, own = [], day_of(d["date"])
     for p in case["proceedings"]:
-        if not re.search(r"(?i)original proceeding", p["name"]):
+        begun = next((x for _, k, v in p["rows"] if "egistered" in k and (x := day_of(v))), "")
+        original = re.search(r"(?i)original proceeding", p["name"])
+        if begun > own if begun and own else not original and re.search(r"(?i)original proceeding", d["proceeding"]):
             end = " ".join(v for _, k, v in p["rows"] if k.startswith("Outcome"))
             state = " ".join(v for _, k, v in p["rows"] if k.startswith("Status"))
             out.append(f"{p['name']}: {end or state or 'no outcome given'}")
@@ -344,7 +361,7 @@ def fetch(url: str, bulk: bool = False) -> tuple[Path, str]:
         raise SystemExit(f"Not a PDF on ICSID's own site. Give the user the link:\n{url}")
     url = urllib.parse.urlunsplit(("https", FILES, urllib.parse.quote(urllib.parse.unquote(u.path)), "", ""))
     stem = "_".join(re.sub(r"[^\w.-]+", "_", x) for x in urllib.parse.unquote(u.path)[:-4].split("/")[-2:])
-    pdf, txt = cache_dir() / "docs" / (stem + ".pdf"), cache_dir() / "docs" / (stem + ".txt")
+    pdf, txt = cache_dir() / "docs" / (stem + ".pdf"), cache_dir() / "docs" / (stem + ".2.txt")  # 2: pages in two columns are read by column
     if REFRESH or not _has_content(pdf):
         download_brake(bulk)
         data = request(url, timeout=150)
@@ -357,11 +374,14 @@ def fetch(url: str, bulk: bool = False) -> tuple[Path, str]:
 
 def text_of(pdf: Path, txt: Path) -> str:
     if not _has_content(txt):
-        _write(txt, by_columns(pdf, pt.extract(pdf)).encode("utf-8"))
+        _write(txt, by_columns(pdf, pt.extract(pdf), txt).encode("utf-8"))
+    if txt.with_suffix(".raw").is_file():
+        print("READ BY COLUMN: this is a scan in two columns, and the way it is read here can drop spaces between words. Check a quotation against "
+              "the page image.")
     return txt.read_bytes().decode("utf-8", "replace")
 
 
-def by_columns(pdf: Path, text: str) -> str:
+def by_columns(pdf: Path, text: str, txt: Path) -> str:
     """The text, or a better one of a page in two columns: -layout mixes their
     lines, and then paragraph numbers go missing. -raw reads column by column but
     drops spaces in some PDFs, so it is used only when it finds many more."""
@@ -370,7 +390,10 @@ def by_columns(pdf: Path, text: str) -> str:
         return text
     r = subprocess.run(["pdftotext", "-raw", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, check=False)
     raw = r.stdout.decode("utf-8", "replace").replace("\r\n", "\n").translate(SPACES)
-    return raw if len(pt.paragraphs(raw)) > 1.3 * len(ps) else text
+    if len(pt.paragraphs(raw)) <= 1.3 * len(ps):
+        return text
+    _write(txt.with_suffix(".raw"), b"1")
+    return raw
 
 
 def elsewhere(case: dict) -> str:
@@ -459,7 +482,7 @@ def open_doc(a: argparse.Namespace, query: str | None) -> tuple[Path, str]:
         a.others = others = [t for t, _ in d["files"] if t != language]
         if others:
             print(f"Also in: {', '.join(others)} (--lang)")
-        if "translat" in language.lower():
+        if "translat" in language.lower() or re.search(r"translat|traducc|traduct", norm(d["title"])):
             print("A TRANSLATION, not the original.")
         if re.search(r"\b(excerpts?|extracts?|extractos?|extraits)\b", norm(d["title"])):
             print("EXCERPTS ONLY: ICSID publishes these when the parties have not agreed to more. Not the full award.")
@@ -467,9 +490,9 @@ def open_doc(a: argparse.Namespace, query: str | None) -> tuple[Path, str]:
             print("NOT A DECISION: a party's, third party's, witness's or expert's document. It states their view.")
         elif d["type"] == "opinion":
             print("AN INDIVIDUAL OPINION, not the tribunal's.")
-        if re.search(r"(?i)original proceeding", d["proceeding"]) and (after := later(case)):
+        if after := later(case, d):
             print("LATER PROCEEDINGS: check whether what you cite still stands:\n" + "\n".join(f"  {x}" for x in after))
-            if any("nnulment" in x for x in after):
+            if any("nnulment" in x and re.search(r"(?i)decision|annul(?:led|s)|reject", x.split(":", 1)[-1]) for x in after):
                 print("  (`table annulment <party>` gives the result: rejected, annulled in part or in full)")
     if pt.is_ocr(pdf, text):
         print(pt.OCR_TEXT)
@@ -571,7 +594,7 @@ BARE = ("CHECK THE NUMBERS: they have no full stop here, so they may be footnote
 
 def cmd_get(a: argparse.Namespace) -> None:
     pdf, text = open_doc(a, a.case)
-    out = cache_dir() / "docs" / (pdf.stem + ".txt")
+    out = cache_dir() / "docs" / (pdf.stem + ".2.txt")
     if a.file:
         _write(out, text.encode("utf-8"))
     print(f"PDF:  {pdf}\nText: {out}  ({text.count(chr(12))} pages, {len(text.split())} words)")

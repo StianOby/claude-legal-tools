@@ -135,6 +135,9 @@ def open_doc(a) -> str:
             print(f"CHECK THE DOCUMENT: its first pages do not say that it is number {gc[1]}.")
         if corr := corrigendum(name, a.lang):
             print(f"CORRIGENDUM: {corr} corrects this text. Read it (get \"{corr}\") before you quote: the text below is the uncorrected one.")
+    if a.lang == "ar":
+        print("UNREADABLE TEXT: the text in these Arabic PDFs is damaged, and its words come out in reverse order. Do not quote from it: read the "
+              "pages as images (pdftoppm -r 110 -png), or take another language.")
     reader.warn_scan(a.pdf, text, volume or bool(re.search(rf"\({symbols.ROMAN.pattern}\)$", name)))
     return text
 

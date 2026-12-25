@@ -120,7 +120,7 @@ Rules:
   outside its own folder. Edit only the canonical copy, then run
   `.github/scripts/check-shared.py --fix` and bump every plugin whose copy
   changed. The mapping lives in that script; CI fails if a copy differs.
-  `shared/pdf-text/pdf_text.py` (icsid, pca, unriaa) extracts a PDF's text and
+  `shared/pdf-text/pdf_text.py` (icsid, pca, unriaa, itlos, un-doc, ilc, esa, hudoc-exec) extracts a PDF's text and
   finds its numbered paragraphs (part by part: an annexed decision or a dissent
   starts again from 1), headings and printed pages; itlos keeps its own version,
   tuned to its scanned volumes.

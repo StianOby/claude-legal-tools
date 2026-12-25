@@ -219,7 +219,11 @@ def resolve_case(query: str, cases: list[dict]) -> dict:
                 return c
         raise SystemExit(f"There is no Case No. {m.group(1)} on the Tribunal's list (it goes to No. "
                          f"{max(max(c['numbers']) for c in cases)}).")
-    words = re.findall(r"\w+", norm(query))
+    q = norm(query).replace("ivory coast", "cote d'ivoire")
+    if re.fullmatch(r"3\s*(?:/|and|&|-)\s*4", q) or re.fullmatch(r"(?:m/v )?saiga(?: \(?no\.? ?[12]\)?)", q) or q == "cosis":
+        want = 31 if q == "cosis" else 3 if q[0] == "3" else 1 if "1" in q else 2
+        return next(c for c in cases if want in c["numbers"])
+    words = re.findall(r"\w+", q)
     words = [w for w in words if w not in ("v", "c", "the", "case", "m")] or words
     hit = [c for c in cases if all(re.search(r"\b" + re.escape(w), norm(c["title"])) for w in words)]
     if len(hit) == 1:
@@ -239,18 +243,18 @@ def classify(section: str, title: str) -> str:
     if s.startswith(("press", "communique")) or t.startswith(("itlos/press", "tidm/presse")):
         return "press"
     for pat, kind in ((r"final submission|conclusions finales", "submissions"),
-                      (r"oral|procedure orale|questions", "oral"),
+                      (r"oral|(?:pieces de la )?procedure orale|questions", "oral"),
                       (r"special agreement|compromis", "special-agreement"), (r"rep|rapport", "report")):
         if re.match(pat, s):
             return kind
-    if re.match(r"judgment|order|advisory opinion|arret|ordonnance|avis consultatif", s):
+    if re.match(r"judgment|order|advisory opinion|arret|ordonnance|avis consul?tatif", s):
         if re.search(r"issent|separate|individuel|joint|declaration", t):
             return "opinion"
         for pat, kind in ((r"judgment|arret", "judgment"), (r"order|ordonnance", "order"),
-                          (r"advisory opinion|avis consultatif", "advisory-opinion")):
+                          (r"advisory opinion|avis consul?tatif", "advisory-opinion")):
             if re.match(pat, t):
                 return kind
-        return "opinion" if "opinion" in t else "other"
+        return "opinion" if re.search(r"opini?on", t) else "other"
     return "written"
 
 
@@ -408,7 +412,12 @@ def citation_lines(case: dict, doc: dict, text: str) -> str:
         return f"Official citation as printed{scan}: {cit}"
     pages = printed_pages(text)
     pdf_page, n = next(((i, n) for i, n in enumerate(pages, 1) if n), (0, 0))
-    start = n - pdf_page + 1
+    if not n:
+        return ("No official citation printed, and no page numbers were recognised: read them off the page images. They may be "
+                "those of the ITLOS Reports.")
+    # Covers have little text and no number; an opinion's first page is a full page
+    covers = sum(len(re.sub(r"\s", "", p)) < 700 for p in text.split("\f")[:pdf_page - 1])
+    start = n - (pdf_page - 1 - covers)
     if start > 1:
         whose = "This opinion" if doc["type"] == "opinion" else "The decision"
         return (f"No official citation printed. {whose} starts on printed page {start}, probably its page in the ITLOS "
@@ -438,8 +447,21 @@ def printed_pages(text: str) -> list[int | None]:
     for i, c in enumerate(cand):
         score = {n: sum(n + d in cand[i + d] for d in (-3, -2, -1, 1, 2, 3) if 0 <= i + d < len(cand)) for n in c}
         best = max(score, key=lambda n: (score[n], -n), default=None)
-        out.append(best if best is not None and score[best] >= 2 else None)
+        # two or three pages cannot confirm each other twice
+        out.append(best if best is not None and score[best] >= (1 if len([x for x in text.split("\f") if x.strip()]) <= 3 else 2) else None)
     return out
+
+
+def missing_pages(text: str) -> list[int]:
+    """Printed pages that the site's file lacks (Volga, No. 11: p. 26)."""
+    pages = printed_pages(text)
+    return [x for a, b in zip(pages, pages[1:]) if a and b and 1 < b - a <= 4 for x in range(a + 1, b)]
+
+
+def missing_note(text: str, lang: str) -> str:
+    gone = missing_pages(text)
+    return (f"PRINTED PAGE {', '.join(map(str, gone))} IS MISSING FROM THIS PDF: the site's own file lacks it, and with it the text there. "
+            f"Try --lang {'en' if lang == 'fr' else 'fr'}, and tell the user.") if gone else ""
 
 
 # Paragraph numbers stand at the start of a line, but so do numbered lists
@@ -461,6 +483,7 @@ def paragraphs(text: str) -> list[tuple[int, int]]:
         part = _number_chain(text, body.end())
         if len(part) >= 0.9 * len(whole):
             whole = part
+    whole = _own_numbers(text, whole)
     return whole if _plausible(whole, text) else []
 
 
@@ -482,12 +505,22 @@ def _plausible(ps: list[tuple[int, int]], text: str) -> bool:
     return headings <= len(ps) / 2
 
 
+def _own_numbers(text: str, run: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The run, with the document's own paragraph where a quoted list has the
+    same numbers (No. 17: the Council's questions 1-3 stand in para. 1)."""
+    if len(run) < 3:
+        return run
+    better = dict(pt.paragraphs(text))
+    out = [(n, better.get(n, p)) for n, p in run]
+    return out if all(a[1] < b[1] for a, b in zip(out, out[1:])) else run
+
+
 def _number_chain(text: str, start: int) -> list[tuple[int, int]]:
     cand, worth = [], []
     for m in _PARA.finditer(text, start):
         raw = re.sub(r"[ .,]", "", m.group(1))
         sure = bool(re.search(r"\d", raw))
-        if sure or raw in ("l", "I", "ll", "lI", "Il", "BB"):
+        if sure or raw in ("l", "I", "ll", "lI", "Il", "B", "BB"):
             t = raw.translate(_OCR)
             if t.isdigit() and 0 < int(t) < 900:
                 cand.append((int(t), m.start(1)))
@@ -645,6 +678,10 @@ def excerpts(text: str, query: str, most: int = 3) -> tuple[int, list[str]]:
     rx = query_regex(query)
     paras, printed, out, last = paragraphs(text), printed_pages(text), [], None  # last: the paragraph shown
     hits = [(pos[m.start()], 0, text[pos[max(m.start() - 160, 0)]:pos[min(m.end() + 160, len(pos) - 1)]]) for m in rx.finditer(t)]
+    t2, pos2 = pt.normed(text, loose=True)  # past footnote numbers and divided words
+    t2 = t2.replace(pt.DIVIDED, "-")
+    hits += [(pos2[m.start()], 0, text[pos2[max(m.start() - 160, 0)]:pos2[min(m.end() + 160, len(pos2) - 1)]]) for m in rx.finditer(t2)
+             if pos2[m.start()] not in {h[0] for h in hits}]
     once = {h[0] for h in hits}
     hits += [h for h in pt.across(text, rx, 2 * len(query) + 80 + 200 * query.count("%"), own=[p for _, p in paras]) if h[0] not in once]
     for a, b, cut in sorted(hits):
@@ -785,9 +822,12 @@ def cmd_get(a: argparse.Namespace) -> None:
     print(f"PDF:  {pdf}\nText: {pdf.with_name(pdf.name[:-4] + '.txt')}  ({text.count(chr(12))} pages)")
     if ps:
         miss = sorted(set(range(1, ps[-1][0])) - {n for n, _ in ps})
+        gone = missing_note(text, a.lang)
+        where = "" if gone else " (the text is there, after the paragraph before it)"
         print(f"Numbered paragraphs: 1-{ps[-1][0]}"
-              + (f"; number not recognised (the text is there, after the paragraph before it): {', '.join(map(str, miss))}"
-                 if miss else ""))
+              + (f"; number not recognised{where}: {', '.join(map(str, miss))}" if miss else ""))
+    if gone := missing_note(text, a.lang):
+        print(gone)
 
 
 def para_ranges(spec: str) -> list[tuple[int, int]]:
@@ -819,7 +859,7 @@ def para_text(text: str, lo: int, hi: int) -> str:
     if not ps:
         return "No numbered paragraphs recognised: read the .txt from `get`."
     if lo > ps[-1][0]:
-        return f"The last numbered paragraph is {ps[-1][0]}; there is no para. {lo}."
+        return f"The last paragraph number recognised is {ps[-1][0]}: no para. {lo} was found. In a scan, look at the last pages."
     found = {n for n, _ in ps}
     missing = [n for n in range(lo, min(hi, ps[-1][0]) + 1) if n not in found]
     # an unrecognised number's text runs on from the paragraph before it
@@ -838,6 +878,9 @@ def para_text(text: str, lo: int, hi: int) -> str:
     last = text.count("\f", 0, start) + passage.count("\f")
     until = f" to {printed[last]}" if last > text.count("\f", 0, start) and printed[last] else ""
     out.append(f"[{locate(text, start, ps, printed)}{until}]")
+    if gone := [x for x in missing_pages(text) if printed[text.count("\f", 0, start)] and printed[last] and printed[text.count("\f", 0, start)] < x < printed[last]]:
+        out.append(f"PRINTED PAGE {', '.join(map(str, gone))} IS MISSING FROM THIS PDF (the site's own file): this passage is incomplete. "
+                   "Try the other language (--lang), and tell the user.")
     out.append(show_pages(passage, text.count("\f", 0, start) + 1))
     if after is None:
         out.append("[the last numbered paragraph: everything after it is shown, signatures included]")

@@ -481,6 +481,13 @@ class Citations(unittest.TestCase):
         for given in ("SC Res 1973", "general comment 5", "Teitiota"):
             self.assertEqual(symbols.candidates(given), [], given)
 
+    def test_other_bodies_resolutions(self):
+        for given, first in (("HRC resolution 53/21", "A/HRC/RES/53/21"), ("Human Rights Council decision 2/102", "A/HRC/DEC/2/102"),
+                             ("ECOSOC resolution 1503 (XLVIII)", "E/RES/1503(XLVIII)"), ("UNSCR 1373 (2001)", "S/RES/1373(2001)"),
+                             ("CCPR/C/GC/36, para. 7", "CCPR/C/GC/36"), ("UN Doc A/RES/56/83", "A/RES/56/83")):
+            self.assertEqual(symbols.candidates(given)[0], first, given)
+        self.assertEqual(symbols.candidates("UNESCO resolution 15 (2003)"), [])
+
     def test_the_symbol_on_the_document(self):
         self.assertTrue(symbols.printed("CCPR/C/GC/36", "United Nations CCPR /C/GC/36\f"))
         self.assertFalse(symbols.printed("CCPR/C/GC/36", "United Nations CCPR/C/GC/35\f"))
