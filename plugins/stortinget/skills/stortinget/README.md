@@ -11,9 +11,9 @@ under the Norwegian Licence for Open Government Data, NLOD):
 - **Lovvedtak** and **Besl. O.**, **representantforslag** (Dok. 8),
   **grunnlovsforslag** (Dok. 12), **Dokumentserien** (Riksrevisjonen,
   Sivilombudet …), **innberetninger**
-- **Stortingsvedtak**, including anmodningsvedtak, 1999–2000 on
+- **Stortingsvedtak**, including anmodningsvedtak, 1998–99 on
 - **Cases**: committee, status and every document in the case's progress
-- **Written questions and answers** (Dokument 15), 1999–2000 on;
+- **Written questions and answers** (Dokument 15), 1996–97 on;
   **interpellations** and question time, pointing to the debate; search as
   on stortinget.no
 

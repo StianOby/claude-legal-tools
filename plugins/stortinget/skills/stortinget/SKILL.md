@@ -39,16 +39,16 @@ for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skil
 
 | Material | Cited as | Text from |
 |---|---|---|
-| Innstillinger | Innst. 106 L (2024–2025); Innst. S./O. nr. 200 (1995–96); Budsjett-innst. S. nr. 6 (2001–2002) | 1993–94 on (1993–99: web text only, no PDF) |
+| Innstillinger | Innst. 106 L (2024–2025); Innst. S./O. nr. 200 (1995–96); Budsjett-innst. S. nr. 6 (2001–2002) | 1993–94 on (1993–98: web text only, no PDF) |
 | Representantforslag | Dok. 8:5 S (2024–2025), Representantforslag 5 S, Dokument nr. 8:10 (1998–99) | 1998–99 on |
 | Grunnlovsforslag | Dokument 12:2 (2003–2004), Grunnlovsforslag 31 | 1999–2000 on |
-| Dokumentserien | Dokument 3 (2024–2025), Dokument nr. 4 (2001–2002), Dokument 4:1 | 1999–2000 on; mostly PDF only |
+| Dokumentserien | Dokument 3:5 (2010–2011), Dokument nr. 4 (2001–2002), Dokument 4:1 | 1998–99 on (a few earlier); mostly PDF only. `get "Dokument 3 (2024-2025)"` lists the parts |
 | Lovvedtak / Besl. O. | Lovvedtak 5 (2024–2025); Besl. O. nr. 51 (2006–2007) | 1998–99 on |
 | Innberetninger | Innberetning 3 (2024–2025) | 2009–10 on |
-| Debates (referater) | a meeting date; S.tid. (2024–2025) s. 3696 | 1993–94 on (partial), fully from about 2000 |
-| Stortingsvedtak | Vedtak nr. 18 (2024–2025), anmodningsvedtak | 1999–2000 on |
+| Debates (referater) | a meeting date; S.tid. (2024–2025) s. 3696 | 1993–94 on (partial), fully from 1998–99 |
+| Stortingsvedtak | Vedtak nr. 18 (2024–2025), anmodningsvedtak | 1998–99 on |
 | Cases (saker) | sak id, or any document in the case | case data from 1986–87 |
-| Written questions and answers | Dokument nr. 15:2815 (2025–2026); skriftlig spørsmål nr. 5 (2024–2025) | 1999–2000 on (2004–05 nos. 994–1238 and 1996–99: PDF link only) |
+| Written questions and answers | Dokument nr. 15:2815 (2025–2026); skriftlig spørsmål nr. 5 (2024–2025) | 1996–97 on (2004–05 nos. 994–1238: PDF link only) |
 | Interpellations, question time | Interpellasjon nr. 23 (2024–2025); a question page link | question text; the answer is in the meeting's referat |
 
 **Not covered — say so and stop:**
@@ -86,6 +86,7 @@ S={SKILL_DIR}/scripts/stortinget.py
 python3 $S resolve "Innst. 106 L (2024-2025)"           # id and URL (offline)
 python3 $S get "Innst. 106 L (2024-2025)" --out /mnt/user-data/outputs
 python3 $S get "Innst. 106 L (2024-2025)" --page 4      # printed page 4 (or 4-6)
+python3 $S get "Innst. 503 S (2020-2021)" --page '2*'   # page 2* of an appended hearing
 python3 $S pdf "Dokument nr. 4 (2001-2002)"             # the PDF link(s)
 python3 $S sak "Innst. 106 L (2024-2025)"               # the case: saksgang, documents, committee
 python3 $S sak 97340                                    # by sak id
@@ -129,6 +130,8 @@ stortinget.no URL.
   - Tables: one row per line, cells separated by ` | `.
   - Soft hyphens (U+00AD) stay ("handels­departementet"). A plain `grep`
     for the word misses them: search a stem, or `grep -P 'handels\x{AD}?departementet'`.
+  - PDF text prints letter-spaced names with spaces ("D i s s e
+    m e d l e m m e r"): `grep` for a word in the sentence instead.
 - Documents with no web text (most of Dokumentserien), and every `--page`
   answer, come from the PDF: the header says `source: PDF text`, with
   `[s. N]` before each page. PDF text has no emphasis, and keeps the printed
@@ -147,10 +150,21 @@ The web text has no page numbers. For "Innst. 106 L (2024–2025) s. 4" use
 `get REF --page 4`; it reads the printed page numbers from the PDF, so the
 page is the printed one, not the PDF's page count:
 
+- **One PDF can hold several numberings.** Kontrollkomiteen's innstillinger
+  often end with hearing transcripts (pages `1*`, `2*` …), a chamber debate
+  (its Stortingstidende pages) and letters; Riksrevisjonen's Dokument 3 has
+  the document's pages and then "Rapport 1, 2 …". `--page 2` gives the
+  document's own page 2; a `NOTE:` names the other pages with that number,
+  and `--page '2*'`, `--page 'Rapport 11'` or `--page 'PDF 34'` gets them.
+  Cite an appended page as such ("Innst. 503 S (2020–2021), vedlagt referat
+  fra åpen høring, s. 2*"), never as the innstilling's page. Pages marked
+  `[PDF p. N: no printed number]` have none.
+- A title or contents page prints no number; its `[s. 1]` is counted back
+  from the next page.
 - Dokument 12 continues the series' numbering: Dokument 12:2 (2003–2004)
   starts at page 7, and has no page 2.
 - **No printed pages here → stortinget-historisk, then lovdata-pro.**
-  1993–99 documents have no PDF (the header says `pages: none on
+  1993–98 documents have no PDF (the header says `pages: none on
   stortinget.no`). The scanned Stortingsforhandlinger hold them up to
   2004–05: load **stortinget-historisk** and run the two commands the
   header gives (`pubs … --grep …` finds the innstilling's link, ~30 s;
@@ -201,8 +215,8 @@ item's number, run `debate` with that date: its outline lists each
   beginning with the speaker's name as on the page. The script checks that
   stortinget.no returned that number and session (its two id series are
   easily mixed up) and refuses otherwise.
-- **Not on the question pages:** 1996–1999 and 2004–05 nos. 994–1238
-  exist only in the printed Dokument 15 volumes (PDFs; the 1996–98 ones are
+- **Not on the question pages:** 2004–05 nos. 994–1238 exist
+  only in the printed Dokument 15 volumes (PDFs; the 1996–98 ones are
   scans). `get` then names the volume and gives its link: pass the link
   on, do not read the PDF. Questions are cited by number, not page.
 - **Interpellations and question time:** `get` prints the question; the

@@ -258,6 +258,93 @@ short = ["Representantforslag 6 S\n(2024–2025)\nfra Person A\nhøringsinstanse
          "Trykk og layout 2041 0654\n2 Representantforslag 6 S – 2024–2025\ntekst"]
 check("printed: short document tie", st.printed_numbers(short, (2024, 2025))[0], 1)
 check("printed: nothing", st.printed_numbers(["tekst", "mer tekst"], (2024, 2025)), (None, set()))
+
+
+def nums(pages):
+    return [f"{s}:{n}" if s != "doc" else n for s, n in (x or ("-", 0) for x in st.page_labels(pages))]
+
+
+check("labels: innstilling", nums(inns), [1, 2, 3, 4, 5, 6, 7, 8])
+check("labels: continued series", nums(dok12), list(range(7, 14)))
+check("labels: glued to title", nums(glued), list(range(1, 9)))
+check("labels: short document", nums(short), [1, 2])
+check("labels: nothing", nums(["tekst", "mer tekst"]), ["-:0", "-:0"])
+# The document number and the date it was signed are not page numbers.
+check("labels: 8:49, signed 9 March",
+      nums(["Dokument nr. 8:49\n(2006-2007)\ntekst",
+            "2 Dokument nr. 8:49 – 2006-2007\nwww.stortinget.no\n9. mars 2007"]), [1, 2])
+check("labels: one numbered page in a continued series",
+      nums(["Grunnlovsframlegg 30\n(2019–2020)", "108 Grunnlovsframlegg 30 – 2019–2020\ntekst"]), [107, 108])
+check("labels: session first", nums(["Dokument nr. 8:101\n(2001-2002)\ntekst", "2 Dokument nr. 8:101 2001-2002\ntekst",
+                                     "2001-2002 Dokument nr. 8:101 3\ntekst"]), [1, 2, 3])
+# A cover, the innstilling, a debate and two hearings that outnumber it.
+mixed = (["Innst. 503 S\n(2020–2021)\nVedlegg 2: Referat", "", "Innst. 503 S\n(2020–2021)\ntekst",
+          "2 Innst. 503 S – 2020–2021\ntekst", "3 Innst. 503 S – 2020–2021\ntekst", "Vedlegg 1",
+          "2021 4990 23. mar. – Redegjørelse\ntekst"]
+         + [f"2021 *{n} Åpen høring i komiteen\ntekst" if n % 2 else f"{n}* 2021 Åpen høring i komiteen\ntekst"
+            for n in range(1, 9)] + [f"tekst\nOle Person *{n} 2014" for n in range(1, 4)])
+check("labels: appended hearings", nums(mixed),
+      ["-:0", "-:0", 1, 2, 3, "-:0", "stid:4990"] + [f"star:{n}" for n in range(1, 9)]
+      + [f"star:{n}" for n in range(1, 4)])
+# The same heads as pypdf 7 prints them, glued.
+check("labels: glued transcript heads", nums(
+    ["2 Innst. 5 S – 2018–2019\ntekst", "2023 497714. jun. – Redegjørelse\ntekst", "4978 202314. jun. – Redegjørelse\ntekst",
+     "2019 *1Åpen høring i komiteen\ntekst", "2* 2019Åpen høring i komiteen\ntekst"]),
+    [2, "stid:4977", "stid:4978", "star:1", "star:2"])
+check("labels: section heads (Dokument 1)", nums(
+    ["2003–2004 3Finansdepartementet\nt", "4 2003–2004Finansdepartementet\nt", "2003–2004 5Finansdepartementet\nt"]), [3, 4, 5])
+# Dokument 3: the document, a ministry's letter, the report.
+dok3 = (["Dokument 3:17 (2024−2025)\ntekst"] + [f" Dokument 3:17 (2024−2025) {n} \ntekst" for n in (2, 3)]
+        + ["Side 1 \ntekst", "Side 2 \ntekst"]
+        + [f" Dokument 3:17 (2024−2025) Rapport {n} \ntekst" for n in (1, 2, 3)] + ["4 \ntabell"])
+check("labels: Dokument 3 with letter and report", nums(dok3),
+      [1, 2, 3, "letter:1", "letter:2", "rapport:1", "rapport:2", "rapport:3", "rapport:4"])
+check("labels: a table cell is no page number", nums(["Innst. 5 S\ntekst", "tekst\n17", "tekst"]), ["-:0"] * 3)
+
+_pp = st.pdf_pages
+st.pdf_pages = lambda data: mixed
+_t, _n, _l = st.pdf_with_pages(b"", (2020, 2021), "2")
+check("--page 2: the document's own", (_t.split("\n")[:2], _l), (["[s. 2]", "2 Innst. 503 S – 2020–2021"], [("s. 2", 4)]))
+check("--page 2: the hearings are named", "s. 2* = PDF p. 9" in _n[0], True)
+check("--page 2*", [x[1] for x in st.pdf_with_pages(b"", (2020, 2021), "2*")[2]], [9, 17])
+_t, _n, _l = st.pdf_with_pages(b"", (2020, 2021), "7")
+check("--page only in an appendix", (_l, "own pages have no such number" in _n[0]), ([("s. 7*", 14)], True))
+try:
+    st.pdf_with_pages(b"", (2020, 2021), "99")
+    check("--page missing", "no error", "error")
+except SystemExit as e:
+    check("--page missing", "s. 1-3 (PDF pp. 3-5)" in str(e), True)
+st.pdf_pages = _pp
+
+check("api_session", [st.api_session(x) for x in ("199394", "199899", "199900", "202425")],
+      ["1993-94", "1998-99", "1999-2000", "2024-2025"])
+check("no such session", st.encode_session("(1995-97)"), None)
+check("LS and loose forms", [(st.parse_ref(x) or {}).get("id") for x in (
+    "Representantforslag 15 LS (2021-2022)", "Dokument 8:15 LS (2021–2022)", "Innst. 250 LS (2021-2022)",
+    "Innst. 106 L 2024-2025", "Innstilling 106 L (2024-2025)", "Inst. S. nr 12 (2003-2004)")],
+      ["dok8-202122-015ls", "dok8-202122-015ls", "inns-202122-250ls", "inns-202425-106l", "inns-202425-106l",
+       "inns-200304-012"])
+check("henvisning with one session", st.hv_refs("Ot.prp. nr. 45, innst. O. nr. 72, besl. O. nr. 90 for 1995-96, "
+                                               "beslutning. O. nr. 90 (1995-96)"),
+      ["Ot.prp. nr. 45 (1995-96)", "innst. O. nr. 72 (1995-96)", "besl. O. nr. 90 (1995-96)",
+       "beslutning. O. nr. 90 (1995-96)"])
+
+
+def _only_api(u, binary=False):
+    if "publikasjoner?" in u:
+        return ("<publikasjon><dato>2011-01-01</dato><id>dok3-201011-005</id><tittel>Dokument 3:5 (2010–2011)</tittel>"
+                "<d4p1:string>https://x/dok3-201011-005-vedlegg.pdf</d4p1:string>"
+                "<d4p1:string>https://x/dok3-201011-005.pdf</d4p1:string></publikasjon>")
+    raise st.NotFound(u)
+
+
+_f = st.fetch
+st.fetch = _only_api
+_r, _u, _p = st.find_doc("Dokument 3:5 (2010-2011)")
+check("PDF-only document", (_u, st.page_meta(_p, _r["id"])["title"], st.page_meta(_p, _r["id"])["pdfs"][0]),
+      ("https://x/dok3-201011-005.pdf", "Dokument 3:5 (2010–2011)", "https://x/dok3-201011-005.pdf"))
+st.fetch = _f
+
 check("page_range", (st.page_range("4"), st.page_range("4-6"), st.page_range("4–6")),
       ((4, 4), (4, 6), (4, 6)))
 
@@ -325,7 +412,7 @@ code, err, _ = run_question({"kind": "skriftlig", "num": 1000, "session": "20040
 check("gap 2004-05: exit 2", code, 2)
 check("gap 2004-05: reason", "lack 2004-2005 nos. 994-1238" in err, True)
 code, err, _ = run_question({"kind": "skriftlig", "num": 3, "session": "199798"})
-check("gap 1997-98: reason", "start in 1999-2000" in err, True)
+check("gap 1997-98: reason", "start in 1996-97" in err, True)
 st.volume_link = lambda q: None
 code, err, _ = run_question({"kind": "skriftlig", "num": 99999, "session": "202425"})
 check("no question, no volume: exit 1", code, 1)
@@ -364,8 +451,7 @@ check("no_pages: after 2005 lovdata-pro only",
       "stortinget-historisk" in st.no_pages(st.parse_ref("Innst. 106 L (2024-2025)")), False)
 
 # #page= counts PDF pages: Dokument 12 starting at printed page 7.
-check("page_link same", st.page_link("https://x/a.pdf", 4, 1), "https://x/a.pdf#page=4")
-check("page_link offset", st.page_link("https://x/a.pdf", 9, 7), "https://x/a.pdf#page=3")
+check("page_link same", st.page_link("https://x/a.pdf", 4), "https://x/a.pdf#page=4")
 
 # The search's own sort values.
 check("sort values", st.SORTS, {"relevance": "relevance", "newest": "datedesc", "oldest": "dateasc"})

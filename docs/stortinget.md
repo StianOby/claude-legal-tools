@@ -38,7 +38,7 @@ Stortinget").
 - **Handover from lovdata-pro:** decided later, after the skill has been
   tested in Cowork. Until then lovdata-pro gives the stortinget.no link only
   when Lovdata has no text (1.5.6–1.5.7).
-- **Pages for documents with no PDF (1993–99), 0.2.2:** stortinget-historisk
+- **Pages for documents with no PDF (1993–98), 0.2.2:** stortinget-historisk
   first, lovdata-pro as the fallback. In the 0.2.0 test run Lovdata held
   only metadata for Innst. S. nr. 200 (1995–96); the scanned volume had
   printed page 2 with the running head "2 Innst. S. nr. 200 - 1995-96".
@@ -105,13 +105,13 @@ Useful API calls (`https://data.stortinget.no/eksport/…`):
 | Source | API route | Coverage | Formats (counts per session) | Page pinpoints | Notes |
 |---|---|---|---|---|---|
 | **Saker** | `saker`, `sak` | From 1986–87 | XML (case data) | n/a | HTTP 500 on ~7 % → web page `Saker/Sak/?p=<id>` |
-| **Innstillinger** | `innstilling` | Listed from 1993–94. XML from 1999–2000 | 2024–25: 552 HTML + XML + PDF. 2001–02: 376 XML, 374 PDF. 1993–99: no XML or PDF, **web page only** | PDF running header ("4 Innst. 1 S – 2024–2025"). The XML has no page breaks | 1993–99 web pages hold the full text. Longer ones are split into chapters (`…/inns-199596-200/1/`); `?lvl=0` gives the whole document (Innst. S. nr. 200 (1995–96): 36 KB of text instead of the 2 KB stub). No page numbers |
+| **Innstillinger** | `innstilling` | Listed from 1993–94. XML from 1999–2000 | 2024–25: 552 HTML + XML + PDF. 2001–02: 376 XML, 374 PDF. 1998–99: PDF (362 of 364). 1993–98: no XML or PDF, **web page only** | PDF running header ("4 Innst. 1 S – 2024–2025"). The XML has no page breaks | 1993–99 web pages hold the full text. Longer ones are split into chapters (`…/inns-199596-200/1/`); `?lvl=0` gives the whole document (Innst. S. nr. 200 (1995–96): 36 KB of text instead of the 2 KB stub). No page numbers |
 | **Referater** | `referat` | From 1993–94 (partial) | 2024–25: 112 XML, 104 PDF. 2001–02: 182 XML, 185 PDF. 1995–96: 34 listed, 10 PDF | Stortingstidende page in the running header (see below) | The list mixes Storting, Odelsting, Lagting, open hearings (`refh-`) and the European Committee (`europautvalget`): filter on `undertype` or the path. A meeting is 313 KB of XML split by speaker (`Hovedinnlegg`, `Replikk`, `Presinnlegg`, `Votering`). The 1995–96 European Committee PDF had **no text layer** |
-| **Lovvedtak / Besl. O.** | `lovvedtak` | From 1999–2000 | 2024–25: 140 HTML + XML + PDF. 2001–02: 98 XML + PDF. 1995–96: 3 listed, nothing | PDF header ("2 Lovvedtak 5 – 2024–2025") | Before 2009 the case data types them as `vedtak` (`beso-…`) |
+| **Lovvedtak / Besl. O.** | `lovvedtak` | From 1998–99 (101) | 2024–25: 140 HTML + XML + PDF. 2001–02: 98 XML + PDF. 1995–96: 3 listed, nothing | PDF header ("2 Lovvedtak 5 – 2024–2025") | Before 2009 the case data types them as `vedtak` (`beso-…`) |
 | **Grunnlovsforslag (Dok. 12)** | `dok12` | Only the sessions in which proposals can be made: 1999–2000, 2003–04, 2007–08, 2011–12, 2015–16, 2019–20, 2023–24 (+1 in 2024–25) | PDF only up to 2003–04 (21 each). XML + PDF from 2007–08 | PDF header ("10 Dokument nr. 12 – 2003-2004"). Page numbers continue across the series, so a document need not start at p. 1 | Before 2007–08 the PDFs sit under `pdf/dokumentserien/` |
-| **Representantforslag (Dok. 8)** | `dok8` | From 1999–2000 (92) | 2024–25: 284 HTML + XML + PDF. 2001–02: 153 XML, 149 PDF | PDF header ("2 Representantforslag 5 S – 2024–2025") | — |
+| **Representantforslag (Dok. 8)** | `dok8` | From 1998–99 (70) | 2024–25: 284 HTML + XML + PDF. 2001–02: 153 XML, 149 PDF | PDF header ("2 Representantforslag 5 S – 2024–2025") | — |
 | **Dokumentserien** | `dokumentserie` | Listed from 1995–96 | **Mostly PDF only.** 2024–25: 33 entries, 4 with XML, 56 PDF links. 2001–02: 18 entries, 17 PDF. 1995–96: 1 entry, 21 PDF | PDF header ("2001–2002 11Dokument nr. 4", number glued to the series) | One entry can have many PDFs: main volume, appendices (`dok17-202425-vedlegg.pdf`), or one per chapter (Dok. 15 (1995–96): `dok15/kap1.pdf` …). Large reports (Dok. 4 (2001–02): 359 pp, 1.5 MB). All sampled PDFs had a text layer |
-| **Stortingsvedtak** | `stortingsvedtak` | From 1999–2000 (586); 2024–25: 1,260 | XML. Fields: `id`, `sak_id`, date, `stortingsvedtak_nummer`, `_tittel`, `_tekst`, `_type`, links to the case and the decision page | n/a (cite by number) | All records had text: plain text with HTML entities in 1999–2000, HTML now. Types: Anmodninger, Allminnelige vedtak (sic), Budsjettvedtak, Henstillinger, Grunnlovsvedtak; 22 of 586 in 1999–2000 had no type |
+| **Stortingsvedtak** | `stortingsvedtak` | From 1998–99 (597); 1999–2000: 586; 2024–25: 1,260 | XML. Fields: `id`, `sak_id`, date, `stortingsvedtak_nummer`, `_tittel`, `_tekst`, `_type`, links to the case and the decision page | n/a (cite by number) | All records had text: plain text with HTML entities in 1999–2000, HTML now. Types: Anmodninger, Allminnelige vedtak (sic), Budsjettvedtak, Henstillinger, Grunnlovsvedtak; 22 of 586 in 1999–2000 had no type |
 | **Innberetninger** | `innberetning` | From 2009–10 (3); 2015–16: 4; 2024–25: 7 | XML + PDF (2015–16: 3 of 4 with XML) | PDF | Low value, cheap |
 | **Link to regjeringen.no** | `lenke_url` + `lenke_tekst` in `sak` → `https://www.regjeringen.no/id/<ID>` | From 1996–97; earlier ids → 404 | Title from Stortinget's `lenke_tekst`; the link is built, **not fetched** (cloud → 403) | — | Full text → regjeringen.no skill (browser). Earlier bills → lovdata-pro |
 
@@ -261,7 +261,7 @@ answers are in the meeting's referat, which `debate` already reads.
 |---|---|---|---|
 | API list | `skriftligesporsmal?sesjonid=S` | `sporretimesporsmal?sesjonid=S` (types `sporretime_sporsmal`, `muntlig_sporsmal`) | `interpellasjoner?sesjonid=S` |
 | Size, 2024–25 | 3,234 questions, 10.8 MB | 396, 2.1 MB | 43, 0.2 MB |
-| From | 1999–2000 (1996–97 to 1998–99: empty lists) | to check | to check |
+| From | 1996–97 (161; 1997–98: 296, 1998–99: 402), corrected 2026-12-25 | 1986–87 (a few), 1992–93 on (502) | 1992–93 (25) |
 | Question text | yes (`enkeltsporsmal`, web page) | yes | yes |
 | Answer | **yes**: `svar`, and on the page a "Tilleggssvar" | no: in the referat (`besvart_dato` = meeting date) | no: in the referat, agenda item `dagsorden_saknummer` |
 | Citation | Dokument nr. 15:2815 (2025-2026) | Spørsmål nr. 2 i spørretimen (date) | Interpellasjon nr. 23 (2024-2025) |
@@ -569,7 +569,7 @@ The second round (T1–T6, 0.1.3): T1, T3, T4, T5, T6 passed, T2 partly.
   block, and the open data's `henvisning` wins when it names the document
   (a `NOTE:` says when the page disagrees). Cost: one or two case-list
   fetches (2–4 MB, ~0.5 s each). The page's link stays the fallback (the
-  1990s case lists are empty).
+  1990s case lists were thought empty: see 0.3.12).
 - `get --out` always writes the file; short text is printed too, so Claude
   does not fetch again to get a file.
 - No `BrokenPipeError` traceback when the output is piped to `head`.
@@ -595,7 +595,7 @@ til lov X", and without lovdata-pro falls back to `sak` on the Prop. and
 says the law's data were not checked in Lovdata.
 
 **Pages from Lovdata (maintainer, 2026-11-30):** where stortinget.no has no
-printed page numbers (no PDF, 1993–99; or unreadable numbers), stortinget
+printed page numbers (no PDF, 1993–98; or unreadable numbers), stortinget
 routes the page pinpoint to lovdata-pro, whose text marks pages as "Side N"
 where Lovdata has them. The `get` header says `pages: none on
 stortinget.no`; `--page` and the PDF-numbers `NOTE:` say the same. The
@@ -614,7 +614,7 @@ quotation still comes from stortinget's text.
   (≤ 7 numbers missing a session; sampled answers present), except
   2004–05 nos. 994–1238. Printed page numbers exist only in the 2005–06
   to 2023–24 volumes, and questions are cited by number. So `get` uses the
-  web only; a question not there (1996–99, the 2004–05 gap) gets the link
+  web only; a question not there (then thought: 1996–99; the 2004–05 gap) gets the link
   to the volume that holds it (from the volumes' link texts; 1996–98 are
   scans). `--printed` and volume `--page` (built first in 0.2.0's draft)
   were dropped before release.
@@ -641,3 +641,36 @@ quotation still comes from stortinget's text.
 - `sak` lists every case a document went to when there are several
   (Prop. 1 S (2024–2025): 15, one per committee) instead of taking the
   first.
+
+### 0.3.12 (2026-12-25, night test)
+
+- **Session ids.** The open data writes the sessions up to 1998-99 as
+  "1998-99" and later ones as "1999-2000" (`eksport/sesjoner`); the long
+  form gives HTTP 400 for the older ones. `long_session()` was used for
+  both, so every API lookup before 1999-2000 failed, and three "coverage
+  limits" recorded here were really that error. With `api_session()`: case
+  lists from 1986-87 (1995-96: 568 cases), Stortingsvedtak from 1998-99,
+  written questions from 1996-97 (nos. 294 (1997-98), 212 and 362 (1998-99)
+  missing; the pages have the answers), Dok. 8 and Besl. O. from 1998-99,
+  innstillinger with PDF from 1998-99. The publication lists and
+  Stortingsvedtak really are empty before that (0 with the right id).
+  Before about 1997 `henvisning` gives the session once, at the end
+  ("innst. O. nr. 72, besl. O. nr. 90 for 1995-96"): `hv_refs()`.
+- **Printed pages: runs, not one offset.** `printed_numbers` took the offset
+  most pages agree on, so an appendix longer than the document won: `get
+  "Innst. 503 S (2020-2021)" --page 2` gave page 2* of the appended hearing.
+  It also counted any digits near the edge: Dok. 8:49 (2006-2007), signed
+  9 March, became pp. 8-9. `page_labels` reads the number only from a
+  running head (type + session + number), a transcript's head (`2* 2021
+  Åpen høring`, `4978 2023 14. jun.`), a letter's "Side N", or a bare
+  number that runs for three pages, and keeps each run apart. Checked on
+  102 PDFs, 1999-2000 to 2024-25, with pypdf 6.21 and the pinned 7.3 (which
+  glues the head's parts: "2019 *1Åpen høring"; the same labels in both): of
+  2,486 labelled pages with a number at the edge, 2,372 have the label there
+  by poppler; the rest are title, contents and similar pages that print none. Meetings (`stid`) keep
+  `printed_numbers`: one numbering, no document head.
+- **Dokument 3:N** and other numbered parts of Dokumentserien have no page
+  (404): the PDF comes from the open data's list. That list also holds
+  "-vedlegg.pdf" files, sometimes first: they are sorted last.
+- "LS" citations; brackets left out; "Innstilling 106 L"; a page after the
+  citation; hints to `stid`, `vedtak` and stortinget-historisk.
