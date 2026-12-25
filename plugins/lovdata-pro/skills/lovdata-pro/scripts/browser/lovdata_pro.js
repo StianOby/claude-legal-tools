@@ -27,7 +27,7 @@
 // The markers must be on lines of their own and never nest; no code outside
 // a block may name anything defined inside one.
 (() => {
-  const HELPER_VERSION = '1.5.9';
+  const HELPER_VERSION = '1.5.10';
   const HELPER_SITE = 'all';
   // When Lovdata has no text of a Storting document, resolve's `stortinget`
   // link points to it on stortinget.no (SKILL.md, Feilhåndtering).
@@ -262,6 +262,14 @@
         if (denied(r.status)) return { error: 'not_logged_in' };
         const hits = Array.isArray(r.json) ? r.json.filter(h => h && h.documentURI) : [];
         if (hits.length) {
+          // Grunnloven: the reference lists the Nynorsk text (-nn, history
+          // from 2014 only) before the one without a suffix. Unless -nn was
+          // asked for, take the latter; the other stays in alternatives.
+          const nn = /^(.+)-nn$/.exec(hits[0].documentURI.id || '');
+          if (nn && !/-nn(?:\/|$)/.test(s)) {
+            const k = hits.findIndex(h => h.documentURI.id === nn[1] && h.documentURI.base === hits[0].documentURI.base);
+            if (k > 0) hits.unshift(...hits.splice(k, 1));
+          }
           const u = hits[0].documentURI;
           const out = { path: uriPath(u), part: u.part || null, via: `references ${s}` };
           if (hits.length > 1) out.alternatives = hits.slice(1, 6).map(h => uriPath(h.documentURI));
@@ -354,6 +362,9 @@
       const loc = await pro2Locate(candidates);
       if (loc.error) return loc;
       const { path } = loc;
+      if (/^HIST\//.test(loc.redirectedFrom || '') && !path.startsWith('HIST/')) {
+        return { error: 'no_such_version', detail: `${loc.redirectedFrom} does not exist (Pro redirects to ${path}, the current text): find the version with versions(path, { asOf })` };
+      }
       if (cache[path]) return describe(path, cache[path], loc);
       const [content, metaRes] = await Promise.all([
         api('documentContent/' + encPath(path)),
@@ -459,6 +470,15 @@
 
     const ymd = (s) => String(s || '').replace(/[^0-9]/g, '').slice(0, 8);
 
+    // YYYY-MM-DD, a date that exists; "31.12.2019" as digits would sort after
+    // every version and give the current law.
+    function isIsoDate(s) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s));
+      if (!m) return false;
+      const d = new Date(`${s}T00:00:00Z`);
+      return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === String(s);
+    }
+
     function uriOf(o) {
       if (!o || typeof o !== 'object') return null;
       for (const k of ['documentURI', 'documentParagraphURI', 'documentReference']) {
@@ -493,6 +513,9 @@
 
     async function versions(path, { asOf = null, part = null } = {}) {
       if (!isPro2()) return { error: 'pro2_only', detail: `versions are read from the new Lovdata Pro (${PRO2_URL})` };
+      if (asOf && !isIsoDate(asOf)) return { error: 'bad_date', detail: `asOf must be an existing date as YYYY-MM-DD, got ${asOf}` };
+      // Lovdata's id has no spaces: "§ 14-9" is §14-9.
+      if (part) part = String(part).replace(/\s+/g, '').replace(/^(?=\d)/, '§');
       const doc = await pro2DocPath(path);
       if (doc.error) return doc;
       const r = part
@@ -511,14 +534,11 @@
       // Oldest first, the current text last (its start date is not always given).
       list.sort((a, b) => (a.current - b.current) || String(a.from).localeCompare(String(b.from)));
       const out = { path: doc.path, part: part || undefined, count: list.length };
-      // backLinks/historisk is a bare array with no total; arbeidsmiljøloven
-      // gave exactly 50 (2026-11-26), which may be a server cap.
-      if (!part && list.length === 50) {
-        out.maybeCapped = 'exactly 50 versions, which may be a server cap: if the oldest listed is much later than the law itself, versions in between may be missing; for one § use part (paragraphHistory)';
+      if (part && !list.length) {
+        out.note = `no versions for ${part}: either it has no recorded changes in Pro or there is no such § in this text; check the id in the text`;
       }
       if (asOf) {
         const d = ymd(asOf);
-        if (d.length !== 8) return { error: 'bad_date', detail: `asOf must be YYYY-MM-DD, got ${asOf}` };
         const cur = list.find(e => e.current) || { path: doc.path, from: null, current: true };
         const hist = list.filter(e => !e.current);
         const before = hist.filter(e => e.from && e.from <= d);
@@ -535,6 +555,12 @@
             out.checkCurrent = 'the date is after the last historical version and the start date of the current text is not given: the current text may already have applied then; compare the two';
           }
         }
+      }
+      // The law's list can lack a date one § has in paragraphHistory:
+      // arbeidsmiljøloven § 12-5 changed on 2007-06-15, but the law has no
+      // version between 20070301 and 20070701 (2026-12-25).
+      if (out.asOf && !part) {
+        out.checkSection = 'the list of whole-law versions can lack a change to a single §: before quoting a §, ask again with part';
       }
       // A long history (folketrygdloven has 167 versions) still fits: each
       // entry is ~70 characters.
@@ -1519,7 +1545,7 @@
     //#site pro2
     lp.versions = metered('versions', versions);
     lp.backlinks = metered('backlinks', backlinks);
-    Object.assign(lp._internal, { isEl, jsonmlToDom, pro2Metadata, uriPath });
+    Object.assign(lp._internal, { isEl, jsonmlToDom, pro2Metadata, uriPath, pro2Locate });
     //#end
     //#site klassisk
     lp.docUrl = docUrl;

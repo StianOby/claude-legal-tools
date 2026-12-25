@@ -227,6 +227,7 @@ await __lp.section(path, i)                   // én seksjon fra toc
 await __lp.toc(path, start)                   // resten av toc
 ```
 
+- Trykt side: `grep(path, "^Side 12$", 600, 3, true)`; `"Side 12"` alene treffer også side 120–129.
 - `grep` er bokstavelig (`"§ 4-6 (2)"` og `"(77)"` virker som de står),
   skiller ikke store og små bokstaver, og hopper over uthevingsmerker; `true`
   som femte argument gir et regulært uttrykk. `page(path, offset - 2000)` gir
@@ -292,12 +293,13 @@ avgjørelser og uttalelser er `title` ofte bare id-en.
   «fra 2020 og senere»; relevansrekkefølgen blander årene.
 - **Flere treff:** `search(…, { offset: nextOffset })` (samme `sort` og
   `bases`); `nextOffset` mangler på siste side.
-- Treffene er dokumentene der søkeordet står, og `totalHits` er alle. En
-  datosortert liste er fullstendig for søkeordet: ikke `load()` treffene for
-  å kontrollere den; søk heller på andre ord eller ordformer. Velg ut fra
-  `subject` og titlene hvilke treff som handler om spørsmålet, og `load()` bare dem du
-  siterer fra. Er nyeste treff gammelt, er det svaret: si at det ikke finnes
-  nyere dokumenter med søkeordet. Ikke bla i en bred datosortert liste uten
+- **Pro søker på deler av sammensatte ord:** `tomtefeste` gir de samme 2117
+  treffene i Høyesterett som `feste`, også saker uten ordet. `totalHits` er
+  derfor ikke antall saker om emnet, og et treff er ikke bevis for at ordet
+  står der. Velg ut fra `subject` og titlene; er de uklare for et treff du vil
+  nevne, sjekk med `load()` og `grep`. Prøv også en mer særpreget form
+  (`tomtefestelov` gir 128). Er nyeste treff som handler om emnet gammelt, si
+  at søket ikke ga nyere. Ikke bla i en bred datosortert liste uten
   søkeordet (f.eks. et søk på organets navn) for å se etter nyere.
 - Søket treffer innhold, ikke bare dokumentet du mener: et søk på
   «St.prp. nr. 100 1991-92 EØS-avtalen» gir EU-direktiver. **Verifiser

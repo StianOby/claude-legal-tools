@@ -140,6 +140,10 @@ function makeTab({ loggedIn = true, host = 'pro2.lovdata.no', pathname = '/', ap
     'paragraphHistory?dokID=NL/lov/2000-01-01-1&partID=§2': () => json(200, { partTitle: '§ 2', versions: [
       { documentParagraphURI: { base: 'HIST', type: 'lov', id: '2000-01-01-1', part: '§2', historicDateString: '20000701' }, isoDate: '2000-07-01' },
     ] }),
+    'paragraphHistory?dokID=NL/lov/2000-01-01-1&partID=§9': () => json(200, { versions: [] }),
+    'checkDocument/HIST/lov/2000-01-01-1-20020202': () => json(200, { type: 'RedirectTo', documentURI: { base: 'NL', type: 'lov', id: '2000-01-01-1' } }),
+    'references/lov/1814-05-17': () => json(200, ['1814-05-17-nn', '1814-05-17'].map((id) => ({ documentURI: { base: 'NL', type: 'lov', id } }))),
+    'references/lov/1814-05-17-nn': () => json(200, [{ documentURI: { base: 'NL', type: 'lov', id: '1814-05-17-nn' } }]),
     'references/lov/2000-01-01-1': () => json(200, [{ title: 'Lov X', documentURI: { base: 'NL', type: 'lov', id: '2000-01-01-1' } }]),
     'backLinks/endringslover/NL/lov/2000-01-01-1': () => json(200, { totalCount: 2, truncated: false, references: { LTI: [
       { documentURI: { base: 'LTI', type: 'lov', id: '2005-01-01-9' }, title: 'Endringslov', isoDate: '2005-01-01' },
@@ -255,6 +259,20 @@ async function main() {
   check('asOf after the last version flags the current text', [v.asOf.path, !!v.checkCurrent], ['HIST/lov/2000-01-01-1-20050101', true]);
   v = await lp.versions('NL/lov/2000-01-01-1', { asOf: '1999-01-01' });
   check('asOf before the first version', v.error, 'before_first_version');
+  check('asOf on the whole law reminds of part', !!(await lp.versions('NL/lov/2000-01-01-1', { asOf: '2003-06-30' })).checkSection, true);
+  for (const d of ['31.12.2019', '15.03.2019', '2019-13-45', '2019-02-30']) {
+    check(`asOf ${d} is bad_date`, (await lp.versions('NL/lov/2000-01-01-1', { asOf: d })).error, 'bad_date');
+  }
+  v = await lp.versions('NL/lov/2000-01-01-1', { part: '§ 2' });
+  check('part with a space', [v.part, v.count, v.note], ['§2', 1, undefined]);
+  v = await lp.versions('NL/lov/2000-01-01-1', { part: '§9' });
+  check('part without versions has a note', [v.count, !!v.note], [0, true]);
+  r = await lp.load(['HIST/lov/2000-01-01-1-20020202']);
+  check('a made-up HIST date is an error, not the current text', [r.error, /NL\/lov\/2000-01-01-1/.test(r.detail)], ['no_such_version', true]);
+  const g = lp._internal.pro2Locate;
+  check('-nn first in references: the text without suffix is taken', await g(['lov/1814-05-17']),
+    { path: 'NL/lov/1814-05-17', part: null, via: 'references lov/1814-05-17', alternatives: ['NL/lov/1814-05-17-nn'] });
+  check('-nn asked for is kept', (await g(['lov/1814-05-17-nn'])).path, 'NL/lov/1814-05-17-nn');
   v = await lp.versions('NL/lov/2000-01-01-1', { part: '§2' });
   check('§ history', v.versions.map(e => e.path), ['HIST/lov/2000-01-01-1-20000701']);
   const bl = await lp.backlinks('NL/lov/2000-01-01-1', 'endringslover');
