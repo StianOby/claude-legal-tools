@@ -120,6 +120,61 @@ check("999 UNTS 171 resolves to No. 14668, not the preceding No. 14667",
       untc._resolve_page(V999, [], 171)["reg"], "14668")
 
 # --------------------------------------------------------------------------
+# Vol. 2173: heads "Volume 2173, A-27531", no folio in the text layer. The
+# contents leave Annex A out, so they must not answer for its pages.
+# --------------------------------------------------------------------------
+print("volumes without folios")
+
+
+def unfolioed(reg_at, n):
+    """n pages; reg_at = {printed page: ("I"|"A", reg)}, offset 5."""
+    out, cur = ["TABLE OF CONTENTS\nTABLE DES MATIERES", "", "", "", "", ""], None
+    for p in range(1, n + 1):
+        if p in reg_at:
+            cur = reg_at[p]
+            out.append("Volume 2173, %s-%s\nNo. %s. Multilateral" % (*cur, cur[1]))
+        else:
+            out.append("Volume 2173, %s-%s\ntext" % cur)
+    return out
+
+
+NOFOLIO = unfolioed({1: ("I", "38153"), 7: ("I", "38154"), 20: ("1", "38157"), 30: ("A", "27531")}, 40)
+NOFOLIO_TOC = [{"reg": r, "page": p, "annex": "", "title": "T" + r} for r, p in
+               (("38153", 1), ("38154", 7), ("38157", 2))]   # 38157: page misread
+check("offset", untc.offset_from_contents(NOFOLIO, NOFOLIO_TOC), (5, 2, 3))
+hit = untc._resolve_page(NOFOLIO, NOFOLIO_TOC, 35)
+check("Annex A page", (hit["reg"], hit["annex"], hit["pdf_page"], hit["via"]), ("27531", "A", 41, "contents-offset"))
+check("Part I page, I read as 1", untc._resolve_page(NOFOLIO, NOFOLIO_TOC, 25)["reg"], "38157")
+check("one entry only: with a warning", "warning" in untc._resolve_page(NOFOLIO, NOFOLIO_TOC[:1], 35), True)
+check("no usable contents: no answer", untc._resolve_page(NOFOLIO, [], 35), None)
+check("page past the end: no answer", untc._resolve_page(NOFOLIO, NOFOLIO_TOC, 999), None)
+check("page past the end, volume with folios", untc._resolve_page(V15, V15_TOC, 9999), None)
+
+print("names that fit several treaties")
+
+
+def pick(q, titles):
+    hits = [(150 if t.lower().startswith(q.lower()) else 100, {"ref": str(i), "title": t}) for i, t in enumerate(titles)]
+    top = untc.pick_title(untc._norm_query(q), sorted(hits, key=lambda h: -h[0]))[0]
+    return top and top["title"]
+
+
+check("Vienna Convention: ask", pick("Vienna Convention", ["Vienna Convention on Consular Relations",
+      "Vienna Convention on the Law of Treaties"]), None)
+check("two treaties with the same title: ask", pick("Convention on Road Traffic", ["Convention on Road Traffic"] * 2), None)
+check("a convention and its protocol", pick("Convention on the Rights of the Child", [
+      "Convention on the Rights of the Child", "Optional Protocol to the Convention on the Rights of the Child"]),
+      "Convention on the Rights of the Child")
+
+print("UNTS hits that are in the MTDSG index")
+check("ref found by title", untc.mtdsg_refs_of(
+    [{"objid": "x", "reg": "I-8791", "title": "Protocol relating to the Status of Refugees", "type": "Open Multilateral"},
+     {"objid": "y", "reg": "I-1", "title": "Other", "type": "Bilateral"}],
+    {"treaties": [{"ref": "V-5", "title": "Protocol relating to the Status of Refugees"}]}), {"x": "V-5"})
+check("signature page 'In the name of'", untc._is_signature_page(
+    "In the name of Afghanistan:\nAu nom de l'Afghanistan:\nIn the name of Albania:\nAu nom de l'Albanie:"), True)
+
+# --------------------------------------------------------------------------
 # A page number cannot exceed the last folio printed in the volume: an entry
 # reading "Signed at Paris, on 6 March 1946" must not yield page 1946.
 # --------------------------------------------------------------------------
