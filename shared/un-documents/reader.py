@@ -378,19 +378,25 @@ def grep_placed(text: str, words: str, limit: int, where: list[tuple[int, str]])
     phrase = pt.norm(words)
     flat, at = pt.normed(text)
     printed, starts = pt.printed_pages(text), [p for p, _ in where]
-    groups: dict[tuple[int, str], list[int]] = {}
-    hits = [m.start() for m in re.finditer(rf"(?<!\w){re.escape(phrase)}", flat)]
+    groups: dict[tuple[int, str], list[tuple[int, str]]] = {}
+    rx = re.compile(rf"(?<!\w){re.escape(phrase)}")
+    hits = []  # (position, the passage)
+    for m in rx.finditer(flat):
+        pos = at[m.start()]
+        lo, hi = max(at[max(m.start() - 90, 0)], text.rfind("\f", 0, pos) + 1), at[min(m.end() + 110, len(at) - 1)]
+        hits.append((pos, text[lo:hi]))
+    once = {p for p, _ in hits}
+    hits = sorted(hits + [(a, cut) for a, _, cut in pt.across(text, rx, 2 * len(phrase) + 80, own=starts) if a not in once])
     for h in hits:
-        i = bisect.bisect_right(starts, at[h]) - 1
+        i = bisect.bisect_right(starts, h[0]) - 1
         groups.setdefault((i, where[i][1] if i >= 0 else f"before {where[0][1]}"), []).append(h)
     print(f"\n{pt.times(len(hits))} of {words!r}, in {len(groups)} place{'s' * (len(groups) != 1)}"
           + (f"; {limit} shown (--limit N):" if len(groups) > limit else ":"))
     for (_, name), hs in list(groups.items())[:limit]:
-        pos = at[hs[0]]
+        pos, cut = hs[0]
         pg, pr = text[:pos].count("\f") + 1, pt.page_name(text, pos, printed)
-        lo, hi = max(at[max(hs[0] - 90, 0)], text.rfind("\f", 0, pos) + 1), at[min(hs[0] + len(phrase) + 110, len(at) - 1)]
         print(f"  - {name}, PDF page {pg}{f' (printed {pr})' if pr else ''}{f', {len(hs)} times' if len(hs) > 1 else ''}: ..."
-              + re.sub(r"\s+", " ", re.sub(r"(?<=\w)-\n(?=[a-z])", "", text[lo:hi])).strip() + "...")
+              + re.sub(r"\s+", " ", re.sub(r"(?<=\w)-\n(?=[a-zß-öø-ÿ])", "", cut)).strip() + "...")
     if hits:
         note("a hit in a footnote is placed under the last paragraph on its page. Read the place before you cite it.")
     else:

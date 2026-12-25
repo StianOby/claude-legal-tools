@@ -95,6 +95,37 @@ P = "".join(f"{n}. In Part One.\nPart I \u2013 Page {n}\n\f" for n in range(1, 5
 check("a page's own label", pt.para_text(P, 5, 5).split("\n")[0], '[para. 5, PDF page 5, printed page "Part II \u2013 Page 1" to "Part II \u2013 Page 2"]')
 check("page numbers are not paragraphs", pt.paragraphs("".join(f"{n} The page goes on.\n\f" for n in range(829, 872))), [])
 
+print("a phrase over a page break")
+FEET = "".join(f"The Sea Arbitration\nAward {n}\n\nFiller text about the sea, page {n}, which says very little.\n{40 + n}. The Tribunal turns to point {n}.\n\n"
+               f"{n}\nMemorial, para. {n}.\nPage {n} of 9\n\f" for n in range(1, 5))
+OVER = (FEET + "The Sea Arbitration\nAward 5\n\n45. The Tribunal has jurisdiction7 over the merits of the dispute\n\n7\nMemorial, para. 9.\n8\nReply, para. 3.\nPage 5 of 9\n\f"
+        "The Sea Arbitration\nAward 6\n\nand invited the Parties to com-\n\n9 Rejoinder, para. 2.\nPage 6 of 9\n\f"
+        "The Sea Arbitration\nAward 7\n\nment on it.9 And that is the end of the matter for now.\n46. Next.\nPage 7 of 9\n\f")
+n, ex = pt.excerpts(OVER, "merits of the dispute and invited")
+check("found, with both pages", (n, "para. 45, PDF page 5" in ex[0], "running on to PDF page 6" in ex[0], "dispute [PDF page 6] and" in ex[0]), (1, True, True, True))
+check("a word divided by it", pt.excerpts(OVER, "the parties to comment on it")[0], 1)
+check("not from a footnote into the text", pt.excerpts(OVER, "Reply, para. 3. and invited")[0], 0)
+check("nor from the middle of the page", pt.excerpts(OVER, "The Tribunal has jurisdiction and invited")[0], 0)
+check("an ordinary hit counts once", pt.excerpts(OVER, "invited the Parties")[0], 1)
+check("within the range only", pt.excerpts(OVER, "merits of the dispute and invited", end=OVER.index("and invited"))[0], 0)
+check("a word divided before an accented letter", [pt.excerpts("x r\u00e9-\n\u00e9publication og forvaltnings-\n\u00f8rken UNCLOS-\nBased", q)[0]
+                                                    for q in ("r\u00e9\u00e9publication", "forvaltnings\u00f8rken", "UNCLOS-Based")], [1, 1, 1])
+
+print("a list with the paragraphs' own numbers")
+LONG = " The Parties agreed on this at some length, as the record shows in full detail.\n"
+QUOTED = ("1. The Government of A and the Government of B concluded an agreement." + LONG + "2. It provides in Article 7 as follows:\n\nArticle 7\n"
+          "1. The Tribunal shall render its award as soon as possible.\n2. The award shall state its reasons in full.\n" + "".join(f"{n}. The case goes on." + LONG for n in range(3, 9)))
+check("the award's own paragraph", "The Government of A" in pt.para_text(QUOTED, 1, 1), True)
+PERSONS = "".join(f"{n}. The Tribunal recalls step {n}." + LONG for n in range(1, 5)) + "Present:\n1. Mr. John A\n2. Ms. Jane B\n3. Mr. Jack C\n4. Dr. Jill D\n" + "".join(f"{n}. The Tribunal goes on." + LONG for n in range(5, 9))
+check("not a list of persons", "recalls step 3" in pt.para_text(PERSONS, 3, 3), True)
+CONTENTS = "1. The Parties ...... 4\n2. The Claims ...... 9\n3. The Law ...... 12\n" + "".join(f"{n}. The Tribunal recalls step {n}." + LONG for n in range(1, 6))
+check("a table of contents still loses, without a warning", ("recalls step 2" in pt.para_text(CONTENTS, 2, 2), "UNCERTAIN" in pt.para_text(CONTENTS, 2, 2)), (True, False))
+TWICE = "".join(f"{n}. The first text says this about {n}." + LONG for n in (1, 2)) + "".join(f"{n}. The second text says this about {n}." + LONG for n in range(1, 9))
+check("a warning when it cannot be told", "UNCERTAIN: a line numbered 2" in pt.para_text(TWICE, 2, 2), True)
+DISSENT = "".join(f"{n}. The Tribunal holds {n}." + LONG + "\f" for n in range(1, 21)) + "".join(f"{n}. I regret to dissent on {n}." + LONG + "\f" for n in range(1, 41))
+check("the award, though the dissent is longer", ("The Tribunal holds 7" in (x := pt.para_text(DISSENT, 7, 7)), "reads like an opinion" in x), (True, True))
+check("numbers in a small part only", "ONLY ON PDF PAGES 3-4" in pt.numbering("Text\f" * 2 + "".join(f"{n}. Claim of person {n}.\n" for n in range(1, 20)) + "\f20. Last\n" + "Text\f" * 30), True)
+
 print("several numbered parts")
 own = "".join(f"{n}. The award says {n}.\n\f" for n in range(1, 41))
 annex = "Dissent\n\f" + "".join(f"{n}. The dissent says {n}.\n\f" for n in range(1, 21))

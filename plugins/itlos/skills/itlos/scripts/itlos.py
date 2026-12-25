@@ -30,6 +30,7 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import pdf_text as pt  # noqa: E402
 from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa: E402
 
 SITE = "https://www.itlos.org"
@@ -619,7 +620,7 @@ def normed(text: str) -> tuple[str, list[int]]:
     """norm(text) and, for each of its characters, the offset in text. A word
     divided at a line end is joined."""
     out, pos, space = [], [], True
-    for m in re.finditer(r"(?<=\w)-\n(?=[a-z])|\S|\s", text):
+    for m in re.finditer(r"(?<=\w)-\n(?=[a-zß-öø-ÿœ])|\S|\s", text):
         ch = m.group(0)
         if len(ch) > 1:
             continue
@@ -640,13 +641,15 @@ def normed(text: str) -> tuple[str, list[int]]:
 def excerpts(text: str, query: str, most: int = 3) -> tuple[int, list[str]]:
     """(occurrences, the first passages with their place), one per paragraph."""
     t, pos = normed(text)
-    hits = list(query_regex(query).finditer(t))
+    rx = query_regex(query)
     paras, printed, out, last = paragraphs(text), printed_pages(text), [], None  # last: the paragraph shown
-    for m in hits:
-        where = locate(text, pos[m.start()], paras, printed)
+    hits = [(pos[m.start()], 0, text[pos[max(m.start() - 160, 0)]:pos[min(m.end() + 160, len(pos) - 1)]]) for m in rx.finditer(t)]
+    once = {h[0] for h in hits}
+    hits += [h for h in pt.across(text, rx, 2 * len(query) + 80 + 200 * query.count("%"), own=[p for _, p in paras]) if h[0] not in once]
+    for a, b, cut in sorted(hits):
+        where = locate(text, a, paras, printed) + (f", running on to PDF page {text.count(chr(12), 0, b) + 1}" if b else "")
         unit = where.split(", PDF page")[0] if paras else where
         if unit != last and len(out) < most:
-            cut = text[pos[max(m.start() - 160, 0)]:pos[min(m.end() + 160, len(pos) - 1)]]
             out.append(f"{where}: ...{' '.join(cut.split())}...")
         last = unit
     return len(hits), out
@@ -718,7 +721,7 @@ def cmd_search(a: argparse.Namespace) -> None:
         for e in h.get("excerpts", []):
             print(f"  - {e}")
         if h.get("n") == 0:
-            print("  - not found in the extracted text (a page break inside the phrase, or an OCR error): try one word of it")
+            print("  - not found in the extracted text (a footnote number inside the phrase, or an OCR error): try one word of it")
         elif h.get("n", 0) > len(h.get("excerpts", [])):
             print(f"  ({h['n']} occurrences in all" + ("; --occurrences 0 shows every paragraph)" if a.occurrences else ")"))
         if "error" in h:
