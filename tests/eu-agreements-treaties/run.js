@@ -389,6 +389,30 @@ async function runFixtures() {
     }
   }
 
+  // `parties` beside `all`: the OR group is one more set, never merged into
+  // an `all` request (the site would answer with the union).
+  try {
+    const urls = [];
+    const page = { NO: fixture('search-NO.html'), 'NO,IS': fixture('search-NO-IS.html') };
+    cs._deps.fetch = async (u) => {
+      const p = new URL(u, 'https://www.consilium.europa.eu').searchParams.getAll('Parties');
+      urls.push(p);
+      return { status: 200, headers: { get: () => null }, text: async () => page[p.join(',')] || page['NO,IS'] };
+    };
+    cs.cache.parties = PARTIES;
+    const r = await cs.search({ parties: ['UE', 'CE', 'CEE'], all: ['NO'] });
+    assert.deepStrictEqual(urls, [['NO'], ['UE', 'CE', 'CEE']]);
+    assert.strictEqual(r.semantics, '(UE OR CE OR CEE) AND NO');
+    assert.strictEqual(r.total, 101, 'NO (101) intersected with the 135 of the mocked OR group');
+    urls.length = 0;
+    await cs.search({ parties: ['IS'], all: ['NO'] });
+    assert.deepStrictEqual(urls, [['NO'], ['IS']]);
+    assert.strictEqual((await cs.resolveParty('UK')).suggestions[0].code, 'GB');
+    passed++; console.log('  ok    (async) search: parties beside all is an intersection; UK suggests GB');
+  } catch (e) {
+    console.log('  FAIL  (async) search: parties beside all'); console.log(String(e.stack || e).split('\n').slice(0, 6).join('\n')); process.exitCode = 1;
+  }
+
   const dfr = fixture('agreement-2016032-fr.html');
   if (dfr) {
     test('agreement 2016032 (fr): French title and OJ link, table names not coded except code-like ones', () => {

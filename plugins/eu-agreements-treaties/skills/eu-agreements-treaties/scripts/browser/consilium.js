@@ -27,7 +27,7 @@
 // version already in the tab — pasted before a skill update — is replaced,
 // dropping its cache; the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '0.2.2';
+  const HELPER_VERSION = '0.3.10';
   if (root.window && root.window.__cs && root.window.__cs.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -225,7 +225,7 @@
     // with {literal: true} (Ecuador) or rewritten as CE (European Community).
     const ISO_TRAPS = {
       AT: 'A', BE: 'B', DE: 'D', FR: 'F', IT: 'I', IE: 'IRL', HU: 'H', PT: 'P', SE: 'S', FI: 'SF',
-      EU: 'UE', EC: 'CE', EEC: 'CEE', EEA: 'EEE',
+      EU: 'UE', EC: 'CE', EEC: 'CEE', EEA: 'EEE', UK: 'GB',
     };
 
     async function resolveParty(code, { literal = false } = {}) {
@@ -467,10 +467,14 @@
       let results, siteTotal = null, semantics;
 
       if (andCodes.length > 0) {
-        semantics = 'AND';
+        // The site only does OR, so every `all` party is a request of its own
+        // and `parties` (an OR group) one more; the sets are intersected here.
+        const sets = andCodes.map((c) => [c]);
+        if (orCodes.length) sets.push(orCodes);
+        semantics = orCodes.length > 1 ? `(${orCodes.join(' OR ')}) AND ${andCodes.join(' AND ')}` : 'AND';
         let acc = null;
-        for (const code of andCodes) {
-          const url = buildSearchUrl({ ...base, parties: [...orCodes, code] });
+        for (const codes of sets) {
+          const url = buildSearchUrl({ ...base, parties: codes });
           urls.push(url);
           const r = await fetchHtml(url);
           if (r.error) return r;
