@@ -28,19 +28,28 @@ something is missing" in SKILL.md and the paragraph in the skill's README.
 
 It also hits case law: Opinions 1/17 (`62017CV0001(02)`) and 1/20.
 
-Found 2026-12-25 on 2.5.4, not yet reported:
+Found and reported 2026-12-25 on 2.5.4; still there on `main` (125f977):
 
-- **Outline of judgments:** empty when the number stands on the paragraph's own
+- **Outline of judgments** ([#132](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/132)): empty when the number stands on the paragraph's own
   line ("75 That provision", "8IN THE ABSENCE"): most judgments before 2010
   (Francovich 61990CJ0006, Laval 62005CJ0341) and some from 2026 (62025CJ0205).
   `NUMBERED_PARAGRAPH_RE` in `utils.ts` wants the number alone between blank lines.
-- **Outline of AG opinions and tables:** a section heading "4. Rules in other
+  Suggested: accept a line that starts with the next number in a consecutive run.
+  Tried on 14 texts; it reached the last paragraph of each (Francovich 48, Bosman
+  147, Laval 121).
+- **Outline of AG opinions and tables** (#132): a section heading "4. Rules in other
   Member States" becomes "Paragraph 4" (61993CC0415); table cells become
-  paragraphs (62000CJ0003).
-- **HTTP 300:** `eurlex_fetch` fails when Cellar has two HTML renditions in one
+  paragraphs (62000CJ0003). Opinions of the Court (62013CV0002) get no paragraphs.
+- **Judgments in extracts** ([#133](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/133)):
+  "Document not found" for some, e.g. 62024TJ0414, 62023TJ0295, 62024TJ0455. Cellar has
+  them as `…_EXT`, which the server's CELEX pattern refuses.
+- **HTTP 300** ([#134](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/134)): `eurlex_fetch` fails when Cellar has two HTML renditions in one
   language (62011TJ0237; 62012TJ0003 in ENG).
 - **`eurlex_metadata`** gives the dates as adopted, also when they have been amended
-  (32024R1689, by 32026R1744; 32024L1760): Cellar's data, so SKILL.md warns.
+  (32024R1689, by 32026R1744; 32024L1760): Cellar's data, so SKILL.md warns. Not reported.
+
+When these are fixed, look at what SKILL.md says about judgments without an outline,
+extracts and "ambiguous alternatives".
 
 Really without numbers in the grounds: Van Gend en Loos, 61962CJ0026 (only the
 summary points carry numbers).

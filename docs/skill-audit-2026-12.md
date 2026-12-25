@@ -44,11 +44,13 @@ Taken by default, and accepted by the maintainer on 2026-12-25:
 
 - Markers for figures and for merged table cells (a new form in the text rules).
   regjeringen says in SKILL.md that they are missing.
-- kildesjekk: whether a number beyond the end of a complete series (a NOU that
-  does not exist) counts as "Wrong source" rather than "source unavailable".
 - kildesjekk: the source's own words beside a verified quotation, compared by the
   script.
-- eurlex: faults in the MCP server itself; efta-court: nine wrong dates on the
-  Court's site. To be reported by the maintainer.
+- efta-court: nine wrong dates on the Court's site, and one missing. To be
+  reported by the maintainer.
 - lovdata-pro was checked on 903 public laws and regulations, not in a logged-in
   tab.
+
+Settled since: a NOU number beyond the end of its year's series is "Wrong source",
+high, in kildesjekk (2026-12-25; regjeringen finds the last number). The faults in
+the eurlex MCP server were reported the same day (`docs/eurlex.md`).
