@@ -17,6 +17,14 @@ CASES = [
     ("HR-2016-2554-P avsnitt 77", HR, "avsnitt 77"),
     ("HR-2016-2554-P avsn. 77 flg.", HR, "avsn. 77 flg."),
     ("HR-2016-2554-P para. 77", HR, "para. 77"),
+    # audit of 25 December 2026
+    ("HR-2016-2554-P, avsnitt 77, 80 og 81", HR, "avsnitt 77, 80 og 81"),
+    ("dom HR 2016-2554-P.", HR, ""),
+    ("https://pro2.lovdata.no/dokument/HRSIV/avgjorelse/hr-2016-2554-p/a77", HR, "a77"),
+    ("LOV-2005-06-17-62 § 14-9 første ledd", "lov/2005-06-17-62", "§ 14-9 første ledd"),
+    ("lov av 17 juni 2005 nr 62 om arbeidsmiljø", "lov/2005-06-17-62", ""),
+    ("NOU 2001: 32 Bind B s. 45 og 46", "NOU/forarbeid/nou-2001-32b", "s. 45 og 46"),
+    ("Ot.prp. nr. 90 (2003-2004) s. 229 første spalte", "PROP/forarbeid/otprp-90-200304", "s. 229 første spalte"),
     ("HR-2016-2554-P para 77", HR, "para 77"),
     ("HR-2016-2554-P paras 77–80", HR, "paras 77–80"),
     ("HR-2016-2554-P, paragraph 77", HR, "paragraph 77"),
@@ -147,12 +155,15 @@ def main():
     if got != "RFA/lov/2005-06-17-62":
         print(f"FAIL explain(LOV) forarbeider = {got!r}")
         errors += 1
+    if lovdata_ref.explain("NOU 2022: 8 vedlegg 2").get("unparsed") != "vedlegg 2":
+        print("FAIL explain(NOU 2022: 8 vedlegg 2) unparsed")
+        errors += 1
     for ref, want in STORTINGET:
         got = lovdata_ref.explain(ref).get("stortinget")
         if got != want:
             print(f"FAIL explain({ref!r}) stortinget = {got!r}, want {want!r}")
             errors += 1
-    total = attempted + len(CASES) + len(HINTS) + 4 + len(STORTINGET)
+    total = attempted + len(CASES) + len(HINTS) + 5 + len(STORTINGET)
     print(f"{total - errors}/{total} passed")
     return 1 if errors else 0
 

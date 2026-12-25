@@ -161,6 +161,9 @@ kandidatlisten, klar for `__lp.load([...])`), og når de er aktuelle:
   Lovdata ikke har teksten (se `metadataOnly` og Feilhåndtering): gi
   brukeren lenken, ikke hent den.
 
+- **`unparsed`** — ord i referansen som ikke ble forstått (`vedlegg 2`): de
+  er ikke med i oppslaget, så finn stedet selv.
+
 `parsed:false`: prøv `load(pro2_ref)`; ellers Steg 3 med `search_hint`, og
 verifiser treffet.
 
@@ -211,6 +214,10 @@ Flagg i svaret:
   er ofte bare metadata). **Hent heller ikke teksten andre steder**
   (WebFetch, curl, nye faner på regjeringen.no e.l.): si at Lovdata ikke
   har teksten, gi lenken du har, og stopp der.
+- **`shortText`** — teksten er svært kort. Les den med `page()`: den kan
+  være hele dokumentet (en ikraftsettingsresolusjon på én setning), eller
+  bare vise til en PDF.
+- **`titleMissing`** — tittelen kunne ikke leses nå: `load()` igjen.
 - **`alternatives`** — flere dokumenter deler referansen; `load()` tok det
   første. Sjekk tittelen.
 - **`noHeadings`** — ingen overskrifter (vanlig for dommer): bruk `grep` og
@@ -269,7 +276,8 @@ Sjekken leter i teksten, tittelen og metadata, skiller store og små
 bokstaver og tåler uthevingsmerker, linjeskift og en «Side N»-linje mellom
 to ord (et sitat over et sideskift skrives uten den). `grep` med
 `regex=true` lar `^` og `$` treffe hver linje. `matches: 0` betyr et
-avvik (et ord, en bokstav, et tegn, to biter satt sammen); `ignoringCase`
+avvik (et ord, en bokstav, et tegn, to biter satt sammen); `partialWord`
+betyr at sitatet starter eller slutter midt i et ord; `ignoringCase`
 over 0 betyr at bare store og små bokstaver avviker. Finn stedet igjen og
 rett sitatet.
 
@@ -410,6 +418,9 @@ som regel hva du skal gjøre.
   `references/lovdata-pro-mapping.md` (lovproposisjoner fra 1984/85, NOU-er
   fra 1994, lovinnstillinger fra 1991/92; andre innstillinger fra
   1990-tallet kan være bare metadata).
+- **`http_…`** (429, 500, 503 …), **`unexpected_reply`** → en feil hos
+  Lovdata, aldri «dokumentet finnes ikke»: vent litt, sjekk `isLoggedIn()`,
+  prøv én gang til, og si det til brukeren hvis det ikke hjelper.
 - **`missing_json`**, **`static_file`** → dokumentet har ingen tekst i nye
   Pro: prøv Klassisk (`references/klassisk.md`), eller si det til brukeren.
   Har dokumentet en `stortinget`-lenke, gi den i stedet for Klassisk.
