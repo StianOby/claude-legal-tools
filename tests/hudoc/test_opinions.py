@@ -48,6 +48,23 @@ check("a list in an unnumbered opinion is flagged",
       [hudoc.LATE_NUMBERS, None])
 check("no opinions, no operative part", hudoc.parts(["1. A decision."]), [{"part": "judgment", "from": 0, "to": 1}])
 
+# The Court's own numbers among quoted ones; same fixture in test_browser.js.
+nf = json.loads((HERE / "fixtures" / "numbering.json").read_text(encoding="utf-8"))
+looks = []
+text = hudoc.html_to_text(nf["html"], looks)
+blocks = text.rstrip("\n").split("\n\n")
+ps = hudoc.parts(blocks)
+check("looks", looks, nf["looks"])
+check("a table of contents is not an opinion", [p["part"] for p in ps], nf["parts"])
+check("own numbers", [list(hudoc.numbering(blocks, p, looks)) for p in ps], nf["numbers"])
+check("own numbers without the looks", list(hudoc.numbering(blocks, ps[0])), nf["numbers"][0])
+for n, which, start in nf["starts"]:
+    check("starts: " + start, hudoc.paragraph(text, n, 1, which, looks).get("text", "")[:len(start)], start)
+for n, quoted in nf["absent"]:
+    r = hudoc.paragraph(text, n, 1, None, looks)
+    check("%d is not the Court's" % n, [r.get("error"), r.get("not_the_paragraph", [None])[0]], ["not_found", quoted])
+check("a gap is reported", "no paragraph 8" in hudoc.paragraph(text, 7, 1, None, looks)["note"], True)
+
 if failures:
     print("\n%d failure(s)" % len(failures))
     sys.exit(1)

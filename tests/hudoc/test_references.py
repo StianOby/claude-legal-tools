@@ -95,6 +95,46 @@ check("whole-word match", [hudoc.name_matches({"docname": d}, ["Kurt"]) for d in
 check("name leaves out 'and Others'", hudoc.reference_query("Lautsi and Others v. Italy [GC]")[3], ["Lautsi"])
 check("one-letter applicant", hudoc.reference_query("A v. Norway")[3], ["A"])
 
+# Which judgment a reference means; same rows and answers in test_browser.js.
+cf = json.loads((HERE / "fixtures" / "choose.json").read_text(encoding="utf-8"))
+for ref, want in cf["cases"]:
+    try:
+        got = hudoc.choose(ref, cf["rows"], [hudoc.title_side(ref)], ["ENG", "FRE"])["itemid"]
+    except hudoc.AmbiguousReference as e:
+        listed = [line.split()[0] for line in str(e).splitlines()[1:]]
+        got = sorted(listed) if "different cases" in str(e) else "none fits"
+    check("choose: " + ref, got, want)
+check("other judgments of the case are listed",
+      [d["itemid"] for d in hudoc.choose("Ireland v. UK", cf["rows"], ["Ireland"], ["ENG"])["other_documents"]], ["001-181585"])
+check("a date that fits nothing is reported",
+      "check the date" in hudoc.choose("Ireland v. UK, 1 May 1979", cf["rows"], ["Ireland"], ["ENG"])["resolve_note"], True)
+check("initials are searched as a phrase", hudoc.reference_query("E.H. v. Norway")[0],
+      'docname:"E.H. v." AND respondent="NOR"')
+seen_ids = []
+hudoc._query = lambda clause, **kw: seen_ids.append(clause) or {"resultcount": 1, "results": [{"columns": dict(cf["rows"][0])}]}
+hudoc.resolve("https://hudoc.echr.coe.int/eng?i=001-57506")
+check("a HUDOC link is an itemid", seen_ids, ['itemid="001-57506"'])
+
+# A passing error on the HTML must not leave the PDF's text in the cache.
+import tempfile  # noqa: E402
+hudoc.ITEMS_DIR = Path(tempfile.mkdtemp())
+hudoc._save_metadata({"itemid": "001-9"})
+hudoc.pdf_to_text, pdf_to_text = lambda p: "from the PDF", hudoc.pdf_to_text
+
+
+def broken(url, **kw):
+    if "html/body" in url:
+        raise RuntimeError("HTTP 500")
+    return b"%PDF"
+
+
+hudoc._http_get = broken
+first = hudoc.fetch_text("001-9").read_text(encoding="utf-8")
+hudoc._http_get = lambda url, **kw: b"<p>1. From the HTML.</p>"
+check("the HTML is asked for again after an error", [first, hudoc.fetch_text("001-9").read_text(encoding="utf-8")],
+      ["from the PDF", "1. From the HTML.\n"])
+hudoc.pdf_to_text = pdf_to_text
+
 # Citations in `scl`: comma lists, French citations, Series A without a
 # number. Same table as tests/hudoc/test_browser.js.
 for raw, name, appnos, date in json.loads((HERE / "fixtures" / "scl.json").read_text(encoding="utf-8")):

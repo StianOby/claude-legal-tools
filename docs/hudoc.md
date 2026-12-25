@@ -290,6 +290,22 @@ Both ideas come from a review of echr-py (github.com/niccoloridi/echr-py, MIT;
   alike. 1.6.1 followed from its notes: errors list the value to pass as
   `--in`, an unnumbered opinion is said to be so, SKILL.md says how to cite one,
   and the directory lookup also finds an uploaded `.zip`.
+- **The Court's own numbering (1.6.4).** Up to 1.6.3 `paragraph` returned the
+  first block that starts with "n.": wrong for 362 of 16,200 paragraphs in 104
+  judgments and decisions (quoted treaties and judgments, tables of contents).
+  `numbering()` takes the heaviest series of numbers that rises through the
+  part. HUDOC's CSS helps: the Court's paragraphs have an indented first line,
+  quotations a margin, small type or a hanging indent (`_look`). The series
+  alone and the series with the look differ in 3 of the 16,200. Known limits:
+  an opinion whose own numbers are all set off is reported as unnumbered; two
+  blocks set alike with the same number are told apart by the series only, and
+  reported in `same_number`; a text from the PDF has no blocks to number.
+- **A table of contents lists the opinions**, and newer judgments print
+  "• FOR THESE REASONS": together these gave the whole of *Nealon and Hallam*
+  [GC] to a dissent up to 1.6.3.
+- **Names (1.6.4).** `choose()` stops with a list instead of guessing when a name
+  fits several cases (*Hirst v. UK*, *McCann v. UK*). Unsorted result pages
+  overlap and lose rows, so name searches are sorted by date.
 - **Numbers that are not paragraph numbers.** The French text of *Mouvement
   raëlien suisse* has a numbered list inside Judge Pinto de Albuquerque's
   unnumbered opinion. In the 53 judgments real numbering starts after at most one

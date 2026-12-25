@@ -51,8 +51,9 @@ Lucene clause) and the same options (`{doctype: "ADMISSIBILITY"}`,
 
 Every call returns at most 45 000 characters. The text lives in the tab, not
 the sandbox: quote from what `paragraph()`/`grep()`/`page()` return, and
-cite `source_url` as usual. `paragraph()` returns the judgment's own
-paragraph unless a fourth argument names another part, and works as the CLI
+cite `source_url` as usual. `resolve()`/`load()` answer `ambiguous` or `no_match` with `candidates` when a name
+fits several cases or none; `search()` gives `next` when rows are left. `paragraph()` returns the judgment's own
+paragraph (with the same `note`, `same_number` and `not_the_paragraph`) unless a fourth argument names another part, and works as the CLI
 command does (**Whose paragraph is it?** in SKILL.md; the `in` value an error lists is this argument). For the dispositif,
 `grep` for `FOR THESE REASONS`.
 

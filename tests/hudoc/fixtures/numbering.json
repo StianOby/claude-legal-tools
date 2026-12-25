@@ -1,0 +1,122 @@
+{
+ "about": "synthetic: a table of contents that lists an opinion, quoted numbers before the real ones, a styled and a missing dot, a gap, an annex. Shared by test_opinions.py and test_browser.js",
+ "html": "<style>.sO { margin-top:0pt; text-indent:14.2pt } .sP { margin-top:0pt } .sQ { margin-left:21.25pt; text-indent:7.1pt; font-size:10pt }</style><p class=\"sP\">CASE OF TEST v. NORWAY</p><p class=\"sP\">TABLE OF CONTENTS</p><p class=\"sP\">1. Applicants</p><p class=\"sP\">2. Third parties</p><p class=\"sP\">JOINT DISSENTING OPINION OF JUDGES ALFA AND BRAVO</p><p class=\"sO\">1. The case originated in an application.</p><p class=\"sO\">2. The applicant was born in 1980.</p><p class=\"sO\">3. The ICJ held as follows:</p><p class=\"sQ\">4. A quoted paragraph of another court.</p><p class=\"sQ\">5. Another one.</p><p class=\"sO\">4. The Court agrees.</p><p class=\"sO\">5<i>.</i> The number has a styled dot.</p><p class=\"sO\">6 The Government disagreed; the dot is missing.</p><p class=\"sO\">7. The Committee’s General Comment reads:</p><p class=\"sQ\">84. States should act.</p><p class=\"sQ\">85. In the best interests of the child.</p><p class=\"sO\">9. Paragraph 8 is missing in this text.</p><p class=\"sP\">• FOR THESE REASONS, THE COURT</p><p class=\"sQ\">1. <i>Holds</i> that there has been a violation;</p><p class=\"sQ\">2. <i>Dismisses</i> the remainder.</p><p class=\"sO\">Done in English, and notified in writing.</p><p class=\"sP\">ANNEX</p><p class=\"sQ\">3. An annexed list.</p><p class=\"sP\">JOINT DISSENTING OPINION OF JUDGES ALFA AND BRAVO</p><p class=\"sO\">1. We disagree.</p><p class=\"sO\">2. That is all.</p>",
+ "looks": [
+  "plain",
+  "plain",
+  "plain",
+  "plain",
+  "plain",
+  "own",
+  "own",
+  "own",
+  "set off",
+  "set off",
+  "own",
+  "own",
+  "own",
+  "own",
+  "set off",
+  "set off",
+  "own",
+  "plain",
+  "set off",
+  "set off",
+  "own",
+  "plain",
+  "set off",
+  "plain",
+  "own",
+  "own"
+ ],
+ "parts": [
+  "judgment",
+  "operative part",
+  "JOINT DISSENTING OPINION OF JUDGES ALFA AND BRAVO"
+ ],
+ "numbers": [
+  [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   9
+  ],
+  [
+   1,
+   2
+  ],
+  [
+   1,
+   2
+  ]
+ ],
+ "starts": [
+  [
+   1,
+   null,
+   "1. The case"
+  ],
+  [
+   4,
+   null,
+   "4. The Court agrees."
+  ],
+  [
+   5,
+   null,
+   "5*.* The"
+  ],
+  [
+   6,
+   null,
+   "6 The Government"
+  ],
+  [
+   9,
+   null,
+   "9. Paragraph 8"
+  ],
+  [
+   1,
+   "operative",
+   "1. *Holds*"
+  ],
+  [
+   2,
+   "alfa",
+   "2. That is all."
+  ]
+ ],
+ "absent": [
+  [
+   85,
+   "85. In the best interests of the child."
+  ],
+  [
+   8,
+   null
+  ]
+ ],
+ "grep": [
+  [
+   "best interests",
+   7
+  ],
+  [
+   "Another one",
+   3
+  ],
+  [
+   "That is all",
+   2
+  ],
+  [
+   "Holds",
+   1
+  ]
+ ]
+}

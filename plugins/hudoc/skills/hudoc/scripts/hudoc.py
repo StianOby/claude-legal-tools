@@ -133,7 +133,7 @@ DOCTYPEBRANCH = {
     "CHAMBER":      "Chamber judgment",
     "COMMITTEE":    "Committee judgment / decision",
     "ADMISSIBILITY":"Admissibility decision",
-    "ADMISSIBILITYCOM": "Commission admissibility decision",
+    "ADMISSIBILITYCOM": "Committee admissibility decision",
     "COMMUNICATEDCASES": "Communicated case",
     "OPINIONS":     "Advisory opinion (Protocol No. 16)",
     "PANELREFUSALS": "Refusal of an advisory-opinion request (Protocol No. 16)",
@@ -288,6 +288,10 @@ _APPNO_ANY_RE = re.compile(r"(?<![\d/])\d{1,6}/\d{2}(?![\d/])")
 _APPNO_LIST_RE = re.compile(r"^\d{1,6}/\d{2}(?:\s*(?:;|,|&|\band\b|\bet\b)\s*\d{1,6}/\d{2})*$", re.IGNORECASE)
 
 
+# "https://hudoc.echr.coe.int/eng?i=001-57619", "…#{"itemid":["001-57619"]}".
+_LINK_RE = re.compile(r"hudoc\.echr\.coe\.int/\S*?(\d{3}-\d+(?:-\d+)?)", re.IGNORECASE)
+
+
 def looks_like_itemid(s: str) -> bool:
     return bool(ITEMID_RE.match(s.strip()))
 
@@ -353,7 +357,7 @@ RESPONDENT_CODES = {
 }
 _RESPONDENT_BY_NAME = {n: code for code, names in RESPONDENT_CODES.items() for n in names}
 # "Kurt v. Turkey", "Soering v UK", "Kurt c. Turquie", "X vs. Norway".
-_VERSUS_RE = re.compile(r"\s+(?:v\.?|c\.|vs\.?)\s+", re.IGNORECASE)
+_VERSUS_RE = re.compile(r"\s+(?:v\.?|c\.|vs\.?|mot)\s+", re.IGNORECASE)
 
 
 def respondent_code(state: str) -> Optional[str]:
@@ -409,13 +413,18 @@ def reference_query(ref: str) -> tuple[str, int, Optional[str], list[str]]:
     # narrow by the respondent state after it: "Kurt v. Turkey" must not
     # come back as Kurt v. Austria [GC], which the ranking would prefer.
     parts = _VERSUS_RE.split(ref, maxsplit=1)
-    head = parts[0]
+    head = title_side(parts[0])
     # Drop punctuation that breaks the Lucene parser
-    tokens = [t for t in re.findall(r"[\w'-]+", head) if len(t) > 1]
-    if not tokens:
-        tokens = re.findall(r"[\w'-]+", ref)
-    clause = " AND ".join(f'docname:{t}' for t in tokens) or f'docname:"{ref}"'
     code = respondent_code(parts[1]) if len(parts) > 1 else None
+    if len(parts) > 1 and re.search(r"(?<![\w'’])\w(?![\w'’])", head):
+        # Initials ("E.H. v. Norway"): a one-letter word matches inside
+        # every title, but a phrase is matched as written.
+        clause = 'docname:"' + re.sub(r'["\\]', "", head).strip() + ' v."'
+    else:
+        tokens = [t for t in re.findall(r"[\w'-]+", head) if len(t) > 1]
+        if not tokens:
+            tokens = re.findall(r"[\w'-]+", ref)
+        clause = " AND ".join(f'docname:{t}' for t in tokens) or f'docname:"{ref}"'
     # The applicant's name for ranking: every word before "v.", one-letter
     # ones included ("A v. Norway"), never "v" or the state, and not the
     # words that differ between the English and French title ("and Others"
@@ -426,21 +435,115 @@ def reference_query(ref: str) -> tuple[str, int, Optional[str], list[str]]:
     return clause, 50, None, name
 
 
+def _fold(s: str) -> str:
+    s = s.lower().translate(str.maketrans("øđłı", "odli"))
+    return "".join(c for c in unicodedata.normalize("NFD", s) if not unicodedata.combining(c))
+
+
+def exact_titles(ref: str) -> Optional[str]:
+    """A clause for the exact title of a case named by initials: "A v.
+    Norway" has hundreds of phrase hits ("ANNA v. NORWAY"), only some read."""
+    parts = _VERSUS_RE.split(ref, maxsplit=1)
+    head = title_side(parts[0]).strip().replace('"', "")
+    code = respondent_code(parts[1]) if len(parts) > 1 else None
+    if not code or not re.search(r"(?<![\w'’])\w(?![\w'’])", head):
+        return None
+    heads = dict.fromkeys([head, re.sub(r"(?<![\w.])(\w)(?![\w.'’])", r"\1.", head),
+                           re.sub(r"(?<![\w.])(\w)\.(?!\w)", r"\1", head)])
+    state = RESPONDENT_CODES[code][0]
+    state = ("the " if code in ("GBR", "NLD", "CZE") else "") + state
+    return " OR ".join(f'docname="{lead}{form} v. {state}"' for form in heads for lead in ("CASE OF ", ""))
+
+
+def _name_words(s: str) -> list[str]:
+    """Folded words of a name; "E. H." and "E.H." are one word, "e.h"."""
+    s = re.sub(r"(?<![\w.])(\w\.)\s+(?=\w\.)", r"\1", _fold(s).replace("’", "'"))
+    words = re.findall(r"\w(?:\.\w)+(?!\w)|[\w']+", s)
+    return [w for w in words if w not in _NAME_FILLER]
+
+
+def title_side(docname: str) -> str:
+    """The applicant's side of a title: "CASE OF KURT v. TURKEY" -> "KURT"."""
+    head = _VERSUS_RE.split(docname, maxsplit=1)[0]
+    return re.sub(r"^\s*(?:case of|affaire)\s+", "", head, flags=re.IGNORECASE)
+
+
+def name_level(row: dict, name: list[str]) -> int:
+    """How well a title fits the applicant's name: 0 the same name (without
+    "and Others"), 1 the name among others, 2 its words in another order,
+    3 not at all. Accents and capitals do not count."""
+    want = _name_words(" ".join(name))
+    if not want:
+        return 0
+    have = _name_words(title_side(row.get("docname") or ""))
+    if have == want:
+        return 0
+    if any(have[i:i + len(want)] == want for i in range(len(have))):
+        return 1
+    return 2 if set(want) <= set(have) else 3
+
+
 def name_matches(row: dict, name: list[str]) -> bool:
-    """True if every name token is a whole word of the row's docname, so
-    "Kurt" matches CASE OF KURT v. TURKEY but not BELEK AND ÖZKURT."""
-    docname = (row.get("docname") or "").upper()
-    return all(re.search(rf"(?<!\w){re.escape(t.upper())}(?!\w)", docname) for t in name)
+    """True if the applicant's side of the title has every word of the name,
+    so "Kurt" matches CASE OF KURT v. TURKEY but not BELEK AND ÖZKURT, and
+    "Cyprus v. Turkey" not GÜZELYURTLU v. CYPRUS AND TURKEY."""
+    return name_level(row, name) < 3
+
+
+_MONTHS = ("January|February|March|April|May|June|July|August|September|October|November|December|"
+           "janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre")
+_ORDINAL_RE = re.compile(r"\(\s*(?:n(?:o|r|[°º])s?\.?\s*(\d+)|([IVX]+))\s*\)", re.IGNORECASE)
+_ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10}
+
+
+def ordinal(s: str) -> Optional[int]:
+    """2 for "(no. 2)" or "(II)" in a reference or a title."""
+    m = _ORDINAL_RE.search(s)
+    return (int(m.group(1)) if m.group(1) else _ROMAN.get(m.group(2).upper())) if m else None
+
+
+def date_in(s: str) -> Optional[str]:
+    """"1978-01-18" for "18 January 1978" / "18 janvier 1978" / "18.1.1978"."""
+    if m := re.search(r"(\d{1,2})(?:er)?\s+(" + _MONTHS + r")\s+(\d{4})", s, re.IGNORECASE):
+        return f"{m.group(3)}-{_MONTHS.lower().split('|').index(m.group(2).lower()) % 12 + 1:02d}-{int(m.group(1)):02d}"
+    if m := re.search(r"(?<!\d)(\d{1,2})[./](\d{1,2})[./](\d{4})(?!\d)", s):
+        return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    return None
+
+
+_SIDE_JUDGMENT_RE = re.compile(
+    r"\((?:article 50|just satisfaction|satisfaction [ée]quitable|revision|r[ée]vision|interpretation|"
+    r"interpr[ée]tation|preliminary objections?|exceptions? pr[ée]liminaires?|rectification)", re.IGNORECASE)
+
+
+_SIDE_OUTCOME_RE = re.compile(
+    r"pecuniary damage|just satisfaction|satisfaction [ée]quitable|dommage |pr[ée]judice |"
+    r"friendly settlement|r[èe]glement amiable", re.IGNORECASE)
+
+
+def is_side_judgment(row: dict) -> bool:
+    """A judgment on just satisfaction, revision or the like: the title says
+    so, or it finds nothing on any article and its outcome is an award or a
+    settlement (Georgia v. Russia (II), 2023, has the plain title)."""
+    if _SIDE_JUDGMENT_RE.search(row.get("docname") or ""):
+        return True
+    outcome = row.get("conclusion") or ""
+    found = row.get("violation") or row.get("nonviolation") or re.search(r"\bviolation", outcome, re.IGNORECASE)
+    return not found and bool(_SIDE_OUTCOME_RE.search(outcome))
 
 
 def _rows_for(clause: str, length: int, name: list[str]) -> list[dict]:
-    """Rows for `clause`; for a name search, further pages up to
-    NAME_SEARCH_MAX_ROWS when HUDOC reports more hits than the first page."""
-    api = _query(clause, length=length)
+    """Rows for `clause`; for a name or an application number, further pages
+    up to NAME_SEARCH_MAX_ROWS when HUDOC reports more hits than the first
+    page (Georgia v. Russia (I) has over 50 rows, most of them translations).
+    Sorted: unsorted pages overlap, and rows go missing between them."""
+    more = bool(name) or clause.startswith("appno=")
+    sort = "kpdate Descending" if more else ""
+    api = _query(clause, length=length, sort=sort)
     rows = _flatten_columns(api)
     total = int(api.get("resultcount") or 0)
-    while name and rows and len(rows) < min(total, NAME_SEARCH_MAX_ROWS):
-        page = _flatten_columns(_query(clause, start=len(rows), length=100))
+    while more and rows and len(rows) < min(total, NAME_SEARCH_MAX_ROWS):
+        page = _flatten_columns(_query(clause, start=len(rows), length=100, sort=sort))
         if not page:
             break
         rows += page
@@ -544,6 +647,8 @@ def resolve(
     """
     lang_pref = lang_pref or LANG_PREFERENCE_DEFAULT
     ref = reference.strip()
+    if m := _LINK_RE.search(ref):
+        ref = m.group(1)
 
     if looks_like_itemid(ref):
         # Direct itemid lookup
@@ -566,10 +671,13 @@ def resolve(
 
     clause, length, fallback, name = reference_query(ref)
     rows = _rows_for(clause, length, name)
-    if not rows and fallback:
+    if name and (exact := exact_titles(ref)):
+        seen = {r.get("itemid") for r in rows}
+        rows += [r for r in _rows_for(exact, length, []) if r.get("itemid") not in seen]
+    if fallback and not any(name_matches(r, [title_side(ref)]) for r in rows):
         # The respondent filter found nothing (an unusual title, or a state
         # coded differently): fall back to the name alone.
-        rows = _rows_for(fallback, length, name)
+        rows = _rows_for(fallback, length, name) or rows
 
     if not rows:
         raise RuntimeError(
@@ -578,7 +686,9 @@ def resolve(
         )
     if doctype_filter:
         want = doctype_filter.upper()
-        filtered = [r for r in rows if (r.get("doctypebranch") or "").upper() == want]
+        # Committee and Grand Chamber decisions are decisions too.
+        wants = {want} | ({"ADMISSIBILITYCOM", "DECGRANDCHAMBER"} if want == "ADMISSIBILITY" else set())
+        filtered = [r for r in rows if (r.get("doctypebranch") or "").upper() in wants]
         if not filtered:
             available = sorted({r.get("doctypebranch") or "?" for r in rows})
             raise RuntimeError(
@@ -587,11 +697,90 @@ def resolve(
                 f"Pass the itemid directly to skip resolve filtering."
             )
         rows = filtered
-    # Whole-word name matches first (Kurt before Özkurt), then rows with a
-    # text before empty placeholders, then the usual judgment > decision,
-    # GC > Chamber, language, date ranking.
-    rows.sort(key=lambda c: (not name_matches(c, name), is_placeholder(c)) + _score_candidate(c, lang_pref))
-    return rows[0]
+    # The name as written, not its tokens: "E.H." is one word, not two.
+    return choose(ref, rows, [title_side(ref)] if name else [], lang_pref)
+
+
+class AmbiguousReference(RuntimeError):
+    """The reference fits several cases, or none of the titles found."""
+
+
+def _brief(r: dict) -> dict:
+    return {"itemid": r.get("itemid"), "date": (r.get("kpdate") or "")[:10], "docname": r.get("docname"),
+            "appno": (r.get("appno") or "")[:40], "doctypebranch": r.get("doctypebranch") or r.get("doctype"),
+            "conclusion": (r.get("conclusion") or "")[:100]}
+
+
+def _listed(rows: list[dict]) -> str:
+    rows = list({r.get("itemid"): r for r in rows}.values())
+    return "\n".join("  {itemid}  {date}  {docname}  ({appno}) {doctypebranch}".format(**_brief(r)) for r in rows[:12])
+
+
+def _appnos(r: dict) -> set:
+    return {a for a in (r.get("appno") or "").split(";") if a}
+
+
+def choose(ref: str, rows: list[dict], name: list[str], lang_pref: list[str]) -> dict:
+    """The row a reference means. What the reference says decides first: the
+    name, its "(no. 2)", its date. Then a text before an empty placeholder,
+    judgment before decision, the main judgment before one on just
+    satisfaction or revision, GC before Chamber, language, newest. Other
+    documents of the same case come along as "other_documents"; different
+    cases that fit equally well raise AmbiguousReference."""
+    def key(c: dict) -> tuple:
+        kind, branch, lang, date = _score_candidate(c, lang_pref)
+        # A translation's title says so; its language is not the user's.
+        return (name_level(c, name), is_placeholder(c), kind, is_side_judgment(c), branch, lang, date)
+
+    rows = sorted(rows, key=key)
+    notes = []
+    if name:
+        fits = [r for r in rows if name_matches(r, name)]
+        if not fits:
+            raise AmbiguousReference(
+                f"No title fits the name in {ref!r}. The nearest rows (pass an itemid if one is right):\n{_listed(rows)}")
+        rows = fits
+    # "(I)" / "(no. 1)" is often left out of the first judgment's title.
+    state = _VERSUS_RE.split(ref, maxsplit=1)[-1]
+    number = ordinal(state) if name or _VERSUS_RE.search(ref) else None
+    if number:
+        fits = [r for r in rows if (ordinal(r.get("docname") or "") or 1) == number]
+        if fits:
+            rows = fits
+        elif name:
+            raise AmbiguousReference(f"No title has the number {number} that {ref!r} gives. Found:\n{_listed(rows)}")
+    if not looks_like_ecli(ref) and (day := date_in(ref)):
+        fits = [r for r in rows if (r.get("kpdate") or "")[:10] == day
+                and (r.get("doctype") or "")[:5] in ("HEJUD", "HFJUD", "HEDEC", "HFDEC", "HEREP", "HFREP")]
+        if fits:
+            rows = fits
+        else:
+            notes.append(f"no judgment or decision of {day} was found for this reference: check the date")
+    pick = rows[0]
+    kind = _score_candidate(pick, lang_pref)[0]
+    if name:
+        rivals = {frozenset(_appnos(pick)): pick}
+        for r in rows:
+            if (name_level(r, name) == name_level(pick, name) and _score_candidate(r, lang_pref)[0] == kind
+                    and _appnos(r) and not any(k & _appnos(r) for k in rivals)):
+                rivals[frozenset(_appnos(r))] = r
+        if len(rivals) > 1:
+            raise AmbiguousReference(
+                f"{ref!r} fits {len(rivals)} different cases. Add the application number or the date, or pass the "
+                f"itemid:\n{_listed(list(rivals.values()))}")
+    others: dict = {}
+    for r in rows if not notes else sorted(rows, key=key):
+        same = _appnos(r) & _appnos(pick)
+        day = (r.get("kpdate") or "")[:10]
+        if same and not is_placeholder(r) and _score_candidate(r, lang_pref)[0] <= 1 and day != (pick.get("kpdate") or "")[:10]:
+            others.setdefault(day, _brief(r))
+    out = dict(pick)
+    if others:
+        out["other_documents"] = [others[d] for d in sorted(others)]
+        notes.append("the same case has the judgments or decisions in other_documents: check that this is the one meant")
+    if notes:
+        out["resolve_note"] = "; ".join(notes)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -604,8 +793,16 @@ def _item_dir(itemid: str) -> Path:
     return d
 
 
+EXTRA = ("other_documents", "resolve_note")  # added by choose(), not HUDOC's
+
+
+def _extra(item: dict) -> dict:
+    return {k: item[k] for k in EXTRA if k in item}
+
+
 def _save_metadata(item: dict) -> Path:
     itemid = item["itemid"]
+    item = {k: v for k, v in item.items() if k not in EXTRA}
     p = _item_dir(itemid) / "meta.json"
     _write_text(p, json.dumps(item, indent=2, ensure_ascii=False))
     return p
@@ -770,6 +967,10 @@ def fetch_pdf(itemid: str) -> Path:
     return p
 
 
+class NoHtmlError(RuntimeError):
+    """HUDOC answered, and has no HTML of this item."""
+
+
 def fetch_html(itemid: str) -> Path:
     """Download the HTML rendition HUDOC's reading view shows. The endpoint
     answers 204 with an empty body when the item has none (PDF-only items),
@@ -780,7 +981,7 @@ def fetch_html(itemid: str) -> Path:
     url = HTML_URL + "?" + urllib.parse.urlencode({"library": "ECHR", "id": itemid})
     data = _download(url)
     if not re.search(rb"<(?:p|div|li|td)[\s>]", data[:200000]):
-        raise RuntimeError(
+        raise NoHtmlError(
             f"HUDOC returned no HTML for {itemid} ({len(data)} bytes, "
             f"starts {data[:20]!r})"
         )
@@ -912,12 +1113,31 @@ def _list_label(n: int, kind: str) -> str:
     return str(n)
 
 
+OWN, PLAIN, SET_OFF = "own", "plain", "set off"
+
+
+def _look(attrs: str, css: dict) -> str:
+    """How a <p> is set, which tells the Court's paragraphs from the numbered
+    texts it quotes: OWN (first line indented), SET_OFF (indented block, small
+    type or hanging indent: a quotation, list, heading or table of contents)
+    or PLAIN (neither). See "The Court's own numbering" in docs/hudoc.md."""
+    decl = ";".join([css.get(c, "") for c in (_attr(attrs, "class") or "").split(" ")] + [_attr(attrs, "style") or ""])
+
+    def pt(prop: str, default: float) -> float:
+        found = re.findall(prop + r"\s*:\s*(-?[0-9.]+)pt", decl, re.A)
+        return float(found[-1]) if found else default
+
+    if pt("margin-left", 0) > 0 or pt("text-indent", 0) < 0 or pt("font-size", 12) < 11.5:
+        return SET_OFF
+    return OWN if pt("text-indent", 0) > 0 else PLAIN
+
+
 def _clean_block(s: str) -> str:
     lines = (re.sub(r" {2,}", " ", line).strip(" ") for line in _resolve(s.translate(_TEXT_FIXES)).split("\n"))
     return "\n".join(line for line in lines if line)
 
 
-def html_to_text(html: str) -> str:
+def html_to_text(html: str, looks: Optional[list] = None) -> str:
     """
     Plain text from HUDOC's HTML rendition: one block per paragraph, blocks
     separated by a blank line, a line break inside a paragraph kept as a
@@ -931,6 +1151,9 @@ def html_to_text(html: str) -> str:
     Court puts in footnotes remain greppable. N is the label printed in the
     judgment ("12", or "*" for a Registry note), exactly as printed; where a
     label occurs twice, the markers and the notes pair up in order.
+
+    `looks`, if given, is filled with the _look() of every block before
+    "FOOTNOTES".
     """
     blocks: list[str] = []
     notes: dict[str, list[str]] = {}
@@ -944,6 +1167,10 @@ def html_to_text(html: str) -> str:
     ref_text: list[str] = []    # its printed label
     printed: dict[str, str] = {}  # footnote id -> its printed label
     classes = _css_classes(html)
+    css: dict[str, str] = {}
+    for rule in _CSS_RULE.finditer("".join(re.findall(r"<style[^>]*>([\s\S]*?)</style>", html, re.I | re.A))):
+        css[rule.group(1)] = css.get(rule.group(1), "") + ";" + rule.group(2)
+    look = PLAIN                # of the <p> we are in
     stack: list[tuple] = [("", False, False, False)]  # open elements: (tag, italic, bold, sup)
 
     def flush() -> None:
@@ -951,6 +1178,8 @@ def html_to_text(html: str) -> str:
         parts.clear()
         if text:
             (notes.setdefault(note, []) if note else blocks).append(text)
+            if looks is not None and not note:
+                looks.append(look)
 
     for m in _HTML_TOKEN.finditer(html):
         closing, tag, attrs, text = m.group(1), m.group(2), m.group(3), m.group(5)
@@ -1000,6 +1229,8 @@ def html_to_text(html: str) -> str:
         if tag not in _HTML_BLOCK:
             continue
         flush()
+        if tag == "p":
+            look = PLAIN if closing else _look(attrs, css)
         if tag == "div":
             if closing:
                 divs -= 1
@@ -1105,6 +1336,10 @@ def fetch_text(itemid: str) -> Path:
         raise
     except (RuntimeError, ValueError) as e:
         print(f"HTML extraction failed: {e}; trying PDF fallback...", file=sys.stderr)
+        if not isinstance(e, NoHtmlError):
+            # A passing error: use the PDF's weaker text now, but ask for the
+            # HTML again next time.
+            txt_path = d / "judgment-from-pdf.txt"
 
     try:
         pdf_path = fetch_pdf(itemid)
@@ -1137,8 +1372,6 @@ _APPNO_MARK = r"(?:\bnos?\b\.?|\bn[°º]s?\.?)"
 _APPNO_IN_CITE = re.compile(
     _APPNO_MARK + r"\s*(" + _APPNO + r"(?:\s*(?:,|\band\b|\bet\b|&)\s*" + _APPNO + r")*)",
     re.IGNORECASE)
-_MONTHS = ("January|February|March|April|May|June|July|August|September|October|November|December|"
-           "janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre")
 _DATE_IN_CITE = re.compile(r"(\d{1,2}(?:er)?\s+(?:" + _MONTHS + r")\s+\d{4})", re.IGNORECASE)
 # The case name ends at the first ", no." / ", nos" or ", <date>".
 _NAME_END = re.compile(r",\s*(?:" + _APPNO_MARK + r"\s*\d|\d{1,2}(?:er)?\s+(?:" + _MONTHS + r")\s+\d{4})",
@@ -1175,7 +1408,7 @@ def other_appnos(cites: list[dict], sclappnos: str) -> list[str]:
 # again, so "10." alone does not say who is speaking. The heading rules are
 # mirrored in scripts/browser/hudoc.js; docs/hudoc.md says what they were
 # checked against. Idea from echr-py (github.com/niccoloridi/echr-py, MIT).
-_OPERATIVE = re.compile(r"(?:FOR THESE REASONS|PAR CES MOTIFS)", re.IGNORECASE)
+_OPERATIVE = re.compile(r"(?:•\s*)?(?:FOR THESE REASONS|PAR CES MOTIFS)", re.IGNORECASE)
 _OPINION_EN = re.compile(
     r"(?:(?:supplementary|additional|joint|common|individual|partly|partially|concurring|dissenting|separate|and)[\s,/-]+)*"
     r"(?:opinion|declaration|statement)\s.*\b(?:judges?|lord|lady|sir|mr|mrs|ms|president)\b", re.IGNORECASE)
@@ -1202,6 +1435,11 @@ def parts(blocks: list[str]) -> list[dict]:
     plain = [b.replace("*", "").strip() for b in blocks[:end]]
     first = next((i for i, b in enumerate(plain) if _OPERATIVE.match(b)), None)
     heads = [(i, h) for i in range(first or 0, end) if (h := opinion_heading(blocks[i]))]
+    # A table of contents lists the opinions too: a heading that comes back
+    # after an operative part (or in a text without one) is only its entry.
+    last = {h: i for i, h in heads}
+    heads = [(i, h) for i, h in heads
+             if last[h] == i or not (first is None or any(_OPERATIVE.match(b) for b in plain[i:last[h]]))]
     stop = heads[0][0] if heads else end
     ops = [i for i in range(stop) if _OPERATIVE.match(plain[i])]
     out = [{"part": "judgment", "from": 0, "to": ops[-1] if ops else stop}]
@@ -1210,11 +1448,6 @@ def parts(blocks: list[str]) -> list[dict]:
     for k, (i, h) in enumerate(heads):
         out.append({"part": h, "from": i, "to": heads[k + 1][0] if k + 1 < len(heads) else end})
     return out
-
-
-def _fold(s: str) -> str:
-    s = s.lower().translate(str.maketrans("øđłı", "odli"))
-    return "".join(c for c in unicodedata.normalize("NFD", s) if not unicodedata.combining(c))
 
 
 def pick_part(ps: list[dict], which: Optional[str]) -> list[dict]:
@@ -1247,26 +1480,88 @@ LATE_NUMBERS = ("the numbers in this opinion start only after several unnumbered
                 "a list, a quotation or section numbers, not paragraph numbers: read the text before citing a §")
 
 
-def numbering_note(blocks: list[str], p: dict) -> Optional[str]:
+# "118.", "178*.*", "*12.*"; and, only where the numbering would otherwise
+# have a gap, "156 The Government" and "12.The" (misprints in HUDOC's text).
+_NUMBER = re.compile(r"(\**)(\d{1,4})\s*\**\.\**\s")
+_LOOSE_NUMBER = re.compile(r"(\d{1,4})(?:\.|\s+)(?=[^\W\d_]|[“\"«])")
+MAX_GAP = 10
+
+
+def _numbered(blocks: list[str], p: dict) -> list[tuple[int, int]]:
+    """(block, number) for every block of the part that starts with "n."."""
+    return [(i, int(m.group(2))) for i in range(p["from"], p["to"]) if (m := _NUMBER.match(blocks[i]))]
+
+
+def numbering(blocks: list[str], p: dict, looks: Optional[list] = None) -> dict:
+    """{paragraph number: block} for the part's own paragraphs. A judgment
+    quotes numbered texts (treaties, other courts, its own older judgments)
+    and may start with a table of contents, so "118." can start several
+    blocks. The own numbers are the heaviest series that rises through the
+    part; `looks` (from html_to_text) says which blocks are set as the
+    Court's own paragraphs. docs/hudoc.md: checked against 91 documents."""
+    if p["part"] == "operative part":
+        # 1, 2, 3 … up to "Done in English …"; an annex may follow. Its items
+        # hang, as quotations do, so the look is no help.
+        out, stop = {}, re.compile(r"\W*(?:Done in|Fait en)\b")
+        for i in range(p["from"], p["to"]):
+            if stop.match(blocks[i]):
+                break
+            if (m := _NUMBER.match(blocks[i])) and int(m.group(2)) == len(out) + 1:
+                out[len(out) + 1] = i
+        return out
+    use = looks if looks and OWN in looks else None
+    cands = []
+    for i in range(p["from"], p["to"]):
+        look = use[i] if use and i < len(use) else OWN
+        if look == SET_OFF:
+            continue
+        if m := _NUMBER.match(blocks[i]):
+            italic = m.group(1) and not use   # "*1. The parties' submissions*"
+            cands.append((i, int(m.group(2)), 10 if look == OWN and not italic else 4))
+        elif look == OWN and (m := _LOOSE_NUMBER.match(blocks[i])):
+            cands.append((i, int(m.group(1)), 3))
+    best: list[int] = []
+    back: list[Optional[int]] = []
+    at: dict[int, int] = {}      # number -> candidate that ends the heaviest series there
+    for k, (_, n, weight) in enumerate(cands):
+        prev, score = None, 0
+        for gap in range(1, MAX_GAP + 1):
+            j = at.get(n - gap)
+            if j is not None and best[j] - (0 if gap == 1 else 4 + gap) > score:
+                prev, score = j, best[j] - (0 if gap == 1 else 4 + gap)
+        best.append(score + weight)
+        back.append(prev)
+        if n not in at or best[k] >= best[at[n]]:
+            at[n] = k
+    series: list[int] = []
+    k = max(range(len(best)), key=lambda j: best[j]) if best else None
+    while k is not None:
+        series.insert(0, k)
+        k = back[k]
+    # A number without its dot counts only between two others.
+    while series and cands[series[0]][2] == 3:
+        series.pop(0)
+    while series and cands[series[-1]][2] == 3:
+        series.pop()
+    return {cands[k][1]: cands[k][0] for k in series}
+
+
+def numbering_note(blocks: list[str], p: dict, own: Optional[dict] = None) -> Optional[str]:
     """A warning when a part has no paragraph numbers, or an opinion has
     numbers that hardly are its own (docs/hudoc.md)."""
-    body = blocks[p["from"]:p["to"]]
-    first = next((i for i, b in enumerate(body) if re.match(r"\d+\.\s", b)), None)
-    if first is None:
+    if own is None:
+        own = numbering(blocks, p)
+    if not own:
         return UNNUMBERED
-    late = sum(len(b) > 200 for b in body[1:first]) > 1
+    late = sum(len(b) > 200 for b in blocks[p["from"] + 1:min(own.values())]) > 1
     return LATE_NUMBERS if late and p["part"] not in ("judgment", "operative part") else None
-
-
-def _starts(blocks: list[str], p: dict, n: int) -> list[int]:
-    return [i for i in range(p["from"], p["to"]) if re.match(rf"{n}\.\s", blocks[i])]
 
 
 _SECTION_HEADING = re.compile(
     r"(?:[IVXLC]+\.|[A-Z]\.|\d+\.\s*[A-Z][A-Z ,'’-]{8,}$)\s|[A-Z][A-Z .,'’()-]{10,}$")
 
 
-def paragraph(text: str, n: int, count: int = 1, which: Optional[str] = None) -> dict:
+def paragraph(text: str, n: int, count: int = 1, which: Optional[str] = None, looks: Optional[list] = None) -> dict:
     """Paragraph n (to n+count-1) of one part of the judgment, and the
     other parts that have a paragraph with the same number."""
     blocks = text.rstrip("\n").split("\n\n")
@@ -1276,23 +1571,40 @@ def paragraph(text: str, n: int, count: int = 1, which: Optional[str] = None) ->
         return {"error": "ambiguous_part" if picked else "no_such_part", "asked": which,
                 "parts": _choices(ps, picked or ps)}
     p = picked[0]
-    also = [q["part"] for q in ps if q is not p and _starts(blocks, q, n)]
-    found = _starts(blocks, p, n)
-    if not found:
+    own = numbering(blocks, p, looks)
+    also = [q["part"] for q in ps if q is not p and n in numbering(blocks, q, looks)]
+    notes = [note] if (note := numbering_note(blocks, p, own)) else []
+    others = [i for i, m in _numbered(blocks, p) if m == n and i != own.get(n)]
+    if n not in own:
         out = {"error": "not_found", "paragraph": n, "part": p["part"], "also_in": also}
-        if note := numbering_note(blocks, p):
-            out["note"] = note
+        if own:
+            out["paragraphs"] = f"{min(own)}-{max(own)}"
+        if others:
+            # Never a guess: a quoted text, a list or a heading has this number.
+            out["not_the_paragraph"] = [blocks[i][:200] for i in others]
+            notes.append(f'blocks that start with "{n}." are shown in not_the_paragraph: outside this part\'s own '
+                         "numbering, so a quotation, a list or a heading; do not cite them as this paragraph")
+        if notes:
+            out["note"] = "; ".join(notes)
         return out
-    to = next((i for i in range(found[0] + 1, p["to"]) if re.match(rf"{n + count}\.\s", blocks[i])), p["to"])
-    chunk = blocks[found[0]:to]
+    after = [m for m in own if m >= n + count]
+    to = own[min(after)] if after else p["to"]
+    chunk = blocks[own[n]:to]
     while len(chunk) > 1 and _SECTION_HEADING.match(chunk[-1].replace("*", "")):
         chunk.pop()
     out = {"paragraph": n, "count": count, "part": p["part"], "text": "\n\n".join(chunk), "also_in": also}
-    if note := numbering_note(blocks, p):
-        out["note"] = note
-    elif len(found) > 1:
-        out["note"] = (f'"{n}." starts {len(found)} blocks in this part (a quotation or a heading can be '
-                       "numbered too); this is the first")
+    missing = [m for m in range(n + 1, min(after) if after else n + count) if m not in own]
+    if missing:
+        notes.append(f"no paragraph {', '.join(map(str, missing))} was found in HUDOC's text, so its words may stand "
+                     "in this one: check the PDF")
+    # Set like a paragraph too: the text alone cannot exclude them.
+    twins = [i for i in others if not looks or looks[i] == looks[own[n]] != SET_OFF]
+    if twins:
+        out["same_number"] = [blocks[i][:200] for i in twins]
+        notes.append(f'"{n}." also starts the block(s) in same_number; the one returned fits the numbering of this '
+                     "part best, but check it against the PDF")
+    if notes:
+        out["note"] = "; ".join(notes)
     return out
 
 
@@ -1332,6 +1644,10 @@ def count_judgments(clause: str) -> dict:
     return out
 
 
+WHOLE_DATABASE = ("HUDOC answers with its whole database when it cannot read a clause, such as docname:(two words): "
+                  'write docname:"two words"')
+
+
 def cmd_search(args: argparse.Namespace) -> int:
     """Run a Lucene-style search and print JSON to stdout."""
     parts = [f"({args.query})"] if args.query.strip() else []
@@ -1349,8 +1665,10 @@ def cmd_search(args: argparse.Namespace) -> int:
         fields=args.select.split(",") if args.select else DEFAULT_FIELDS,
     )
     rows = _flatten_columns(api)
+    total = int(api.get("resultcount") or 0)
+    warning = {"warning": WHOLE_DATABASE} if total > 200000 else {}
     print(json.dumps(
-        {"resultcount": api.get("resultcount", 0), "results": rows},
+        {"resultcount": total, **warning, "results": rows},
         indent=2, ensure_ascii=False
     ))
     return 0
@@ -1406,6 +1724,9 @@ def cmd_fetch(args: argparse.Namespace) -> int:
                    doctype_filter=args.doctype)
     itemid = item["itemid"]
     _save_metadata(item)
+    if args.refresh:
+        for old in ("judgment.html", "judgment.txt", "judgment.pdf"):
+            (ITEMS_DIR / itemid / old).unlink(missing_ok=True)
     if is_placeholder(item):
         raise RuntimeError(
             f"{itemid} is an empty placeholder: HUDOC has no {item.get('languageisocode')} text "
@@ -1446,6 +1767,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
             "path": str(target),
             "source_url": WEB_URL + itemid,
             "pdf_url": pdf_url(itemid),
+            **_extra(item),
         }, indent=2, ensure_ascii=False))
     return 0
 
@@ -1458,6 +1780,7 @@ def cmd_citations(args: argparse.Namespace) -> int:
     print(json.dumps({
         "itemid": item["itemid"],
         "docname": item.get("docname"),
+        **_extra(item),
         "cited_count": len(cites),
         "cited": cites,
         "other_appnos": other_appnos(cites, item.get("sclappnos") or ""),
@@ -1465,10 +1788,22 @@ def cmd_citations(args: argparse.Namespace) -> int:
     return 0
 
 
+def text_looks(itemid: str, text: str) -> Optional[list]:
+    """The look of each block of the cached text, from the HTML it was made
+    from; None for a text that came from the PDF."""
+    p = ITEMS_DIR / itemid / "judgment.html"
+    if not _has_content(p):
+        return None
+    looks: list = []
+    return looks if html_to_text(p.read_text(encoding="utf-8", errors="replace"), looks) == text else None
+
+
 def _item_text(args: argparse.Namespace) -> tuple[dict, str]:
     """Metadata and text for a reference; an itemid already fetched is read
     from the cache without asking HUDOC."""
     ref = args.reference.strip()
+    if m := _LINK_RE.search(ref):
+        ref = m.group(1)
     item = _load_metadata(ref) if looks_like_itemid(ref) else None
     if not item or not _has_content(ITEMS_DIR / ref / "judgment.txt"):
         item = resolve(ref, lang_pref=args.lang_pref.split(","), doctype_filter=args.doctype)
@@ -1485,15 +1820,16 @@ def cmd_opinions(args: argparse.Namespace) -> int:
         lines.append(line)
         line += b.count("\n") + 2
     ps = parts(blocks)
+    looks = text_looks(item["itemid"], text)
     rows = []
     for p in (q for q in ps if q["part"] not in ("judgment", "operative part")):
-        nums = [int(m.group(1)) for b in blocks[p["from"]:p["to"]] if (m := re.match(r"(\d+)\.\s", b))]
+        own = numbering(blocks, p, looks)
         rows.append({"n": len(rows) + 1, "opinion": p["part"], "first_line": lines[p["from"]],
                      "last_line": (lines[p["to"]] if p["to"] < len(blocks) else line) - 2,
-                     "last_paragraph": max(nums) if nums else None})
-        if note := numbering_note(blocks, p):
+                     "last_paragraph": max(own) if own else None})
+        if note := numbering_note(blocks, p, own):
             rows[-1]["note"] = note
-    out = {"itemid": item["itemid"], "docname": item.get("docname"),
+    out = {"itemid": item["itemid"], "docname": item.get("docname"), **_extra(item),
            "path": str(ITEMS_DIR / item["itemid"] / "judgment.txt"), "opinions": rows}
     if not rows and str(item.get("separateopinion")).upper() == "TRUE":
         out["warning"] = "HUDOC records a separate opinion, but no heading was recognised; read the end of the text"
@@ -1503,8 +1839,10 @@ def cmd_opinions(args: argparse.Namespace) -> int:
 
 def cmd_paragraph(args: argparse.Namespace) -> int:
     item, text = _item_text(args)
-    out = paragraph(text, args.number, args.count, args.part)
-    print(json.dumps({"itemid": item["itemid"], "docname": item.get("docname"), **out,
+    out = paragraph(text, args.number, args.count, args.part,
+                    text_looks(item["itemid"], text))
+    print(json.dumps({"itemid": item["itemid"], "docname": item.get("docname"),
+                      "date": (item.get("kpdate") or "")[:10], **out, **_extra(item),
                       "source_url": WEB_URL + item["itemid"]}, indent=2, ensure_ascii=False))
     return 1 if "error" in out else 0
 
@@ -1579,6 +1917,8 @@ def main(argv: Optional[list[str]] = None) -> int:
                     help="With --format text, print the full text to stdout.")
     sp.add_argument(*lang_arg, **lang_kw)
     sp.add_argument(*doctype_arg, **doctype_kw)
+    sp.add_argument("--refresh", action="store_true",
+                    help="download again (a judgment can be rectified after it was cached)")
     sp.set_defaults(func=cmd_fetch)
 
     sp = sub.add_parser("citations", help="List ECtHR cases cited (parsed from scl).")
