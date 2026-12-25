@@ -424,7 +424,51 @@ class Columns(unittest.TestCase):
         self.assertTrue(columns.from_bbox(bbox(page)).endswith("[fn 7] A note that is left unfinished in\nthe first column.\f"))
 
 
+class OldPrints(unittest.TestCase):
+    def body(self, x, name, n=6, y=100):
+        return [words(x, y + 13 * i, f"{name}{i} aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii") for i in range(n)]
+
+    def test_two_columns_only_in_part(self):
+        note = [words(LEFT, 420 + 13 * i, "one line of text over the whole width " * 3) for i in range(20)]
+        out = columns.from_bbox(bbox([*self.body(LEFT, "l", 20), *self.body(RIGHT, "r", 20), *note]))
+        self.assertLess(out.index("l19"), out.index("r0"))
+        self.assertLess(out.index("r19"), out.index("one line"))
+
+    def test_the_first_line_is_not_a_running_head(self):
+        page = [words(x, 60 + 10 * i, f"{name}{i} aaaa bbbb cccc dddd eeee ffff gggg hhhh i", 8) for x, name in ((LEFT, "l"), (RIGHT, "r")) for i in range(12)]
+        out = columns.from_bbox(bbox(page))
+        self.assertLess(out.index("l11"), out.index("r0"))
+
+    PAGES = ("1. The one before.\n\n677 meeting\nResolution 678 (1990)\nof 29 November 1990\n\nThe Security Council,\n\n"
+             "l. Demands this;\n\n\f2. Authorizes that;\n\nS. Decides more.\n\nDecision\n\nResolution 668 (1990)\n\nThe Security Council,\n\n"
+             "1. Endorses;\n2. Welcomes;\n3. Also welcomes;\n4. Urges.\n\f")
+
+    def test_only_the_resolutions_own_paragraphs(self):
+        start, annex, end = symbols.own_part("S/RES/678(1990)", self.PAGES, "en")
+        self.assertEqual([n for n, _ in reader.in_turn(self.PAGES, start, annex)], [1, 2])
+        self.assertNotIn("welcomes", self.PAGES[start:end])
+        self.assertIn("not recognised: para. 3", reader.span_text(self.PAGES, start, annex, 3, 3))
+
+    def test_no_heading_no_paragraph(self):
+        self.assertIsNone(symbols.own_part("S/RES/679(1990)", self.PAGES, "en"))
+
+    def test_the_language_asked_for(self):
+        text = "Resolution 242 (1967)\nThe Security Council,\n1. Affirms\nResolution 242 (1967)\nLe Conseil de securite,\n1. Affirme\n"
+        self.assertIn("Affirms", text[slice(*symbols.own_part("S/RES/242(1967)", text, "en")[::2])])
+        self.assertIn("Affirme\n", text[slice(*symbols.own_part("S/RES/242(1967)", text, "fr")[::2])])
+
+    def test_the_annex_is_apart(self):
+        text = "3314 (XXIX). Definition of\n\nThe General Assembly,\n1. Approves.\nANNEX\nArticle 1\n2. No.\n3315 (XXIX). Report of\n"
+        start, annex, end = symbols.own_part("A/RES/3314(XXIX)", text, "en")
+        self.assertEqual((text[annex:annex + 5], text[end:end + 4]), ("ANNEX", "3315"))
+
+
 class Citations(unittest.TestCase):
+    def test_more_forms(self):
+        for given, first in (("FNs menneskerettskomité generell kommentar 36", "CCPR/C/GC/36"), ("CRPD GC6", "CRPD/C/GC/6"),
+                             ("CERD GR XXXI", "CERD/C/GC/31"), ("GA Res 3201 (S-VI)", "A/RES/3201(S-VI)"), ("A/RES/2200A (XXI)", "A/RES/2200(XXI)")):
+            self.assertEqual(symbols.candidates(given)[0], first, given)
+
     def test_symbols(self):
         for given, first in (("CCPR General Comment 36", "CCPR/C/GC/36"), ("Human Rights Committee, General Comment No. 31", "CCPR/C/21/Rev.1/Add.13"),
                              ("CESCR GC 14", "E/C.12/2000/4"), ("CEDAW General Recommendation No. 35", "CEDAW/C/GC/35"),

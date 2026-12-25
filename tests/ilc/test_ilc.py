@@ -72,6 +72,17 @@ class Command(unittest.TestCase):
         text = TEXT + "Article 5. First\n\nText five.\n\n" + art(6, "Article 6. Second")
         self.assertIn("commentary to 6", self.run_article(text, "5", para="1"))
 
+    def test_an_unrecognised_article_is_not_the_one_before(self):
+        text = TEXT.replace("Article 3", "Art1cle 3")
+        out = self.run_article(text, "2", full=True)
+        self.assertNotIn("commentary to 3", out)
+        self.assertIn("not recognised", out)
+
+    def test_an_article_without_commentary_is_named(self):
+        bare = "Article 19. International crimes\n\nText.\n\nArticle 20. Next one\n\nText.\n\nArticle 21. Third one\n\nText.\n\n\f"
+        with self.assertRaisesRegex(SystemExit, "(?s)Also headed 19.*International crimes"):
+            self.run_article(bare + TEXT, "19")
+
     def test_several_texts_in_a_report(self):
         out = self.run_article(TEXT + TEXT, "2")
         self.assertIn("--nth 2", out)

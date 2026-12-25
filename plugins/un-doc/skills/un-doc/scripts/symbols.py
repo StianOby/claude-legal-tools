@@ -7,15 +7,15 @@ import re
 
 ROMAN = re.compile(r"[IVXL]+")
 _COMMITTEE = {
-    "CCPR": r"ccpr|iccpr|human rights committee|hrc|mrk|menneskerettskomiteen",
+    "CCPR": r"ccpr|iccpr|human rights committee|hrc|mrk|menneskerett\w*komit\w*",
     "CESCR": r"cescr|icescr|(?:committee on )?economic,? social and cultural rights|øsk",
-    "CEDAW": r"cedaw|discrimination against women|kvinnekomiteen",
-    "CERD": r"cerd|icerd|racial discrimination|rasediskrimineringskomiteen",
-    "CRC": r"crc|rights of the child|barnekomiteen|barnekonvensjonen",
+    "CEDAW": r"cedaw|discrimination against women|kvinne\w*komit\w*",
+    "CERD": r"cerd|icerd|racial discrimination|rasediskriminering\w*",
+    "CRC": r"crc|rights of the child|barnekomit\w*|barnekonvensjon\w*",
     "CRPD": r"crpd|persons with disabilities",
     "CMW": r"cmw|migrant workers",
     "CED": r"ced|enforced disappearances",
-    "CAT": r"cat|committee against torture|torturkomiteen",
+    "CAT": r"cat|committee against torture|torturkomit\w*",
 }
 _ROOT = {"CESCR": "E/C.12"}
 # General comments from before the committees numbered them .../GC/N.
@@ -34,12 +34,16 @@ _SYMBOL = re.compile(r"(?!E?S-\d)[A-Z][A-Z0-9.-]*/\S.*")
 
 
 def general_comment(text: str) -> tuple[str, int] | None:
-    m = re.search(r"\b(?:general (?:comments?|recommendations?|observations?)|gcs?|grs?|generell kommentar)\b[^\d]{0,12}(\d{1,3})\b", text, re.I)
-    if not m:
+    m = re.search(r"\b(?:general (?:comments?|recommendations?|observations?)|gcs?|grs?|generell kommentar)(?![a-z])[^\d]{0,12}(\d{1,3})\b", text, re.I)
+    n = int(m.group(1)) if m else 0
+    if not m and (r := re.search(r"\b(?:[Gg]eneral [Rr]ecommendation|GR)\s+(?:[Nn]o\.?\s*)?([IVX]+)\b", text)):  # CERD's older ones
+        v = [{"I": 1, "V": 5, "X": 10}[c] for c in r.group(1)]
+        n = sum(-x if x < max(v[i:]) else x for i, x in enumerate(v))
+    if not n:
         return None
     for name, pattern in _COMMITTEE.items():
         if re.search(rf"\b(?:{pattern})\b", text, re.I):
-            return name, int(m.group(1))
+            return name, n
     return None
 
 
@@ -53,7 +57,9 @@ def candidates(text: str) -> list[str]:
     """Symbols to try, in order; empty when the citation says too little."""
     t = re.sub(r"\s+", " ", text).strip()
     if _SYMBOL.fullmatch(t):
-        return [tidy(t)]
+        s = tidy(t)
+        lettered = re.fullmatch(r"(A/RES/\d+) ?[A-Z](\(.*\))", s)  # 2200A(XXI) is filed as 2200(XXI)
+        return [lettered.group(1) + lettered.group(2)] if lettered else [s]
     if m := re.search(r"\b(?:symbol|doc(?:ument)?\.?)\s+(" + _SYMBOL.pattern + ")", t):
         return [tidy(m.group(1))]
     if gc := general_comment(t):
@@ -68,9 +74,37 @@ def candidates(text: str) -> list[str]:
         return []
     if m := re.search(r"\b(ES-\d+/\d+|S-\d+/\d+|\d{2,3}/\d{1,3})\b", t):  # from the 31st session on
         return [f"A/RES/{m.group(1)}"]
-    if m := re.search(rf"\b(\d{{1,4}})\s*(?:[A-Z]\s*)?\(\s*({ROMAN.pattern})\s*\)", t):
+    if m := re.search(rf"\b(\d{{1,4}})\s*(?:[A-Z]\s*)?\(\s*((?:S-)?{ROMAN.pattern})\s*\)", t):
         return [f"A/RES/{m.group(1)}({m.group(2)})"]
     return []
+
+
+# A resolution's heading in the bound volumes: "1514 (XV). Declaration on",
+# "31/9. Conclusion of", "Resolution 678 (1990)", "83 (1950). Resolution of". The
+# contents list has the same line, and French or a damaged line can look alike.
+_TOP = r"(?m)(?:^|(?<=\f))"
+_NEXT = re.compile(_TOP + r"(?:\d{1,4} ?[A-Z]? ?\((?:S-)?[IVXLl1]+\)\. ?[A-Z]|\d{2,3}/\d{1,3}\. +[A-Z]|R[^\W\d]*s?olution \S{1,4} ?\(.{4,6}\) *$|"
+                   r"\d{1,4} \(1 ?9\d\d\)\. ?R|(?:D[ée]cisions?|DECISIONS?) *$)")
+_OPENING = {"en": r"General\W{0,3}As|Security\W{0,3}Cou", "fr": r"Assembl.{1,3} g|Conseil de s"}
+_ANNEX = re.compile(_TOP + r"(?:ANNEXE?|Annexe?)(?: I)? *$")
+
+
+def own_part(symbol: str, text: str, lang: str) -> tuple[int, int, int] | None:
+    """(start, annex, end) of a resolution on pages with several; annex = end
+    when it has none. None when its heading is not there: never guess."""
+    m = re.fullmatch(r"[AS]/RES/(\d+)(?:\((.+)\)|/(\d+))", symbol)
+    if not m or lang not in _OPENING:
+        return None
+    n, session, item = m.groups()
+    head = (rf"{n}/{item}\. +[^\W\d]" if item else
+            rf"(?:R[^\W\d]*s?olution {n} ?\({session}\) *$|{n} \({session}\)\. ?R)" if symbol[0] == "S" else
+            rf"{n} ?[A-Z]? ?\({re.escape(session)}\)\. ?[^\W\d]")
+    for h in re.finditer(_TOP + head, text):
+        end = next((x.start() for x in _NEXT.finditer(text, h.end())), len(text))
+        if re.search(_OPENING[lang], text[h.end():min(end, h.end() + 500)]):
+            annex = _ANNEX.search(text, h.end(), end)
+            return h.start(), annex.start() if annex else end, end
+    return None
 
 
 _REPORTS = {"CAT": 44, "CCPR": 40, "CEDAW": 38, "CERD": 18}

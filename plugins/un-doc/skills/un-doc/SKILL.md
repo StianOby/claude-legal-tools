@@ -71,6 +71,15 @@ Security Council resolution; the number and session of a General Assembly one.
   COMMITTEE'S TEXT` stands in an annexed opinion.
 - `--lang fr|es|ru|ar|zh` for another language.
 
+**`PAGES OF A VOLUME`:** the PDF of an old resolution is some pages of a bound
+volume, with other resolutions on them. `para` gives only paragraphs under the
+resolution's own heading, without its annex; `grep` says `ANOTHER RESOLUTION` or
+`the annex` for hits elsewhere. `REFUSED` means that the heading could not be read:
+look at the pages, and never take a paragraph from the text file by its number.
+
+**`CORRIGENDUM`** (general comments only): read it before you quote. For another
+document, try `get "<symbol>/Corr.1"` when the exact wording matters.
+
 `CHECK THE DOCUMENT` means that the script could not see the symbol or number on
 it: look before you rely on it. `NOT FOUND` is not proof that a document does not
 exist; check the symbol, and say so to the user. A decision from before about 2005

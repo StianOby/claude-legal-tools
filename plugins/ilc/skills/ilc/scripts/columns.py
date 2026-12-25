@@ -21,6 +21,9 @@ _WORD = re.compile(rf"<word xMin{_NUM} yMin{_NUM} xMax{_NUM} yMax{_NUM}>(.*?)</w
 # Layout, not text: no-break spaces, and the control character some of the
 # PDFs hold for a tab ("(ii)\x07is").
 _SPACES = dict.fromkeys((0x07, 0xA0, 0x202F), " ")
+# Raise it whenever this file changes what it writes: the text files in the
+# cache carry it in their names, so that an update is not hidden by an old one.
+LAYOUT = 2
 _MARK = re.compile(r"\d{1,4}|\*{1,3}|†|‡")
 
 
@@ -139,6 +142,67 @@ def _parted(ln: Line, x: float) -> list[Line]:
     return [ln]
 
 
+def _first_right(ln: Line, x: float) -> float | None:
+    """Where a line that has words on both sides of the gap goes on after it."""
+    left = [w for w in ln.words if (w.x0 + w.x1) / 2 < x]
+    right = [w for w in ln.words if (w.x0 + w.x1) / 2 >= x]
+    at = min((w.x0 for w in right), default=0)
+    return at if left and right and max(w.x1 for w in left) <= at + 5 else None
+
+
+def _unjoined(lines: list[Line], x: float, size: float) -> list[Line]:
+    """The lines that a scan joined over the gap although its boxes leave none
+    there (1966 Yearbook, p. 208: "Convention" runs into the "as" beside it).
+    One in the middle of two-column text, of its size, that starts at the left
+    column's edge and goes on at the right column's edge, is two lines."""
+    left = sorted(ln.x0 for ln in lines if ln.x1 <= x + 4)
+    right = sorted(ln.x0 for ln in lines if ln.x0 >= x - 4)
+    if len(left) < 8 or len(right) < 8:
+        return lines
+    edge = [max(xs, key=lambda e: sum(abs(o - e) < 2 for o in xs)) for xs in (left, right)]
+    out = []
+    for ln in lines:
+        at = _first_right(ln, x) if ln.x0 < x - 4 and ln.x1 > x + 4 else None
+        if at is not None and abs(at - edge[1]) < 3 and abs(ln.x0 - edge[0]) < 3 and abs(ln.size - size) < 0.15 * size \
+                and all(any(0 < way * (o.y0 - ln.y0) < 1.6 * size and (o.x1 <= x + 4 or o.x0 >= x - 4) for o in lines) for way in (1, -1)):
+            one, two = (Line([w for w in ln.words if ((w.x0 + w.x1) / 2 < x) is side]) for side in (True, False))
+            one.x1, two.x0 = min(one.x1, x), max(two.x0, x)  # the overlap is the scan's, not the print's
+            out += [one, two]
+        else:
+            out.append(ln)
+    return out
+
+
+def _columns_in_part(lines: list[Line], width: float) -> tuple[float, float, float] | None:
+    """(gap, top, bottom) of the tallest part of a page that is in two columns,
+    for a page that is so only in part: a contents list above, a note below
+    (resolution 1514 (XV), p. 67). Strict, since a table can look like it: both
+    sides must hold many lines about as wide as a column."""
+    def sides(some: list[Line], x: float) -> tuple[int, int, int]:
+        """Lines as wide as a column on the left and on the right, and those across."""
+        pieces = [p for ln in some for p in _parted(ln, x)]
+        wide = [p for p in pieces if p.x1 - p.x0 > 0.28 * width]
+        return (sum(p.x1 <= x + 4 for p in wide), sum(p.x0 >= x - 4 for p in wide), sum(p.x0 < x - 4 and p.x1 > x + 4 for p in pieces))
+    if not any(min(sides(lines, k / 100 * width)[:2]) >= 8 for k in range(44, 57, 2)):
+        return None  # an ordinary page: do not look further
+    ys = sorted(ln.y0 for ln in lines)
+    cuts = [ys[k * (len(ys) - 1) // 12] for k in range(13)]
+    best = None
+    for i in range(13):
+        for j in range(i + 3, 13):
+            top, bottom = cuts[i], cuts[j]
+            if best and bottom - top <= best[2] - best[1]:
+                continue
+            part = [ln for ln in lines if top <= ln.y0 <= bottom]
+            x = _gutter(part, width) if len(part) >= 16 else None
+            if x is None:
+                continue
+            left, right, across = sides(part, x)
+            if min(left, right) >= 8 and across <= 0.1 * len(part):
+                best = (x, top, bottom)
+    return best
+
+
 def _step(lines: list[Line]) -> float:
     steps = [b.y0 - a.y0 for a, b in zip(lines, lines[1:]) if 0 < b.y0 - a.y0 < 3 * a.size]
     return median(steps) if steps else 0
@@ -184,21 +248,39 @@ def _unfinished(notes: list[Line]) -> bool:
     return bool(notes) and not re.search(r"[.!?)\]”\"][”\"')\]]*$", notes[-1].text)
 
 
+def _head(lines: list[Line], bottom: float) -> list[Line]:
+    """The running head: what stands above `bottom`. Not the text's first
+    line, where a page has no head (resolution 827 (1993)): the text goes on
+    below it at the ordinary distance."""
+    head = [ln for ln in lines if ln.y1 < bottom]
+    for ln in sorted(head, key=lambda o: -o.y0):
+        if any(o not in head and 0.5 * ln.size < o.y0 - ln.y0 < 1.6 * ln.size and abs(o.size - ln.size) < 0.2 * ln.size
+               and abs(o.x0 - ln.x0) < 30 and ln.x1 - ln.x0 > 20 * ln.size for o in lines):
+            head.remove(ln)
+    return head
+
+
 def _page(body: str, width: float, height: float, unfinished: bool) -> tuple[str, bool]:
     """The page's text, and whether its last footnote goes on on the next."""
     lines = _lines(body)
     if not lines:
         return "", False
-    head = [ln for ln in lines if ln.y1 < 0.085 * height]
-    lines = [ln for ln in lines if ln.y1 >= 0.085 * height]
-    x = _gutter(lines, width)
+    head = _head(lines, 0.085 * height)
+    lines = [ln for ln in lines if ln not in head]
+    x, outside = _gutter(lines, width), []
+    if x is None and len(lines) >= 16 and (part := _columns_in_part(lines, width)):
+        x = part[0]
+        inside = [ln for ln in lines if part[1] <= ln.y0 <= part[2]]
+        outside = _joined([ln for ln in lines if ln not in inside])
+        lines = inside + outside
     big = [ln.size for ln in lines if len(ln.text) > 20] or [ln.size for ln in lines] or [0]
     body_size = sorted(big)[int(0.7 * (len(big) - 1))]
     if x is None:
         bands = [[_joined(lines)]]
     else:
-        lines = [part for ln in lines for part in _parted(ln, x)]
-        across = sorted((ln for ln in lines if ln.x0 < x - 4 and ln.x1 > x + 4), key=lambda ln: ln.y0)
+        inside = _unjoined([part for ln in lines if ln not in outside for part in _parted(ln, x)], x, body_size)
+        lines = inside + outside
+        across = sorted([ln for ln in inside if ln.x0 < x - 4 and ln.x1 > x + 4] + outside, key=lambda ln: ln.y0)
         rest = [ln for ln in lines if ln not in across]
         bands, top = [], float("-inf")
         for ln in [*across, None]:  # a line across both columns closes what stands above it
