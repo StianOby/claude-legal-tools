@@ -41,7 +41,9 @@ run never leaves a truncated file that later looks like a cache hit.
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import html as _html
+import http.client
 import json
 import os
 import re
@@ -50,12 +52,13 @@ import ssl
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from source_text import SPACES, finish, mark_emphasis, mark_lists
+from source_text import SPACES, finish, mark_emphasis, mark_lists, mark_superscripts
 
 # ---------------------------------------------------------------------------
 # Paths and constants
@@ -78,7 +81,7 @@ API_BASE = "https://conventions-ws.coe.int/WS_LFRConventions/"
 API_TOKEN = "hfghhgp2q5vgwg1hbn532kw71zgtww7e"
 
 USER_AGENT = (
-    "ets-skill/1.2.13 (+https://github.com/StianOby/claude-legal-tools) "
+    "ets-skill/1.2.14 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib treaty research tool"
 )
 
@@ -175,14 +178,27 @@ ALIASES = {
     "european social charter": "035",
     "revised social charter": "163",
     # Selected protocols
-    "echr p1":            "009",
-    "echr p4":            "046",
-    "echr p6":            "114",
-    "echr p7":            "117",
-    "echr p12":           "177",
-    "echr p13":           "187",
-    "echr p15":           "213",
-    "echr p16":           "214",
+    "nicosia":            "221",
+    "florence":           "176",
+    "vilnius":            "225",
+    "ai":                 "225",
+    # Norwegian
+    "emk":                "005",
+    "emrk":               "005",
+    "cedh":               "005",
+    "ecrml":              "148",
+    "european charter for regional or minority languages": "148",
+    "den europeiske sosialpakt": "035",
+    "den europeiske menneskerettskonvensjon": "005",
+    "den europeiske menneskerettskonvensjonen": "005",
+    "minoritetsspråkpakten": "148",
+}
+
+# Protocols to the ECHR by their own number ("ECHR P1", "Protocol No. 16 to the ECHR").
+ECHR_PROTOCOLS = {
+    "1": "009", "2": "044", "3": "045", "4": "046", "5": "055", "6": "114", "7": "117",
+    "8": "118", "9": "140", "10": "146", "11": "155", "12": "177", "13": "187",
+    "14": "194", "14bis": "204", "15": "213", "16": "214",
 }
 
 # Aliases that are a convention, not the only reasonable reading: the note
@@ -206,6 +222,7 @@ META_FIELDS = [
     "Libelle_titre_FRE",
     "Date_ste",
     "Date_vigueur_ste",
+    "Date_closed_to_legal_act",
     "Code_lieu_ste",
     "Numero_enreg_onu",
     "Date_enreg_onu",
@@ -233,14 +250,14 @@ def _read(p: Path) -> str:
 
 def _write(p: Path, text: str) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, p)
 
 
 def _write_bytes(p: Path, data: bytes) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.tmp")
     tmp.write_bytes(data)
     os.replace(tmp, p)
 
@@ -367,9 +384,19 @@ def download_document(url, stem: Path):
     print(f"downloading {url} -> {stem}.*", file=sys.stderr)
     headers = {"User-Agent": USER_AGENT, "Accept": "application/pdf,text/html,*/*"}
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, context=SSL_CONTEXT, timeout=120) as r:
-        data = r.read()
-        ctype = (r.headers.get("Content-Type") or "").lower()
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(req, context=SSL_CONTEXT, timeout=120) as r:
+                data = r.read()
+                ctype = (r.headers.get("Content-Type") or "").lower()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code not in (502, 503, 504) or attempt == 2:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
+            if attempt == 2:
+                raise e if isinstance(e, urllib.error.URLError) else urllib.error.URLError(e) from e
+        time.sleep(2)
     if data.startswith(b"%PDF"):
         _write_bytes(pdf_p, data)
         _write(url_p, url)
@@ -390,15 +417,15 @@ def download_document(url, stem: Path):
 
 # How an HTML document's .txt is made, written to <stem>.format beside it; a
 # .txt from an older converter is made again. 2 (ets 1.2.4): inline tags
-# leave no space, *italic*/**bold**, list numbers, " | " between table cells.
-HTML_TEXT_FORMAT = "2"
+# leave no space, *italic*/**bold**, list numbers, " | " between table cells. 3: superscripts.
+HTML_TEXT_FORMAT = "3"
 
 
 def _html_to_text(raw: str) -> str:
     """Text as the browser shows it (CLAUDE.md, "Source text")."""
     raw = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", raw)
     raw = re.sub(r"[\r\n\t]+", " ", raw)  # a newline in the markup is a space
-    raw = mark_lists(mark_emphasis(raw))
+    raw = mark_superscripts(mark_lists(mark_emphasis(raw)))
     raw = re.sub(r"(?i)<br\s*/?>", "\n", raw)
     raw = re.sub(r"(?i)</?(p|div|h\d|tr|table|ul|ol|dl|dt|dd|blockquote|section|article)\b[^>]*>",
                  "\n", raw)
@@ -427,7 +454,7 @@ def extract_text(doc_path: Path, kind: str):
         return txt_path
     pdftotext = shutil.which("pdftotext")
     if pdftotext:
-        tmp = txt_path.with_name(txt_path.name + ".tmp")
+        tmp = txt_path.with_name(f"{txt_path.name}.{os.getpid()}.tmp")
         proc = subprocess.run(
             [pdftotext, "-layout", "-enc", "UTF-8", str(doc_path), str(tmp)],
             check=False, capture_output=True, text=True,
@@ -465,18 +492,13 @@ def extract_text(doc_path: Path, kind: str):
 # ---------------------------------------------------------------------------
 
 def normalize_num(s):
-    """Coerce '5', '005', 'CETS 5', 'ETS no. 5' into the canonical
-    3-digit form ('005') used by the Treaty Office."""
+    """Coerce '5', '005', 'CETS 5', 'ETS no. 5', 'ETS 12A' into the form
+    the Treaty Office uses ('005', '012A')."""
     if s is None:
         return None
-    s = str(s).strip().lower()
-    s = re.sub(r"^(cets|ets|treaty|convention)\b[^0-9]*", "", s)
-    s = re.sub(r"^no\.?\s*", "", s)
-    s = re.sub(r"^[#\s]+", "", s)
-    m = re.match(r"^0*([0-9]{1,3})$", s)
-    if m:
-        return f"{int(m.group(1)):03d}"
-    return None
+    m = re.match(r"^(?:(?:cets|ets|s\.?t\.?c?\.?e\.?|treaty|convention)\s*)?(?:n[o°]?[.°]?\s*)?#?\s*"
+                 r"0*([0-9]{1,3})\s?([a-z]?)$", str(s).strip().lower())
+    return f"{int(m.group(1)):03d}{m.group(2).upper()}" if m else None
 
 
 def _haystack(t) -> str:
@@ -490,13 +512,19 @@ def _haystack(t) -> str:
 
 
 def _alias_key(query: str):
-    """The ALIASES key `query` matches, or None."""
-    q = query.strip().lower()
-    if q in ALIASES:
-        return q
-    qs = re.sub(r"[^\w\s+]", " ", q)
-    qs = re.sub(r"\s+", " ", qs).strip()
-    return qs if qs in ALIASES else None
+    """The ALIASES key `query` matches, or None. "Macolin Convention" and
+    "the Macolin Convention" match "macolin"."""
+    q = " ".join(query.strip().lower().split())
+    qs = re.sub(r"\s+", " ", re.sub(r"[^\w\s+]", " ", q)).strip()
+    for c in (q, qs):
+        c = re.sub(r"\s+plus$", "+", c)
+        bare = re.sub(r"^the ", "", c)
+        # "istanbulkonvensjonen" -> "istanbul"
+        short = re.sub(r"(\s+(convention|treaty)|-?konvensjonen)$", "", bare)
+        for k in (c, bare, short):
+            if k in ALIASES:
+                return k
+    return None
 
 
 def _alias_for(query: str):
@@ -506,56 +534,129 @@ def _alias_for(query: str):
     return ALIASES.get(key) if key else None
 
 
+def _echr_protocol(query):
+    """'009' for "ECHR P1", "ECHR Protocol No. 1", "Protocol 1 to the ECHR"."""
+    q = " ".join(re.sub(r"[.,]", " ", query.lower()).split())
+    name = r"(?:the )?(?:echr|emk|european convention on human rights)"
+    num = r"(?:additional )?p(?:rotocol|rotokoll)? ?(?:no |nr )?(\d+(?: ?bis)?)"
+    m = re.fullmatch(f"{name} {num}|{num} (?:to|of|til) {name}", q)
+    return ECHR_PROTOCOLS.get((m.group(1) or m.group(2)).replace(" ", "")) if m else None
+
+
+_TITLE_TAIL = re.compile(r"\s*\((?:c?ets|stc?e)\b[^()]*\)(?:\s*\(\*\))?\s*$")
+# Words that do not tell one treaty from another.
+_GENERIC = set("a an and au aux by de des du d en et europe european européen européenne convention "
+               "conventions council conseil for from in l la le les no nr of on or pour relating "
+               "concerning sur the to treaty agreement framework with cets ets ste stce "
+               "additional protocol protocole additionnel".split())
+
+
+def _norm(s):
+    s = unicodedata.normalize("NFKD", (s or "").lower().replace("’", "'"))
+    return " ".join("".join(c for c in s if not unicodedata.combining(c)).split())
+
+
+def _tokens(s):
+    """Words, without a plural s ("refugees" = "refugee")."""
+    return {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in re.findall(r"[\w+]+", _norm(s))}
+
+
+_GENERIC = {t for w in _GENERIC for t in _tokens(w)}
+
+
+def _names(t):
+    """Title (without its "(ETS No. 005)") and common name, English and French."""
+    return {_TITLE_TAIL.sub("", _norm(t.get(k))) for k in
+            ("Libelle_titre_ENG", "Nom_commun_ENG", "Libelle_titre_FRE", "Nom_commun_FRE")} - {""}
+
+
+def _is_below(t, others, idx):
+    """Is one of `others` the parent (or the parent's parent) of protocol `t`?"""
+    by_num = {x.get("Numero_traite"): x for x in idx}
+    seen = set()
+    while t is not None:
+        p = parent_number(t, by_num)
+        if p is None or p in seen:
+            return False
+        if p in others:
+            return True
+        seen.add(p)
+        t = by_num.get(p)
+    return False
+
+
+def parent_number(t, numbers):
+    """The parent treaty's number if it is in the index: the Treaty Office
+    has "0" for CETS 221 and "54" for ETS 081."""
+    p = normalize_num(t.get("Numero_traite_parent"))
+    return p if p in numbers else None
+
+
+def match_names(idx, query):
+    """The treaties a name fits, and those left out as protocols to them.
+    An exact title or common name wins. Otherwise every distinctive word
+    must be in the names."""
+    q = _TITLE_TAIL.sub("", _norm(query))
+    exact = [t for t in idx if q in _names(t)]
+    if exact:
+        return exact, []
+    words = _tokens(q) - _GENERIC
+    if not words:
+        return [], []
+    hits = [t for t in idx if words <= _tokens(" ".join(_names(t)))]
+    if all(re.fullmatch(r"\d+(bis)?", w) for w in words):
+        # "Protocol No. 1" with no convention named: the ECHR's protocols count too
+        echr = {ECHR_PROTOCOLS.get(w) for w in words}
+        hits += [t for t in idx if t["Numero_traite"] in echr and t not in hits]
+    if re.search(r"protoco", q):
+        return [t for t in hits if "protocol" in _norm(t.get("Libelle_titre_ENG"))], []
+    nums = {t["Numero_traite"] for t in hits}
+    below = [t for t in hits if _is_below(t, nums, idx)]
+    return [t for t in hits if t not in below], below
+
+
+def _list(treaties, limit=15):
+    lines = [f"  {t['Numero_traite']}  {t.get('Libelle_titre_ENG')}" for t in treaties[:limit]]
+    if len(treaties) > limit:
+        lines.append(f"  … and {len(treaties) - limit} more")
+    return "\n".join(lines)
+
+
 def lookup_ref(query):
     """Resolve a free-form query to a CETS number ('005').
 
     Order of resolution:
-      1. Direct numeric (5 / 005 / "ETS 005")
-      2. Aliases dict (ECHR, Istanbul, ...)
-      3. Fuzzy match against the cached index (Libelle_titre_ENG +
-         Nom_commun_ENG + Mention)
+      1. Direct numeric (5 / 005 / "ETS 005" / "ETS 12A")
+      2. ECHR protocols by number, then the ALIASES dict (ECHR, Istanbul, ...)
+      3. Names in the cached index (match_names)
 
-    Returns (ref, score, source). Raises SystemExit if nothing matches.
+    Returns (ref, score, source). Raises SystemExit if nothing matches, and,
+    with the candidates, if the name fits several treaties: never a guess.
     """
     if query is None:
         raise SystemExit("lookup_ref: empty query")
     n = normalize_num(query)
     if n:
         return (n, 100, "numeric")
-    alias = _alias_for(query)
+    alias = _echr_protocol(query) or _alias_for(query)
     if alias:
         return (alias, 100, "alias")
-    q = query.strip().lower()
-    idx = current_index()
-    best = _fuzzy_scores(idx, q)
-    if not best:
+    hits, below = match_names(current_index(), query)
+    if not hits:
         new = refresh_after_miss()
         if new is not None:
-            best = _fuzzy_scores(new, q)
-    if not best:
+            hits, below = match_names(new, query)
+    if not hits:
         raise SystemExit(f"No treaty matches '{query}' (searched {_index_description()}). "
                          "Try `coe.py lookup ...`.")
-    best.sort(reverse=True)
-    return (best[0][1], int(best[0][0]), "fuzzy")
-
-
-def _fuzzy_scores(idx, q):
-    best = []
-    for t in idx:
-        ref = t.get("Numero_traite")
-        haystack = _haystack(t)
-        # Cheap word-set Jaccard score, biased by substring containment
-        qw = set(q.split())
-        hw = set(haystack.split())
-        if not qw or not hw:
-            continue
-        inter = len(qw & hw)
-        if inter == 0 and q not in haystack:
-            continue
-        contain = 1.0 if q in haystack else 0.0
-        score = 100 * (inter / max(len(qw), 1)) + 50 * contain
-        best.append((score, ref, t.get("Libelle_titre_ENG", "")))
-    return best
+    if len(hits) > 1:
+        hits.sort(key=lambda t: t["Numero_traite"])
+        raise SystemExit(f"'{query}' fits {len(hits)} treaties; run again with the number of the one meant:\n"
+                         + _list(hits))
+    if below:
+        print(f"note: '{query}' taken as {hits[0]['Numero_traite']}; its protocols also match:\n"
+              + _list(below), file=sys.stderr)
+    return (hits[0]["Numero_traite"], 100, "name")
 
 
 # ---------------------------------------------------------------------------
@@ -718,12 +819,16 @@ def cmd_lookup(args):
         return
     for score, ref, title in hits[: args.limit]:
         print(f"  {ref}  {title}")
+    if len(hits) > args.limit:
+        print(f"{args.limit} of {len(hits)} shown, best match first: --limit {len(hits)} for all, or add a word")
 
 
 def _lookup_hits(idx, args):
     q = args.query.strip().lower()
     n = normalize_num(args.query)
-    alias = _alias_for(args.query)
+    alias = _echr_protocol(args.query) or _alias_for(args.query)
+    named = {t["Numero_traite"] for t in match_names(idx, args.query)[0]}
+    words = [w for w in q.split() if not _tokens(w) <= _GENERIC]
     scored = {}  # ref -> (score, label)
 
     def label(t):
@@ -739,14 +844,54 @@ def _lookup_hits(idx, args):
             score = 1000
         if alias and ref == alias:
             score = max(score, 1000)
+        if ref in named:
+            score = max(score, 500)
         if q in haystack:
             score += 100
-        for w in q.split():
+        for w in words:
             if w in haystack:
                 score += 5
         if score:
-            scored[ref] = (score, label(t))
-    return sorted(((s, ref, lbl) for ref, (s, lbl) in scored.items()), reverse=True)
+            scored[ref] = (score, bool(t.get("Numero_traite_parent")), label(t))
+    # best first; among equals a treaty before its protocols, then the shortest title
+    return [(s, ref, lbl) for ref, (s, _, lbl) in sorted(scored.items(), key=lambda x: (-x[1][0], x[1][1], len(x[1][2])))]
+
+
+def closed(t):
+    """{"closed": …} for a protocol that nobody can join any more, such as
+    ECHR Protocols 9 and 11; {} for the rest."""
+    day = (t.get("Date_closed_to_legal_act") or "")[:10]
+    parent = t.get("Numero_traite_parent")
+    return {"closed": f"closed to signature and ratification since {day}: an amending protocol that has taken effect, or one that was "
+                      "replaced" + (f". For the law in force read the treaty it belongs to ({parent})" if parent else "")
+                      + ". Tell the user."} if day else {}
+
+
+def print_state(txt_path, name):
+    """One state's part of a signatures or declarations file."""
+    want = _fold_name(name)
+    want = {"turkey": "turkiye", "czechia": "czech republic", "uk": "united kingdom", "macedonia": "north macedonia"}.get(want, want)
+    out, on = [], False
+    for line in _read(Path(txt_path)).split("\n"):
+        head = re.match(r"=== (.+) ===$", line)
+        row = re.match(r"  (\S.*?)\s{2,}", line)
+        note = re.match(r"      note \((.+?)\): ", line)
+        if head and head.group(1) not in ("Member states", "Non-member states", "Organisations"):
+            on = want in _fold_name(head.group(1))
+        elif head:
+            on = False
+        elif row and not line.startswith("  [") and not line.startswith("      "):
+            on = want in _fold_name(row.group(1))
+        elif note:
+            on = want in _fold_name(note.group(1))
+        if on:
+            out.append(line)
+    print("\n" + ("\n".join(out).rstrip() or f"Nothing for {name!r}: check the name as the Council of Europe writes it (English) in {txt_path}"))
+
+
+def _fold_name(s):
+    s = unicodedata.normalize("NFKD", s.casefold().strip())
+    return "".join(c for c in s if not unicodedata.combining(c))
 
 
 def _pick_url(t, field: str, lang: str):
@@ -778,6 +923,7 @@ def cmd_text(args):
     print(json.dumps({
         "ref": ref,
         "title": t.get("Libelle_titre_ENG"),
+        **closed(t),
         "lang": lang_used,
         "format": kind,
         "document": str(doc),
@@ -809,13 +955,51 @@ def cmd_report(args):
     }, indent=2, ensure_ascii=False))
 
 
-def _format_signatures(sigs):
+# The API's AbrevConsent. The Treaty Office's own legend could not be read when
+# this was written (coe.int blocks scripts); the reading fits the data: "a" and
+# "su" rows have no signature date, "s" rows have the same date twice.
+CONSENT_LABELS = {"a": "acc", "su": "succ", "s": "def.sig"}
+
+
+def _day(row, key):
+    return (row.get(key) or "")[:10]
+
+
+def _row_note(row):
+    """The Treaty Office's footnote to a row; it sends "Null" for none."""
+    n = " ".join(_strip_html(row.get("LibelleRenvoiActe")).split())
+    return "" if n.lower() == "null" else n
+
+
+def _row_status(row, today):
+    """parties | former | consented | signed_only | no_action, as of `today`."""
+    eif, end = _day(row, "DateEntreeVigueur"), _day(row, "DateEffetDenonciation")
+    if end and end <= today:
+        return "former"
+    if _day(row, "DateConsentement"):
+        return "parties" if eif and eif <= today else "consented"
+    return "signed_only" if _day(row, "DateSignature") else "no_action"
+
+
+def _signature_counts(sigs, today=None):
+    today = today or _dt.date.today().isoformat()
+    counts = dict.fromkeys(("parties", "consented", "signed_only", "former", "no_action"), 0)
+    for bucket in sigs if isinstance(sigs, list) else []:
+        for row in bucket if isinstance(bucket, list) else []:
+            counts[_row_status(row, today)] += 1
+    return counts
+
+
+def _format_signatures(sigs, today=None):
     """Reduce the deeply-nested signatures payload to a grep-friendly
     plain-text table. The API returns three buckets (member states,
     non-member states, organisations) inside an outer list."""
+    today = today or _dt.date.today().isoformat()
     lines = []
     if not isinstance(sigs, list):
         return ""
+    tags = {"former": "[no longer a party]", "consented": "[not in force for it yet]",
+            "no_action": "(no action)"}
     bucket_names = ["Member states", "Non-member states", "Organisations"]
     for i, bucket in enumerate(sigs):
         name = bucket_names[i] if i < len(bucket_names) else f"Group {i}"
@@ -824,27 +1008,23 @@ def _format_signatures(sigs):
         lines.append(f"\n=== {name} ===")
         for row in bucket:
             country = row.get("LibPaysOrga") or row.get("CodePays") or "?"
-            sig = (row.get("DateSignature") or "")[:10]
-            cons = (row.get("DateConsentement") or "")[:10]
-            eif = (row.get("DateEntreeVigueur") or "")[:10]
-            den = (row.get("DateDenonciation") or "")[:10]
-            den_eif = (row.get("DateEffetDenonciation") or "")[:10]
-            sus = (row.get("DateSuspension") or "")[:10]
-            note = []
-            if sig: note.append(f"sig={sig}")
-            if cons: note.append(f"rat/acc={cons}")
-            if eif: note.append(f"eif={eif}")
-            if den: note.append(f"denounced={den}")
-            if den_eif: note.append(f"den.eif={den_eif}")
-            if sus: note.append(f"suspended={sus}")
-            flags = []
-            if row.get("Reserves"): flags.append("R")
-            if row.get("Declarations"): flags.append("D")
-            if row.get("Objections"): flags.append("O")
-            if row.get("Territoires"): flags.append("T")
-            if row.get("Communications"): flags.append("C")
+            how, sig_how = row.get("AbrevConsent") or "", row.get("AbrevSig") or ""
+            consent = CONSENT_LABELS.get(how, f"rat({how})" if how else "rat")
+            sig = "sig" if sig_how in ("", "s", "a") else f"sig({sig_how})"
+            note = [f"{label}={_day(row, key)}" for label, key in (
+                (sig, "DateSignature"), (consent, "DateConsentement"), ("eif", "DateEntreeVigueur"),
+                ("end-notified", "DateDenonciation"), ("end", "DateEffetDenonciation"),
+                ("suspended", "DateSuspension")) if _day(row, key)]
+            status = _row_status(row, today)
+            if status in tags:
+                note.append(tags[status])
+            flags = [f for f, key in (("R", "Reserves"), ("D", "Declarations"), ("O", "Objections"),
+                                      ("T", "Territoires"), ("C", "Communications"), ("A", "Autorites"))
+                     if row.get(key)]
             tag = f"[{''.join(flags)}]" if flags else "   "
             lines.append(f"  {country:<40} {tag} " + " ".join(note))
+            if _row_note(row):
+                lines.append(f"      note ({country}): {_row_note(row)}")
     return "\n".join(lines).lstrip() + "\n"
 
 
@@ -858,11 +1038,11 @@ def cmd_signatures(args):
     _dump_json(p_json, sigs)
     p_txt = treaty_dir(ref) / f"signatures.{args.lang}.txt"
     _write(p_txt, _format_signatures(sigs))
-    counts = [len(b) if isinstance(b, list) else 0 for b in (sigs or [])]
     print(json.dumps({
         "ref": ref,
         "title": t.get("Libelle_titre_ENG"),
-        "buckets": counts,
+        **closed(t),
+        "counts_today": _signature_counts(sigs),
         "json": str(p_json),
         "txt": str(p_txt),
         "source_url": (
@@ -870,6 +1050,8 @@ def cmd_signatures(args):
             f"?module=signatures-by-treaty&treatynum={ref}"
         ),
     }, indent=2, ensure_ascii=False))
+    if getattr(args, "state", None):
+        print_state(p_txt, args.state)
 
 
 def _strip_html(s):
@@ -886,13 +1068,26 @@ def _article_key(art: str):
     return (0, int(m.group(1)), art) if m else (1, 0, art or "")
 
 
+def _merge_declarations(decls):
+    """One entry per declaration: the API repeats it, whole, for every
+    article it concerns. `numero_Article` becomes "44, 59, 78"."""
+    merged = {}
+    for i, d in enumerate(decls or []):
+        merged.setdefault(d.get("numero_Declaration") or f"row {i}", []).append(d)
+    out = []
+    for rows in merged.values():
+        arts = sorted({(r.get("numero_Article") or "").strip() for r in rows} - {"", "0"}, key=_article_key)
+        out.append({**rows[0], "numero_Article": ", ".join(arts)})
+    return out
+
+
 def _format_declarations(decls):
     """Group declarations by state, then by article, in a grep-friendly
     plain-text layout."""
     if not isinstance(decls, list):
         return ""
     by_state = {}
-    for d in decls:
+    for d in _merge_declarations(decls):
         cp = d.get("code_Pays") or {}
         state = cp.get("Value") if isinstance(cp, dict) else None
         org = (d.get("code_Organisation") or {}).get("Libelle")
@@ -911,10 +1106,11 @@ def _format_declarations(decls):
             nature = d.get("nature_Dec") or ""
             article = d.get("numero_Article") or ""
             eff = (d.get("date_Effet") or "")[:10]
-            withdrawn = (d.get("date_Effet_Retrait") or "")[:10]
-            head = f"  [{nature}] art. {article}  effect={eff}"
-            if withdrawn:
-                head += f"  withdrawn={withdrawn}"
+            until = (d.get("date_Effet_Retrait") or "")[:10]
+            where = f"art. {article}" if article else "(no article given)"
+            head = f"  [{nature}] {where}  effect={eff}"
+            if until:
+                head += f"  until={until}"
             out.append(head)
             txt = _strip_html(d.get("texte_Decl") or "")
             for line in txt.split("\n"):
@@ -944,12 +1140,14 @@ def cmd_declarations(args):
     _write(p_txt, _format_declarations(decls))
     # Tally by nature for the summary line
     natures = {}
-    for d in decls or []:
+    distinct = _merge_declarations(decls)
+    for d in distinct:
         natures[d.get("nature_Dec") or "?"] = natures.get(d.get("nature_Dec") or "?", 0) + 1
     print(json.dumps({
         "ref": ref,
         "title": t.get("Libelle_titre_ENG"),
-        "count": len(decls) if isinstance(decls, list) else 0,
+        **closed(t),
+        "count": len(distinct),
         "by_nature": natures,
         "json": str(p_json),
         "txt": str(p_txt),
@@ -958,17 +1156,27 @@ def cmd_declarations(args):
             f"?module=declarations-by-treaty&numSte={ref}"
         ),
     }, indent=2, ensure_ascii=False))
+    if getattr(args, "state", None):
+        print_state(p_txt, args.state)
 
 
 def cmd_fetch(args):
     """Combo: resolve a name/number, then pull all four artefacts."""
     ref, score, source = lookup_ref(args.ref)
     print(f"resolved '{args.ref}' -> {ref} (via {source}, score {score})", file=sys.stderr)
-    sub = argparse.Namespace(ref=ref, lang=args.lang)
-    cmd_text(sub)
-    cmd_report(sub)
-    cmd_signatures(sub)
-    cmd_declarations(sub)
+    sub = argparse.Namespace(ref=ref, lang=args.lang, state=None)
+    # The documents and the data come from two hosts: one that refuses must
+    # not cost the other.
+    missing = []
+    for name, step in (("text", cmd_text), ("report", cmd_report), ("signatures", cmd_signatures), ("declarations", cmd_declarations)):
+        try:
+            step(sub)
+        except (SystemExit, urllib.error.URLError, OSError) as e:
+            missing.append(name)
+            print(f"MISSING: {name}: {e}", file=sys.stderr)
+    if missing:
+        print(f"NOT FETCHED: {', '.join(missing)}. Say so to the user.")
+        return 1
 
 
 def cmd_show(args):
@@ -984,6 +1192,10 @@ def cmd_show(args):
     if suffix is None:
         raise SystemExit(f"unknown kind: {args.kind}")
     p = treaty_dir(ref) / suffix
+    english = treaty_dir(ref) / suffix.replace(f".{args.lang}.", ".en.")
+    if not _has_content(p) and _has_content(english):
+        print(f"[not cached in {args.lang}: this is the English]", file=sys.stderr)
+        p = english
     if not _has_content(p):
         raise SystemExit(f"not cached: {p}\n(run `coe.py fetch {ref}` first)")
     sys.stdout.write(_read(p))
@@ -1028,6 +1240,8 @@ def main():
         p = sub.add_parser(name, help=helptext)
         p.add_argument("ref", help="CETS number or name (e.g. 005, ECHR, 'Istanbul Convention')")
         p.add_argument("--lang", default=DEFAULT_LANG, choices=list(LANG_CODE))
+        if name in ("signatures", "declarations"):
+            p.add_argument("--state", help="print this state's part of the file too (its English name: Norway)")
         p.set_defaults(func=func)
 
     p = sub.add_parser("fetch", help="resolve and download all four artefacts")

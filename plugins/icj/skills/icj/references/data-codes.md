@@ -28,8 +28,8 @@ This file documents the tags. The mapping is also encoded in
 | `wri`, `wso` | Written statement / observations | no — pleading |
 | `cr` | Verbatim record (compte rendu) | no — verbatim record |
 
-When a tag is unrecognised the document is placed in `other_pdfs` so
-nothing is silently lost — surface it to the user when relevant.
+A document with an unrecognised tag is listed by `cases show` like the
+others, so nothing is silently lost.
 
 ## Language tags
 
@@ -37,8 +37,8 @@ nothing is silently lost — surface it to the user when relevant.
 |------|----------|
 | `en` | English |
 | `fr` | French |
-| `frc` | French consolidated (e.g., consolidated annexes) |
-| `bil` | Bilingual EN/FR |
+| `frc` | French (seen on the French text of an advisory opinion, case 191) |
+| `bi`, `bil` | Bilingual EN/FR |
 | `ar` | Arabic (translations of landmark opinions) |
 | `es` | Spanish (idem) |
 | `ru` | Russian |

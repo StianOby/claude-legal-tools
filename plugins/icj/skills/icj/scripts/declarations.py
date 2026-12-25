@@ -10,6 +10,7 @@ where relevant).
 from __future__ import annotations
 
 import re
+import time
 
 from _common import BASE, abs_url, fetch_cached, resolve_state
 from _html import main_content, parse
@@ -77,26 +78,28 @@ def index(*, force_refresh: bool = False) -> dict:
 
 def show(name_or_code: str, *, force_refresh: bool = False) -> dict:
     """Return the full text of one state's declaration."""
+    idx = index(force_refresh=force_refresh)
+    if not idx["states"]:
+        return {"error": f"no declarations found on {INDEX_URL}: has the page changed?"}
+    q = name_or_code.strip().lower()
     cc = resolve_state(name_or_code)
-    if cc is None:
-        # Try the live index for a substring match.
-        idx = index()
-        candidates = [
-            s for s in idx["states"]
-            if name_or_code.strip().lower() in s["state"].lower()
-        ]
-        if len(candidates) == 1:
-            cc = candidates[0]["iso2"]
-        elif len(candidates) > 1:
+    if cc not in {s["iso2"] for s in idx["states"]}:
+        # The first whole words of a name on the live list. Never a substring:
+        # "Mali" is in "Somalia", "Oman" in "Romania".
+        found = [s for s in idx["states"] if q and re.match(re.escape(q) + r"(?![\w-])", s["state"].lower())]
+        if len(found) > 1:
+            return {"error": "ambiguous state", "matches": found}
+        if not found:
+            near = [s["state"] for s in idx["states"] if q and re.search(rf"(?<!\w){re.escape(q)}(?!\w)", s["state"].lower())]
+            day = time.strftime("%Y-%m-%d", time.gmtime(idx["fetched_at"]))
             return {
-                "error": "ambiguous state",
-                "matches": candidates,
+                "error": f"{name_or_code!r} is not on the Court's list of declarations ({idx['count']} States, fetched "
+                         f"{day}, {INDEX_URL}). If that is the State's English name or the Court's two-letter code, it "
+                         "has no declaration in force there; the list does not say whether it ever had one.",
+                "hint": (f"Another State on the list has a similar name: {'; '.join(near)}. " if near else "")
+                        + "See `declarations list` for the names and codes.",
             }
-        else:
-            return {
-                "error": f"unknown state: {name_or_code!r}",
-                "hint": "Pass an ISO-2 code (no, fi, gb) or check `declarations list`.",
-            }
+        cc = found[0]["iso2"]
     url = _per_state_url(cc)
     try:
         html, entry, _ = fetch_cached(url, force_refresh=force_refresh)
@@ -132,10 +135,13 @@ def show(name_or_code: str, *, force_refresh: bool = False) -> dict:
             if t and t not in ("Jurisdiction",):
                 parts.append(f"## {t}")
     text = "\n\n".join(parts).strip()
+    if not text:
+        return {"error": f"no declaration text found on {url}: has the page changed?"}
     return {
         "url": url,
         "iso2": cc,
         "state": state_name,
+        "deposit_date": next((s["deposit_date"] for s in idx["states"] if s["iso2"] == cc), ""),
         "fetched_at": entry.fetched_at,
         "text": text,
     }

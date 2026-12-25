@@ -105,4 +105,4 @@ Certificate verification is not disabled in either case.
   HUDOC skill or web search for those.
 - This skill does **not** retrieve EU law (use `eurlex`) or
   UN-deposited treaties (use `untc`).
-- Norwegian law — use `lovdata` / `lovdata-pro`.
+- Norwegian law — use `lovdata-api` / `lovdata-pro`.

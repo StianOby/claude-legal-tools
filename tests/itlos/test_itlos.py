@@ -216,7 +216,7 @@ check("page break is marked", it.para_text(JUDGMENT, 2, 2),
       "[para. 2, PDF page 3, printed page 12 to 13]\n2. The Tribunal’s view on the genuine\n\n[PDF page 4]\nNORSTAR (JUDGMENT) 13\nlink is this.")
 check("unrecognised number", it.para_text(JUDGMENT, 5, 5).startswith("[number not recognised: 5."), True)
 check("... shows the text before it", "4. Fourth" in it.para_text(JUDGMENT, 5, 5), True)
-check("past the end", it.para_text(JUDGMENT, 9, 9), "The last numbered paragraph is 6; there is no para. 9.")
+check("past the end", it.para_text(JUDGMENT, 9, 9), "The last paragraph number recognised is 6: no para. 9 was found. In a scan, look at the last pages.")
 check("OCR digits", [n for n, _ in it.paragraphs("l. A\n2. B\n3. C\n4. D\n5. E\n6. F\n7. G\n8. H\n9. I\n10. J\n1,1,. K\n1.2. L\n13. M\n")],
       list(range(1, 14)))
 check("no-break and tab separators", [n for n, _ in it.paragraphs("1. A\n2.\t\x07\nB\n3. C\n")], [1, 2, 3])
@@ -241,7 +241,7 @@ check("query, one space", (f"{P}[fs_search_string]", "genuine link") in form, Tr
 check("decisions only by default", [v for k, v in form if "type_filter" in k], ["20", "92", "19", "21"])
 check("case filter", [v for k, v in form if "case_filter" in k], ["fs_case_filter_on", "46"])
 check("a paragraph is shown once, all hits counted",
-      (out.count("- para. 4-5 (number unclear, check the PDF), PDF page 5, printed page 14: ..."), out.count("(2 occurrences in all;")), (2, 2))
+      (out.count("- para. 4-5 (number unclear, check the PDF), PDF page 5, printed page 14: ..."), out.count("(3 occurrences in all;")), (2, 2))  # one runs over a page break
 check("a file the case page does not link is marked once", out.count("NOT THE CASE PAGE'S COPY"), 1)
 n = len(fetched)
 out = run("search", "Tribunal's", "--all-docs", "--since", "2010")
@@ -264,6 +264,10 @@ check("a hyphenated word divided at its hyphen", it.excerpts("1. A\n2. the non-\
 check("a paragraph over two pages counts once", it.excerpts("1. A\n2. the link\n\fand the link\n3. C\n\f", "link")[1:],
       (["para. 2, PDF page 1: ...1. A 2. the link and the link 3. C..."],))
 check("phrase across lines", it.excerpts(JUDGMENT, "due diligence")[0], 1)
+
+PAGED = "".join(f"M/V X (JUDGMENT) {n}\n\n{n}. The Tribunal notes point {n} here,\nand then it goes on from {'abcdef'[n]} to the\n\f" for n in range(1, 6)) + "M/V X (JUDGMENT) 6\n\nnext step of the reasoning.\n6. End.\n\f"
+check("a phrase over a page break", [(n, x[0].split(": ...")[0].split(", ", 1)[1]) for n, x in [it.excerpts(PAGED, "goes on from f to the next step")]],
+      [(1, "PDF page 5, printed page 5, running on to PDF page 6")])
 
 print("digest")
 DIGEST = ("2\nTABLE DES MATIÈRES\nPage\nPremière partie : résumé des affaires 6\n\f"
@@ -340,6 +344,18 @@ check("--bulk goes on", stops(lambda: it.download_brake(True)), None)
 print("URLs")
 check("spaces and accents are encoded", it.absolute("/fileadmin/a b/é.pdf"), "https://www.itlos.org/fileadmin/a%20b/%C3%A9.pdf")
 check("query and existing escapes are kept", it.absolute("/x/?a%5Bb%5D=1&c=2"), "https://www.itlos.org/x/?a%5Bb%5D=1&c=2")
+
+
+# audit of 25 December 2026
+GAP = "".join(f"{n}\n{'The Tribunal notes the text. ' * 40}\n\f" for n in (22, 23, 24, 25, 27, 28, 29, 30))
+check("a printed page the file lacks", it.missing_pages(GAP), [26])
+COVER = "Cover\f\f" + "".join(f"{n}\n{'The Tribunal notes the text. ' * 40}\n\f" for n in range(230, 236))
+check("covers are not counted", "printed page 230" in it.citation_lines(C25, J, COVER), True)
+check("no numbers recognised", "no page numbers were recognised" in it.citation_lines(C25, J, "Text without numbers\f"), True)
+check("the French site's headings", [it.classify("Avis consutatif", "Avis consultatif du 2 avril 2015"), it.classify("Pièces de la procédure orale", "TIDM/PV.1"),
+                                     it.classify("Ordonnance", "Opinon dissidente de M. Golitsyn")], ["advisory-opinion", "oral", "opinion"])
+SCAN = "".join(f"{n}. The Tribunal notes the text here.\n\n" for n in range(1, 8)) + "B. These observations should not be construed.\n\f"
+check("the scans read 8. as B.", it.paragraphs(SCAN)[-1][0], 8)
 
 print(f"\n{failures} failure(s)")
 sys.exit(1 if failures else 0)

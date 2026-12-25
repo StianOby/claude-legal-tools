@@ -36,7 +36,7 @@ nothing — don't ask. No step needs a login in Claude's browser. `LIBRARY` item
   Always run this once before the first command and use the printed path
   literally in later commands:
   ```bash
-  for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/nbno}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/nbno/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+  for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/nbno}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/nbno/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
   ```
 
 ## Where each step runs
@@ -118,6 +118,7 @@ The scripts need an ID of the form `<type>_<key>`, e.g. `digibok_2008051600041`
 3. **Canonical ID** → use as-is.
 4. **Only a reference** (author, title, year):
    `python {SKILL_DIR}/scripts/nb_search.py "Eckhoff Rettskildelære" --year 2001`.
+   A newspaper issue: `"Aftenposten" --type avis --date 1940-04-09`.
    Use surname + one title word and narrow with `--year`. Pick the hit whose
    **year matches the reference** (another year is another edition, or another
    printing, "opplag", of the same one: the verso of the title page tells;
@@ -179,7 +180,10 @@ python {SKILL_DIR}/scripts/nb_pages.py --id "digibok_2008051600041" --out /tmp/t
 It writes `<out>/<base>.txt`, the text with each page under a line
 `=== printed p. 27 (canvas …_0027, page_0001.jpg) ===`, and the page images in
 `<out>/<base>/`. `cat` the text file; cite by the printed page in the line
-above the text.
+above the text. A line `=== scan 451, printed page not known … ===` gives no
+page to cite: nb.no only counts the scans of that item (journals above all).
+Read the printed number on the image, then re-run with `--pages` and
+`--page-offset`. The offset can change within a volume: check it for each range.
 
 | flag | purpose |
 | --- | --- |

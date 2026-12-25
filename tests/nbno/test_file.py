@@ -77,6 +77,13 @@ def run(main, item, *argv, out=None):
     return code, buf.getvalue(), sorted(p.name for p in Path(out).iterdir()), out
 
 
+def _exit(main, argv):
+    try:
+        return main(argv)
+    except SystemExit as e:
+        return "only counts the scans" if "only counts the scans" in str(e) else str(e)
+
+
 print("nb_file: the whole item")
 code, log, files, out = run(nf.main, blob())
 check("exit 0, one PDF", (code, len(files), files[0].endswith(".pdf")), (0, 1, True))
@@ -90,6 +97,14 @@ check("a newspaper issue is named by its date",
       zb.compute_basename(zb.NormalizedBook(title="Nordmanden", year="1900", date="1900-11-14")),
       "Nordmanden_(1900-11-14)")
 
+check("two issues of one day, two volumes of one year, Storting volumes",
+      [zb.issue_id_of(x) for x in ("URN:NBN:no-nb_digavis_aftenposten_null_null_19051218_46_720_2", "URN:NBN:no-nb_digitidsskrift_2019100481290_001",
+                                   "URN:NBN:no-nb_digistorting_1945_part1_vol-O", "URN:NBN:no-nb_digibok_2008051600041", None)],
+      ["46-720-2", "481290-001", "1945-part1-vol-O", "", ""])
+check("... are in the name", [zb.compute_basename(zb.NormalizedBook(title="Aftenposten", date="1905-12-18", issue_id="46-720-2")),
+                              zb.compute_basename(zb.NormalizedBook(title="Ret", year="1909", volume="2"))], ["Aftenposten_(1905-12-18)_46-720-2", "Ret_(1909)_b2"])
+check("Storting ids", zb.normalise_id("digistorting_1945_part1_vol-O"), "digistorting_1945_part1_vol-O")
+
 print("nb_file: a range")
 code, _, files, _ = run(nf.main, blob(), "--pages", "2-5")
 check("printed pages become positions", (code, asked[-1]["pg"]), (0, "4-7"))
@@ -97,6 +112,13 @@ check("the range is in the name", files[0].endswith("_p2-5.pdf"), True)
 code, _, _, _ = run(nf.main, blob(), "--start", "10")
 check("--start alone runs to the end", asked[-1]["pg"], "10-12")
 
+saved = [c["label"] for c in manifest["sequences"][0]["canvases"]]
+for i, c in enumerate(manifest["sequences"][0]["canvases"], start=1):
+    c["label"] = str(i)
+code, log, files, _ = run(lambda argv: _exit(nf.main, argv), blob(), "--pages", "4-6")
+check("labels that only count the scans: refused, no file", (code, files), ("only counts the scans", []))
+for c, label in zip(manifest["sequences"][0]["canvases"], saved):
+    c["label"] = label
 manifest["sequences"][0]["canvases"][0]["label"] = "4"
 try:
     run(nf.main, blob(), "--pages", "4-6")

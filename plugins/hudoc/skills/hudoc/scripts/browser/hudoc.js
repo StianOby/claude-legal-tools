@@ -32,7 +32,7 @@
 // the tab — pasted before a skill update — is replaced, dropping its cache;
 // the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '1.6.1';
+  const HELPER_VERSION = '1.6.4';
   if (root.window && root.window.__hd && root.window.__hd.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -193,7 +193,7 @@
     };
     const RESPONDENT_BY_NAME = {};
     for (const [code, names] of Object.entries(RESPONDENT_CODES)) for (const n of names) RESPONDENT_BY_NAME[n] = code;
-    const VERSUS_RE = /\s+(?:v\.?|c\.|vs\.?)\s+/i;
+    const VERSUS_RE = /\s+(?:v\.?|c\.|vs\.?|mot)\s+/i;
     const NAME_FILLER = new Set(['and', 'others', 'other', 'et', 'autres', 'the', 'of']);
 
     function respondentCode(state) {
@@ -255,10 +255,18 @@
       // Free-text case name: AND of the tokens before " v. " / " c. ",
       // narrowed by the respondent state after it.
       const parts = ref.split(VERSUS_RE);
-      const head = parts[0];
-      let tokens = (head.match(/[\p{L}\p{N}_'-]+/gu) || []).filter((t) => t.length > 1);
-      if (!tokens.length) tokens = ref.match(/[\p{L}\p{N}_'-]+/gu) || [];
-      const clause = tokens.map((t) => 'docname:' + t).join(' AND ') || `docname:"${ref}"`;
+      const head = titleSide(parts[0]);
+      let clause;
+      if (parts.length > 1 && INITIAL_RE.test(head)) {
+        // Initials ("E.H. v. Norway"): a one-letter word matches inside
+        // every title, but a phrase is matched as written.
+        const form = head.replace(/["\\]/g, '').trim();
+        clause = `(docname:"${form} v." OR docname:"${form} c.")`;
+      } else {
+        let tokens = (head.match(/[\p{L}\p{N}_'-]+/gu) || []).filter((t) => t.length > 1);
+        if (!tokens.length) tokens = ref.match(/[\p{L}\p{N}_'-]+/gu) || [];
+        clause = tokens.map((t) => 'docname:' + t).join(' AND ') || `docname:"${ref}"`;
+      }
       const code = parts.length > 1 ? respondentCode(parts.slice(1).join(' ')) : null;
       // The applicant's name for ranking: every word before "v.", one-letter
       // ones included ("A v. Norway"), never "v" or the state, and not the
@@ -273,20 +281,139 @@
     // a name search reads further pages and whole-word matches rank first.
     const NAME_SEARCH_MAX_ROWS = 300;
 
-    function nameMatches(row, name) {
-      const docname = String(row.docname || '').toUpperCase();
-      return (name || []).every((t) => {
-        const esc = t.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return new RegExp(`(?<![\\p{L}\\p{N}_])${esc}(?![\\p{L}\\p{N}_])`, 'u').test(docname);
-      });
+    const COMBINING_RE = new RegExp('[' + String.fromCharCode(0x300) + '-' + String.fromCharCode(0x36f) + ']', 'g');
+    const fold = (s) => s.toLowerCase().replace(/[øđłı]/g, (c) => ({ ø: 'o', đ: 'd', ł: 'l', ı: 'i' })[c])
+      .normalize('NFD').replace(COMBINING_RE, '');
+
+    const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|' +
+      'janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre';
+
+    // exact_titles … is_side_judgment in hudoc.py: same rules, same names.
+    const INITIAL_RE = /(?<![\p{L}\p{N}_'’])[\p{L}\p{N}_](?![\p{L}\p{N}_'’])/u;
+    const titleSide = (docname) => String(docname).replace(/^\s*(?:case of|affaire)\s+/i, '').split(VERSUS_RE)[0];
+
+    function exactTitles(ref) {
+      const at = ref.search(VERSUS_RE);
+      if (at < 0) return null;
+      const head = titleSide(ref).trim().replace(/"/g, '');
+      const code = respondentCode(ref.slice(at).replace(VERSUS_RE, ''));
+      if (!code || !INITIAL_RE.test(head)) return null;
+      const heads = [...new Set([head, head.replace(/(?<![\p{L}\p{N}_.])([\p{L}\p{N}_])(?![\p{L}\p{N}_.'’])/gu, '$1.'),
+        head.replace(/(?<![\p{L}\p{N}_.])([\p{L}\p{N}_])\.(?![\p{L}\p{N}_])/gu, '$1')])];
+      const state = (['GBR', 'NLD', 'CZE'].includes(code) ? 'the ' : '') + RESPONDENT_CODES[code][0];
+      return heads.flatMap((form) => ['CASE OF ', ''].map((lead) => `docname="${lead}${form} v. ${state}"`)).join(' OR ');
     }
 
+    // Folded words of a name; "E. H." and "E.H." are one word, "e.h".
+    function nameWords(s) {
+      const t = fold(s).replace(/’/g, "'").replace(/(?<![\p{L}\p{N}_.])([\p{L}\p{N}_]\.)\s+(?=[\p{L}\p{N}_]\.)/gu, '$1');
+      return (t.match(/[\p{L}\p{N}_](?:\.[\p{L}\p{N}_])+(?![\p{L}\p{N}_])|[\p{L}\p{N}_']+/gu) || []).filter((w) => !NAME_FILLER.has(w));
+    }
+
+    // 0 the same name (without "and Others"), 1 among others, 2 its words in
+    // another order, 3 not at all; the applicant's side of the title only.
+    function nameLevel(row, name) {
+      const want = nameWords((name || []).join(' '));
+      if (!want.length) return 0;
+      const have = nameWords(titleSide(row.docname || ''));
+      if (have.join(' ') === want.join(' ')) return 0;
+      if (have.some((_, i) => want.every((w, k) => have[i + k] === w))) return 1;
+      return want.every((w) => have.includes(w)) ? 2 : 3;
+    }
+    const nameMatches = (row, name) => nameLevel(row, name) < 3;
+
+    const ROMAN_NO = { I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10 };
+    function ordinal(s) {
+      const m = String(s).match(/\(\s*(?:n(?:o|r|[°º])s?\.?\s*(\d+)|([IVX]+))\s*\)/i);
+      return m ? (m[1] ? Number(m[1]) : ROMAN_NO[m[2].toUpperCase()] || null) : null;
+    }
+
+    function dateIn(s) {
+      const pad = (n) => String(n).padStart(2, '0');
+      let m = s.match(new RegExp(`(\\d{1,2})(?:er)?\\s+(${MONTHS})\\s+(\\d{4})`, 'i'));
+      if (m) return `${m[3]}-${pad(MONTHS.toLowerCase().split('|').indexOf(m[2].toLowerCase()) % 12 + 1)}-${pad(m[1])}`;
+      m = s.match(/(?<!\d)(\d{1,2})[./](\d{1,2})[./](\d{4})(?!\d)/);
+      return m ? `${m[3]}-${pad(m[2])}-${pad(m[1])}` : null;
+    }
+
+    const SIDE_JUDGMENT_RE = /\((?:article 50|just satisfaction|satisfaction [ée]quitable|revision|r[ée]vision|interpretation|interpr[ée]tation|preliminary objections?|exceptions? pr[ée]liminaires?|rectification)/i;
+    const SIDE_OUTCOME_RE = /pecuniary damage|just satisfaction|satisfaction [ée]quitable|dommage |pr[ée]judice |friendly settlement|r[èe]glement amiable/i;
+    function isSideJudgment(row) {
+      if (SIDE_JUDGMENT_RE.test(row.docname || '')) return true;
+      const outcome = row.conclusion || '';
+      return !(row.violation || row.nonviolation || /\bviolation/i.test(outcome)) && SIDE_OUTCOME_RE.test(outcome);
+    }
+
+    const brief = (r) => ({ itemid: r.itemid, date: String(r.kpdate || '').slice(0, 10), docname: r.docname,
+      appno: String(r.appno || '').slice(0, 40), doctypebranch: r.doctypebranch || r.doctype, conclusion: String(r.conclusion || '').slice(0, 100) });
+    const listed = (rows) => [...new Map(rows.map((r) => [r.itemid, r])).values()].slice(0, 12).map(brief);
+    const appnosOf = (r) => String(r.appno || '').split(';').filter(Boolean);
+
+    // choose() in hudoc.py: the row a reference means, with other_documents
+    // (the case's other judgments and decisions) and resolve_note; or
+    // {error: 'ambiguous'|'no_match', candidates}.
+    function choose(ref, all, name, langPref) {
+      const key = (c) => {
+        const [kind, branch, lang, date] = scoreKey(c, langPref);
+        return [nameLevel(c, name), isPlaceholder(c) ? 1 : 0, kind, isSideJudgment(c) ? 1 : 0, branch, lang, date];
+      };
+      let rows = all.map((r) => [key(r), r]).sort((a, b) => compareKeys(a[0], b[0])).map((x) => x[1]);
+      const notes = [];
+      if (name.length) {
+        const fits = rows.filter((r) => nameMatches(r, name));
+        if (!fits.length) return { error: 'no_match', detail: `no title fits the name in ${JSON.stringify(ref)}; the nearest rows are in candidates (pass an itemid if one is right)`, candidates: listed(rows) };
+        rows = fits;
+      }
+      const vs = ref.match(VERSUS_RE);
+      const number = name.length || vs ? ordinal(vs ? ref.slice(vs.index + vs[0].length) : ref) : null;
+      if (number) {
+        const fits = rows.filter((r) => (ordinal(r.docname || '') || 1) === number);
+        if (fits.length) rows = fits;
+        else if (name.length) return { error: 'no_match', detail: `no title has the number ${number} that ${JSON.stringify(ref)} gives`, candidates: listed(rows) };
+      }
+      const day = ECLI_RE.test(ref) ? null : dateIn(ref);
+      if (day) {
+        const fits = rows.filter((r) => String(r.kpdate || '').slice(0, 10) === day && ['HEJUD', 'HFJUD', 'HEDEC', 'HFDEC', 'HEREP', 'HFREP'].includes(String(r.doctype || '').slice(0, 5)));
+        if (fits.length) rows = fits;
+        else notes.push(`no judgment or decision of ${day} was found for this reference: check the date`);
+      }
+      const pick = rows[0];
+      const kindOf = (r) => scoreKey(r, langPref)[0];
+      if (name.length) {
+        const rivals = [pick];
+        for (const r of rows) {
+          const nos = appnosOf(r);
+          if (nameLevel(r, name) === nameLevel(pick, name) && kindOf(r) === kindOf(pick) && nos.length
+            && !rivals.some((x) => appnosOf(x).some((a) => nos.includes(a)))) rivals.push(r);
+        }
+        if (rivals.length > 1) return { error: 'ambiguous', detail: `${JSON.stringify(ref)} fits ${rivals.length} different cases; add the application number or the date, or pass an itemid`, candidates: listed(rivals) };
+      }
+      const others = {};
+      const pickDay = String(pick.kpdate || '').slice(0, 10);
+      for (const r of rows) {
+        const d = String(r.kpdate || '').slice(0, 10);
+        if (!isPlaceholder(r) && kindOf(r) <= 1 && d !== pickDay && !others[d] && appnosOf(r).some((a) => appnosOf(pick).includes(a))) others[d] = brief(r);
+      }
+      const row = { ...pick };
+      const days = Object.keys(others).sort();
+      if (days.length) {
+        row.other_documents = days.map((d) => others[d]);
+        notes.push('the same case has the judgments or decisions in other_documents: check that this is the one meant');
+      }
+      if (notes.length) row.resolve_note = notes.join('; ');
+      return { row };
+    }
+    const extra = (row) => Object.fromEntries(['other_documents', 'resolve_note'].filter((k) => row[k]).map((k) => [k, row[k]]));
+
     async function rowsFor(clause, length, name, fields) {
-      const r = await query(clause, { fields, length });
-      if (r.error || !name || !name.length) return r;
+      // Sorted: unsorted pages overlap, and rows go missing between them.
+      const further = (name && name.length) || clause.startsWith('appno=');
+      const sort = further ? 'kpdate Descending' : '';
+      const r = await query(clause, { fields, length, sort });
+      if (r.error || !further) return r;
       const rows = r.rows;
       while (rows.length && rows.length < Math.min(r.resultcount, NAME_SEARCH_MAX_ROWS)) {
-        const more = await query(clause, { fields, start: rows.length, length: 100 });
+        const more = await query(clause, { fields, start: rows.length, length: 100, sort });
         if (more.error) return more;
         if (!more.rows.length) break;
         rows.push(...more.rows);
@@ -295,19 +422,33 @@
     }
 
     async function resolveRow(reference, { doctype = null, langPref = ['ENG', 'FRE'], fields = DEFAULT_FIELDS } = {}) {
-      const ref = String(reference).trim();
+      let ref = String(reference).trim();
+      const linked = ref.match(/hudoc\.echr\.coe\.int\/\S*?(\d{3}-\d+(?:-\d+)?)/i);
+      if (linked) ref = linked[1];
       const { clause, length, fallback, name } = referenceClause(ref);
       let r = await rowsFor(clause, length, name, fields);
       if (r.error) return r;
-      if (!r.rows.length && fallback) {
-        r = await rowsFor(fallback, length, name, fields);
-        if (r.error) return r;
+      // The name as written, not its tokens: "E.H." is one word, not two.
+      const wanted = name && name.length ? [titleSide(ref)] : [];
+      const exact = wanted.length ? exactTitles(ref) : null;
+      if (exact) {
+        const more = await rowsFor(exact, length, null, fields);
+        if (more.error) return more;
+        const seen = new Set(r.rows.map((x) => x.itemid));
+        r.rows.push(...more.rows.filter((x) => !seen.has(x.itemid)));
+      }
+      if (fallback && !r.rows.some((x) => nameMatches(x, wanted))) {
+        const more = await rowsFor(fallback, length, name, fields);
+        if (more.error) return more;
+        if (more.rows.length) r = more;
       }
       let rows = r.rows;
       if (!rows.length) return { error: 'no_match', detail: `no HUDOC item matched ${JSON.stringify(ref)}; try search()` };
       if (doctype) {
         const want = doctype.toUpperCase();
-        const filtered = rows.filter((x) => (x.doctypebranch || '').toUpperCase() === want);
+        // Committee and Grand Chamber decisions are decisions too.
+        const wants = want === 'ADMISSIBILITY' ? [want, 'ADMISSIBILITYCOM', 'DECGRANDCHAMBER'] : [want];
+        const filtered = rows.filter((x) => wants.includes((x.doctypebranch || '').toUpperCase()));
         if (!filtered.length) {
           const available = [...new Set(rows.map((x) => x.doctypebranch || '?'))].sort();
           return { error: 'no_match', detail: `no ${want} row for ${JSON.stringify(ref)}; available: ${available.join(', ')}` };
@@ -328,19 +469,13 @@
         }
         return { row };
       }
-      // Whole-word name matches first (Kurt before Özkurt), then rows with a
-      // text before empty placeholders, then the rest.
-      const key = (x) => [nameMatches(x, name) ? 0 : 1, isPlaceholder(x) ? 1 : 0, ...scoreKey(x, langPref)];
-      rows.sort((a, b) => compareKeys(key(a), key(b)));
-      return { row: rows[0] };
+      return choose(ref, rows, wanted, langPref);
     }
 
     // --- citations (ported from parse_scl) ----------------------------------
 
     // French judgments cite in French ("no", "nos", "et", French months);
     // see parse_scl in hudoc.py for the forms.
-    const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|' +
-      'janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre';
     const APPNO = '\\d{1,6}/\\d{2}';
     const APPNO_MARK = '(?:\\bnos?\\b\\.?|\\bn[°º]s?\\.?)';
     const APPNO_IN_CITE = new RegExp(`${APPNO_MARK}\\s*(${APPNO}(?:\\s*(?:,|\\band\\b|\\bet\\b|&)\\s*${APPNO})*)`, 'i');
@@ -353,8 +488,10 @@
         raw = raw.trim();
         if (!raw) continue;
         const m = raw.match(APPNO_IN_CITE);
-        const appnos = m ? m[1].match(new RegExp(APPNO, 'g')) : [];
-        const name = raw.split(NAME_END)[0].trim();
+        const listed = raw.match(new RegExp('(?<![\\d/])' + APPNO + '(?![\\d/])', 'g')) || [];
+        let appnos = m ? m[1].match(new RegExp(APPNO, 'g')) : [];
+        if (listed.length > appnos.length) appnos = listed;
+        const name = raw.split(NAME_END)[0].split(/\s+judgment of \d|\s+arr[êe]t du \d/i)[0].trim();
         const d = raw.match(DATE_IN_CITE);
         out.push({ raw, name, appnos, date: d ? d[1] : null });
       }
@@ -470,6 +607,18 @@
       return [style.i, style.b, style.sup];
     }
 
+    // How a <p> is set (_look in hudoc.py).
+    const OWN = 'own'; const PLAIN = 'plain'; const SET_OFF = 'set off';
+    function lookOf(attrs, css) {
+      const decl = (attr(attrs, 'class') || '').split(' ').map((c) => css.get(c) || '').concat(attr(attrs, 'style') || '').join(';');
+      const pt = (prop, dflt) => {
+        const found = [...decl.matchAll(new RegExp(prop + '\\s*:\\s*(-?[0-9.]+)pt', 'g'))].pop();
+        return found ? Number(found[1]) : dflt;
+      };
+      if (pt('margin-left', 0) > 0 || pt('text-indent', 0) < 0 || pt('font-size', 12) < 11.5) return SET_OFF;
+      return pt('text-indent', 0) > 0 ? OWN : PLAIN;
+    }
+
     function styled(text, style) {
       const [i, b, sup] = style;
       if (sup) return SUP + text + SUP_END;
@@ -538,7 +687,10 @@
     // a single newline; <ol start="2" type="I"> numbers written out; footnote
     // references as " [fn N]" with N the label as printed, and the notes
     // under a FOOTNOTES heading.
-    function htmlToText(html) {
+    // `looks`, if given, is filled with lookOf() of every block before FOOTNOTES.
+    function htmlToText(html, looks = null) {
+      // clean_controls() in source_text.py
+      html = html.replace(/(?<=\p{L})\x02(?=\p{L})/gu, '-').replace(/[\x00-\x08\x0e-\x1f]/g, '');
       const blocks = [];
       const notes = new Map();
       let parts = [];
@@ -547,8 +699,30 @@
       let ref = null; let refText = [];
       const printed = new Map(); // footnote id -> its printed label
       const classes = cssClasses(html);
+      const css = new Map();
+      for (const st of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)) {
+        for (const rule of st[1].matchAll(/\.([A-Za-z0-9_-]+)\s*\{([^}]*)\}/g)) css.set(rule[1], (css.get(rule[1]) || '') + ';' + rule[2]);
+      }
+      let look = PLAIN; // of the <p> we are in
       const stack = [['', false, false, false]]; // open elements: [tag, italic, bold, sup]
       const NUL = String.fromCharCode(0); const SOH = String.fromCharCode(1);
+      const rows = []; // open <tr>s: {cells: [[from, to]], open}
+      const target = () => {
+        if (!note) return blocks;
+        if (!notes.has(note)) notes.set(note, []);
+        return notes.get(note);
+      };
+      // end_row in hudoc.py: a table row on one line.
+      const endRow = (cells) => {
+        const got = target();
+        const texts = cells.map(([a, b]) => got.slice(a, b).join(' ').replace(/\n/g, ' '));
+        if (cells.length < 2 || !texts.some(Boolean)
+          || cells.some(([a, b], k) => b - a > 6 || texts[k].length > 1500 || texts[k].includes(' | '))) return;
+        const number = texts.length === 2 && /^\d+\.$/.test(texts[0]);
+        const start = cells[0][0];
+        got.splice(start, got.length, texts.filter((t) => t || !number).join(number ? ' ' : ' | ').replace(/\s+$/, ''));
+        if (looks && !note) looks.splice(start, looks.length, number ? PLAIN : SET_OFF);
+      };
       const flush = () => {
         const text = cleanBlock(parts.join(''));
         parts = [];
@@ -556,7 +730,10 @@
         if (note) {
           if (!notes.has(note)) notes.set(note, []);
           notes.get(note).push(text);
-        } else blocks.push(text);
+        } else {
+          blocks.push(text);
+          if (looks) looks.push(look);
+        }
       };
       HTML_TOKEN_RE.lastIndex = 0;
       let m;
@@ -600,6 +777,18 @@
         if (tag === 'br') { parts.push('\n'); continue; }
         if (!HTML_BLOCK.has(tag)) continue;
         flush();
+        if (tag === 'p') look = closing ? PLAIN : lookOf(attrs, css);
+        const row = rows[rows.length - 1];
+        if (tag === 'tr') {
+          if (!closing) rows.push({ cells: [], open: null });
+          else if (row) endRow(rows.pop().cells);
+        } else if ((tag === 'td' || tag === 'th') && row) {
+          if (!closing) row.open = target().length;
+          else if (row.open !== null) {
+            row.cells.push([row.open, target().length]);
+            row.open = null;
+          }
+        }
         if (tag === 'div') {
           if (closing) {
             divs -= 1;
@@ -646,9 +835,9 @@
 
     // Separate opinions and the operative part number from 1 again, so a
     // text is split into parts first (see parts() in hudoc.py: same rules).
-    const OPERATIVE_RE = /^(?:FOR THESE REASONS|PAR CES MOTIFS)/i;
+    const OPERATIVE_RE = /^(?:•\s*)?(?:FOR THESE REASONS|PAR CES MOTIFS)/i;
     const OPINION_EN_RE = /^(?:(?:supplementary|additional|joint|common|individual|partly|partially|concurring|dissenting|separate|and)[\s,\/-]+)*(?:opinion|declaration|statement)\s.*\b(?:judges?|lord|lady|sir|mr|mrs|ms|president)\b/i;
-    const OPINION_FR_RE = /^(?:opinion|d[ée]claration)\s.*(?:\bjuges?\b|\bMM?\.|\bM(?:\^me\^|me)\b)/i;
+    const OPINION_FR_RE = /^(?:opinion|d[ée]claration)[,\s].*(?:\bjuges?\b|\bMM?\.|\bM(?:\^me\^|me)\b)/i;
     const JOINED_RE = /\bjoined\b|\brall|\bapprouv/i;
 
     function opinionHeading(block) {
@@ -661,7 +850,7 @@
       let end = bl.findIndex((b) => b.trim() === 'FOOTNOTES');
       if (end < 0) end = bl.length;
       const ops = [];
-      const heads = [];
+      let heads = [];
       for (let i = 0; i < end; i++) {
         if (OPERATIVE_RE.test(bl[i].replace(/\*/g, '').trim())) ops.push(i);
       }
@@ -669,6 +858,10 @@
         const h = opinionHeading(bl[i]);
         if (h) heads.push([i, h]);
       }
+      // A table of contents lists the opinions too: a heading that comes back
+      // after an operative part (or in a text without one) is only its entry.
+      const last = new Map(heads.map(([i, h]) => [h, i]));
+      heads = heads.filter(([i, h]) => last.get(h) === i || !(!ops.length || ops.some((o) => o >= i && o < last.get(h))));
       const stop = heads.length ? heads[0][0] : end;
       const op = ops.filter((i) => i < stop).pop();
       const out = [{ part: 'judgment', from: 0, to: op === undefined ? stop : op }];
@@ -676,10 +869,6 @@
       heads.forEach(([i, h], k) => out.push({ part: h, from: i, to: k + 1 < heads.length ? heads[k + 1][0] : end }));
       return out;
     }
-
-    const COMBINING_RE = new RegExp('[' + String.fromCharCode(0x300) + '-' + String.fromCharCode(0x36f) + ']', 'g');
-    const fold = (s) => s.toLowerCase().replace(/[øđłı]/g, (c) => ({ ø: 'o', đ: 'd', ł: 'l', ı: 'i' })[c])
-      .normalize('NFD').replace(COMBINING_RE, '');
 
     function pickPart(ps, which) {
       if (which === undefined || which === null || which === '') return ps.slice(0, 1);
@@ -704,19 +893,63 @@
 
     const LATE_NUMBERS = 'the numbers in this opinion start only after several unnumbered paragraphs, so they may be a list, a quotation or section numbers, not paragraph numbers: read the text before citing a §';
 
-    function numberingNote(bl, p) {
-      const body = bl.slice(p.from, p.to);
-      const first = body.findIndex((b) => /^\d+\.\s/.test(b));
-      if (first < 0) return UNNUMBERED;
-      const late = body.slice(1, first).filter((b) => b.length > 200).length > 1;
-      return late && p.part !== 'judgment' && p.part !== 'operative part' ? LATE_NUMBERS : null;
+    // The part's own paragraph numbers: see numbering() in hudoc.py.
+    const NUMBER_RE = /^(\**)(\d{1,4})\s*\**\.\**\s/;
+    const LOOSE_NUMBER_RE = /^(\d{1,4})(?:\.|\s+)(?=[\p{L}“"«])/u;
+    const MAX_GAP = 10;
+
+    function numberedBlocks(bl, p) {
+      const out = [];
+      for (let i = p.from; i < p.to; i++) {
+        const m = NUMBER_RE.exec(bl[i]);
+        if (m) out.push([i, Number(m[2])]);
+      }
+      return out;
     }
 
-    function paragraphStarts(bl, p, n) {
-      const re = new RegExp(`^${n}\\.\\s`);
-      const out = [];
-      for (let i = p.from; i < p.to; i++) if (re.test(bl[i])) out.push(i);
-      return out;
+    // Map(paragraph number -> block), ascending.
+    function numbering(bl, p, looks = null) {
+      if (p.part === 'operative part') {
+        const own = new Map();
+        for (let i = p.from; i < p.to && !/^[^\p{L}\p{N}_]*(?:Done in|Fait en)(?![\p{L}\p{N}_])/u.test(bl[i]); i++) {
+          const m = NUMBER_RE.exec(bl[i]);
+          if (m && Number(m[2]) === own.size + 1) own.set(own.size + 1, i);
+        }
+        return own;
+      }
+      const use = looks && looks.includes(OWN) ? looks : null;
+      const cands = [];
+      for (let i = p.from; i < p.to; i++) {
+        const look = use && i < use.length ? use[i] : OWN;
+        if (look === SET_OFF) continue;
+        let m = NUMBER_RE.exec(bl[i]);
+        if (m) cands.push([i, Number(m[2]), look === OWN && !(m[1] && !use) ? 10 : 4]);
+        else if (look === OWN && (m = LOOSE_NUMBER_RE.exec(bl[i]))) cands.push([i, Number(m[1]), 3]);
+      }
+      const best = []; const back = []; const at = new Map();
+      let top = -1;
+      cands.forEach(([, n, weight], k) => {
+        let prev = null; let score = 0;
+        for (let gap = 1; gap <= MAX_GAP; gap++) {
+          const j = at.get(n - gap);
+          const s = j === undefined ? 0 : best[j] - (gap === 1 ? 0 : 4 + gap);
+          if (s > score) { prev = j; score = s; }
+        }
+        best.push(score + weight); back.push(prev);
+        if (!at.has(n) || best[k] >= best[at.get(n)]) at.set(n, k);
+        if (top < 0 || best[k] > best[top]) top = k;
+      });
+      const series = [];
+      for (let k = top; k !== null && k >= 0; k = back[k]) series.unshift(k);
+      while (series.length && cands[series[0]][2] === 3) series.shift();
+      while (series.length && cands[series[series.length - 1]][2] === 3) series.pop();
+      return new Map(series.map((k) => [cands[k][1], cands[k][0]]));
+    }
+
+    function numberingNote(bl, p, own = numbering(bl, p)) {
+      if (!own.size) return UNNUMBERED;
+      const late = bl.slice(p.from + 1, Math.min(...own.values())).filter((b) => b.length > 200).length > 1;
+      return late && p.part !== 'judgment' && p.part !== 'operative part' ? LATE_NUMBERS : null;
     }
 
     const HEADING_RE = /^(?:[IVXLC]+\.|[A-Z]\.|\d+\.\s*[A-Z][A-Z ,'’-]{8,}$)\s|^[A-Z][A-Z .,'’()-]{10,}$/;
@@ -831,25 +1064,34 @@
         if (text) parts.push(zoneClause(zone, text));
       }
       if (countJudgments) {
-        // As count_judgments in hudoc.py: every row (up to 20,000), tallied.
+        // As count_judgments in hudoc.py: every row (up to 10,000), tallied.
         const cf = ['itemid', 'appno', 'kpdate', 'isplaceholder'];
-        const first = await query(parts.join(' AND '), { fields: cf, length: 500 });
+        const sort = 'itemid Ascending'; // never ties: unsorted pages overlap
+        const first = await query(parts.join(' AND '), { fields: cf, length: 500, sort });
         if (first.error) return first;
         const rows = first.rows;
-        while (rows.length && rows.length < Math.min(first.resultcount, 20000)) {
-          const more = await query(parts.join(' AND '), { fields: cf, start: rows.length, length: 500 });
+        while (rows.length && rows.length < Math.min(first.resultcount, 10000)) {
+          const more = await query(parts.join(' AND '), { fields: cf, start: rows.length, length: 500, sort });
           if (more.error) return more;
           if (!more.rows.length) break;
           rows.push(...more.rows);
         }
         const out = { resultcount: first.resultcount, ...tallyJudgments(rows) };
         if (rows.length < first.resultcount) out.warning = `only the first ${rows.length} of ${first.resultcount} rows were read; narrow the query`;
+        else {
+          const unique = new Set(rows.map((x) => x.itemid)).size;
+          if (unique < rows.length) out.warning = `HUDOC repeated ${rows.length - unique} rows between its pages, so some may be missing: run it again`;
+        }
         out.counted = 'distinct appno + date among rows that are not empty language stubs';
         return out;
       }
       const r = await query(parts.join(' AND '), { fields, sort, start, length });
       if (r.error) return r;
-      return fitRows({ resultcount: r.resultcount, shown: r.rows.length, results: r.rows }, 'results');
+      const out = fitRows({ resultcount: r.resultcount, shown: 0, results: r.rows }, 'results');
+      out.shown = out.results.length; // after fitRows cut the list
+      if (r.resultcount > 200000) out.warning = 'HUDOC answers with its whole database when it cannot read a clause, such as docname:(two words): write docname:"two words"';
+      if (start + out.shown < r.resultcount) out.next = start + out.shown;
+      return out;
     }
 
     async function resolve(ref, opts = {}) {
@@ -876,7 +1118,7 @@
       if (r.error) return r;
       const cited = parseScl(r.row.scl);
       const other = otherAppnos(cited, r.row.sclappnos);
-      return fitRows({ itemid: r.row.itemid, docname: r.row.docname, cited_count: cited.length, other_appnos: other, cited }, 'cited');
+      return fitRows({ itemid: r.row.itemid, docname: r.row.docname, cited_count: cited.length, ...extra(r.row), other_appnos: other, cited }, 'cited');
     }
 
     // Fetch the HTML of HUDOC's reading view and convert it to text in the page. The text is
@@ -886,7 +1128,7 @@
       if (bad) return bad;
       let meta;
       let note = null;
-      const cachedId = ITEMID_RE.test(String(ref).trim()) ? String(ref).trim() : null;
+      const cachedId = ITEMID_RE.test(String(ref).trim()) ? String(ref).trim() : null; // a link goes through resolveRow
       if (cachedId && cache.items[cachedId]) meta = cache.items[cachedId].meta;
       else {
         const r = await resolveRow(ref, opts);
@@ -912,12 +1154,13 @@
           return { error: 'no_html', detail: `HTTP ${res.status}, ${body.length} characters, no HTML text — HUDOC may hold this item as PDF only (${pdfUrl(id)})` };
         }
         let text;
+        const looks = [];
         try {
-          text = htmlToText(body);
+          text = htmlToText(body, looks);
         } catch (e) {
           return { error: 'bad_html', detail: String((e && e.message) || e) };
         }
-        cache.items[id] = { meta, text };
+        cache.items[id] = { meta, text, looks };
       }
       const { text } = cache.items[id];
       const numbered = blocks(text).filter((b) => /^\d+\.\s/.test(b)).length;
@@ -934,6 +1177,7 @@
         pages: Math.ceil(text.length / PAGE_SIZE),
         source_url: WEB_URL + id,
         pdf_url: pdfUrl(id),
+        ...extra(meta),
         ...(note ? { note } : {}),
       };
     }
@@ -985,8 +1229,12 @@
       }
       const bl = blocks(text);
       const ps = parts(bl);
-      ps.push({ part: 'footnotes', from: ps[ps.length - 1].to, to: bl.length });
-      ps.forEach((p) => { p.offset = blockOffset(bl, p.from); });
+      const offsets = [];
+      bl.reduce((sum, b) => { offsets.push(sum); return sum + b.length + 2; }, 0);
+      ps.forEach((p) => { p.starts = [...numbering(bl, p, cache.items[itemid].looks)].map(([n, i]) => [offsets[i], n]); });
+      const end = ps[ps.length - 1].to;
+      ps.push({ part: 'footnotes', from: end, to: bl.length, starts: [] });
+      ps.forEach((p) => { p.offset = p.from < bl.length ? offsets[p.from] : text.length; });
       const hits = [];
       let total = 0;
       let m;
@@ -994,15 +1242,17 @@
         total += 1;
         if (hits.length < max) {
           const p = ps.filter((q) => q.offset <= m.index).pop();
-          const before = text.slice(p.offset, m.index);
-          const pm = [...before.matchAll(/(?:^|\n\n)(\d+)\.\s/g)].pop();
+          // The part's own numbering, not the number of a text it quotes.
+          const pm = p.starts.filter(([o]) => o <= m.index).pop();
           const a = Math.max(0, m.index - ctx);
           const b = Math.min(text.length, m.index + m[0].length + ctx);
-          hits.push({ offset: m.index, part: p.part, paragraph: pm ? Number(pm[1]) : null, snippet: text.slice(a, b) });
+          hits.push({ offset: m.index, part: p.part, paragraph: pm ? pm[1] : null, snippet: text.slice(a, b) });
         }
         if (m.index === re.lastIndex) re.lastIndex += 1;
       }
-      return fitRows({ itemid, term, total, shown: hits.length, hits }, 'hits');
+      const out = fitRows({ itemid, term, total, shown: 0, hits }, 'hits');
+      out.shown = out.hits.length;
+      return out;
     }
 
     // The separate opinions: number, heading, offset for page(), last
@@ -1010,12 +1260,12 @@
     async function opinions(itemid) {
       const bad = requireLoaded(itemid);
       if (bad) return bad;
-      const { text, meta } = cache.items[itemid];
+      const { text, meta, looks } = cache.items[itemid];
       const bl = blocks(text);
       const rows = parts(bl).filter((p) => p.part !== 'judgment' && p.part !== 'operative part').map((p, k) => {
-        const nums = bl.slice(p.from, p.to).map((b) => /^(\d+)\.\s/.exec(b)).filter(Boolean).map((m) => Number(m[1]));
-        const note = numberingNote(bl, p);
-        return { n: k + 1, opinion: p.part, offset: blockOffset(bl, p.from), last_paragraph: nums.length ? Math.max(...nums) : null, ...(note ? { note } : {}) };
+        const own = numbering(bl, p, looks);
+        const note = numberingNote(bl, p, own);
+        return { n: k + 1, opinion: p.part, offset: blockOffset(bl, p.from), last_paragraph: own.size ? Math.max(...own.keys()) : null, ...(note ? { note } : {}) };
       });
       const res = { itemid, opinions: rows };
       if (!rows.length && String(meta.separateopinion).toUpperCase() === 'TRUE') {
@@ -1030,7 +1280,7 @@
     async function paragraph(itemid, n, count = 1, which = null) {
       const bad = requireLoaded(itemid);
       if (bad) return bad;
-      const text = cache.items[itemid].text;
+      const { text, looks } = cache.items[itemid];
       const bl = blocks(text.trimEnd());
       const ps = parts(bl);
       const picked = pickPart(ps, which);
@@ -1038,28 +1288,40 @@
         return { error: picked.length ? 'ambiguous_part' : 'no_such_part', asked: which, parts: choices(ps, picked.length ? picked : ps) };
       }
       const p = picked[0];
-      const also = ps.filter((q) => q !== p && paragraphStarts(bl, q, n).length).map((q) => q.part);
-      const starts = paragraphStarts(bl, p, n);
-      const numbering = numberingNote(bl, p);
-      if (!starts.length) {
+      n = Number(n); count = Number(count) || 1;
+      const own = numbering(bl, p, looks);
+      const also = ps.filter((q) => q !== p && numbering(bl, q, looks).has(n)).map((q) => q.part);
+      const notes = [numberingNote(bl, p, own)].filter(Boolean);
+      const others = numberedBlocks(bl, p).filter(([i, m]) => m === n && i !== own.get(n)).map(([i]) => i);
+      if (!own.has(n)) {
         const res = { error: 'not_found', paragraph: n, part: p.part, also_in: also };
-        if (numbering) res.note = numbering;
+        if (own.size) res.paragraphs = `${Math.min(...own.keys())}-${Math.max(...own.keys())}`;
+        if (others.length) {
+          // Never a guess: a quoted text, a list or a heading has this number.
+          res.not_the_paragraph = others.map((i) => bl[i].slice(0, 200));
+          notes.push(`blocks that start with "${n}." are shown in not_the_paragraph: outside this part's own numbering, so a quotation, a list or a heading; do not cite them as this paragraph`);
+        }
+        if (notes.length) res.note = notes.join('; ');
         return res;
       }
-      const from = starts[0];
-      const next = new RegExp(`^${n + count}\\.\\s`);
-      let to = p.to;
-      for (let i = from + 1; i < p.to; i++) if (next.test(bl[i])) { to = i; break; }
-      let chunk = bl.slice(from, to);
+      const from = own.get(n);
+      const after = [...own.keys()].filter((m) => m >= n + count);
+      const next = after.length ? Math.min(...after) : null;
+      let chunk = bl.slice(from, next === null ? p.to : own.get(next));
       while (chunk.length > 1 && HEADING_RE.test(chunk[chunk.length - 1].replace(/\*/g, ''))) chunk = chunk.slice(0, -1);
       const res = { itemid, paragraph: n, count, part: p.part, text: chunk.join('\n\n'), also_in: also };
+      const missing = [];
+      for (let m = n + 1; m < (next === null ? n + count : next); m++) if (!own.has(m)) missing.push(m);
+      if (missing.length) notes.push(`no paragraph ${missing.join(', ')} was found in HUDOC's text, so its words may stand in this one: check the PDF`);
+      const twins = others.filter((i) => !looks || !looks.length || (looks[i] === looks[from] && looks[i] !== SET_OFF));
+      if (twins.length) {
+        res.same_number = twins.map((i) => bl[i].slice(0, 200));
+        notes.push(`"${n}." also starts the block(s) in same_number; the one returned fits the numbering of this part best, but check it against the PDF`);
+      }
+      if (notes.length) res.note = notes.join('; ');
       while (JSON.stringify(res).length > PAGE_SIZE - 800) {
         res.text = res.text.slice(0, res.text.length - 2000);
         res.truncated = 'use page() from offset ' + (blockOffset(bl, from) + res.text.length) + ' for the rest';
-      }
-      if (numbering) res.note = numbering;
-      else if (starts.length > 1) {
-        res.note = `"${n}." starts ${starts.length} blocks in this part (a quotation or a heading can be numbered too); this is the first`;
       }
       return res;
     }
@@ -1082,7 +1344,7 @@
       opinions,
       // exposed for unit tests / debugging only:
       _deps: deps,
-      _internal: { referenceClause, appnosIn, respondentCode, nameMatches, scoreKey, compareKeys, parseScl, otherAppnos, isPlaceholder, zoneClause, tallyJudgments, htmlToText, queryUrl, isChallenge, opinionHeading, parts },
+      _internal: { referenceClause, appnosIn, respondentCode, nameMatches, scoreKey, compareKeys, parseScl, otherAppnos, isPlaceholder, zoneClause, tallyJudgments, htmlToText, queryUrl, isChallenge, opinionHeading, parts, numbering, choose, exactTitles, nameLevel, dateIn, ordinal },
     };
   })();
 

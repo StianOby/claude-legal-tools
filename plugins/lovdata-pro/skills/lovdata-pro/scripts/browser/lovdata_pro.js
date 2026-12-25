@@ -27,7 +27,7 @@
 // The markers must be on lines of their own and never nest; no code outside
 // a block may name anything defined inside one.
 (() => {
-  const HELPER_VERSION = '1.5.9';
+  const HELPER_VERSION = '1.5.10';
   const HELPER_SITE = 'all';
   // When Lovdata has no text of a Storting document, resolve's `stortinget`
   // link points to it on stortinget.no (SKILL.md, Feilhåndtering).
@@ -234,7 +234,16 @@
     // own links use) goes to references, which resolves Rt./RG citations
     // to the underlying judgment; a full path that checkDocument does not
     // know is retried there too.
+    // An answer that says nothing about the document: overload, a server
+    // error, or a page instead of data (an expired session).
+    const failed = (r, tried) => ({
+      error: r.status === 200 ? 'unexpected_reply' : `http_${r.status}`,
+      detail: `Lovdata did not answer as expected (${tried[tried.length - 1]}, status ${r.status}). This does not mean that the document is missing: `
+        + 'wait a little, check isLoggedIn(), and try once more',
+    });
+
     async function pro2Locate(candidates) {
+      let noText = null; // MissingJSON or StaticFile: a later candidate may have the text
       const tried = [];
       const shorts = [];
       for (const c of candidates) {
@@ -245,30 +254,42 @@
           const r = await api('checkDocument/' + encPath(path));
           if (r.fetchError) return { error: 'cors', detail: r.fetchError };
           if (denied(r.status)) return { error: 'not_logged_in' };
+          if (![200, 400, 404].includes(r.status)) return failed(r, tried);
           const t = r.json && r.json.type;
+          if (r.status === 200 && typeof t !== 'string') return failed(r, tried);
           if (t === 'Success') return { path, part: parts.slice(3).join('/') || null };
           if (t === 'RedirectTo' && r.json.documentURI) return { path: uriPath(r.json.documentURI), part: r.json.documentURI.part || null, redirectedFrom: path };
-          if (t === 'StaticFile') return { error: 'static_file', detail: `${path} is a static file in Lovdata Pro, not a text document`, file: r.json.url || null, fileType: r.json.fileType || null };
-          if (t === 'MissingJSON') return { error: 'missing_json', detail: `${path} has no text version in the new Lovdata Pro; try Lovdata Pro Klassisk (${KLASSISK_URL}). ${STORTINGET_HINT}`, proURL: r.json.proURL || null };
+          if (t === 'StaticFile') noText = noText || { error: 'static_file', detail: `${path} is a static file in Lovdata Pro, not a text document`, file: r.json.url || null, fileType: r.json.fileType || null };
+          if (t === 'MissingJSON') noText = noText || { error: 'missing_json', detail: `${path} has no text version in the new Lovdata Pro; try Lovdata Pro Klassisk (${KLASSISK_URL}). ${STORTINGET_HINT}`, proURL: r.json.proURL || null };
+          if (t === 'StaticFile' || t === 'MissingJSON') continue;
           shorts.push(parts.slice(1).join('/'));
         } else if (parts.length >= 2) {
           shorts.push(parts.join('/'));
         }
       }
-      for (const s of [...new Set(shorts)]) {
+      for (const s of noText ? [] : new Set(shorts)) {
         tried.push(`references ${s}`);
         const r = await api('references/' + encPath(s));
         if (r.fetchError) return { error: 'cors', detail: r.fetchError };
         if (denied(r.status)) return { error: 'not_logged_in' };
+        if (![200, 400, 404].includes(r.status) || (r.status === 200 && !Array.isArray(r.json))) return failed(r, tried);
         const hits = Array.isArray(r.json) ? r.json.filter(h => h && h.documentURI) : [];
         if (hits.length) {
+          // Grunnloven: the reference lists the Nynorsk text (-nn, history
+          // from 2014 only) before the one without a suffix. Unless -nn was
+          // asked for, take the latter; the other stays in alternatives.
+          const nn = /^(.+)-nn$/.exec(hits[0].documentURI.id || '');
+          if (nn && !/-nn(?:\/|$)/.test(s)) {
+            const k = hits.findIndex(h => h.documentURI.id === nn[1] && h.documentURI.base === hits[0].documentURI.base);
+            if (k > 0) hits.unshift(...hits.splice(k, 1));
+          }
           const u = hits[0].documentURI;
           const out = { path: uriPath(u), part: u.part || null, via: `references ${s}` };
           if (hits.length > 1) out.alternatives = hits.slice(1, 6).map(h => uriPath(h.documentURI));
           return out;
         }
       }
-      return { error: 'not_found', detail: `tried: ${tried.join('; ')}. ${STORTINGET_HINT}` };
+      return noText || { error: 'not_found', detail: `tried: ${tried.join('; ')}. ${STORTINGET_HINT}` };
     }
 
     // documentContent is JSON-ML: an element is [tag, {attrs}, [children]],
@@ -344,7 +365,8 @@
         // Lovdata's own <dt> text can carry a soft hyphen ("Dokument-
         // nummer" with U+00AD): a key, not source text, so it goes.
         const key = inlineText(dt).split(String.fromCharCode(0xad)).join('').replace(/\s+/g, ' ').replace(/:$/, '').trim() || PRO2_META_LABELS[cls] || cls;
-        const val = inlineText(dd);
+        const items = Array.from(dd.querySelectorAll('li')).filter((li) => !li.querySelector('li'));
+        const val = items.length ? items.map((li) => inlineText(li)).filter(Boolean).join('\n') : inlineText(dd);
         if (key && val) meta[key] = val;
       }
       return meta;
@@ -354,7 +376,10 @@
       const loc = await pro2Locate(candidates);
       if (loc.error) return loc;
       const { path } = loc;
-      if (cache[path]) return describe(path, cache[path], loc);
+      if (/^HIST\//.test(loc.redirectedFrom || '') && !path.startsWith('HIST/')) {
+        return { error: 'no_such_version', detail: `${loc.redirectedFrom} does not exist (Pro redirects to ${path}, the current text): find the version with versions(path, { asOf })` };
+      }
+      if (cache[path] && !cache[path].titleMissing) return describe(path, cache[path], loc);
       const [content, metaRes] = await Promise.all([
         api('documentContent/' + encPath(path)),
         api('documentMeta/' + encPath(path)),
@@ -368,6 +393,7 @@
       const doc = new DOMParser().parseFromString('<!doctype html><html><body></body></html>', 'text/html');
       const body = doc.createElement('div');
       body.id = 'documentBody';
+      if (!Array.isArray(c.mainTags)) return { error: 'unsupported_format', detail: `documentContent of ${path} has no mainTags list: Lovdata may have changed the format. Say so; it does not mean that there is no text` };
       const main = isEl(c.mainTags) ? [c.mainTags] : (Array.isArray(c.mainTags) ? c.mainTags : []);
       for (const n of main) { const el = jsonmlToDom(doc, n); if (el) body.appendChild(el); }
       doc.body.appendChild(body);
@@ -379,6 +405,7 @@
       const fullText = toText(body);
       const pointers = fullText.length < 200 ? await pro2Pointers(m) : {};
       cache[path] = { doc, body, title, metadata, toc, fullText, site: 'pro2', ...pointers };
+      if (metaRes.status !== 200) cache[path].titleMissing = true;
       return describe(path, cache[path], loc);
     }
 
@@ -397,12 +424,14 @@
     async function pro2Search(query, n, bases, { sort = 'relevance', offset = 0 } = {}) {
       if (!SEARCH_SORTS[sort]) return { error: 'bad_sort', detail: `sort must be ${Object.keys(SEARCH_SORTS).join(' or ')}` };
       offset = Math.max(0, offset | 0);
+      if (typeof bases === 'string') bases = [bases];
       const body = { offset, term: query, sortField: SEARCH_SORTS[sort], sortOrder: 'desc', filterBases: bases || [] };
       const r = await api('search?minimal=true', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       if (r.fetchError) return { error: 'cors', detail: r.fetchError };
       if (denied(r.status)) return { error: 'not_logged_in' };
       if (r.status !== 200 || !r.json) return { error: `http_${r.status}`, detail: 'search' };
       const results = [];
+      if (!Array.isArray(r.json.results) && r.json.totalHits !== 0) return { error: 'unexpected_reply', detail: 'search answered without a list of results: this does not mean that there are no hits' };
       const rows = r.json.results || [];
       let used = 0;
       for (const h of rows) {
@@ -459,6 +488,15 @@
 
     const ymd = (s) => String(s || '').replace(/[^0-9]/g, '').slice(0, 8);
 
+    // YYYY-MM-DD, a date that exists; "31.12.2019" as digits would sort after
+    // every version and give the current law.
+    function isIsoDate(s) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s));
+      if (!m) return false;
+      const d = new Date(`${s}T00:00:00Z`);
+      return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === String(s);
+    }
+
     function uriOf(o) {
       if (!o || typeof o !== 'object') return null;
       for (const k of ['documentURI', 'documentParagraphURI', 'documentReference']) {
@@ -493,6 +531,9 @@
 
     async function versions(path, { asOf = null, part = null } = {}) {
       if (!isPro2()) return { error: 'pro2_only', detail: `versions are read from the new Lovdata Pro (${PRO2_URL})` };
+      if (asOf && !isIsoDate(asOf)) return { error: 'bad_date', detail: `asOf must be an existing date as YYYY-MM-DD, got ${asOf}` };
+      // Lovdata's id has no spaces: "§ 14-9" is §14-9.
+      if (part) part = String(part).replace(/\s+/g, '').replace(/^(?=\d)/, '§');
       const doc = await pro2DocPath(path);
       if (doc.error) return doc;
       const r = part
@@ -511,14 +552,11 @@
       // Oldest first, the current text last (its start date is not always given).
       list.sort((a, b) => (a.current - b.current) || String(a.from).localeCompare(String(b.from)));
       const out = { path: doc.path, part: part || undefined, count: list.length };
-      // backLinks/historisk is a bare array with no total; arbeidsmiljøloven
-      // gave exactly 50 (2026-11-26), which may be a server cap.
-      if (!part && list.length === 50) {
-        out.maybeCapped = 'exactly 50 versions, which may be a server cap: if the oldest listed is much later than the law itself, versions in between may be missing; for one § use part (paragraphHistory)';
+      if (part && !list.length) {
+        out.note = `no versions for ${part}: either it has no recorded changes in Pro or there is no such § in this text; check the id in the text`;
       }
       if (asOf) {
         const d = ymd(asOf);
-        if (d.length !== 8) return { error: 'bad_date', detail: `asOf must be YYYY-MM-DD, got ${asOf}` };
         const cur = list.find(e => e.current) || { path: doc.path, from: null, current: true };
         const hist = list.filter(e => !e.current);
         const before = hist.filter(e => e.from && e.from <= d);
@@ -535,6 +573,12 @@
             out.checkCurrent = 'the date is after the last historical version and the start date of the current text is not given: the current text may already have applied then; compare the two';
           }
         }
+      }
+      // The law's list can lack a date one § has in paragraphHistory:
+      // arbeidsmiljøloven § 12-5 changed on 2007-06-15, but the law has no
+      // version between 20070301 and 20070701 (2026-12-25).
+      if (out.asOf && !part) {
+        out.checkSection = 'the list of whole-law versions can lack a change to a single §: before quoting a §, ask again with part';
       }
       // A long history (folketrygdloven has 167 versions) still fits: each
       // entry is ~70 characters.
@@ -614,7 +658,6 @@
     const JS_REQUIRED_FRAGMENT = 'Javascript aktivert';
 
     function looksLikeRealDoc(html) {
-      if (html.length < 5000) return false;
       const m = html.match(/<title>([^<]+)<\/title>/);
       const title = (m ? m[1] : '').trim();
       if (NOT_FOUND_TITLE.test(title)) return false;
@@ -623,6 +666,7 @@
       // references/lovdata-pro-mapping.md). A small page without either is
       // some shell/landing page, not a document.
       const hasDocContainer = /id="(documentBody|lovdataDocument)"/.test(html);
+      if (!hasDocContainer && html.length < 5000) return false;
       if (!hasDocContainer && html.length < 20000) return false;
       return true;
     }
@@ -658,6 +702,10 @@
         const { status, html, fetchError } = await fetchHtml(docUrl(path));
         if (fetchError) return { error: 'cors', detail: fetchError };
         if (status === 200 && isLoginPage(html)) return { error: 'not_logged_in' };
+        if (status === 401 || status === 403) return { error: 'not_logged_in' };
+        if (status === 429 || status >= 500) {
+          return { error: `http_${status}`, detail: `Lovdata answered ${status} for ${path}. This does not mean that the document is missing: wait a little and try once more` };
+        }
         if (status === 200 && looksLikeRealDoc(html)) return { path, html };
         if (isCollectionMismatch(html)) {
           const alt = swapSivStr(path);
@@ -702,8 +750,14 @@
     const ST_SUP = new Map(Array.from('0123456789+-−=()', (c, k) => [c, '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾'[k]]));
     const ST_EMPHASIS = { i: [ST_EM, ST_EM_END], em: [ST_EM, ST_EM_END], b: [ST_STRONG, ST_STRONG_END], strong: [ST_STRONG, ST_STRONG_END] };
 
+    // clean_controls() in source_text.py: stray control characters would be
+    // taken for the placeholders; U+0002 between letters is a lost hyphen.
+    function stCleanControls(html) {
+      return html.replace(/(?<=\p{L})\x02(?=\p{L})/gu, '-').replace(/[\x00-\x08\x0e-\x1f]/g, '');
+    }
+
     function stMarkEmphasis(html) {
-      return html.replace(/<[^>]*>/g, (tag) => {
+      return stCleanControls(html).replace(/<[^>]*>/g, (tag) => {
         const e = /^<(\/?)(i|em|b|strong)(?:\s[^>]*)?>$/i.exec(tag);
         return e ? ST_EMPHASIS[e[2].toLowerCase()][e[1] ? 1 : 0] : tag;
       });
@@ -759,6 +813,7 @@
     const ST_STYLE_KIND = { 'lower-alpha': 'a', 'lower-latin': 'a', 'upper-alpha': 'A', 'upper-latin': 'A', 'lower-roman': 'i', 'upper-roman': 'I', decimal: '1' };
 
     function stListLabel(n, kind) {
+      if (n < 1) return String(n);
       if (kind === 'I' || kind === 'i') {
         let out = '';
         for (const [value, numeral] of ST_ROMAN) {
@@ -778,39 +833,56 @@
       return String(n);
     }
 
+    function stAttr(attrs, name) {
+      const m = new RegExp('(?:^|[\\s"\'])' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'>]+))', 'i').exec(attrs);
+      return m ? (m[1] || m[2] || m[3] || '').trim() : '';
+    }
+
+    function stListStyle(attrs) {
+      const m = /list-style(?:-type)?\s*:\s*([^;]+)/i.exec(stAttr(attrs, 'style'));
+      const words = m ? m[1].toLowerCase().trim().split(/\s+/) : [];
+      const known = words.find((w) => ST_STYLE_KIND[w]);
+      return known ? ST_STYLE_KIND[known] : (words.includes('none') ? 'none' : '');
+    }
+
     function stOlKind(attrs) {
-      let m = /list-style-type\s*:\s*([a-z-]+)/i.exec(attrs);
-      if (m && ST_STYLE_KIND[m[1].toLowerCase()]) return ST_STYLE_KIND[m[1].toLowerCase()];
-      m = /\btype\s*=\s*"?([aAiI1])\b/.exec(attrs);
-      return m ? m[1] : '1';
+      const style = stListStyle(attrs);
+      if (style && style !== 'none') return style;
+      const kind = stAttr(attrs, 'type');
+      return ['a', 'A', 'i', 'I', '1'].includes(kind) ? kind : '1';
     }
 
     function stMarkLists(html, bullet = '- ') {
       const stack = [];
-      return html.replace(/<(\/?)(ol|ul|li)\b([^>]*)>/gi, (tag, closing, name, attrs) => {
+      return html.replace(/<!--[\s\S]*?-->|<(\/?)(ol|ul|li)\b([^>]*)>/gi, (tag, closing, name, attrs) => {
+        if (!name) return tag; // a comment
         name = name.toLowerCase();
         if (name === 'ol' || name === 'ul') {
           if (closing) stack.pop();
-          else if (name === 'ul') stack.push(null);
           else {
-            const start = /\bstart\s*=\s*"?(-?\d+)/.exec(attrs);
-            stack.push([stOlKind(attrs), start ? Number(start[1]) : 1]);
+            const hidden = stListStyle(attrs) === 'none';
+            const start = /^-?\d+/.exec(stAttr(attrs, 'start'));
+            if (name === 'ul') stack.push(hidden ? ['', 0, true] : null);
+            else stack.push([stOlKind(attrs), start ? Number(start[0]) : 1, hidden]);
           }
           return tag;
         }
         if (closing) return tag;
         const top = stack.length ? stack[stack.length - 1] : null;
         if (!top) return tag + '\n' + bullet;
-        const value = /\bvalue\s*=\s*"?(-?\d+)/.exec(attrs);
-        if (value) top[1] = Number(value[1]);
-        const label = stListLabel(top[1], top[0]);
+        const value = /^-?\d+/.exec(stAttr(attrs, 'value'));
+        if (value) top[1] = Number(value[0]);
+        const own = stListStyle(attrs);
+        const label = stListLabel(top[1], (own && own !== 'none') || stAttr(attrs, 'type') ? stOlKind(attrs) : top[0]);
         top[1] += 1;
+        if (own === 'none' || (top[2] && !own)) return tag + '\n';
         return `${tag}\n${label}. `;
       });
     }
 
     function stFold(text) {
-      return text.replace(/\*/g, '').split(String.fromCharCode(0xad)).join('');
+      return text.replace(/\*/g, '').split(String.fromCharCode(0xad)).join('').normalize('NFC')
+        .replace(new RegExp('[' + String.fromCharCode(0x2010, 0x2011) + ']', 'g'), '-');
     }
     // --- end source text ---
 
@@ -878,10 +950,15 @@
         const fn = footnoteLabel(n);
         if (fn !== null) { parts.push(`[fn ${fn}]`); return; }
         if (tag === 'sup') { parts.push(stSuperscript(inlineText(n, { skipLists, emphasis: false }))); return; }
+        // Two paragraphs, cells or items inside a cell are apart on the page.
+        const block = BLOCK_TAGS.has(tag) || CELL_TAGS.has(tag);
+        if (block) parts.push(' ');
+        if (tag === 'li') parts.push(listMarker(n));
         const mark = emphasis ? (ST_EMPHASIS[tag] || (cssItalic(n, tag) ? ST_EMPHASIS.i : null)) : null;
         if (mark) parts.push(mark[0]);
         for (const child of n.childNodes) visit(child);
         if (mark) parts.push(mark[1]);
+        if (block) parts.push(' ');
       };
       for (const child of nodes) visit(child);
       return stFinish(parts.join(''))
@@ -894,6 +971,7 @@
     const BLOCK_TAGS = new Set(['address', 'article', 'aside', 'blockquote', 'dd', 'div', 'dl', 'dt', 'figure', 'footer', 'form',
       'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'li', 'main', 'nav', 'ol', 'p', 'pre', 'section', 'table', 'ul',
       'script', 'style']);
+    const CELL_TAGS = new Set(['caption', 'td', 'th', 'tr']);
 
     // The marker the page draws before a list item: Lovdata's own label
     // (data-name="a."), else the drawn label span (Lovtidend items have
@@ -959,34 +1037,43 @@
           // leftMargin_N class carrying the depth (confirmed live 2026-09).
           // Render those as indented "a. text" lines rather than pipe rows,
           // so "annet ledd bokstav b" stays quotable and locatable.
+          // Only the table's own rows and cells: a table inside a cell is
+          // part of that cell's text.
+          const rows = Array.from(node.querySelectorAll('tr')).filter(tr => tr.closest('table') === node);
+          const cellsOf = (tr) => Array.from(tr.children).filter(c => /^t[hd]$/i.test(c.tagName));
+          const caption = Array.from(node.children).find(c => c.tagName.toLowerCase() === 'caption');
+          if (caption) { const t = inlineText(caption); if (t) lines.push(t); }
           const cls = String(node.className || '');
           const isListItem = /\blisteItem\b/.test(cls) || !!node.querySelector('tr.listeItem, td.listeItem');
           if (isListItem) {
             const depthEl = /leftMargin_\d/.test(cls) ? node : node.querySelector('[class*="leftMargin_"]');
             const dm = String((depthEl && depthEl.className) || '').match(/leftMargin_(\d+)/);
             const indent = '  '.repeat(Math.max(0, (dm ? Number(dm[1]) : 1) - 1));
-            for (const tr of node.querySelectorAll('tr')) {
-              const cells = Array.from(tr.querySelectorAll('th, td')).map(inlineText).filter(Boolean);
+            for (const tr of rows) {
+              const cells = cellsOf(tr).map((c) => inlineText(c)).filter(Boolean);
               if (cells.length) lines.push(indent + cells.join(' '));
             }
             return;
           }
-          for (const tr of node.querySelectorAll('tr')) {
-            const cells = Array.from(tr.querySelectorAll('th, td')).map(inlineText);
+          for (const tr of rows) {
+            const cells = cellsOf(tr).map((c) => inlineText(c));
             if (cells.some(c => c)) lines.push('| ' + cells.join(' | ') + ' |');
           }
           return;
         }
         if (tag === 'li') {
-          const own = inlineText(node, { skipLists: true });
-          if (own) lines.push(listMarker(node) + own);
-          // Nested lists become their own indented lines.
-          for (const sub of node.querySelectorAll(':scope > ul, :scope > ol')) {
-            for (const li of sub.querySelectorAll(':scope > li')) {
-              const sublines = toText(li);
-              if (sublines) lines.push(sublines.split('\n').map(l => '  ' + l).join('\n'));
-            }
+          // The item's content is walked like any block, so a sub-list comes
+          // with it at whatever depth it sits: the new Pro has it in
+          // li > article.listArticle > article.legalP > ol (forvaltningsloven
+          // § 6 letter e; lost without a trace before 1.5.10).
+          const div = node.ownerDocument.createElement('div');
+          for (const c of Array.from(node.childNodes)) {
+            if (!(c.nodeType === 1 && isListLabel(c))) div.appendChild(c.cloneNode(true));
           }
+          const body = toText(div).split('\n').filter(Boolean);
+          const isPage = (l) => /^Side \d+$/.test(l);
+          while (body.length && isPage(body[0])) lines.push(body.shift());
+          if (body.length) lines.push(listMarker(node) + body[0], ...body.slice(1).map(l => (isPage(l) ? l : '  ' + l)));
           return;
         }
         if (tag === 'p') {
@@ -1120,7 +1207,7 @@
     async function load(pathOrCandidates) {
       const candidates = Array.isArray(pathOrCandidates) ? pathOrCandidates : [pathOrCandidates];
       for (const c of candidates) {
-        if (cache[c]) return describe(c, cache[c]);
+        if (cache[c] && !cache[c].titleMissing) return describe(c, cache[c]);
       }
       const wrong = wrongSite();
       if (wrong) return wrong;
@@ -1152,6 +1239,7 @@
         totalChars: entry.fullText.length,
       };
       if (entry.site) out.site = entry.site;
+      if (entry.titleMissing) out.titleMissing = 'the title could not be read this time (title is only the path): load() again fetches it';
       // pro2 resolves a reference with a pinpoint (rt-2000-1811/s1820, a NOU
       // chapter) to a part id; it says where in the text, not what to load.
       if (loc && loc.part) out.part = loc.part;
@@ -1163,7 +1251,13 @@
       // loads, the title and metadata are real, but there is no body text.
       // Without this flag the caller sees a successful load and has nothing
       // to quote.
-      if (out.totalChars < 200) {
+      // A short text is not a missing one: "Loven trer i kraft 1. april 2026."
+      // is a whole commencement resolution.
+      const bodyText = entry.fullText.split('\n').filter(l => l && !/^(#{1,6} |Side \d+$)/.test(l)).join(' ').trim();
+      if (out.totalChars < 200 && bodyText && !entry.originalFile && !entry.publication) {
+        out.shortText = true;
+        out.hint = 'a very short text: read it with page(). It can be the whole document (a commencement resolution), or only a line that points elsewhere ("Se PDF")';
+      } else if (out.totalChars < 200) {
         out.metadataOnly = true;
         out.warning = 'no body text in Pro — this is a header/metadata-only record '
           + '(typically a non-law proposition or an older document available as PDF only). '
@@ -1241,7 +1335,7 @@
     // document order as entry.toc, so zipping the two gives each heading's
     // character offset in entry.fullText without re-walking the DOM.
     function headingOffsets(fullText) {
-      const re = /^#{1,6} .+$/gm;
+      const re = /^(?: {2})*#{1,6} .*$/gm;
       const offsets = [];
       let m;
       while ((m = re.exec(fullText))) offsets.push(m.index);
@@ -1267,7 +1361,8 @@
     // "Side N" line may sit in any gap between two words.
     const PAGE_GAP = '(?:\\s+Side\\s+\\d+)?';
     function literalPattern(term) {
-      const glue = '[*' + SOFT_HYPHEN + ']{0,3}';
+      // A quotation leaves out the footnote marks too.
+      const glue = '(?:[*' + SOFT_HYPHEN + ']|\\[fn [^\\]]{1,6}\\]){0,3}';
       return String(term).replace(/\*/g, '').split(SOFT_HYPHEN).join('').trim().split(/\s+/)
         .map((w) => Array.from(w, (c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(glue)).join(glue + PAGE_GAP + '\\s+' + glue);
     }
@@ -1285,7 +1380,10 @@
         return { error: 'not_found', detail: `invalid regex: ${term}` };
       }
       const text = entry.fullText;
-      const offsets = headingOffsets(text);
+      // A heading written another way (in a table cell) would shift all the
+      // later ones: then no section is named rather than the wrong one.
+      const lined = headingOffsets(text);
+      const offsets = lined.length === entry.toc.length ? lined : [];
       const sectionAt = (pos) => {
         let idx = -1;
         for (let k = 0; k < offsets.length; k++) {
@@ -1345,6 +1443,8 @@
         const inMeta = count(meta, re);
         r.matches = count(entry.fullText, re) + inMeta;
         if (inMeta) r.inMetadata = inMeta;
+        // "har plikt" is in "har pliktet", but is no quotation of it
+        if (r.matches && !count([entry.fullText, meta].join('\n'), new RegExp('(?<![\\p{L}\\d])' + pattern + '(?![\\p{L}\\d])', 'gu'))) r.partialWord = true;
         if (!r.matches) {
           const ri = new RegExp(pattern, 'gi');
           r.ignoringCase = count(entry.fullText, ri) + count(meta, ri);
@@ -1519,7 +1619,7 @@
     //#site pro2
     lp.versions = metered('versions', versions);
     lp.backlinks = metered('backlinks', backlinks);
-    Object.assign(lp._internal, { isEl, jsonmlToDom, pro2Metadata, uriPath });
+    Object.assign(lp._internal, { isEl, jsonmlToDom, pro2Metadata, uriPath, pro2Locate });
     //#end
     //#site klassisk
     lp.docUrl = docUrl;

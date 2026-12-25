@@ -134,7 +134,7 @@ Første gang tar det lenger tid; påfølgende kjøringer er raske hvis intet er 
 **Skill-katalogen (`{SKILL_DIR}`).** Kjør alltid dette én gang før første kommando, også når «Base directory for this skill:» er oppgitt: den stien virker for å lese filer, men shellet ser den ofte ikke.
 Bruk den utskrevne stien bokstavelig i senere kommandoer:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/lovdata-api}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/lovdata-api/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/lovdata-api}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/lovdata-api/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 Erstatt `{SKILL_DIR}` med den stien.
 
@@ -295,11 +295,11 @@ Vanlige lover og forkortelser:
 - `NL/lov/2006-05-19-16` — offentleglova (offl.)
 - `NL/lov/2005-05-20-28` — straffeloven (strl.)
 - `NL/lov/1981-05-22-25` — straffeprosessloven (strpl.)
-- `NL/lov/2005-05-20-25` — tvisteloven (tvl.)
+- `NL/lov/2005-06-17-90` — tvisteloven (tvl.)
 - `NL/lov/1999-07-02-63` — pasientrettighetsloven
 - `NL/lov/1999-07-02-64` — helsepersonelloven
-- `NL/lov/1992-11-04-126` — arbeidstvistloven
-- `NL/lov/2013-06-21-58` — likestillings- og diskrimineringsloven
+- `NL/lov/2012-01-27-9` — arbeidstvistloven
+- `NL/lov/2017-06-16-51` — likestillings- og diskrimineringsloven
 - `NL/lov/2023-12-20-108` — digitalsikkerhetsloven
 - `NL/lov/2024-12-13-76` — ekomloven
 - `SF/forskrift/1996-12-06-1127` — internkontrollforskriften (HMS)
@@ -345,6 +345,22 @@ Bruk standard norsk juridisk siteringsform:
 - **Direkte sitat**: «Arbeidsgiver skal, så langt det er mulig, ...»
 
 Sitat skal alltid komme fra scriptet — ikke fra hukommelse.
+
+**Fotnoter kan være avgjørende:** «Trer i kraft når Kongen bestemmer» eller
+«Dette punktum er ikke satt i kraft» står ofte bare i fotnoten. Les dem, og si
+fra til brukeren når bestemmelsen eller en del av den ikke gjelder ennå.
+`MERK:` på stderr skal med i vurderingen: samme paragrafnavn kan stå flere
+steder (vedlegg), og ledd/bokstav i henvisningen må du finne i teksten selv.
+I `find` betyr «vedlegg/annet etter § N» tekst utenfor paragrafene (vedlegg,
+fortale), og «§ N: ny/endret § X i en annen lov» tekst en endringslov setter
+inn i en annen lov; siter aldri slike treff som § N. Finnes bestemmelsen ikke,
+avslutter `get` med kode 2.
+
+**Vedtatte endringer:** står det «Endres», «Oppheves» eller «Vert endra» ved lov …
+i noten, eller i `MERK:`, så si fra til brukeren med datoen; ny ordlyd står i
+endringsloven, som ligger i pakken. `search` skriver «IKKE I KRAFT» ved lover som
+venter på ikrafttredelse: barnelova og forvaltningsloven finnes i to utgaver.
+Oppgi pakkedatoen i svaret når teksten siteres.
 
 Fotnoter står som `[fn N]` i teksten og `[fn N] …` i fotnoteteksten under
 bestemmelsen («protokoll 3[fn 5]» = protokoll 3, fotnote 5). Ta ikke med

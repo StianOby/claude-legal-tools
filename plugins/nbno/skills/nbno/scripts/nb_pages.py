@@ -465,6 +465,8 @@ def fetch_pages(canonical_id: str, folder: Path, size: str = "half",
 
     manifest = _fetch_manifest(canonical_id, hdr_api)
     canvases = manifest["sequences"][0]["canvases"]
+    scan_numbers = labels_are_scan_numbers(
+        canonical_id, [str(c.get("label", "")).strip() for c in canvases])
     if start is not None or stop is not None:
         total = len(canvases)
         lo = start or 1
@@ -501,10 +503,18 @@ def fetch_pages(canonical_id: str, folder: Path, size: str = "half",
     print(f"[iiif] manifest has {len(entries)} canvases; pages at {label}, {how}")
 
     def tiled(entry) -> Optional[bytes]:
-        try:
-            info = _fetch_iiif_info(entry["base_url"], hdr_img)
-        except urllib.error.HTTPError:
-            return None
+        # The manifest holds each canvas's image descriptor, size included, and
+        # nb.no's own viewer builds its tiles from that. info.json is asked for
+        # only without it: since December 2026 it is an empty 200 for every
+        # item, public domain too (2026-12-25).
+        info = {"width": entry["width"], "height": entry["height"]}
+        if not (info["width"] and info["height"]):
+            try:
+                info = _fetch_iiif_info(entry["base_url"], hdr_img)
+            except urllib.error.HTTPError:
+                return None
+            except ValueError as exc:
+                raise PageImageError(f"info.json without content for {entry['canvas']}") from exc
         return _fetch_page_tiled(entry["base_url"], info, hdr_img, scale=scale)
 
     # --tiles auto: after this many refused one-request pages, with none
@@ -630,11 +640,14 @@ def fetch_pages(canonical_id: str, folder: Path, size: str = "half",
           + ")")
 
     if not any(results.values()):
-        raise SystemExit(f"ERROR: no pages fetched. {_NO_PAGES_HINT}")
+        reason = next((failure_reason(m) for m in modes.values() if m != "skipped_c2"), "")
+        raise SystemExit(f"ERROR: no pages fetched. First failure: {reason[:200]}\n"
+                         f"       {_NO_PAGES_HINT}")
     for idx in failed:
         print(f"[iiif]   canvas {entries[idx - 1]['canvas']} not fetched: "
               f"{failure_reason(modes[idx])}")
     return [{"canvas": e["canvas"], "label": e["label"], "path": results[i],
+             "scan_numbers": scan_numbers,
              "why": "" if results[i] else failure_reason(modes[i])}
             for i, e in enumerate(entries, start=1) if modes[i] != "skipped_c2"]
 
@@ -1096,6 +1109,32 @@ def canvas_range_for_labels(labels: List[str], first: int,
     return at[0][0], at[1][0]
 
 
+def labels_are_scan_numbers(canonical_id: str, labels: List[str]) -> bool:
+    """True when nb.no's labels only count the scans: 1, 2, 3 … from the first
+    canvas, covers and title pages included. So it is for the journals (all
+    seven looked at, 2026-12-25), and the printed page is then another number,
+    by an offset that changes within the volume. A newspaper's pages do
+    count from the first."""
+    return (not canonical_id.startswith("digavis_")
+            and labels == [str(i) for i in range(1, len(labels) + 1)])
+
+
+def set_printed_numbers(pages: List[Dict[str, Any]], offset: Optional[int],
+                        explicit: bool, confirmed: bool) -> None:
+    """Set page["printed"] and page["sure"] where nb.no's label is not the
+    printed number: it only counts the scans, or --page-offset overrides it.
+    `offset` is None without --pages. An offset nobody gave (0) counts only
+    when the printed numbers were read on the first and last page."""
+    for p in pages:
+        if not (p.get("scan_numbers") or explicit):
+            continue
+        number = p["canvas"].rsplit("_", 1)[-1]
+        known = (offset is not None and (explicit or confirmed) and number.isdigit()
+                 and p["label"] not in ("", "-") and int(number) - offset > 0)
+        p["printed"] = str(int(number) - offset) if known else ""
+        p["sure"] = confirmed
+
+
 def title_page_range(manifest: dict) -> Optional[Tuple[int, int]]:
     """Manifest positions of the title page and its verso (edition, year,
     ISBN): the page nb.no marks "Tittelside" in the manifest's structures and
@@ -1136,7 +1175,8 @@ def nb_page_texts(canonical_id: str, canvases: List[str], workers: int = 8) -> D
     try:
         index = alto_text.alto_index(urn, read)
     except (OSError, http.client.HTTPException, ValueError) as e:
-        print(f"[text] could not reach nb.no's OCR index ({e})")
+        print(f"[text] could not reach nb.no's OCR index ({e}). Where nb.no offers a "
+              "download, the PDF from nb_file.py holds the same text")
         return {}
     if index is None:
         return {}
@@ -1225,7 +1265,16 @@ def read_pages(canonical_id: str, pages: List[Dict[str, Any]], source: str = "au
 
 def page_heading(page: Dict[str, Any]) -> str:
     label = page["label"]
-    where = f"printed p. {label}" if label not in ("", "-") else "no printed page number"
+    if page.get("printed"):
+        where = f"printed p. {page['printed']}"
+        if not page.get("sure"):
+            where += " by --page-offset, not confirmed on the page"
+    elif label in ("", "-"):
+        where = "no printed page number"
+    elif page.get("scan_numbers"):
+        where = f"scan {label}, printed page not known: look at the image"
+    else:
+        where = f"printed p. {label}"
     image = Path(page["path"]).name if page["path"] else "not fetched"
     return f"=== {where} (canvas {page['canvas']}, {image}) ==="
 
@@ -1404,8 +1453,16 @@ def select_range(canonical: str, args: argparse.Namespace,
         canvases = _fetch_manifest(canonical, {})["sequences"][0]["canvases"]
         names = [c["@id"].split("/")[-1] for c in canvases]
         # nb.no's own page numbers first; an explicit offset overrides them.
-        by_label = None if args.page_offset is not None else canvas_range_for_labels(
-            [str(c.get("label", "")).strip() for c in canvases], first, last)
+        labels = [str(c.get("label", "")).strip() for c in canvases]
+        counted = labels_are_scan_numbers(canonical, labels)
+        by_label = None if args.page_offset is not None or counted else \
+            canvas_range_for_labels(labels, first, last)
+        if counted and args.page_offset is None:
+            print("[pages] nb.no only counts the scans of this item, so these are scan "
+                  "numbers until the pages have been checked")
+        if not by_label and not counted and args.page_offset is None and any(labels.count(str(n)) > 1 for n in {first, last}):
+            from nb_file import unsettled
+            raise SystemExit(f"ERROR: {unsettled(labels, first, last)}.")
         offset = args.page_offset or 0
         if by_label:
             args.start, args.stop = by_label
@@ -1464,15 +1521,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     os.environ.setdefault("NBNO_OUT_DIR", str(out_dir))
 
     canonical, book = open_item(args)
+    explicit = page_range is not None and args.page_offset is not None
     suffix = select_range(canonical, args, page_range)
     base = compute_basename(book) + suffix
     print(f"[meta] {base}: {book.title}")
     folder = out_dir / (base + ("_full" if args.size == "full" else ""))
     pages = fetch_pages(canonical, folder, size=args.size, workers=args.workers,
                         tiles=args.tiles, start=args.start, stop=args.stop)
+    confirmed = False
     if page_range:
         have = [p["path"] for p in pages if p["path"]]
-        check_printed_pages(have[0], have[-1], page_range[0], page_range[1], args.page_offset)
+        seen = check_printed_pages(have[0], have[-1], page_range[0], page_range[1],
+                                   args.page_offset)
+        confirmed = bool(seen["first"] and seen["last"])
+    set_printed_numbers(pages, args.page_offset if page_range else None, explicit, confirmed)
 
     unread: Dict[str, str] = {}
     picture = canonical.startswith(PICTURE_TYPES)

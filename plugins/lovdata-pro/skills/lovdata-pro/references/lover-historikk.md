@@ -39,8 +39,8 @@ await __lp.backlinks("lov/2005-06-17-62", "lovspeil")              // forgjenger
   (arbeidsmiljøloven: `-20050701`, i kraft 1. januar 2006): for datoer nær
   lovens start, sjekk ikrafttredelsesbestemmelsen.
 - **Lag aldri en HIST-sti selv**, heller ikke ut fra en dato du kjenner: Pro
-  sender en ukjent dato stille til *gjeldende* tekst (`redirectedFrom` i
-  svaret). Bruk `versions(…, { asOf })`, som velger den siste versjonen som
+  sender en ukjent dato til *gjeldende* tekst, og `load()` svarer da
+  `no_such_version`. Bruk `versions(…, { asOf })`, som velger den siste versjonen som
   trådte i kraft på eller før datoen, eller en sti fra `versions()`-listen.
 - `checkCurrent` i svaret: datoen ligger etter siste historiske versjon, og
   Pro oppgir ikke når gjeldende tekst begynte å gjelde. Sammenlign med
@@ -54,11 +54,14 @@ await __lp.backlinks("lov/2005-06-17-62", "lovspeil")              // forgjenger
 - Opphevede lover (`NLO`) har ofte ingen `HIST`-versjoner: `count: 0` med
   `part` betyr da ikke at paragrafen aldri ble endret. Se endringsfotnotene i
   teksten.
-- `maybeCapped`: listen har nøyaktig 50 versjoner, som kan være en grense hos
-  Pro. Er eldste versjon mye senere enn loven, kan versjoner mangle; for én
-  paragraf gir `part` en egen liste.
-- `part` tar §-id-en slik den står i dokumentet (`§14-9`, uten mellomrom).
-- `asOf` er `ÅÅÅÅ-MM-DD` (ellers `bad_date`).
+- **Gjelder spørsmålet én paragraf, bruk alltid `part` sammen med `asOf`.**
+  Listen for hele loven kan mangle en endring i én paragraf
+  (arbeidsmiljøloven § 12-5 ble endret 15. juni 2007, men loven har ingen
+  versjon mellom 1. mars og 1. juli 2007). `checkSection` i svaret minner om det.
+- `part` tar §-id-en i dokumentet (`§14-9`; `§ 14-9` går også). `count: 0`
+  betyr enten ingen registrerte endringer eller at paragrafen ikke finnes
+  (`note`): sjekk id-en i teksten.
+- `asOf` er `ÅÅÅÅ-MM-DD` og en dato som finnes (ellers `bad_date`).
 
 ## Loven slik den ble vedtatt
 
@@ -83,6 +86,9 @@ Oppgi også **når loven trådte i kraft**: `metadata["I kraft fra"]` i
 
 ## De eldste tekstene
 
+- **Grunnloven** har én tekst på bokmål (`NL/lov/1814-05-17`, historikk fra
+  1814) og én på nynorsk (`NL/lov/1814-05-17-nn`, historikk fra 2014).
+  `lov/1814-05-17` gir bokmålsteksten, med den nynorske i `alternatives`.
 - **Christian Vs Norske Lov:** `lov/1687-04-15` er bare bestemmelsene som
   fortsatt gjelder. Hele originalteksten er den eldste versjonen
   (`versions("lov/1687-04-15")`, første oppføring; dansk, ca. 650 000 tegn,

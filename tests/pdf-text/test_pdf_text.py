@@ -67,7 +67,7 @@ check("printed pages", pt.printed_pages(TEXT)[2:5], [1, 2, 3])
 check("page N of M", pt.printed_pages("".join(f"x\n{n} de 9\f" for n in range(1, 6)))[:5], [1, 2, 3, 4, 5])
 check("para_text", pt.para_text(TEXT, 4, 4), "[para. 4, PDF page 4, printed page 2]\n4. The historic\nrights of B are not in issue.")
 check("last paragraph", pt.para_text(TEXT, 7, 7).endswith("signatures included]"), True)
-check("beyond the last", pt.para_text(TEXT, 9, 9), "The last numbered paragraph is 7; there is no para. 9.")
+check("beyond the last", pt.para_text(TEXT, 9, 9), "The last numbered paragraph recognised is 7; there is no para. 9 in the text.")
 n, ex = pt.excerpts(TEXT, "historic rights")
 check("over a line break", (n, ex[0].startswith("para. 4, PDF page 4, printed page 2: ...")), (1, True))
 check("divided word", pt.excerpts(TEXT, "low-tide elevation")[0], 1)
@@ -94,6 +94,37 @@ check("nearest heading", pt.excerpts(A, "Text 7", heads=True)[1][0].startswith("
 P = "".join(f"{n}. In Part One.\nPart I \u2013 Page {n}\n\f" for n in range(1, 5)) + "5. It begins\nPart II \u2013 Page 1\n\fand ends.\nPart II \u2013 Page 2\n\f6. More.\nPart II \u2013 Page 3\n\f"
 check("a page's own label", pt.para_text(P, 5, 5).split("\n")[0], '[para. 5, PDF page 5, printed page "Part II \u2013 Page 1" to "Part II \u2013 Page 2"]')
 check("page numbers are not paragraphs", pt.paragraphs("".join(f"{n} The page goes on.\n\f" for n in range(829, 872))), [])
+
+print("a phrase over a page break")
+FEET = "".join(f"The Sea Arbitration\nAward {n}\n\nFiller text about the sea, page {n}, which says very little.\n{40 + n}. The Tribunal turns to point {n}.\n\n"
+               f"{n}\nMemorial, para. {n}.\nPage {n} of 9\n\f" for n in range(1, 5))
+OVER = (FEET + "The Sea Arbitration\nAward 5\n\n45. The Tribunal has jurisdiction7 over the merits of the dispute\n\n7\nMemorial, para. 9.\n8\nReply, para. 3.\nPage 5 of 9\n\f"
+        "The Sea Arbitration\nAward 6\n\nand invited the Parties to com-\n\n9 Rejoinder, para. 2.\nPage 6 of 9\n\f"
+        "The Sea Arbitration\nAward 7\n\nment on it.9 And that is the end of the matter for now.\n46. Next.\nPage 7 of 9\n\f")
+n, ex = pt.excerpts(OVER, "merits of the dispute and invited")
+check("found, with both pages", (n, "para. 45, PDF page 5" in ex[0], "running on to PDF page 6" in ex[0], "dispute [PDF page 6] and" in ex[0]), (1, True, True, True))
+check("a word divided by it", pt.excerpts(OVER, "the parties to comment on it")[0], 1)
+check("not from a footnote into the text", pt.excerpts(OVER, "Reply, para. 3. and invited")[0], 0)
+check("nor from the middle of the page", pt.excerpts(OVER, "The Tribunal has jurisdiction and invited")[0], 0)
+check("an ordinary hit counts once", pt.excerpts(OVER, "invited the Parties")[0], 1)
+check("within the range only", pt.excerpts(OVER, "merits of the dispute and invited", end=OVER.index("and invited"))[0], 0)
+check("a word divided before an accented letter", [pt.excerpts("x r\u00e9-\n\u00e9publication og forvaltnings-\n\u00f8rken UNCLOS-\nBased", q)[0]
+                                                    for q in ("r\u00e9\u00e9publication", "forvaltnings\u00f8rken", "UNCLOS-Based")], [1, 1, 1])
+
+print("a list with the paragraphs' own numbers")
+LONG = " The Parties agreed on this at some length, as the record shows in full detail.\n"
+QUOTED = ("1. The Government of A and the Government of B concluded an agreement." + LONG + "2. It provides in Article 7 as follows:\n\nArticle 7\n"
+          "1. The Tribunal shall render its award as soon as possible.\n2. The award shall state its reasons in full.\n" + "".join(f"{n}. The case goes on." + LONG for n in range(3, 9)))
+check("the award's own paragraph", "The Government of A" in pt.para_text(QUOTED, 1, 1), True)
+PERSONS = "".join(f"{n}. The Tribunal recalls step {n}." + LONG for n in range(1, 5)) + "Present:\n1. Mr. John A\n2. Ms. Jane B\n3. Mr. Jack C\n4. Dr. Jill D\n" + "".join(f"{n}. The Tribunal goes on." + LONG for n in range(5, 9))
+check("not a list of persons", "recalls step 3" in pt.para_text(PERSONS, 3, 3), True)
+CONTENTS = "1. The Parties ...... 4\n2. The Claims ...... 9\n3. The Law ...... 12\n" + "".join(f"{n}. The Tribunal recalls step {n}." + LONG for n in range(1, 6))
+check("a table of contents still loses, without a warning", ("recalls step 2" in pt.para_text(CONTENTS, 2, 2), "UNCERTAIN" in pt.para_text(CONTENTS, 2, 2)), (True, False))
+TWICE = "".join(f"{n}. The first text says this about {n}." + LONG for n in (1, 2)) + "".join(f"{n}. The second text says this about {n}." + LONG for n in range(1, 9))
+check("a warning when it cannot be told", "UNCERTAIN: a line numbered 2" in pt.para_text(TWICE, 2, 2), True)
+DISSENT = "".join(f"{n}. The Tribunal holds {n}." + LONG + "\f" for n in range(1, 21)) + "".join(f"{n}. I regret to dissent on {n}." + LONG + "\f" for n in range(1, 41))
+check("the award, though the dissent is longer", ("The Tribunal holds 7" in (x := pt.para_text(DISSENT, 7, 7)), "reads like an opinion" in x), (True, True))
+check("numbers in a small part only", "ONLY ON PDF PAGES 3-4" in pt.numbering("Text\f" * 2 + "".join(f"{n}. Claim of person {n}.\n" for n in range(1, 20)) + "\f20. Last\n" + "Text\f" * 30), True)
 
 print("several numbered parts")
 own = "".join(f"{n}. The award says {n}.\n\f" for n in range(1, 41))
@@ -158,6 +189,21 @@ if pt.shutil.which("pdftotext"):
     except SystemExit as e:
         got = str(e)
     check("an error, not a scan", got.startswith("NO TEXT: pdftotext could not read no-such-file.pdf ("), True)
+
+
+# audit of 25 December 2026
+NOTES = "The State shall take every measure[fn 28] that is needed against life-\nthreatening risks and the ele-\nments,45 the sources.\f"
+check("a search goes past footnote marks and divided words",
+      [bool(pt.excerpts(NOTES, w)[1]) for w in ("measure that is needed", "life-threatening", "elements, the sources", "not in the text")], [True, True, True, False])
+PART2 = "".join(f"{n}. The Tribunal finds in this paragraph that the claim is well founded.\n\n" for n in range(133, 150)) + "\f"
+check("a part that goes on from another document", [n for n, _ in pt.paragraphs(PART2)], list(range(133, 150)))
+check("and says so", "133-149" in pt.numbering(PART2) and "goes on from another document" in pt.numbering(PART2), True)
+DOTTED = "4.11 The author claims a violation.\n\n4.12 The State party objects.\n\n4.13 It adds a point.\n\n" + "Filler text here.\n" * 700 + "as held in paragraph\n9.4 above, the claim fails.\n\f"
+check("a dotted number with its neighbours", "The State party objects" in pt.dotted_text(DOTTED, "4.12"), True)
+check("a reference at a line start is no paragraph", "probably a reference" in pt.dotted_text(DOTTED, "9.4"), True)
+
+TOC = "CONTENTS\n" + "\n".join(f"({n}) The Complaint of kind {w}   {90 + 5 * n}" for n, w in enumerate("abcdef", 1)) + "\n\f"
+check("a table of contents is no paragraph", pt.paragraphs(TOC + "".join(f"{n}. The Committee finds that the text is long enough.\n\n" for n in range(1, 21)) + "\f")[0][1] > len(TOC) - 2, True)
 
 print("FAILED" if failures else "all ok")
 sys.exit(1 if failures else 0)

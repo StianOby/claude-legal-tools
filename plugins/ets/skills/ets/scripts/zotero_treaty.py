@@ -87,8 +87,9 @@ def detail_url(num: str) -> str:
             f"?module=treaty-detail&treatynum={num}")
 
 
-def treaty_to_item(t: dict, today: str = "") -> dict:
-    """The Zotero item for one record of the Treaty Office index."""
+def treaty_to_item(t: dict, today: str = "", numbers=None) -> dict:
+    """The Zotero item for one record of the Treaty Office index. `numbers`:
+    the numbers in the index, so that a parent not among them is left out."""
     num = t["Numero_traite"]
     today = today or _dt.date.today().isoformat()
     extra = ["type: treaty"]
@@ -108,8 +109,10 @@ def treaty_to_item(t: dict, today: str = "") -> dict:
         item["dateEnacted"] = t["Date_vigueur_ste"][:10]
     if num in SHORT_TITLES:
         item["shortTitle"] = SHORT_TITLES[num]
-    if t.get("Numero_traite_parent"):
-        history = f"Parent treaty: {treaty_number(t['Numero_traite_parent'])}"
+    parent = coe.normalize_num(t.get("Numero_traite_parent"))
+    # CETS 221 has the parent "0"
+    if parent and parent != "000" and (numbers is None or parent in numbers):
+        history = f"Parent treaty: {treaty_number(parent)}"
         if t.get("Code_integration") == 1:
             history += " (this amending protocol is integrated into it)"
         item["history"] = history
@@ -143,7 +146,7 @@ def main(argv=None) -> int:
     except coe.ServiceUnavailable as e:
         print(f"TREATY OFFICE DATA SERVICE UNAVAILABLE: {e.url} {e.detail}.", file=sys.stderr)
         return 7
-    item = treaty_to_item(t)
+    item = treaty_to_item(t, numbers={x.get("Numero_traite") for x in coe.current_index()})
     base = basename(item)
     out_dir = Path(args.out).expanduser().resolve()
     out_dir.mkdir(parents=True, exist_ok=True)

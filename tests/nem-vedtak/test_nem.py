@@ -7,6 +7,7 @@ Run: python tests/nem-vedtak/test_nem.py
 
 import io
 import json
+import re
 import sys
 import tempfile
 from contextlib import redirect_stdout, redirect_stderr
@@ -171,6 +172,22 @@ with tempfile.TemporaryDirectory() as d:
     check("older text format refetched", [c for c in calls if c.endswith("/") and c != nem.LIST_URL],
           [nem.LIST_URL + A + "/"])
 
+    # audit of 25 December 2026
+    whole = SITEMAP
+    SITEMAP = re.sub(rf"<url><loc>[^<]*{A}/</loc>.*?</url>", "", whole)
+    run("sync", "--dir", d, "--no-facets")
+    check("gone from the site", json.loads((Path(d) / "index.json").read_text(encoding="utf-8"))["count"], 1)
+    SITEMAP = whole
+    out = run("sync", "--dir", d, "--no-facets")
+    check("and back again", "OK: 2 decisions" in out, True)
+    idx = json.loads((Path(d) / "index.json").read_text(encoding="utf-8"))
+    (Path(d) / "index.json").write_text(json.dumps({**idx, "missing": ["x"], "site_count": 3}), encoding="utf-8")
+    check("an incomplete copy says so", "INCOMPLETE COPY: 1 of the site's 3" in run("status", "--dir", d), True)
+    (Path(d) / "index.json").write_text('{"vedtak": {"a', encoding="utf-8")
+    check("a damaged index is made anew", "OK: 2 decisions" in run("sync", "--dir", d), True)
+    check("years", [[y for y in (2010, 2015, 2020) if nem.year_ok(f"{y}/1", spec)] for spec in ("2015", "2015-", "-2015", "2010\u20132015")],
+          [[2015], [2015, 2020], [2010, 2015], [2010, 2015]])
+
     fa = Path(d) / "vedtak" / "2026-052_faktoranalyse-av-core-om.md"
     fa.write_text(fa.read_text(encoding="utf-8").replace("pasientgruppe", "pasient\xadgruppe"), encoding="utf-8")
     out = json.loads(run("search", "--dir", d, "sårbar   pasientgruppe", "--json"))
@@ -216,6 +233,31 @@ with tempfile.TemporaryDirectory() as d:
     meta, body = nem.fetch_decision("bare-pdf", nem.LIST_URL + "bare-pdf/", Path(d))
 check("no pdftotext reported", meta["text_source"].startswith("pdf (no pdftotext"), True)
 
+print("web page shorter than the PDF")
+FULL = " ".join(f"ord{i} begrunnelse{i}" for i in range(400))
+PAGE = PDF_ONLY.replace("2012/7", "2024/7").replace("<p>Se PDF.</p>", "<p>" + FULL[:1500] + "</p>"
+                        "<em><h2>NEMs vurdering</h2></em><p>Det vises til vedtaksteksten.</p>")
+nem.fetch = lambda url, binary=False, tries=3: b"%PDF-1.4 fake" if binary else PAGE
+nem.pdf_text = lambda p: "NEMs vurdering\n" + FULL + "\nVedtak\nKlagen tas til følge.\f"
+meta, body = nem.fetch_decision("x", nem.LIST_URL + "x/", Path("."))
+check("PDF text added", (meta["text_source"], "shortened version" in meta["note"]), ("html+pdf", True))
+check("its headings are marked", [h for h, _ in nem.sections(body)],
+      ["Sammendrag", "NEMs vurdering", "Vedtakstekst (PDF)", "NEMs vurdering (PDF)", "Vedtak (PDF)"])
+nem.pdf_text = lambda p: FULL[:1500]
+meta, body = nem.fetch_decision("x", nem.LIST_URL + "x/", Path("."))
+check("same text: nothing added", (meta["text_source"], "note" in meta), ("html", False))
+nem.pdf_text = lambda p: None
+meta, body = nem.fetch_decision("x", nem.LIST_URL + "x/", Path("."))
+check("no pdftotext: said", "not compared" in meta["note"], True)
+
+print("numbers")
+check("forms", [nem.ref_saksnr(x) for x in ("NEM 2021/169", "NEM-sak 2021/169", "NEM-vedtak 2022-32", "Læring av feil")],
+      ["2021/169", "2021/169", "2022/32", None])
+nem.fetch = lambda url, binary=False, tries=3: "".join(
+    f'<article><a href="/x/sok-i-nems-vedtak/{sl}/"><h3>T</h3></a><strong>{sn}</strong></article>'
+    for sl, sn in ([("hit", "2018/4")] if "p=8" in url else [("a", "2025/4")] * 10))
+check("a number found late in the list", nem.resolve_live("2018/4"), [("hit", "T", "2018/4")])
+
 print("live get")
 nem.fetch = lambda url, binary=False, tries=3: (
     '<article>\n<a href="/om-oss/komiteer-og-utvalg/nem/sok-i-nems-vedtak/faktoranalyse-av-core-om/">'
@@ -225,6 +267,8 @@ with tempfile.TemporaryDirectory() as d:
     out = run("get", "2026/52")
 check("live note", out.rstrip().endswith(nem.LIVE_NOTE), True)
 check("live has no facet keys", "utfall:" in out, False)
+
+check("a + ring in the text is found by å", nem.norm("Hovedforma" + chr(0x30A) + "let") == nem.norm("Hovedformålet"), True)
 
 print(f"\n{'FAILED: ' + str(failures) if failures else 'all passed'}")
 sys.exit(1 if failures else 0)

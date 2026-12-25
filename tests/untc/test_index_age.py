@@ -113,7 +113,8 @@ UNTS_HITS["waiver of refunds"] = [{"reg": "I-37181", "title": "Agreement between
                                    "type": "Bilateral"}]
 out, err = lookup("waiver of refunds")
 check("UNTS hit shown", "I-37181" in out and "unts-details 080000028008dd46" in out, True)
-check("labelled as outside MTDSG", "Not in the MTDSG index" in out, True)
+check("no claim that it has no status document", "none was found under their title" in out
+      and "status document with" not in out, True)
 check("no rebuild", rebuilds, [])
 
 print("a stale index cannot hide a newer SG-deposited treaty that UNTS finds")

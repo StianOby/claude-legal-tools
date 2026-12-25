@@ -99,6 +99,7 @@ const NOU = {
 
 function makeTab({ loggedIn = true, host = 'pro2.lovdata.no', pathname = '/', apiRoot = 'https://pro2.lovdata.no/api/', vite = true } = {}) {
   const calls = [];
+  const down = {}; // {status, only, body}: every call, or those beginning with `only`, answers this
   const json = (status, body) => ({ status, text: async () => JSON.stringify(body) });
   const routes = {
     ping: () => ({ status: 200, text: async () => 'Pong' }),
@@ -140,6 +141,10 @@ function makeTab({ loggedIn = true, host = 'pro2.lovdata.no', pathname = '/', ap
     'paragraphHistory?dokID=NL/lov/2000-01-01-1&partID=§2': () => json(200, { partTitle: '§ 2', versions: [
       { documentParagraphURI: { base: 'HIST', type: 'lov', id: '2000-01-01-1', part: '§2', historicDateString: '20000701' }, isoDate: '2000-07-01' },
     ] }),
+    'paragraphHistory?dokID=NL/lov/2000-01-01-1&partID=§9': () => json(200, { versions: [] }),
+    'checkDocument/HIST/lov/2000-01-01-1-20020202': () => json(200, { type: 'RedirectTo', documentURI: { base: 'NL', type: 'lov', id: '2000-01-01-1' } }),
+    'references/lov/1814-05-17': () => json(200, ['1814-05-17-nn', '1814-05-17'].map((id) => ({ documentURI: { base: 'NL', type: 'lov', id } }))),
+    'references/lov/1814-05-17-nn': () => json(200, [{ documentURI: { base: 'NL', type: 'lov', id: '1814-05-17-nn' } }]),
     'references/lov/2000-01-01-1': () => json(200, [{ title: 'Lov X', documentURI: { base: 'NL', type: 'lov', id: '2000-01-01-1' } }]),
     'backLinks/endringslover/NL/lov/2000-01-01-1': () => json(200, { totalCount: 2, truncated: false, references: { LTI: [
       { documentURI: { base: 'LTI', type: 'lov', id: '2005-01-01-9' }, title: 'Endringslov', isoDate: '2005-01-01' },
@@ -161,6 +166,9 @@ function makeTab({ loggedIn = true, host = 'pro2.lovdata.no', pathname = '/', ap
     calls.push({ url, method: init.method || 'GET' });
     if (!url.startsWith(API)) throw new TypeError('Failed to fetch');
     const key = decodeURIComponent(url.slice(API.length)).replace(/\?frontendVersion=.*$/, '');
+    if (down.status && !key.startsWith('auth/') && (!down.only || key.startsWith(down.only))) {
+      return { status: down.status, text: async () => down.body || '' };
+    }
     const route = routes[key];
     return route ? route(init) : json(404, {});
   };
@@ -171,7 +179,7 @@ function makeTab({ loggedIn = true, host = 'pro2.lovdata.no', pathname = '/', ap
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
-  return { lp: ctx.__lp, calls, location, document };
+  return { lp: ctx.__lp, calls, location, document, down, routes, json };
 }
 
 async function main() {
@@ -192,7 +200,7 @@ async function main() {
     '(2) Andre avsnitt, jf. § 2.',
     'a. første',
     'Side 4',
-    'punkt',
+    '  punkt',
     '*b.* andre punkt',
     'a) kunngjort punkt',
   ].join('\n'));
@@ -255,6 +263,20 @@ async function main() {
   check('asOf after the last version flags the current text', [v.asOf.path, !!v.checkCurrent], ['HIST/lov/2000-01-01-1-20050101', true]);
   v = await lp.versions('NL/lov/2000-01-01-1', { asOf: '1999-01-01' });
   check('asOf before the first version', v.error, 'before_first_version');
+  check('asOf on the whole law reminds of part', !!(await lp.versions('NL/lov/2000-01-01-1', { asOf: '2003-06-30' })).checkSection, true);
+  for (const d of ['31.12.2019', '15.03.2019', '2019-13-45', '2019-02-30']) {
+    check(`asOf ${d} is bad_date`, (await lp.versions('NL/lov/2000-01-01-1', { asOf: d })).error, 'bad_date');
+  }
+  v = await lp.versions('NL/lov/2000-01-01-1', { part: '§ 2' });
+  check('part with a space', [v.part, v.count, v.note], ['§2', 1, undefined]);
+  v = await lp.versions('NL/lov/2000-01-01-1', { part: '§9' });
+  check('part without versions has a note', [v.count, !!v.note], [0, true]);
+  r = await lp.load(['HIST/lov/2000-01-01-1-20020202']);
+  check('a made-up HIST date is an error, not the current text', [r.error, /NL\/lov\/2000-01-01-1/.test(r.detail)], ['no_such_version', true]);
+  const g = lp._internal.pro2Locate;
+  check('-nn first in references: the text without suffix is taken', await g(['lov/1814-05-17']),
+    { path: 'NL/lov/1814-05-17', part: null, via: 'references lov/1814-05-17', alternatives: ['NL/lov/1814-05-17-nn'] });
+  check('-nn asked for is kept', (await g(['lov/1814-05-17-nn'])).path, 'NL/lov/1814-05-17-nn');
   v = await lp.versions('NL/lov/2000-01-01-1', { part: '§2' });
   check('§ history', v.versions.map(e => e.path), ['HIST/lov/2000-01-01-1-20000701']);
   const bl = await lp.backlinks('NL/lov/2000-01-01-1', 'endringslover');
@@ -289,6 +311,41 @@ async function main() {
     ['pro2', true, 1, true, true, true]);
   const st2 = lp.stats();
   check('stats reset', [st2.returnedChars, st2.fetches, Object.keys(st2.calls).length], [0, 0, 0]);
+
+  {
+  // Audit of 25 December 2026.
+  for (const status of [429, 500, 503]) {
+    const t = makeTab(); t.down.status = status;
+    const e = await t.lp.load(['HRSIV/avgjorelse/hr-2016-1-a']);
+    check(`${status} is not not_found`, [e.error, /does not mean/.test(e.detail)], [`http_${status}`, true]);
+    t.down.only = 'references/';
+    check(`${status} on references`, (await t.lp.load(['avgjorelse/rt-2000-1'])).error, `http_${status}`);
+  }
+  const page = makeTab(); page.down.status = 200; page.down.body = '<html>Logg inn</html>';
+  check('a page instead of data', (await page.lp.load(['HRSIV/avgjorelse/hr-2016-1-a'])).error, 'unexpected_reply');
+  const u = makeTab();
+  Object.assign(u.routes, {
+    'checkDocument/LTI/forskrift/2026-1': () => u.json(200, { type: 'Success' }),
+    'documentContent/LTI/forskrift/2026-1': () => u.json(200, { version: 2, header: el('header', {}, [el('dl', {}, [
+      el('dt', { class: 'changesToDocuments' }, ['Endrer']), el('dd', {}, [el('ul', {}, [el('li', {}, ['lov/1990-06-29-50']), el('li', {}, ['lov/2000-11-24-82'])])])])]),
+      toc: el('ul'), mainTags: [el('h2', {}, ['Ikraftsetting']), el('article', {}, ['Loven trer i kraft 1. april 2026.'])] }),
+    'checkDocument/PROP/forarbeid/a': () => u.json(200, { type: 'MissingJSON' }),
+  });
+  u.down.status = 500; u.down.only = 'documentMeta/';
+  let d = await u.lp.load(['LTI/forskrift/2026-1']);
+  check('a short text is a text', [d.shortText, d.metadataOnly, (await u.lp.page(d.path)).text], [true, undefined, '## Ikraftsetting\nLoven trer i kraft 1. april 2026.']);
+  check('lists in the metadata', d.metadata.Endrer, 'lov/1990-06-29-50\nlov/2000-11-24-82');
+  check('a title that could not be read is said, and read again', !!d.titleMissing, true);
+  u.down.status = 0;
+  u.routes['documentMeta/LTI/forskrift/2026-1'] = () => u.json(200, { title: 'Ikraftsetting av lov' });
+  d = await u.lp.load(['LTI/forskrift/2026-1']);
+  check('... on the next load', [d.title, d.titleMissing], ['Ikraftsetting av lov', undefined]);
+  check('the next candidate after MissingJSON', (await u.lp.load(['PROP/forarbeid/a', 'LTI/forskrift/2026-1'])).path, 'LTI/forskrift/2026-1');
+  const cq = await u.lp.checkQuotes(d.path, ['Loven trer i kra', 'Loven trer i kraft']);
+  check('a quotation that stops inside a word', cq.quotes.map((x) => [x.matches, !!x.partialWord]), [[1, true], [1, false]]);
+  await u.lp.load(['NOU/forarbeid/nou-2000-1']);
+  check('a quotation without the footnote mark', (await u.lp.checkQuotes('NOU/forarbeid/nou-2000-1', ['kapittel 1.'])).quotes[0].matches, 1);
+  }
 
   // lovdata.no: Klassisk unless the page is the new app's Vite bundle.
   const k = makeTab();

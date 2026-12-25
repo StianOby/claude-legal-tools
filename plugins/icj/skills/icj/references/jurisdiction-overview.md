@@ -60,7 +60,17 @@ Under Article 36(2):
 - The clause is *bilateral*: state A can sue state B at the Court only if
   *both* declarations are in force and the dispute falls within both
   declarations.
-- The Court reads reservations strictly. A reservation in either
+- The Court does not read reservations restrictively. They "do not by their
+  terms derogate from a wider acceptance already given", and there is "no
+  reason to interpret them restrictively" (*Fisheries Jurisdiction (Spain v.
+  Canada)*, 1998, para. 44). A declaration is read "in a natural and
+  reasonable way, having due regard to the intention of the State concerned
+  at the time when it accepted the compulsory jurisdiction" (para. 49).
+- Reciprocity has a limit: it "is concerned with the scope and substance of
+  the commitments entered into, including reservations, and not with the
+  formal conditions of their creation, duration or extinction" (*Nicaragua*,
+  1984, para. 62).
+- A reservation in either
   declaration can carve the dispute out for both parties (the **Norwegian
   Loans** principle, *France v. Norway*, ICJ Reports 1957 — France had a
   domestic-jurisdiction reservation, and Norway invoked it against
@@ -87,8 +97,9 @@ Not exhaustive, but the most frequent shapes:
   excluded (e.g., UK declaration historically; cf. India's declaration).
 - **Time-bar reservations** — only disputes arising after a specific date,
   or only as to facts arising after a specific date.
-- **Subject-matter carve-outs** — e.g., Norway's UNCLOS carve-out (law of
-  the sea disputes covered by the special UNCLOS regime).
+- **Law of the sea clauses** — e.g. Norway and Iceland, which apply the
+  UNCLOS limits and their own UNCLOS declarations to such disputes. This is
+  not an exclusion: read the article 287 and 298 declarations too (`itlos`).
 - **Anti-ambush reservation** — exclusion of disputes brought by states
   whose acceptance was deposited less than X months (often 12) before the
   application.

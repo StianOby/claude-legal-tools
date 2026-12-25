@@ -67,3 +67,11 @@ numbered paragraphs follow in order.
   goes on from a note left unfinished in the column or page before.
 - Scans: the text layer has errors ("1.C.J.", wrong note numbers), so
   quotations must be checked against the page.
+- **Lines that a scan joined** (0.1.5): a box of the left line can overlap the first
+  word on the right (1966, printed p. 208), and the page was cut in two there, so that
+  article 18 stood under article 17. `_unjoined` parts such a line by the two columns' edges.
+- **Pages in two columns only in part** (resolution 1514 (XV)): `_columns_in_part`.
+  **Pages without a running head** (resolution 827 (1993)): `_head`. No page changed in A/51/10, A/56/10,
+  A/61/10, A/73/10 and the 2001 commentaries; 75 of 75 articles in 1966.
+- Raise `LAYOUT` when the text changes: the cached text files carry it in their names.
+- **Reports from 2022 on** are fetched from documents.un.org, where the ILC's page links.

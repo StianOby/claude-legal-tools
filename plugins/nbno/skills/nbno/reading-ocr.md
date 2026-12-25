@@ -18,6 +18,11 @@ misbehaves (it is referenced from `SKILL.md` Step 3).
 The log says which was used. Both misread characters, so check wording that
 matters against the image.
 
+**A page number in the OCR text is no proof.** nb.no's own OCR can hold a
+number that is not on the page: one page of Norsk Retstidende 1909 ends with
+"429" in the text, and the image shows 411 (nb.no has replaced such numbers by
+machine). Before you cite a page of a journal, read the number on the image.
+
 ## Looking at a page
 
 The images are `page_0001.jpg` … in `<out>/<base>/`; the line above each

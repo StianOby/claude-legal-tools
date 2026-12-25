@@ -16,6 +16,7 @@ No third-party packages are required.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -28,7 +29,7 @@ from pathlib import Path
 from typing import Optional
 
 USER_AGENT = (
-    "icj-skill/1.2.6 (+https://github.com/StianOby/claude-legal-tools) "
+    "icj-skill/1.2.7 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib; reads public ICJ pages for legal research"
 )
 BASE = "https://www.icj-cij.org"
@@ -81,7 +82,7 @@ def http_get(url: str, *, timeout: int = 30, retries: int = 2) -> Response:
             last_exc = e
             if e.code < 500:
                 break
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as e:
             last_exc = e
             # The site resets every connection from some networks (the Cowork
             # cloud, 2026-12-15), after ~5 s each: retrying only costs time.
@@ -145,7 +146,7 @@ def _load_manifest() -> dict[str, CacheEntry]:
 
 def _save_manifest(manifest: dict[str, CacheEntry]) -> None:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = MANIFEST_PATH.with_suffix(".json.tmp")
+    tmp = MANIFEST_PATH.with_suffix(f".json.{os.getpid()}.tmp")
     tmp.write_text(
         json.dumps({url: e.to_json() for url, e in manifest.items()}, indent=2, sort_keys=True),
         encoding="utf-8",
@@ -188,10 +189,12 @@ def fetch_cached(
     # Refetch
     r = http_get(url)
     text = r.text
+    if "top-menu" not in text.lower() and "top menu" not in text.lower():  # on every page of the site
+        raise RuntimeError(f"{url} did not return a page of the Court's site (a browser check or an error page?)")
     sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
     payload_path = _cache_path_for(url)
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = payload_path.with_name(payload_path.name + ".tmp")
+    tmp = payload_path.with_name(f"{payload_path.name}.{os.getpid()}.tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, payload_path)
     entry = CacheEntry(
@@ -259,6 +262,7 @@ def freshness_report(urls: list[str], *, ttl: int = DEFAULT_TTL) -> list[dict]:
                 reason = "ETag differs"
             elif not srv_lm and not srv_etag:
                 # Server gives no validators — fall back to TTL-based suspicion.
+                info["no_validators"] = True
                 if info["age_days"] > ttl_days:
                     changed = True
                     reason = f"no Last-Modified/ETag from server; cache older than {ttl_days:g} days"
@@ -278,8 +282,8 @@ def freshness_report(urls: list[str], *, ttl: int = DEFAULT_TTL) -> list[dict]:
 # Mapping for the states with a deposited Article 36(2) declaration
 # (checked against the live /declarations index, September 2026).
 # The skill resolves user input ("Norway") -> ISO-2 ("no") via this table.
-# When a state is absent here, declarations.show falls back to a substring
-# search across the live declarations index.
+# When a state is absent here, declarations.show looks for its first whole
+# words in the live declarations index.
 NAME_TO_ISO2 = {
     "australia": "au",
     "austria": "at",
@@ -297,6 +301,8 @@ NAME_TO_ISO2 = {
     "cyprus": "cy",
     "democratic republic of the congo": "cg",
     "drc": "cg",
+    "dr congo": "cg",
+    "cd": "cg",  # its ISO code; the Court's page is /declarations/cg
     "denmark": "dk",
     "djibouti": "dj",
     "dominica": "dm",
@@ -377,8 +383,8 @@ def resolve_state(name_or_code: str) -> Optional[str]:
         return NAME_TO_ISO2[s]
     if len(s) == 2 and s.isalpha():
         return s
-    # Try a unique prefix match.
-    matches = [code for name, code in NAME_TO_ISO2.items() if name.startswith(s)]
+    # Try the first whole words of a name; "Niger" must not match Nigeria.
+    matches = [code for name, code in NAME_TO_ISO2.items() if s and re.match(re.escape(s) + r"(?![\w-])", name)]
     matches = list(set(matches))
     if len(matches) == 1:
         return matches[0]

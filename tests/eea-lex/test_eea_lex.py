@@ -53,6 +53,9 @@ for cite, want in [
     ("Commission Regulation (EU) No 611/2013", "32013R0611"),
     ("Council Decision 94/373/EC", "31994D0373"),
     ("Commission Implementing Decision (EU) 2021/914", "32021D0914"),
+    ("forordning (EU) 2016/679", "32016R0679"),
+    ("forordning (EF) nr. 1907/2006", "32006R1907"),
+    ("direktiv 2004/38/EF", "32004L0038"),
     ("GDPR", None),
 ]:
     check(cite, el.act_to_celex(cite), want)
@@ -181,6 +184,26 @@ binds = [{"celex": {"value": "22026D0934"}, "title": {"value": f"Decision of the
          {"celex": {"value": "22026D0933"}, "title": {"value": f"Decision of the EEA Joint Committee No{nbsp}1/2026 of 6{nbsp}February 2026"}}]
 check("Cellar match with NBSP, not 51/2026", el.match_cellar_title(binds, 1, 2026)["celex"], "22026D0933")
 check("Cellar no match", el.match_cellar_title(binds, 11, 2026), None)
+low = [{"celex": {"value": "22024D0496"}, "title": {"value": "Decision of the EEA joint Committee no 246/2021 of 24 September 2021"}}]
+check("Cellar's 'joint Committee no'", (el.match_cellar_title(low, 246, 2021) or {}).get("celex"), "22024D0496")
+queries, real = [], el.sparql
+el.sparql = lambda q, **k: queries.append(q) or (low if len(queries) == 2 else [])
+check("a wrong date in Cellar: the days around it", (el.cellar_jcd(246, 2021, "2021-09-24") or {}).get("celex"), "22024D0496")
+check("the title filter ignores case", all('LCASE(STR(?title)), "eea joint committee"' in q for q in queries), True)
+el.sparql = real
+facts, real = {"jcd": "256/2021", "in_force_in_eea": "Yes", "history": [
+    {"date": "2022-06-01", "event": "Compliance date in the EEA"}, {"date": "2022-06-01", "event": "Adopted JCD confirmed entry into force date"}]}, el.fetch_factsheet
+el.fetch_factsheet = lambda celex: facts
+check("confirmed date in the factsheet's history", (el.entry_from_factsheets("256/2021", [{"celex": "32020R0572"}]),
+                                                    el.entry_from_factsheets("56/2021", [{"celex": "32020R0572"}])),
+      ({"date": "2022-06-01", "celex": "32020R0572"}, None))
+el.fetch_factsheet = real
+base = {"jcd": "1/2021", "adoption": "2021-09-24", "eif": "", "oj": "", "supplement": "", "list_report_date": "04 March 2022"}
+check("OJ reference in the list: never 'not yet in the OJ'", "not yet in the OJ" in el.jcd_summary(base | {"oj": "OJ L 1, p. 1", "cellar": None}), False)
+check("no OJ reference and no record", "not yet in the OJ" in el.jcd_summary(base | {"cellar": None}), True)
+check("date from the factsheet, with its source", "2022-06-01 (EEA-Lex factsheet of 32020R0572; not in EFTA's list of 04 March 2022)"
+      in el.jcd_summary(base | {"eif_factsheet": {"date": "2022-06-01", "celex": "32020R0572"}}), True)
+check("no date anywhere", "NOT FOUND" in el.jcd_summary(base), True)
 
 print("HTTP rules")
 check("max redirects", el._Redirects.max_redirections, 3)
@@ -195,6 +218,24 @@ check("challenge by body", el.is_challenge(403, {}, b"<title>Just a moment...</t
 check("plain 403 is not a challenge", el.is_challenge(403, {}, b"Forbidden"), False)
 
 print()
+print("poppler's broken footnote marks, long entries, scans, phrases over a page")
+# As poppler 24.02 -raw gives annex 18: the raised mark is broken over the line
+Q1, Q2 = chr(0x201C), chr(0x201D)
+RAW = ("10.12.2026 - EEA AGREEMENT - ANNEX XVIII - p. 13\n32g.{117\n} 32003 L 0072: Council Directive 2003/72/EC (OJ L 207, p. 25).\n"
+       "32h.{118\n} 32003 L 0088: Directive 2003/88/EC\nof 4 November 2003 (OJ L 299, p. 9).\n" + "adaptation line\n" * 90 +
+       "the last " + Q1 + "words\n{118\n} Point inserted by Decision No 45/2004.\n\f10.12.2026 - EEA AGREEMENT - ANNEX XVIII - p. 14\n"
+       "of the" + Q2 + " adaptation\n32i.{119\n} 32005 L 0047: Council Directive 2005/47/EC.\n")
+raw = el.tidy(RAW)
+h = el.find_in_text(raw, "32003L0088")[0]
+check("only the act's own entry, whole, with its footnote",
+      ("32003 L 0072" in h["excerpt"], "32005 L 0047" in h["excerpt"], h["excerpt"].count("adaptation line"), h["excerpt"].endswith("adaptation"),
+       "45/2004" in h["footnotes"]["118"]), (False, False, 90, True, True))
+check("a phrase over a page break, straight quotation marks", len(el.find_in_text(raw, '"words of the" adaptation')), 1)
+check("hits beyond the limit are counted", el.find_in_text(raw, "adaptation line", 10)[-1]["more"], 80)
+IS = "35. gr.\nMisnotkun\ner á um í 30. og\n31. gr.\nLok\nII. KAFLI\nAnnað\n"
+check("a reference broken over the line does not end an article", el.find_article(IS, "IS", "35", "32004L0038")["text"].split("\n")[-1], "Lok")
+check("nor is it a heading", el.find_article(IS, "IS", "31", "32004L0038"), None)
+
 if failures:
     print(f"{failures} failure(s)")
     sys.exit(1)

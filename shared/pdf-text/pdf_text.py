@@ -2,8 +2,8 @@
 Canonical copy in shared/pdf-text/; the plugins carry copies
 (.github/scripts/check-shared.py). Needs source_text.py beside it.
 
-It grew out of itlos.py, which keeps its own version, tuned to the OCR of the
-Tribunal's scanned volumes. Text is one string, each page ending in a form
+It grew out of itlos.py, which finds paragraphs in its own way, tuned to the
+OCR of the Tribunal's scanned volumes, and uses this file for the rest. Text is one string, each page ending in a form
 feed, as pdftotext gives it. Why -layout: CLAUDE.md, "PDF text in Cowork".
 """
 
@@ -17,7 +17,7 @@ from bisect import bisect_right
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Optional
 
 from source_text import SPACES, fold
 
@@ -37,13 +37,41 @@ def norm(s: str) -> str:
     return re.sub(r"\s+", " ", "".join(c for c in s if not unicodedata.combining(c))).casefold().strip()
 
 
-def normed(text: str) -> tuple[str, list[int]]:
+# A footnote mark inside a sentence: "measure[fn 28] that", "elements,45 the"
+_MARK_IN = r"[^\S\n]?\[fn [^\]\n]{1,6}\]|(?<=[a-z\u00df-\u00ff,.;:)\"\u201d\u2019])\d{1,3}(?=\s+[^\W\d_])"
+
+
+# In the loose reading: a hyphen at a line end, which may or may not be the word's own
+DIVIDED = chr(1)
+
+
+def loose_pattern(phrase: str) -> re.Pattern[str]:
+    """For a phrase in the loose reading of normed()."""
+    p = norm(phrase)
+    return re.compile(r"(?<!\w)" + "".join((rf"(?:[-{DIVIDED}] ?| )?" if c == "-" else re.escape(c)) + (
+        f"{DIVIDED}?" if c.isalpha() and p[i + 1:i + 2].isalpha() else "") for i, c in enumerate(p)))
+
+
+def normed(text: str, loose: bool = False) -> tuple[str, list[int]]:
     """norm(text) and, for each of its characters, the offset in text. A word
-    divided at a line end is joined."""
+    divided at a line end is joined. loose: the other reading, for a second
+    search with loose_pattern(): the hyphen at the line end is marked, and
+    footnote marks are left out."""
     out, pos, space = [], [], True
-    for m in re.finditer(r"(?<=\w)-\n\s*(?=[a-z])|\S|\s", text):
+    for m in re.finditer((_MARK_IN + "|" if loose else "") + r"(?<=\w)-\n\s*(?=[^\W\d_])|\S|\s", text):
         ch = m.group(0)
+        if loose and (ch.lstrip().startswith("[fn ") or len(ch) < 4 and ch.isdigit() and (len(ch) > 1 or re.match(r"\s+[^\W\d_]", text[m.end():m.end() + 9]) and re.match(r"[^\W\d_A-Z]|[,.;:)]", text[max(m.start() - 1, 0):m.start()] or " "))):
+            continue
+        if loose and len(ch) > 1:
+            out.append(DIVIDED)
+            pos.append(m.start())
+            space = False
+            continue
         if len(ch) > 1:
+            if not text[m.end()].islower():  # "UNCLOS-\nBased": the hyphen stays
+                out += "- "
+                pos += [m.start(), m.start() + 1]
+                space = True
             continue
         if ch.isspace():
             if not space:
@@ -66,22 +94,156 @@ def excerpts(text: str, phrase: str, most: int = 3, start: int = 0, end: Optiona
     the nearest heading above each passage."""
     end = len(text) if end is None else end
     t, pos = normed(text[start:end])
-    pat = "".join("[- ]?" if c == "-" else re.escape(c) for c in norm(phrase))
+    pat = "".join("(?:- ?| )?" if c == "-" else re.escape(c) for c in norm(phrase))
     runs, out, last, n = parts(text, start, end), [], None, 0
     main = _main(text, start, runs)
     printed = printed or printed_pages(text)
     above = headings(text, start, end, [x for r in runs for x in r]) if heads else []
-    for m in re.finditer(r"(?<!\w)" + pat, t) if pat else ():
+    rx = re.compile(r"(?<!\w)" + pat)
+    hits = [(start + pos[m.start()], text[start + pos[max(m.start() - 160, 0)]:start + pos[min(m.end() + 160, len(pos) - 1)]], "")
+            for m in rx.finditer(t)] if pat else []
+    if pat:
+        t2, pos2 = normed(text[start:end], loose=True)
+        have = {h[0] for h in hits}
+        hits += [(start + pos2[m.start()], text[start + pos2[max(m.start() - 160, 0)]:start + pos2[min(m.end() + 160, len(pos2) - 1)]], "")
+                 for m in loose_pattern(phrase).finditer(t2) if start + pos2[m.start()] not in have]
+        hits += [(a, cut, _running_on(text, b, printed))
+                 for a, b, cut in across(text, rx, 2 * len(phrase) + 80, start, end, {p for r in runs for _, p in r})
+                 if a not in {h[0] for h in hits}]
+    for a, cut, on in sorted(hits):
         n += 1
-        k = bisect_right([p for p, _ in above], start + pos[m.start()])
-        in_heading = k and start + pos[m.start()] < above[k - 1][0] + len(above[k - 1][1])
-        where = _place(text, start + pos[m.start()], runs, main, printed, bool(in_heading))
+        k = bisect_right([p for p, _ in above], a)
+        in_heading = k and a < above[k - 1][0] + len(above[k - 1][1])
+        where = _place(text, a, runs, main, printed, bool(in_heading))
         unit = where.split(", PDF page")[0] if "para. " in where else where
         if unit != last and len(out) < most:
-            cut = text[start + pos[max(m.start() - 160, 0)]:start + pos[min(m.end() + 160, len(pos) - 1)]]
-            out.append((f"[under: {above[k - 1][1]}] " if k else "") + f"{where}: ...{' '.join(cut.split())}...")
+            out.append((f"[under: {above[k - 1][1]}] " if k else "") + f"{where}{on}: ...{' '.join(cut.split())}...")
         last = unit
     return n, out
+
+
+# ---------------------------------------------------------------------------
+# Phrases that run over a page break
+
+# Between the two halves of the phrase stand footnotes, the page number and the
+# next page's running head. They are recognised, not removed from the text:
+# `page` and `para` show them.
+_NOTE = re.compile(r"\[fn (\d{1,4})\]|\[fn ([*\u2020\u2021]+)\]|(\d{1,4})(?=[.)]?\s|$)|\((\d{1,3})\)|([*\u2020\u2021]{1,3})(?=\s*\w)")
+_UNFINISHED = re.compile(r"[^\s.;:?!][\"'\u201d\u2019)\]]*$")
+
+
+def _key(line: str) -> str:
+    return re.sub(r"\d+", "#", line.strip())
+
+
+@lru_cache(maxsize=4)
+def _edges(text: str) -> frozenset[str]:
+    """Lines at the edge of three pages or more, whatever numbers they hold:
+    "Page 12 of 96", "PCA 86759 12"."""
+    n: Counter[str] = Counter()
+    for p in text.split("\f"):
+        lines = [x for x in p.split("\n") if x.strip()]
+        n.update({_key(x) for x in lines[:4] + lines[-3:]})
+    return frozenset(x for x, k in n.items() if k >= 3)
+
+
+def _furniture(line: str, text: str) -> bool:
+    return not line.strip() or _key(line) in _edges(text) or bool(re.fullmatch(r"\W*(?:\d{1,4}|[ivxl]{1,7})\W*", line))
+
+
+def _notes(lines: list[tuple[int, str]], own: set[int]) -> tuple[int, bool]:
+    """(index of the page's first footnote, or -1; whether that is certain):
+    the longest run of rising numbers at the start of lines, all with a full
+    stop or all without, from the first that has its marker in the text above."""
+    cand = [(i, int(m.group(1) or m.group(3) or m.group(4) or 0), "()" if m.group(4) else
+             x[m.end():m.end() + 1] in (".", ")"), m.group(0).strip("[fn ]()"))
+            for i, (at, x) in enumerate(lines) if at not in own and re.search(r"\w", x) and (m := _NOTE.match(x))]
+    best: list[tuple[int, str]] = []
+    for k in range(len(cand) - 1, -1, -1):
+        cur, run = cand[k], [(cand[k][0], cand[k][3])]
+        for c in reversed(cand[:k]):
+            if c[2] == cur[2] and (cur[1] - 2 <= c[1] < cur[1] or c[1] == cur[1] == 0):
+                run.append((c[0], c[3]))
+                cur = c
+        if len(run) > len(best):
+            best = run
+    for i, mark in reversed(best):
+        above = "\n".join(x for _, x in lines[:i])
+        if lines[i][1].startswith("[fn") or re.search(rf"[^\s\d(\[]{re.escape(mark)}(?!\d)", above):
+            return i, True
+    return (best[-1][0], False) if best else (-1, False)
+
+
+def _joints(text: str, start: int, end: int, own: set[int]) -> list[tuple[int, int]]:
+    """[(where the text of one page ends, where it goes on)]. A page can have
+    more than one: when it is not certain what is a footnote, each is tried."""
+    out: list[tuple[int, int]] = []
+    ends: list[int] = []  # of the page before
+    printed, at = printed_pages(text), 0
+    for pg, page in enumerate(text.split("\f")):
+        lines, off = [], at
+        for x in page.split("\n"):
+            lines.append((off, x))
+            off += len(x) + 1
+        at = off
+        if at <= start or lines[0][0] >= end:
+            continue
+        top, seen = 0, 0
+        while top < len(lines) and seen < 5 and (_furniture(lines[top][1], text) or seen < 2 and printed[pg] and re.match(
+                rf"{printed[pg]} \D|.*\D {printed[pg]}$", lines[top][1])):
+            seen += bool(lines[top][1].strip())
+            top += 1
+        while len(lines) > top and _furniture(lines[-1][1], text):
+            lines.pop()
+        lines = lines[top:]
+        if not any(x.strip() for _, x in lines):  # a blank page: the text goes on after it
+            continue
+        # or below the first blank line, when a head is misread or stands only on this page
+        gap = next((i for i, (_, x) in enumerate(lines[:6]) if not x.strip()), 0)
+        below = next((i for i in range(gap, len(lines)) if lines[i][1].strip()), 0) if all(len(x) < 60 for _, x in lines[:gap]) else 0
+        out += [(a, lines[i][0]) for i in sorted({0, below}) for a in ends if start <= a and lines[i][0] < end]
+        k, certain = _notes(lines, own)
+        if k > 0 and not certain and lines[k - 1][1].strip():  # "1839 Treaty" at the start of a line
+            k = -1
+        cuts = [len(lines)] if k < 1 or not certain else []
+        if k > 0:
+            cuts.append(k)
+            # the end of a note from the page before stands above the first number
+            up = next((i for i in range(k - 1, max(k - 12, 0), -1) if not lines[i][1].strip()), 0)
+            if up and up < k - 1 and _UNFINISHED.search("\n".join(x for _, x in lines[:up]).rstrip()):
+                cuts.append(up)
+        if sum(len(x) for _, x in lines) > 40:  # else perhaps a map
+            ends = []
+        for c in cuts:
+            while c and not lines[c - 1][1].strip():
+                c -= 1
+            if c:
+                ends.append(lines[c - 1][0] + len(lines[c - 1][1]))
+    return out
+
+
+def across(text: str, pattern: re.Pattern, reach: int, start: int = 0, end: Optional[int] = None,
+           own: Iterable[int] = ()) -> list[tuple[int, int, str]]:
+    """[(start, end, the passage)] of the pattern's matches, over normed() text,
+    that run from one page to the next. reach: how many characters of the text
+    the match can take up. own: where the numbered paragraphs begin, so that
+    their numbers are not taken for footnotes."""
+    end = len(text) if end is None else end
+    out: dict[int, tuple[int, int, str]] = {}
+    for a, b in _joints(text, start, end, set(own)):
+        left = text[max(a - reach, start):a]
+        flat, pos = normed(left + "\n" + text[b:min(b + reach, end)])
+        for m in pattern.finditer(flat):
+            s, e = pos[m.start()], pos[m.end() - 1]
+            if s < len(left) < e:
+                s, e = a - len(left) + s, b + e - len(left) - 1
+                out.setdefault(s, (s, e, f"{text[max(s - 160, start):a]} [PDF page {text.count(chr(12), 0, b) + 1}] {text[b:min(e + 161, end)]}"))
+    return sorted(out.values())
+
+
+def _running_on(text: str, pos: int, printed: list[Optional[int]]) -> str:
+    name = page_name(text, pos, printed)
+    return f", running on to PDF page {text.count(chr(12), 0, pos) + 1}" + (f", printed page {name}" if name else "")
 
 
 def spread(found: list[str], limit: int) -> tuple[list[str], list[str]]:
@@ -138,6 +300,22 @@ def textless_pages(pdf: Path, text: str) -> list[int]:
                                      + float(m.group(2)) * {"B": 1, "K": 1024, "M": 1024 ** 2}[m.group(3)])
         bare = [i for i in bare if size.get(i, 0) > 2000]  # a blank page's scan is smaller
     return bare
+
+
+def is_ocr(pdf: Path, text: str) -> bool:
+    """True when nearly every page is a picture of a page with text laid under
+    it: the text was read by a machine, and can have wrong digits and names."""
+    pages = max(text.count("\f"), 1)
+    if is_scan(text) or not shutil.which("pdfimages"):
+        return False
+    r = subprocess.run(["pdfimages", "-list", str(pdf)], capture_output=True, check=False)
+    full = {m.group(1) for m in re.finditer(r"(?m)^\s*(\d+)\s+\d+\s+\w+\s+(\d+)\s+(\d+)\s", r.stdout.decode("ascii", "replace"))
+            if int(m.group(2)) >= 1000 and int(m.group(3)) >= 1400}
+    return len(full) >= 0.8 * pages
+
+
+OCR_TEXT = ("OCR TEXT: the pages are scans, and the text under them was read by a machine. Check every quotation, number and name against the "
+            "page image (pdftoppm -r 110 -png) before you give it as exact.")
 
 
 def printed_pages(text: str) -> list[Optional[int]]:
@@ -254,12 +432,15 @@ def headings(text: str, start: int, end: int, paras: list[tuple[int, int]]) -> l
 # Paragraph numbers stand at the start of a line, but so do numbered lists,
 # headings and footnotes. The paragraphs are the longest run of rising
 # numbers, where every number skipped costs a little. Whole numbers, so that
-# two runs of the same worth tie: the tie goes to the later, tighter one, and
-# a list of parties numbered 1 to 5 in the front matter loses.
+# two runs of the same worth tie: _settled() then looks at the lines themselves,
+# since the rival can be a table of contents or a quoted clause.
 _PARA = re.compile(r"(?:^|(?<=\f))[^\S\n]*[\[(]?(\d{1,4})(?:[.)\]](?!\d)|(?=[^\S\n]+[A-Z\u201c\"]))", re.M)
 # "55 The Tribunal", without a full stop, may as well be a footnote: such
 # numbers count only in a document that has few of the other kind.
 _SURE, _SKIP_COST = 20, 3
+# What it costs at most to begin above 1: "Part II" of an award can go on from
+# para. 133 (Rhine Chlorides), and must not lose to a list 1-5 after it.
+_START_COST = 100
 
 
 def paragraphs(text: str, start: int = 0, end: Optional[int] = None) -> list[tuple[int, int]]:
@@ -304,13 +485,15 @@ def _other_parts(text: str, start: int, end: int) -> list[list[tuple[int, int]]]
 
 
 def _main(text: str, start: int, runs: list[list[tuple[int, int]]]) -> int:
-    """Which part is the document's own: the one with most numbers, but -1
+    """Which part is the document's own: the first with 15 numbers and a third
+    of what the longest has, since a dissent can be longer than the award; -1
     when many pages without any number come first. Then the document's own
     numbers are not in the text (they can be images), and those found belong
     to an annex: giving its para. 1 as the award's would be a grave error."""
     if not runs:
         return -1
-    k = max(range(len(runs)), key=lambda i: len(runs[i]))
+    most = max(map(len, runs))
+    k = next(i for i, x in enumerate(runs) if len(x) == most or len(x) >= max(15, most / 3))
     before = text.count("\f", start, runs[0][0][1])
     return -1 if before > 30 and before > text.count("\f") / 5 else k
 
@@ -331,11 +514,12 @@ def numbering(text: str, start: int = 0, end: Optional[int] = None) -> str:
         out.append(_OWN_MISSING.format(text.count("\f", start, runs[0][0][1])))
     else:
         lost = missing(runs[k])
-        out.append(f"Numbered paragraphs: 1-{runs[k][-1][0]}" + (f"; number not recognised: {', '.join(map(str, lost[:40]))}"
+        begin = first_number(runs[k])
+        out.append(f"Numbered paragraphs: {begin}-{runs[k][-1][0]}" + (" (the numbering goes on from another document)" if begin > 1 else "") + (f"; number not recognised: {', '.join(map(str, lost[:40]))}"
                                                                f"{' ...' if len(lost) > 40 else ''}" if lost else ""))
         if len(lost) > 9:
             out.append("Many numbers are missing: excerpts leave paragraphs out, and a scan can be misread. Check the page image.")
-    return "\n".join(out + _list_parts(text, runs, k))
+    return "\n".join(out + _thin(text, start, end, runs[max(k, 0)]) + _list_parts(text, runs, k))
 
 
 _OWN_MISSING = ("THE DOCUMENT'S OWN PARAGRAPH NUMBERS ARE NOT IN THE TEXT: its first {} pages have none, though the page may show them "
@@ -357,8 +541,24 @@ def _list_parts(text: str, runs: list[list[tuple[int, int]]], main: int) -> list
     page = [[text.count("\f", 0, r[i][1]) + 1 for i in (0, -1)] for r in runs]
     return ["SEVERAL NUMBERED PARTS (an opinion, an annexed decision, another language, or a list): see what each is before citing it."
             if len(runs) > 1 else "The numbered part:"] + [
-        f"  part {i}: para. {r[0][0]}-{r[-1][0]}, PDF pages {p[0]}-{p[1]}" + (" (the one used)" if i - 1 == main else f": --part {i}")
+        f"  part {i}: para. {r[0][0]}-{r[-1][0]}, PDF pages {p[0]}-{p[1]}" + (" (the one used)" if i - 1 == main else f": --part {i}") + _whose(text, r[0][1])
         for i, (r, p) in enumerate(zip(runs, page), 1)]
+
+
+_OPINION = re.compile(r"(?i)\b(?:dissenting|separate|concurring|individual) opinion|opini[o\u00F3]n (?:disidente|separada|individual)|"
+                      r"opinion (?:dissidente|individuelle)|\bje (?:regrette|ne (?:peux|puis|partage)|me vois)|\bI (?:regret|dissent|am unable|cannot agree|disagree)\b")
+
+
+def _whose(text: str, at: int) -> str:
+    return ", which reads like an opinion, not the decision" if _OPINION.search(text[max(at - 300, 0):at + 300]) else ""
+
+
+def _thin(text: str, start: int, end: Optional[int], run: list[tuple[int, int]]) -> list[str]:
+    """A warning when all the numbers stand in a small part of the document."""
+    whole = text.count("\f", start, end) if end is not None else text.count("\f", start)
+    a, b = (text.count("\f", 0, x) + 1 for x in (run[0][1], run[-1][1]))
+    return [f"THE NUMBERS STAND ONLY ON PDF PAGES {a}-{b} of {whole} pages: perhaps a list, not the document's own paragraphs. Look before "
+            "you cite them."] if whole >= 20 and 5 * (b - a + 1) < whole else []
 
 
 def _place(text: str, pos: int, runs: list[list[tuple[int, int]]], main: int, printed: list[Optional[int]], heading: bool) -> str:
@@ -378,15 +578,43 @@ def _place(text: str, pos: int, runs: list[list[tuple[int, int]]], main: int, pr
     return locate(text, pos, run, printed).replace(", PDF page", f"{of}, PDF page", 1)
 
 
-def _chains(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[int, int]], bool]:
+# A line of a table of contents: "(3) The Third Complaint   102"
+_ENTRY = re.compile(r"(?m)^[^\S\n]*\S[^\n]{2,110}?(?:\.{2,}|[^\S\n]{2,}|(?:\. ){2,}|[^\d\s.,;:] )[^\S\n]*\d{1,3}[^\S\n]*$")
+
+
+def _is_contents(page: str) -> bool:
+    """Five or more lines that end in page numbers, and those rise."""
+    ends = [int(re.search(r"\d+", m.group(0)[-6:].replace("\n", " ").split()[-1]).group(0)) for m in _ENTRY.finditer(page)]  # type: ignore[union-attr]
+    return len(ends) >= 5 and ends[-1] - ends[0] >= 5 and sum(a <= b for a, b in zip(ends, ends[1:])) >= 0.8 * (len(ends) - 1)
+
+
+def _candidates(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """Lines that open with a number: with a full stop or bracket after it, and without."""
     sure, bare = [], []
-    for m in _PARA.finditer(text, start, len(text) if end is None else end):
+    end = len(text) if end is None else end
+    contents = [(m.start(), m.end()) for m in re.finditer(r"[^\f]+", text[:min(end, start + 60000)]) if _is_contents(m.group(0))]
+    for m in _PARA.finditer(text, start, end):
         n = int(m.group(1))
-        if 0 < n < 4000:
+        if 0 < n < 4000 and not (any(a <= m.start(1) < b for a, b in contents) and _ENTRY.match(text, text.rfind("\n", 0, m.start(1)) + 1)):
             at = m.start(1) - (text[m.start():m.start(1)][-1:] in ("(", "["))
             (sure if text[m.end(1):m.end(1) + 1] in (".", ")", "]") else bare).append((n, at))
-    a = _best_run(sure)
-    if len(a) < 40 and len(b := _best_run(bare)) > 3 * max(len(a), 5):
+    return sure, bare
+
+
+def _rivals(text: str, start: int, end: Optional[int], runs: list[list[tuple[int, int]]], k: int, wanted: set[int]) -> list[str]:
+    """A line for each wanted number of part k that may stand in another place."""
+    a = runs[k - 1][-1][1] + 1 if k else start
+    b = runs[k + 1][0][1] if k + 1 < len(runs) else end
+    own = set(runs[k])
+    return [f"[UNCERTAIN: a line numbered {n} stands on PDF page {text.count(chr(12), 0, o) + 1} too: \"{' '.join(text[o:o + 70].split())} ...\". "
+            "One of the two is probably a quoted clause or a list: see which is the document's own]"
+            for n, at, o in _settled(text, _candidates(text, a, b)[0], a)[1] if n in wanted and (n, at) in own][:4]
+
+
+def _chains(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[int, int]], bool]:
+    sure, bare = _candidates(text, start, end)
+    a = _settled(text, sure, start)[0]
+    if len(a) < 40 and len(b := _best_run(bare, start_cost=10 ** 9)) > 3 * max(len(a), 5):
         # not a transcript's line numbers (1-25 on every page) ...
         if len(bare) <= 3 * len(b):
             # ... nor footnotes, whose number is also a mark higher up the page
@@ -396,23 +624,113 @@ def _chains(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[int, 
     return a, False
 
 
-def _best_run(cand: list[tuple[int, int]]) -> list[tuple[int, int]]:
+def _faults(text: str, cand: list[tuple[int, int]], i: int, usual: str) -> tuple[int, bool]:
+    """How little the numbered line looks like one of the document's own
+    paragraphs, and whether it is a line of a table of contents or a heading."""
+    n, at = cand[i]
+    m = _PARA.match(text, at)
+    stop = min([cand[i + 1][1] if i + 1 < len(cand) else len(text), at + 1500, *(x for x in (text.find("\n\n", at), text.find("\f", at)) if x > 0)])
+    item = re.sub(r"\s+", " ", text[m.end() if m else at:stop]).strip(" .)]")
+    if re.search(r"\.{4}|(?:\. ){4}|\u2026{2}", text[at:stop]) or re.search(
+            r"(?m)[^\d.,;:(]\s\d{1,3}(?:-\d{1,3})?$", text[at:stop].strip() if len(item) < 200 else text[at:stop].strip().split("\n")[0]):
+        return 4, True
+    before = [x.strip() for x in text[max(at - 700, 0):at].split("\n") if x.strip() and not _furniture(x, text)][-1:]
+    above = before[0] if before else ""
+    out = 0
+    if _style(text, at) != usual:
+        out += 3
+    if re.search(r":[\"'\u201d\u2019]?$", above) and not re.search(r"(?i)following (?:award|decision|order)\W*:$|(?:sentence|d\u00e9cision) suivante\W*:$", above) or re.match(r"(?i)[\"\u201c\u00ab]?\W*(?:article|art[i\u00ed]culo|section|rule|clause|question)s?\b.{0,40}$", above):
+        out += 2
+    if re.match(r"[^\W\d_A-Z\u00c0-\u00de]", item):
+        out += 1
+    if item.endswith(";"):
+        out += 1
+    line = text[at:stop].strip().split("\n")
+    short = len(line) > 1 and len(line[0]) < 38 and not re.search(r"[.,;:]$", line[0]) and line[1][:1].isupper() or len(item) < 70 and not re.search(r"[.;:?!][\"'\u201d\u2019)\]]*\d*$", text[at:stop].strip())
+    out += 2 * short + (text.count("\u201c", max(at - 1500, 0), at) > text.count("\u201d", max(at - 1500, 0), at))
+    return out if out > 1 else 0, short  # one small sign says nothing
+
+
+def _style(text: str, at: int) -> str:
+    m = _PARA.match(text, at)
+    return "" if not m else text[at:m.start(1)].strip() + text[m.end(1):m.end(1) + 1].strip()
+
+
+def _settled(text: str, cand: list[tuple[int, int]], start: int = 0) -> tuple[list[tuple[int, int]], list[tuple[int, int, int]]]:
+    """(the best run, [(number, its place, a rival's place)] where the choice is
+    not certain). A clause quoted between paragraphs 2 and 3 can be numbered 1
+    and 2, and then its lines are worth as much as the award's own."""
+    late = _best_run(cand)
+    if len(late) < 3:
+        return late, []
+    first = dict(_best_run(cand, True))
+    usual = Counter(_style(text, at) for _, at in late).most_common(1)[0][0]
+    out, doubts = list(late), []
+    i = 0
+    while i < len(late):
+        if first.get(late[i][0]) in (None, late[i][1]):
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(late) and first.get(late[j + 1][0]) not in (None, late[j + 1][1]):
+            j += 1
+        lo, hi = late[i - 1][1] if i else start - 1, late[j + 1][1] if j + 1 < len(late) else len(text)
+        here = [k for k, (_, at) in enumerate(cand) if lo < at < hi]
+        fault: dict[int, int] = {}
+        listed: dict[int, bool] = {}
+        for k in here:
+            fault[k], listed[k] = _faults(text, cand, k, usual)
+            # the later lines of a list share the fault of its first
+            if k - 1 in fault and cand[k - 1][0] == cand[k][0] - 1:
+                fault[k] = max(fault[k], fault[k - 1] - (cand[k][1] - cand[k - 1][1] > 1500))
+        # The way through the numbers with the fewest faults; the later wins a tie.
+        # Leaving `late` costs a fault too: else an award and the dissent after it,
+        # which parts() keeps apart, would be mixed.
+        late_at = {x[1] for x in late[i:j + 1]}
+        ways: dict[int, tuple[int, list[int]]] = {-1: (0, [])}
+        for n, _ in late[i:j + 1]:
+            step = {}
+            for k in here:
+                if cand[k][0] == n:
+                    fits = [w for e, w in ways.items() if e < k]
+                    if fits:
+                        least = min(fits, key=lambda w: (w[0], [-x for x in w[1]]))
+                        step[k] = (least[0] + fault[k] + (cand[k][1] not in late_at), least[1] + [k])
+            ways = step
+        if ways:
+            total, way = min(ways.values(), key=lambda w: (w[0], [-x for x in w[1]]))
+            as_is = [k for k in here if cand[k][1] in late_at]
+            if total == sum(fault[k] for k in as_is):
+                way = as_is
+            for x, k in enumerate(way):
+                out[i + x] = cand[k]
+                rival = min((h for h in here if cand[h][0] == cand[k][0] and h != k and not listed[h]), key=lambda h: fault[h], default=None)
+                if rival is not None and fault[rival] <= fault[k] + 1:
+                    doubts.append((*cand[k], cand[rival][1]))
+        i = j + 1
+    return out, doubts
+
+
+def _best_run(cand: list[tuple[int, int]], first: bool = False, start_cost: int = _START_COST) -> list[tuple[int, int]]:
+    """The longest run; of two that are worth the same the later, or the first."""
     if not cand:
         return []
+    sign = -1 if first else 1
     # best[j]: the worth of the best run that ends in j. A Fenwick tree holds,
     # for the numbers below n, the best run so far with its skips prepaid.
     size = max(n for n, _ in cand) + 1
-    tree: list[tuple[int, int]] = [(0, -1)] * (size + 1)
+    tree: list[tuple[int, int]] = [(-10 ** 9, 0)] * (size + 1)
     best, prev = [], []
     for j, (n, _) in enumerate(cand):
-        top, i = (0, -1), n - 1
+        top, i = (-10 ** 9, 0), n - 1
         while i > 0:
             top = max(top, tree[i])
             i -= i & -i
-        best.append(top[0] + _SURE - _SKIP_COST * (n - 1))
-        prev.append(top[1])
+        on, new = top[0] + _SURE - _SKIP_COST * (n - 1), _SURE - min(_SKIP_COST * (n - 1), start_cost)
+        best.append(max(on, new))
+        prev.append(sign * top[1] if on > new else -1)
         # the value of a run ending in n, seen from a later number k: best + skip * n
-        val, i = (best[j] + _SKIP_COST * n, j), n
+        val, i = (best[j] + _SKIP_COST * n, sign * j), n
         while i <= size:
             tree[i] = max(tree[i], val)
             i += i & -i
@@ -424,7 +742,12 @@ def _best_run(cand: list[tuple[int, int]]) -> list[tuple[int, int]]:
 
 
 def missing(paras: list[tuple[int, int]]) -> list[int]:
-    return sorted(set(range(1, paras[-1][0])) - {n for n, _ in paras}) if paras else []
+    return sorted(set(range(first_number(paras), paras[-1][0])) - {n for n, _ in paras}) if paras else []
+
+
+def first_number(paras: list[tuple[int, int]]) -> int:
+    """1, or the number a document that goes on from another begins with."""
+    return paras[0][0] if paras and paras[0][0] > 30 else 1
 
 
 def locate(text: str, pos: int, paras: list[tuple[int, int]], printed: list[Optional[int]]) -> str:
@@ -507,9 +830,12 @@ def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = 
                           "No paragraph is given here, since it would be the wrong document's. Find the page by OCR or `grep`, and look at "
                           "it as an image (pdftoppm -r 110 -png)."] + _list_parts(text, runs, k))
     ps = runs[k]
-    heads = _list_parts(text, runs, k) if note else []
+    heads = _thin(text, start, end, runs[max(k, 0)]) + _list_parts(text, runs, k) if note else []
     if lo > ps[-1][0]:
-        return "\n".join([f"The last numbered paragraph is {ps[-1][0]}; there is no para. {lo}."] + heads)
+        at = [m.start() for m in re.finditer(rf"(?m)(?:^|(?<=\f))[^\S\n]*[\[(]?{lo}[.)\]]\s", text[start:end])]
+        return "\n".join([f"The last numbered paragraph recognised is {ps[-1][0]}" + (
+            f", but a line begins with {lo}. on PDF page {', '.join(str(text.count(chr(12), 0, start + x) + 1) for x in at[:4])}: look there (`page`)." if at else
+            f"; there is no para. {lo} in the text.")] + heads)
     printed = printed or printed_pages(text)
     out = heads + [""] if heads else []
     found = dict(ps)
@@ -522,6 +848,7 @@ def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = 
     if at < 0:
         out.append(f"[the first number recognised is {ps[0][0]}]")
     shown = [i for i, (n, _) in enumerate(ps) if i == at or lo <= n <= hi]
+    out += _rivals(text, start, end, runs, k, {ps[i][0] for i in shown})
     titles = headings(text, ps[shown[0]][1], ps[shown[-1]][1], ps) if len(shown) > 1 else []
     for i in shown:
         a = ps[i][1]
@@ -559,15 +886,26 @@ def dotted_text(text: str, label: str) -> str:
     hits = list(re.finditer(rf"(?:^|(?<=\f))[^\S\n]*{re.escape(label)}\.?(?=[^\S\n])", text, re.M))
     if not hits:
         return f"No line starts with {label}: check the numbering in the text."
-    a = hits[-1].end() - len(hits[-1].group(0).lstrip())
     depth = label.count(".")
+    # "... as held in paragraph / 4.12 above" can begin a line too: take the
+    # last place that has the number before or after it nearby
+    near = [label.rsplit(".", 1)[0] + "." + str(int(label.rsplit(".", 1)[1]) + d) for d in (-1, 1)]
+    good = [h for h in hits if any(re.search(rf"(?:^|(?<=[\n\f]))[^\S\n]*{re.escape(x)}\.?(?=[^\S\n])",
+                                             text[max(h.start() - 9000, 0):h.start()] if x == near[0] else text[h.end():h.end() + 9000]) for x in near)]
+    if not good:
+        pgs = ", ".join(str(text.count("\f", 0, h.start()) + 1) for h in hits[-4:])
+        return (f"No paragraph {label} was recognised: a line begins with {label} on PDF page {pgs}, but neither {near[0]} nor {near[1]} stands "
+                "near it, so it is probably a reference in the text or a note. Look at the page.")
+    hits = good
+    a = hits[-1].end() - len(hits[-1].group(0).lstrip())
     nxt = re.compile(rf"(?:^|(?<=\f))[^\S\n]*(\d+(?:\.\d+){{{depth}}})\.?(?=[^\S\n])", re.M)
     want = [int(x) for x in label.split(".")]
     b = next((m.start(1) for m in nxt.finditer(text, hits[-1].end())
               if (k := [int(x) for x in m.group(1).split(".")]) == want[:-1] + [want[-1] + 1]
               or k == [want[0] + 1] + [1] * depth), min(len(text), a + 6000))
+    cut = b == a + 6000
     b = _own_end(text, a, b)
     pg, printed = text.count("\f", 0, a), printed_pages(text)
     name = page_name(text, a, printed)
     return (f"[{label}, PDF page {pg + 1}{f', printed page {name}' if name else ''}{_until(text, a, b, printed)}]\n"
-            + show_pages(text[a:b], pg + 1))
+            + show_pages(text[a:b], pg + 1) + ("\n[the next number was not recognised: cut after 6,000 characters]" if cut else ""))

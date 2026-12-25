@@ -27,7 +27,7 @@ bodies' decisions on individual complaints (juris.ohchr.org).
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/un-doc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/un-doc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/un-doc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/un-doc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 If it prints "SKILL.md not found", use the base directory given with this skill, provided that `ls <it>/scripts/un_doc.py` works in `Bash`.
 
@@ -70,6 +70,15 @@ Security Council resolution; the number and session of a General Assembly one.
 - **`grep "<document>" <words>`**: a phrase, with its paragraph. A hit marked `NOT THE
   COMMITTEE'S TEXT` stands in an annexed opinion.
 - `--lang fr|es|ru|ar|zh` for another language.
+
+**`PAGES OF A VOLUME`:** the PDF of an old resolution is some pages of a bound
+volume, with other resolutions on them. `para` gives only paragraphs under the
+resolution's own heading, without its annex; `grep` says `ANOTHER RESOLUTION` or
+`the annex` for hits elsewhere. `REFUSED` means that the heading could not be read:
+look at the pages, and never take a paragraph from the text file by its number.
+
+**`CORRIGENDUM`** (general comments only): read it before you quote. For another
+document, try `get "<symbol>/Corr.1"` when the exact wording matters.
 
 `CHECK THE DOCUMENT` means that the script could not see the symbol or number on
 it: look before you rely on it. `NOT FOUND` is not proof that a document does not

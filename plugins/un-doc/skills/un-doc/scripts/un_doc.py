@@ -27,7 +27,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 import symbols  # noqa: E402
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 MAX_SEARCHES = 20      # in an hour; no way past it
 MAX_PAGES = 10         # of ten hits each, in one search
 ODS = "https://documents.un.org/api/symbol/access"
@@ -55,6 +55,8 @@ def ods_url(symbol: str, lang: str) -> str:
 
 def find_document(target: str, lang: str) -> tuple[str, str, Path, str]:
     """(name, link, PDF, text) for a symbol or a citation."""
+    if re.fullmatch(r"S/RES/\d+", target.strip()):
+        raise SystemExit(f"Give the year too: \"{target.strip()} (2011)\". The document system needs it.")
     tries = [(s, ods_url(s, lang)) for s in symbols.candidates(target)]
     if not tries:
         raise SystemExit(f"No document symbol in {target!r}. Give a symbol (CCPR/C/GC/36), or a citation with committee and number "
@@ -74,6 +76,45 @@ def find_document(target: str, lang: str) -> tuple[str, str, Path, str]:
                      "https://digitallibrary.un.org/search?p=" + urllib.parse.quote(target) + old)
 
 
+def corrigendum(name: str, lang: str) -> str:
+    """The symbol of a general comment's corrigendum, if there is one. The
+    answer "none" is kept for a month, so that this costs one request."""
+    symbol = f"{name}/Corr.1"
+    none = reader.cache_dir() / "docs" / (re.sub(r"\W+", "_", f"{symbol}-{lang}") + ".none")
+    if none.is_file() and time.time() - none.stat().st_mtime < 30 * reader.TTL:
+        return ""
+    try:
+        if reader.fetch(f"{symbol}-{lang}", ods_url(symbol, lang)):
+            return symbol
+    except SystemExit:  # not reached, or the hour's documents used up: say nothing, keep nothing
+        return ""
+    reader.write(none, "")
+    return ""
+
+
+def one_of_several(a, name: str, text: str) -> None:
+    """An old resolution's PDF is some pages of a volume, with others on them.
+    Its own part goes to a.span, for `para`; a.where names the places for `grep`."""
+    span = symbols.own_part(name, text, a.lang)
+    pages = [0] + [m.end() for m in re.finditer("\f", text)][:-1]
+    if not span:
+        print("PAGES OF A VOLUME, with other resolutions on them, and the heading of this one was not recognised.")
+        if a.cmd == "para":
+            raise SystemExit("REFUSED: a paragraph number could be another resolution's. Read the pages (`page <document> 1-3`), and look at "
+                             f"them as images: pdftoppm -r 110 -png {a.pdf}")
+        a.where = [(p, "resolution not told apart") for p in pages]
+        return
+    start, annex, end = span
+    a.span = (start, annex)
+    first, last = (text.count("\f", 0, p) + 1 for p in (start, max(start, end - 1)))
+    print(f"PAGES OF A VOLUME, with other resolutions on them. This one: PDF page{f's {first}-{last}' if last > first else f' {first}'}"
+          + (f"; its annex from page {text.count(chr(12), 0, annex) + 1}, which `para` leaves out: use `page` or `grep`." if annex < end else "."))
+    paras = reader.in_turn(text, start, annex)
+    a.where = sorted([(0, "ANOTHER RESOLUTION on these pages")] * (start > 0) + [(start, "before the first numbered paragraph")]
+                     + [(p, f"para. {n}") for n, p in paras] + [(p, "the annex") for p in [annex, *pages] if annex <= p < end]
+                     + [(end, "ANOTHER RESOLUTION on these pages")] * (end < len(text)), key=lambda x: x[0])
+
+
 def open_doc(a) -> str:
     """Fetch and introduce a document (or the user's own PDF); its text."""
     if a.file:
@@ -82,21 +123,31 @@ def open_doc(a) -> str:
         return text
     target = a.target.pop(0) if a.target else ""
     name, url, a.pdf, text = find_document(target, a.lang)
-    a.text_file = a.pdf.with_suffix(".txt")
+    a.text_file = reader.text_file(a.pdf)
     print(f"{name} ({a.lang})\nURL: {reader.link(url)}\nFor the reader: https://docs.un.org/{a.lang}/{urllib.parse.quote(name, safe='/()')}")
-    if not symbols.printed(name, text):
+    volume = "/RES/" in name and not symbols.printed(name, text) and not pt.is_scan(text)
+    if volume:
+        one_of_several(a, name, text)
+    elif not symbols.printed(name, text):
         print("CHECK THE DOCUMENT: its first pages do not show this symbol (an old scan, or another document).")
     if (gc := symbols.general_comment(target)) and a.lang == "en":
         if not re.search(rf"(?:comment|recommendation)\D{{0,12}}{gc[1]}\b", " ".join(text.split("\f")[:2]), re.I):
             print(f"CHECK THE DOCUMENT: its first pages do not say that it is number {gc[1]}.")
-    reader.warn_scan(a.pdf, text, bool(re.search(rf"\({symbols.ROMAN.pattern}\)$", name)))
+        if corr := corrigendum(name, a.lang):
+            print(f"CORRIGENDUM: {corr} corrects this text. Read it (get \"{corr}\") before you quote: the text below is the uncorrected one.")
+    if a.lang == "ar":
+        print("UNREADABLE TEXT: the text in these Arabic PDFs is damaged, and its words come out in reverse order. Do not quote from it: read the "
+              "pages as images (pdftoppm -r 110 -png), or take another language.")
+    reader.warn_scan(a.pdf, text, volume or bool(re.search(rf"\({symbols.ROMAN.pattern}\)$", name)))
     return text
 
 
 def cmd_get(a) -> None:
     text = open_doc(a)
     print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
-    if found := reader.units(text):
+    if getattr(a, "span", None):
+        print("Paragraphs recognised: " + (", ".join(str(n) for n, _ in reader.in_turn(text, *a.span)) or "none, read it with `page`"))
+    elif found := reader.units(text):
         print(f"Paragraphs {found[0][0]} to {found[-1][0]}: ask for one at a time, `para <document> {found[len(found) // 2][0]}`. The outcome is "
               f"in the last or the one before: {', '.join(x for x, _ in found[-2:])}.")
     else:
@@ -161,7 +212,7 @@ def cmd_views(a) -> None:
               + "".join(f" | {k}: {h[k]}" for k in ("issues", "articles")
                         if h[k] and not h[k].startswith("List of")))
         if a.links:
-            print(f"    {juris.BASE}casedetails/{h['case']}/en-US" if h.get("case") else f"    {h['url']}")
+            print(f"    {juris.BASE}casedetails/{h['case']}/en-US" if h.get("case") else f"    {h['url'] or '(the site gives no case page)'}")
     if len(shown) < r["total"]:
         print(f"[note] The first {len(shown)} of {r['total']}. Narrow the search before reading on (--issue, --article, "
               f"--committee, --state, --since), or --pages N (at most {MAX_PAGES}).")
@@ -199,7 +250,12 @@ def main(argv=None) -> None:
     reader.document_options(g, LANGUAGES)
     g.set_defaults(run=cmd_get)
     reader.add_commands(sub, LANGUAGES)
-    a = p.parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
+        a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])
+        a.cmd = argv[0]
+    else:
+        a = p.parse_args(argv)
     a.run(a)
 
 

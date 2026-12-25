@@ -10,14 +10,13 @@ description: |
   Convention, Oviedo Convention, Bern Convention, Anti-Doping,
   Macolin, Convention 108, Faro Convention, Warsaw Convention, FCNM,
   Tromsø Convention, European Social Charter); CETS/ETS number ("ETS No. 5",
-  "CETS 210", "treaty 185"); asks like fetch the text, what
+  "CETS 210", "treaty 185"); asks like what
   reservations did [state] make to, list parties to, when did
-  [treaty] enter into force, get the explanatory report, add it to
+  [treaty] enter into force,  add it to
   Zotero (RDF or Zoteus). Do NOT
-  trigger for: ECtHR judgments or Strasbourg case law; EU law/GDPR/
+  trigger for: ECtHR case law (hudoc) or its execution (hudoc-exec); EU law/GDPR/
   directives (use eurlex); UN-deposited treaties (ICCPR, CEDAW, Rome
-  Statute, UNCLOS — use untc); Norwegian law (lovdata-api); WIPO/WTO; UN
-  GA/SC resolutions; drafting contractual clauses.
+  Statute, UNCLOS — use untc); Norwegian law (lovdata-api); WIPO/WTO; UN resolutions (un-doc); reports of monitoring bodies (CPT, GRECO, ECRI).
 ---
 
 # Council of Europe Treaty Office (ETS / CETS) skill
@@ -111,7 +110,7 @@ deposited with the UN, `untc`.
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/ets}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/ets/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/ets}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/ets/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 
 The skill is a single self-contained CLI: `scripts/coe.py`. Run it
@@ -125,7 +124,7 @@ Concrete invocations:
 |---|---|
 | "get me the ECHR" / "fetch the European Convention on Human Rights" | `python3 scripts/coe.py fetch ECHR` |
 | "pull CETS 210" / "Istanbul Convention text" | `python3 scripts/coe.py fetch 210` |
-| "what reservations did Türkiye make to the ECHR?" | `python3 scripts/coe.py declarations 005`, then read the `txt` path it prints (`<cache>/treaties/005/declarations.en.txt`) and grep for the state |
+| "what reservations did Türkiye make to the ECHR?" | `python3 scripts/coe.py declarations 005 --state Türkiye` (the state's English name; also on `signatures`) |
 | "ratification status of the Cybercrime Convention" | `python3 scripts/coe.py signatures 185` |
 | "Explanatory Report to the Lanzarote Convention" | `python3 scripts/coe.py report 201` |
 | "I just want the text of CETS 108" | `python3 scripts/coe.py text 108` |
@@ -152,6 +151,8 @@ Available subcommands (`python3 scripts/coe.py --help` shows all):
 - `report <ref>` — download + extract the Explanatory Report.
 - `signatures <ref>` — fetch + flatten the signature/ratification
   table to plain text.
+- A `closed` field in the output: nobody can join this protocol any more
+  (ECHR Protocols 9 and 11). Tell the user, and read the treaty it amended.
 - `declarations <ref>` — fetch + flatten the declarations and
   reservations to plain text.
 - `fetch <ref-or-name>` — combo: resolve a name to a number, then
@@ -160,11 +161,14 @@ Available subcommands (`python3 scripts/coe.py --help` shows all):
 - `show <ref> --kind text|report|signatures|declarations|meta` —
   cat a previously cached extracted-text file.
 
-`<ref>` accepts: a 1–3 digit CETS number (`5`, `005`, `210`), a
+`<ref>` accepts: a 1–3 digit CETS number (`5`, `005`, `210`; `12A`), a
 prefixed form (`ETS 5`, `CETS 210`, `treaty 185`), an alias
-(`ECHR`, `Istanbul`, `Cybercrime`, `Convention 108`, `FCNM`,
-`Tromsø`, …), or any free-text title (fuzzy-matched against the
-cached index).
+(`ECHR`, `ECHR Protocol 1`, `Istanbul`, `Cybercrime`, `Convention 108`,
+`FCNM`, `Tromsø`, …), or a title or common name in English or French, whole
+or in part. A name that fits several treaties is not guessed at: the command
+lists them and exits 1; run it again with the right number. If a name fits a
+convention and its protocols, the convention is taken and stderr lists the
+protocols. Check the `title` in the output against what the user asked for.
 
 "Warsaw Convention" resolves to CETS 198 (money laundering and
 financing of terrorism), as the Council of Europe uses the name, with
@@ -177,6 +181,10 @@ agreement, not a convention, so there is no GRECO treaty text here.
 The skill can fetch the conventions GRECO monitors: the Criminal Law
 Convention on Corruption (173), its Additional Protocol (191) and the
 Civil Law Convention on Corruption (174).
+
+The reports of the monitoring bodies are not here either: the CPT, ECRI, GRETA
+and the European Committee of Social Rights. Say so, and give the convention
+(126 for the CPT) only if that is what the user wants.
 
 ## Cache layout
 
@@ -210,17 +218,35 @@ miss it across a marker: grep for a single word or the state name.
 `signatures.en.txt` is a plain table. Each row carries the dates
 plus a small flag tag — `R` (state has filed reservations), `D`
 (declarations), `O` (objections to other states' reservations),
-`T` (territorial application), `C` (communications):
+`T` (territorial application), `C` (communications), `A` (authorities):
 
 ```
 === Member states ===
-  Albania                                  [D ] sig=1995-07-13 rat/acc=1996-10-02 eif=1996-10-02
-  Austria                                  [RD] sig=1957-12-13 rat/acc=1958-09-03 eif=1958-09-03
+  Albania                                  [D ] sig=1995-07-13 rat=1996-10-02 eif=1996-10-02
+  Austria                                  [RD] sig=1957-12-13 rat=1958-09-03 eif=1958-09-03
+  Greece                                   [RD] sig=1950-11-28 rat=1974-11-28 eif=1974-11-28
+      note (Greece): Ratification 28/03/1953 - Denunciation with effect on 13/06/1970.
   …
 ```
 
-`rat/acc` is "ratification or accession" — the Treaty Office stores
-both as `DateConsentement`.
+- `rat=` ratification (or acceptance or approval), `acc=` accession, `succ=`
+  succession, `def.sig=` signature without reservation as to ratification.
+  The last three are our reading of the Treaty Office's codes a, su and s;
+  its own legend has not been checked. Another code is printed as it is,
+  e.g. `sig(r)=`.
+- `eif=` entry into force **for that state**.
+- `end=` the day the state ceased to be a party, `end-notified=` the date
+  recorded for the notice. The reason need not be a denunciation: Russia's exclusion
+  from the ECHR is recorded the same way. The note says which.
+- `note (…)`: the Treaty Office's own footnote to the row: earlier periods as
+  a party, dates taken over from a predecessor state, suspended signatures,
+  why a state ceased to be a party. **Read it and pass on what it says.**
+- `[not in force for it yet]`, `[no longer a party]`, `(no action)`: worked
+  out from the dates on the day of the run. `(no action)` is a state listed
+  without any date, e.g. one only invited to accede.
+
+The command's JSON has `counts_today`: `parties`, `consented` (not in force
+for them yet), `signed_only`, `former`, `no_action`.
 
 `declarations.en.txt` groups every declaration / reservation /
 derogation / withdrawal under its state, with article number and
@@ -228,9 +254,13 @@ effective date:
 
 ```
 === Albania ===
-  [Declaration] art. Ex-25  effect=1996-10-02  withdrawn=1998-10-31
+  [Declaration] art. Ex-25  effect=1996-10-02  until=1998-10-31
       The Republic of Albania declares that it recognizes the competence …
 ```
+
+`until=` is the end of its effect, whatever the reason: withdrawal, expiry,
+renewal in a new entry, or an amending protocol. Read the text (and the
+state's next entry) before calling a declaration withdrawn.
 
 `meta.json` holds the promoted-fields summary (`Numero_traite`,
 `Libelle_titre_ENG`, `Date_ste`, `Date_vigueur_ste`, the four PDF
@@ -242,17 +272,19 @@ quick factual questions to avoid re-parsing the index.
 1. **Always start with `fetch` or `lookup`** when the user gives a
    name. If a CETS number is already given, `text` / `signatures` /
    `declarations` resolve it directly — no `lookup` needed.
-2. **Prefer reading `meta.json`** for entry-into-force date, place
-   of signature, treaty parent, UN registration number — they're
-   already parsed.
+2. **Prefer reading `meta.json`** for the treaty's own entry-into-force
+   date, treaty parent, UN registration number — they're already parsed.
+   The place of signature is only a code there; read it at the end of the text.
 3. **For "what reservations did $STATE make to $TREATY"** open
    `declarations.en.txt` and search for the state name. Every entry
-   under each state heading is one declaration with the article it
+   under each state heading is one declaration with the articles it
    relates to and its effective dates.
 4. **For "is $STATE a party to $TREATY"** open `signatures.en.txt`
-   and look for the state's row. The presence of a `rat/acc=` date
-   means yes; only `sig=` means signed-but-not-ratified. A
-   `denounced=` date means the state has left the treaty.
+   and read the state's row with its note. It is a party today if `eif=`
+   is past and there is no past `end=`. Only `sig=` means signed, not
+   ratified (and the note may say the signature is suspended). For a past
+   date, compare that date with `eif=` and `end=`, and check the note for
+   an earlier period as a party.
 5. **Some treaties have no Explanatory Report** (mostly the older
    ETS conventions). `report` will print a warning and exit
    gracefully — don't treat that as a failure.

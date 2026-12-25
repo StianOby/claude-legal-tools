@@ -12,8 +12,10 @@ Cache layout (under the resolved cache dir):
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import html
+import http.client
 import os
 import re
 import sys
@@ -30,7 +32,7 @@ from pdf_text import norm  # noqa: E402
 from source_text import SPACES  # noqa: E402
 
 SITE = "https://legal.un.org/riaa/"
-USER_AGENT = "unriaa-skill/0.1.7 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "unriaa-skill/0.1.8 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 BULK_LIMIT, BULK_PAUSE = 60, 2.0  # more PDFs than this in an hour needs the user's word (--bulk)
 # Volumes that hold only decisions of claims commissions and the like, and
@@ -86,7 +88,7 @@ def request(url: str, timeout: int = 60) -> bytes:
                 raise SystemExit(f"BLOCKED: HTTP {e.code} for {url}\nDo not retry. Give the user this link.")
             if e.code < 500 or attempt == 2:
                 raise SystemExit(f"HTTP {e.code} for {url}")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             if attempt == 2:
                 raise SystemExit(f"Could not reach {url}: {e}")
         time.sleep(1)
@@ -274,15 +276,39 @@ def show(n: Node, indent: str = "", width: int = 220) -> str:
 # Finding an award
 
 
+# Names in use that the titles lack
+KNOWN = {"naulilaa incident arbitration": "vol. II, p. 1011 (Portugal v. Germany, 31 July 1928): `get II 1011`",
+         "saint st pierre miquelon delimitation canada france": "vol. XXI, p. 265 (Canada/France, 10 June 1992): `get XXI 265`",
+         "eritrea ethiopia eecc claims commission": "vol. XXVI, which holds the Commission's awards: `volume XXVI`"}
+_BOTH = {"ile": "island", "island": "ile", "fonds": "fund", "pieux": "pious", "saint": "st", "affaire": "case", "detroit": "strait", "canal": "channel"}
+
+
+def has(word: str, text: str) -> bool:
+    return any(re.search(r"\b" + re.escape(w), text) for w in (word, _BOTH.get(word)) if w)
+
+
+def partly(words: list[str], where: list[int], most: int = 6) -> list[Node]:
+    """The rows that have most of the words, when none has them all."""
+    good = []
+    for v in where if len(words) > 1 else []:
+        for n in volume(v):
+            text = norm(" ".join([n.title, *n.alt]))
+            got = [w for w in words if has(w, text)]
+            if len(got) * 2 >= len(words) and any(len(w) > 4 for w in got):
+                good.append((-len(got), v, n))
+    best = min((g[0] for g in good), default=0)
+    return [n for k, _, n in good if k == best][:most]
+
+
 def cmd_find(a: argparse.Namespace) -> None:
-    words = [w for w in re.findall(r"\w+", norm(" ".join(a.words))) if w not in ("v", "c", "the", "case", "of", "and")]
+    words = [w for w in re.findall(r"\w+", norm(" ".join(a.words))) if w not in ("v", "c", "the", "case", "of", "and", "de", "du", "des", "la", "le", "les", "et")]
     if not words:
         raise SystemExit("Give words of the title: a ship, a party, a place.")
     hits: list[Node] = []
     for v in [check_volume(a.volume)] if a.volume else volumes():
         for n in volume(v):
             text = norm(" ".join(" ".join([m.title, *m.alt]) for m in n.path))
-            if all(re.search(r"\b" + re.escape(w), text) for w in words) and not any(p in hits for p in n.path[:-1]):
+            if all(has(w, text) for w in words) and not any(p in hits for p in n.path[:-1]):
                 hits.append(n)
     hits.sort(key=lambda n: n.commission)  # stable: by volume within each group
     group = None
@@ -297,6 +323,14 @@ def cmd_find(a: argparse.Namespace) -> None:
             print(show(k, "    - ", 150))
         if kids and len(n.kids) > len(kids):
             print(f"    ... {len(n.kids) - len(kids)} more: `volume {roman(n.vol)}`")
+    if not hits:
+        if known := next((x for k, x in KNOWN.items() if all(w in k.split() for w in words)), None):
+            print(f"\nNo title has these words, but the award is probably this: {known}")
+        near = partly(words, [check_volume(a.volume)] if a.volume else volumes())
+        if near:
+            print("\nNo title has all the words. PARTIAL MATCHES, with some of them:")
+            for n in near:
+                print(f"\nVol. {roman(n.vol)}\n" + show(n, "  "))
     print(f"\n{len(hits)} found" + (f", {a.limit} shown: add a word, or raise --limit" if len(hits) > a.limit else "")
           + ". The words are looked for in the titles only, English or French, not in the text of the awards.")
     if not hits:
@@ -355,13 +389,18 @@ _VOL = r"(?:[ivxl]+|\d{1,2})"
 def parse_citation(s: str) -> tuple[int, int, int | None]:
     """(volume, first page, pinpoint) of "2 RIAA 829, 838", "UNRIAA vol. II, p. 829" ..."""
     t = norm(s)
-    t = re.sub(r"r\.? ?i\.? ?a\.? ?a\.?|reports of international arbitral awards|recueil des sentences arbitrales|\brsa\b", " riaa ", t)
+    t = re.sub(r"r\.? ?i\.? ?a\.? ?a\.?|reports of international arbitral awards|recueil des sentences arbitrales|\brsa\b|\br\. ?s\. ?a\.|\brep(?:orts|\.)? (?:of )?int'?l\.? arb(?:itral|\.)? awards", " riaa ", t)
+    t = re.sub(r"\b(?:bind|tome|t\.)\s*(?=[ivxl\d])", "vol. ", t)
     t = re.sub(r"\bu\.? ?n\.? ?(?= riaa)|\(\d{4}\)|\[\d{4}\]", " ", t)
     m = (re.search(rf"\bvol(?:ume|\.)?\s*({_VOL})\b", t) or re.search(rf"\b({_VOL})\s+riaa\b", t)
          or re.search(rf"\briaa\W+({_VOL})\b", t) or re.match(rf"\s*({_VOL})\b", t))
     if m:
-        after = t[m.end():]
-        nums = re.search(r"\b(?:pp?|pages?|s|at)\.?\s*(\d{1,4})", after) or re.search(r"(?<![\d.])(\d{1,4})\b", after)
+        after = re.sub(r"^\W*riaa\b", "", t[m.end():])
+        # the date or tribunal in brackets, a note, and another series' reference are no pages
+        after = re.sub(r"\((?!\s*(?:at |pp?\.? ?)?\d{1,4}\s*\))[^)]*\)?", " ", after)
+        after = re.sub(r"\b(?:foot)?(?:notes?|n\.|nn\.|fn\.?)\s*\d+.*|[,;]\s*\d+ (?:ilr|ilm|icj|pcij|ajil|rgdip|lgdj)\b.*", " ", after)
+        nums = re.match(r"\W*(?:(?:pp?|pages?|s|at)\b\.?\s*)?(\d{1,4})\b", after) or re.search(
+            r"\b(?:pp?|pages?|s|at)\.?\s*(\d{1,4})", after) or re.search(r"(?<![\d.])(\d{1,4})\b", after)
         if nums and volume_number(m.group(1)):
             rest = re.sub(r"^\s*-\s*\d+", "", after[nums.end():])
             pin = re.search(r"\d{1,4}", re.sub(r"(?:paras?\.?|¶+|§+)\s*\d+.*", "", rest))
@@ -500,7 +539,7 @@ def cover(first: str) -> tuple[str, str, int | None, int | None]:
     if not m:
         return "", "", None, None
     lines = [" ".join(x.split()) for x in m.group(1).split("\n") if x.strip()]
-    date = lines.pop() if len(lines) > 1 and re.search(r"\b1[789]\d\d|\b20\d\d", lines[-1]) else ""
+    date = lines.pop() if len(lines) > 1 and re.search(r"\b1[789]\d\d|\b20\d\d", lines[-1]) and not re.match(r"(?i)(?:du|de|des|of|the)\b", lines[-1]) else ""
     lo = int(m.group(2)) if m.group(2).isdigit() else None
     return " ".join(lines), date, lo, (int(m.group(3)) if m.group(3) else lo) if lo else None
 
@@ -528,7 +567,7 @@ def open_award(a: argparse.Namespace, upto: int = 0) -> tuple[Doc, int]:
     print(f"URL: {url_of(n.pdf)}")
     if pt.is_scan(d.text):
         print("SCAN WITHOUT TEXT: read its pages as images (pdftoppm -r 110 -png), or give the user the link.")
-    elif bare := pt.textless_pages(d.pdf, d.text):
+    elif bare := textless(d):
         print(f"PAGES WITHOUT TEXT: PDF page {', '.join(map(str, bare[:30]))} (scanned pages or maps): look at them as images "
               "(pdftoppm -r 110 -png -f N -l N).")
     if v <= LAST_SCAN:
@@ -537,18 +576,59 @@ def open_award(a: argparse.Namespace, upto: int = 0) -> tuple[Doc, int]:
     return d, p
 
 
+# A row for the agreement that an award quotes: it stands inside the award, on its
+# own level, and does not end it (Air Service Agreement, Guinea/Guinea-Bissau).
+_QUOTED = re.compile(r"(?i)\W*(?:\w+ )?(?:agreement|accord|compromis|exchanges? of (?:notes|letters)|échange de)\b")
+
+
+def textless(d: Doc) -> list[int]:
+    """pt.textless_pages, kept beside the text: it takes 14 s for a file of 460 pages."""
+    kept = d.pdf.with_suffix(".bare")
+    if not kept.is_file():
+        _write(kept, " ".join(map(str, pt.textless_pages(d.pdf, d.text))).encode())
+    return [int(x) for x in kept.read_text().split()]
+
+
+def shared_pages(d: Doc) -> str:
+    """The UN's file for one award has whole pages, and another award can
+    begin or end on them (Roberts and Nason, p. 81)."""
+    out = []
+    for m in volume(d.node.vol):
+        if m.pdf and m is not d.node and m.title != d.node.title and m.start is not None:
+            if m.start == d.last:
+                out.append(f"p. {d.last} also has the beginning of {m.title}")
+            elif m.end == d.first and m.start < d.first:
+                out.append(f"p. {d.first} also has the end of {m.title}")
+    return f"SHARED PAGES: {'; '.join(out)}. Do not take that text for this award's." if out else ""
+
+
 def section(d: Doc, p: int) -> tuple[int, int | None, Node | None]:
     """The text range of the row that begins on page p (an award, a dissent)
     inside the document, so that para. 5 is that row's para. 5."""
     rows = [n for n in volume(d.node.vol) if n.start == p and (n.end or p) <= (d.last or p)]
     if not rows:
         return 0, None, None
+    # Rows with a PDF of their own are other files, unless it is this one. And
+    # this file's own row is the whole file: the next award begins on its last
+    # page (Roberts, p. 81), or its chapters are rows beside it (Rann of Kutch).
+    rows = [n for n in rows if not n.pdf or n is d.node or n.title == d.node.title] or rows
     n = max(rows, key=lambda n: n.depth)
+    if n.pdf:
+        return 0, None, n
     # what follows on the same level inside the same file ends it (a dissent after the award)
     nodes = volume(n.vol)
-    later = [m.start for m in nodes[nodes.index(n) + 1:] if m.start is not None and m.depth <= n.depth and m.start > p]
-    i, _ = d.index(p)
+    if _QUOTED.match(n.title):
+        above = [m for m in nodes[:nodes.index(n)] if m.start is not None and m.start >= d.first and m.depth == n.depth and not m.pdf]
+        while above and _QUOTED.match(above[-1].title):
+            above.pop()
+        n = above[-1] if above else n
+    skipped = [m for m in nodes[nodes.index(n) + 1:] if m.start is not None and not m.pdf and m.depth <= n.depth and m.start > n.start]
+    later = [m.start for m in skipped if not _QUOTED.match(m.title)]
+    i, _ = d.index(n.start)
     j = d.index(later[0])[0] if later and later[0] <= (d.last or 0) else None
+    if skipped and _QUOTED.match(skipped[0].title):  # the row's own last page is the page before the agreement
+        n = copy.copy(n)
+        n.end = later[0] - 1 if j else d.last
     return d.offset(i) if i else 0, d.offset(j) if j else None, n
 
 
@@ -565,6 +645,9 @@ def cmd_get(a: argparse.Namespace) -> None:
         for n in inside[:40]:
             print(show(n, "  ", 150))
     a0, b0, n = section(d, p)
+    if last := pt.chapter_numbered(d.text):
+        print(f"Paragraphs numbered by chapter, up to {last}: ask for them as `para {roman(d.node.vol)} {d.first} 4.12`, one at a time.")
+        return
     print((f"From p. {p}: " if a0 or b0 else "") + pt.numbering(d.text, a0, b0))
     if pt.bare_numbers(d.text, a0, b0):
         print(BARE)
@@ -589,13 +672,21 @@ def cmd_page(a: argparse.Namespace) -> None:
                 continue
             how = "" if sure else "; worked out from the page range, no number could be read on the page: check it"
             print(f"\n[p. {p}, PDF page {i + 1}{how}]\n{d.parts[i].strip()}")
+        if min(hi, d.last or hi) > lo + 19:
+            print(f"\n[STOPPED at p. {lo + 19}, at most 20 at a time: go on with {lo + 20}-{min(hi, d.last or hi)}]")
 
 
 def cmd_para(a: argparse.Namespace) -> None:
-    ranges = pt.ranges(a.paras)
+    dotted = re.fullmatch(r"\d+(\.\d+)+", a.paras.strip())
+    ranges = [] if dotted else pt.ranges(a.paras)
     d, p = open_award(a)
+    if dotted:
+        print("\n" + pt.dotted_text(d.text, a.paras.strip()))
+        return
     a0, b0, n = section(d, p)
     if n:
+        if note := shared_pages(d):
+            print(note)
         print(f"Paragraphs of: {n.title} ({n.pages()})")
     if pt.bare_numbers(d.text, a0, b0):
         print(BARE)

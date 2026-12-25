@@ -62,7 +62,7 @@ def fake_download(url, dest, *, force=False, timeout=180):
 
 
 untc.download_pdf = fake_download
-untc.extract_text = lambda pdf, force=False: (pdf.with_suffix(".txt").write_bytes(HEADER), pdf.with_suffix(".txt"))[1]
+untc.extract_text = lambda pdf, force=False, notes=False: (pdf.with_suffix(".txt").write_bytes(HEADER), pdf.with_suffix(".txt"))[1]
 ref = untc.MTDSGRef.parse("IV-4")
 
 

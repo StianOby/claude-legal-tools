@@ -69,7 +69,7 @@ parsing in-page.
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/eu-agreements-treaties}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/eu-agreements-treaties/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/eu-agreements-treaties}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/eu-agreements-treaties/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 
 ## Where each step runs
@@ -99,8 +99,8 @@ cloud" and use the browser pane. Never suggest a VPN.
    declines, stop.
 3. Load the helper. Run `python3 {SKILL_DIR}/scripts/browser/paste.py
    {SKILL_DIR}/scripts/browser/consilium.js` in Bash. It writes a copy
-   without comments or indentation (about 30,000 characters instead of
-   45,000) and prints its path. Read that file and send **all** of it via
+   without comments or indentation (about 38,000 characters instead of
+   55,000) and prints its path. Read that file and send **all** of it via
    `javascript_tool` (`action: "javascript_exec"`). If `paste.py` fails,
    paste `consilium.js` itself. Never trim or shorten the helper.
    Idempotent; an older helper left in the tab from before a skill update
@@ -118,7 +118,9 @@ cloud" and use the browser pane. Never suggest a VPN.
    - `{ok: true, parties: 256, …}` → go on.
    - `{error: "challenge"}` → the tab is still on the Cloudflare page. Wait a
      few seconds and call `ready()` again; if it persists, ask the user to
-     reload the tab in the browser panel. Never loop more than three times.
+     bring the browser panel to the front and tick the "Verify you are human"
+     box (never do it yourself), then call `ready()` again. A run with nobody
+     there stops here. Never loop more than three times.
    - `{error: "wrong_origin"}` → the tab is on another site; navigate it back.
 
 `navigate` + paste + `ready()` can go in one `browser_batch`
@@ -135,7 +137,7 @@ cloud" and use the browser pane. Never suggest a VPN.
 | "EU–Norway agreements signed 2010–2020, newest first" | `await __cs.search({parties: ["NO"], from: "2010", to: "2020", sort: "LSF"})` — `to` is enforced locally, see rule 11 |
 | "…that entered into force after 2015" | `…, dateType: "eif", from: "2016"` (`dateType` is `signature` or `eif` only) |
 | "anything on Schengen" (no party filter) | `await __cs.find("schengen")` — local title match over the whole register (one 1.6 MB fetch, ~2.5 s, then cached). Title words only: association agreements that do not say "Schengen" are missed |
-| "agreements between the EU and X" | `search({parties: ["UE", "CE", "CEE"], …})` gives the union of the three EU-side entities; add the counterparty with `all` |
+| "agreements between the EU and X" | `search({parties: ["UE", "CE", "CEE"], …})` gives the union of the three EU-side entities; add the counterparty with `all: ["X"]`: `semantics` is then `(UE OR CE OR CEE) AND X` |
 | "Ecuador's agreements" | `await __cs.search({parties: ["EC"], literal: true})` — bare `EC` is refused as ambiguous (rule 1) |
 | "agreement 2016032" / "details of the aviation agreement" | `await __cs.detail("2016032")` |
 | "has Austria ratified 2011036?" | `detail("2011036")` → the `parties` row for code `A` |
@@ -216,7 +218,8 @@ Follow them even when the user's phrasing pushes the other way.
    not see validated.
 2. **Several `parties` are OR, not AND.** `Parties=NO&Parties=IS` gives the
    union (135), not the intersection (42). For "both X and Y are party" use
-   `{all: [...]}`; the helper intersects per-party result sets locally. Say
+   `{all: [...]}`; the helper intersects per-party result sets locally (`parties` beside
+   `all` is one OR group in that intersection). Say
    which semantics you used when you report a count.
 3. **The 7-digit ID does not encode the signature year.** `2009066` was
    signed in 2011; a quarter of Norway's agreements differ. Treat the ID as
@@ -275,7 +278,7 @@ Follow them even when the user's phrasing pushes the other way.
 All functions return `{error, detail}` rather than throwing:
 
 - `challenge` → Cloudflare page. Wait, retry `ready()` up to three times,
-  then ask the user to reload the tab. Never work around it.
+  then ask the user to tick the box in the tab. Never work around it.
 - `wrong_origin` → the tab left the site; navigate back and load the helper again (step 3).
 - A browser tool says the tab is gone, or `tabs_context` lists no tabs → the pane was closed. Start over at step 1
   (`preview_start`), load the helper again and run `ready()`. Results you already have stay valid; only the
@@ -287,7 +290,9 @@ All functions return `{error, detail}` rather than throwing:
 - `unsupported_date_type` / `bad_date` → only `signature`/`eif`; dates as
   `YYYY`, `YYYY-MM-DD` or `DD/MM/YYYY`.
 - `bad_id` → IDs are exactly seven digits.
-- `not_found` → the detail page had neither title nor ratification table;
+- `redirected` / `unreadable_page` → the site is down for maintenance or has a new layout. Never report "no
+  agreements" or a number from it: say that the database could not be read now.
+- `not_found` → the detail page had no ratification table, dates or OJ reference;
   check the ID, then try `find()` on the title.
 - `http_<n>` / `fetch_failed` → report once; do not hammer the site.
 - `not_cached` → the `key` is from a previous tab or before a navigation;

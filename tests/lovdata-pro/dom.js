@@ -57,5 +57,16 @@ check('Klassisk page marker on its own line', text('<p>vurdert fra<span class="s
   'vurdert fra\nSide 39\ndepartementets side');
 check('page marker kept out of a heading', text('<h2>Merknader<span class="side">Side 4</span></h2>'), '## Merknader\nSide 4');
 
+// Audit of 25 December 2026: the new Pro's sub-lists (forvaltningsloven § 6 letter e)
+const item = (name, inner) => `<li data-name="${name}"><span class="data-originalId">${name}</span><article class="listArticle"><article class="legalP">${inner}</article></article></li>`;
+check('a list inside an item, two levels',
+  text(`<ul>${item('e.', `når han leder<ol>${item('1.', 'et samvirkeforetak, eller')}${item('2.', `et selskap<ol>${item('a)', 'som er part')}</ol>`)}</ol>i saken`)}${item('f.', 'neste')}</ul>`),
+  'e. når han leder\n  1. et samvirkeforetak, eller\n  2. et selskap\n    a) som er part\n  i saken\nf. neste');
+check('two paragraphs in an item', text('<ul><li data-name="a."><p>Første.</p><p>Andre.</p></li></ul>'), 'a. Første.\n  Andre.');
+check('caption, blocks and a list in cells, a nested table once',
+  text('<table><caption>Tabell 1.</caption><tr><td><p>Første ledd.</p><p>Annet ledd.</p></td><td><ol><li data-name="a.">en</li><li data-name="b.">to</li></ol></td></tr><tr><td><table><tr><td>indre</td><td>tabell</td></tr></table></td><td>C</td></tr></table>'),
+  'Tabell 1.\n| Første ledd. Annet ledd. | a. en b. to |\n| indre tabell | C |');
+check('a table in an item', text('<ul><li data-name="a.">se:<table><tr><td>A</td><td>B</td></tr></table></li></ul>'), 'a. se:\n  | A | B |');
+
 console.log(failures ? `${failures} failure(s)` : 'all ok');
 process.exit(failures ? 1 : 0);

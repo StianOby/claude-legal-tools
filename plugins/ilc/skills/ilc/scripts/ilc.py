@@ -18,14 +18,19 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from reader import page, plain  # noqa: E402
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 ILC = "https://legal.un.org/ilc/"
+ODS = "https://documents.un.org/api/symbol/access?s={}&l={}&t=pdf"  # the ILC's page links to docs.un.org for its reports since 2022
 LANGUAGES = ("en", "fr")
 
 
 def report_path(text: str) -> str | None:
     """The file on legal.un.org for ILC reports, documents and Yearbooks."""
-    t = re.sub(r"\s+", "", text)
+    # "A/CN.4/507 and Add.1", "a/56/10, p. 40"
+    t = re.sub(r"\s+", "", re.sub(r"(?i)\s+and\s+(?:add|corr)\..*$|,\s*(?:pp?|paras?)\.?\s*\d.*$", "", text))
+    t = re.sub(r"(?i)^a/cn\.4/", "A/CN.4/", re.sub(r"(?i)^a/(?=\d)", "A/", t))
+    if m := re.fullmatch(r"(?i)A/CN\.4/SR\.?(\d+)", t):
+        return f"documentation/english/summary_records/a_cn4_sr{m.group(1)}.pdf"
     if m := re.fullmatch(r"A/(\d{2,3})/10", t):
         return f"documentation/english/reports/a_{m.group(1)}_10.pdf"
     if m := re.fullmatch(r"A/CN\.4/(\d+)((?:/(?:Add|Corr|Rev)\.\d+)*)", t):
@@ -33,12 +38,12 @@ def report_path(text: str) -> str | None:
     m = re.search(r"\b(?:yearbook|ybilc|yilc)\b.*?((?:19|20)\d\d)", text, re.I) or re.search(r"((?:19|20)\d\d)\D*\b(?:yearbook|ybilc|yilc)\b", text, re.I)
     if m:
         rest = text[:m.start(1)] + " " + text[m.end(1):]
-        vol = re.search(r"\bvol(?:ume|\.)?\s*(II|I|2|1)\b", rest, re.I)
-        part = re.search(r"\b(?:part|pt\.?)\s*(two|one|2|1|II|I)\b|\(\s*(2|1)\s*\)", rest, re.I)
-        two = {"two", "2", "ii"}
-        v = 2 if not vol or vol.group(1).casefold() in two else 1
-        p = (part.group(1) or part.group(2)).casefold() if part else ""
-        return f"publications/yearbooks/english/ilc_{m.group(1)}_v{v}" + (f"_p{2 if p in two else 1}" if p and v == 2 else "") + ".pdf"
+        vol = re.search(r"\bvol(?:ume|\.)?\s*(II|I|2|1)\b|(?<=[-, ])(II|I)(?=[/-]\d)", rest, re.I)
+        part = re.search(r"\b(?:part|pt\.?)\s*(three|two|one|3|2|1|III|II|I)\b|\(\s*(3|2|1)\s*\)|\bII?[/-](3|2|1)\b", rest, re.I)
+        number = {"one": 1, "1": 1, "i": 1, "two": 2, "2": 2, "ii": 2, "three": 3, "3": 3, "iii": 3}
+        v = number[(vol.group(1) or vol.group(2)).casefold()] if vol else 1 if m.group(1) == "1949" else 2  # 1949 has one volume
+        p = number[next(x for x in part.groups() if x).casefold()] if part else 0
+        return f"publications/yearbooks/english/ilc_{m.group(1)}_v{v}" + (f"_p{p}" if p else "") + ".pdf"
     return None
 
 
@@ -62,14 +67,21 @@ def open_doc(a) -> str:
                          "(A/56/10), a document (A/CN.4/507) or a Yearbook (\"Yearbook 2001 vol II part 2\").")
     if a.lang == "fr":
         path = path.replace("/english/", "/french/")
-    got = reader.fetch(re.sub(r"\W+", "_", path[:-4])[-70:], ILC + path)
+    url, report = ILC + path, re.search(r"/reports/a_(\d+)_10\.pdf$", path)
+    if report and int(report.group(1)) >= 77:
+        url = ODS.format(f"A/{report.group(1)}/10", a.lang)
+    got = reader.fetch(re.sub(r"\W+", "_", path[:-4])[-70:], url)
+    if not got and url != ILC + path:
+        raise SystemExit(f"NOT FOUND: {url}\nThe number may be wrong. Do not fill the gap from memory.")
     if not got:
         raise SystemExit(f"NOT FOUND on the ILC's site: {ILC}{path}\nThe number may be wrong, or the file named otherwise: `topic <topic> "
                          "--docs WORDS` gives the links. Do not fill the gap from memory.")
     a.pdf, text = got
     a.path = path
-    a.text_file = a.pdf.with_suffix(".txt")
-    print(f"URL: {reader.link(ILC + path)}")
+    a.text_file = reader.text_file(a.pdf)
+    print(f"URL: {reader.link(url)}")
+    if (y := re.search(r"Extract from the Yearbook of the International Law Commission\W*(\d{4}\W+vol\W+[IV]+(?:\s*\(\d\))?)", re.sub(r"\s+", " ", text[:3000]))):
+        print(f"PAGE NUMBERS ARE THE YEARBOOK'S ({re.sub(' ,', ',', y.group(1))}): cite the Yearbook with them, never the document (\"A/56/10, p. 40\").")
     if reader.garbled(text):
         year = re.search(r"_(\d{4})(?:_\w+)?\.pdf$", path)
         report = f"A/{int(year.group(1)) - 1945}/10" if year else ""
@@ -122,8 +134,8 @@ def cmd_get(a) -> None:
 _TOP = r"(?:^|(?<=\f))"  # a line's start, also at the top of a page
 _MARKER = r"(?: ?(?:\*+|\[fn [^\]]*\]))"
 _ARTICLE = re.compile(rf"(?m){_TOP}(?:(?:Draft |Projet d[e’'] ?)?(Articles?|ARTICLES?|Conclusion|Principle|Principe|Guideline|Directive|Rule) "
-                      rf"(\d \d(?= ?\.)|\d{{1,3}}(?:\.\d+)*(?: ?(?:bis|ter|quater))?|premi[eè]re?){_MARKER}*"
-                      rf"(?: *$| ?[.:—–-]+{_MARKER}* ?(?:(?:(?=\w*\d)\w{{1,4}}|[a-z]) )?(?=[A-ZÀ-Ý“\"\[(]|$))"
+                      rf"(\d \d(?= ?\.)|\d{{1,3}}(?:\.\d+)*(?: ?(?:bis|ter|quater))?|I(?= ?\.)|premi[eè]re?){_MARKER}*"
+                      rf"(?: *$| ?[.:—–-]+{_MARKER}* ?(?:(?:(?=\w*\d)\w{{1,4}}|[a-z]{{1,3}}) )?(?=[A-ZÀ-Ý“\"\[(]|$))"
                       r"|(\d(?:\.\d+)+)\.? (?=[A-Z\[]))")
 _COMMENTARY = re.compile(rf"(?m){_TOP}[ ]*(?:Commentary|COMMENTARY|Commentaires?)[ ]*$")
 _PARA = re.compile(rf"(?m){_TOP}\(?(\d{{1,3}})\) ")  # French: "1) "
@@ -135,7 +147,7 @@ def articles(text: str) -> list[tuple[str, str, int]]:
     marks = [m.start() for m in _COMMENTARY.finditer(text)]
     if len(marks) < 3:
         return []
-    heads = [((m.group(1) or "Guideline").capitalize().removesuffix("s"), "1" if (m.group(2) or "").startswith("prem") else re.sub(r"(?<=\d) (?=\d)", "", m.group(2) or m.group(3)), m.start()) for m in _ARTICLE.finditer(text)]
+    heads = [((m.group(1) or "Guideline").capitalize().removesuffix("s"), "1" if (m.group(2) or "").startswith(("prem", "I")) else re.sub(r"(?<=\d) (?=\d)", "", m.group(2) or m.group(3)), m.start()) for m in _ARTICLE.finditer(text)]
     out, done = [], 0
     for c in marks:  # the heading nearest above each commentary
         above = [h for h in heads if done <= h[2] < c]
@@ -194,18 +206,44 @@ def _last_end(text: str, start: int, end: int) -> int:
     return p
 
 
+def _end(text: str, own: int, following: int) -> tuple[int, bool]:
+    """Where the commentary that begins at `own` ends: at the next article, or
+    before a second "Commentary" line, which belongs to an article whose heading
+    was not recognised (True)."""
+    other = _COMMENTARY.search(text, own + 12, following)
+    if not other:
+        return following, False
+    # That article's own text stands above the line: leave it out too, from what looks like its heading.
+    like = list(re.finditer(rf"(?m){_TOP}(?:Draft )?(?:Article|ARTICLE|Conclusion|Principle|Guideline)\b.{{0,120}}$", text[own:other.start()]))
+    return (own + like[-1].start() if like and other.start() - own - like[-1].start() < 6000 else other.start()), True
+
+
+def reading(text: str, pos: int) -> str:
+    """The sentence above a text in a report that says which reading it is from."""
+    said = ""
+    for m in re.finditer(rf"(?m){_TOP}\(?\d{{1,3}}[.)] [^\n]", text[:pos]):
+        near = re.sub(r"\s+", " ", re.sub(r"\[fn [^\]]*\]", "", text[m.start():m.start() + 420]))
+        if re.match(r"\S+ (?:The|A) (?:consolidated )?texts? of (?:the )?(?:\w+ )*(?:articles?|conclusions?|principles?|guidelines?|rules?)\b"
+                    r".{0,250}\b(?:adopted|reading)\b", near, re.I):
+            said = near
+    said = re.split(r"(?<=[a-z:])[.:] ?(?=[A-Z\d(]|$)", said)[0][:300]
+    return said if re.search("adopted|reading", said) else ""
+
+
 def places(text: str) -> list[tuple[int, str]]:
     """(position, name) of every article and commentary paragraph, in order."""
     found, out = articles(text), []
     for i, h in enumerate(found):
         own = _COMMENTARY.search(text, h[2]).start()
-        end = next((x[2] for x in found[i + 1:] if x[2] > own), len(text))
+        end, unknown = _end(text, own, next((x[2] for x in found[i + 1:] if x[2] > own), len(text)))
         shared = i + 1 < len(found) and found[i + 1][2] < own
         name = f"{h[0]} {h[1]}"
         out.append((h[2], f"{title(text, h)[:80]}"))
         if not shared:
             chain = _numbered(text[:end], own)
             out += [(p, f"{name}, commentary para. ({n})") for n, p in chain]
+            if unknown:
+                out.append((end, f"after the commentary to {name} (an article whose heading was not recognised)"))
             if chain and (stop := _last_end(text, chain[-1][1], end)) < end:
                 out.append((stop, f"after the commentary to {name} (another part of the document)"))
     return sorted(out)
@@ -228,40 +266,59 @@ def cmd_article(a) -> None:
     text = open_doc(a)
     found = articles(text)
     same = [i for i, h in enumerate(found) if h[1].casefold() == wanted.casefold()]
+    bare = [h for m in _ARTICLE.finditer(text) if (h := ((m.group(1) or "Guideline").capitalize(), m.group(2) or m.group(3), m.start()))[1] == wanted
+            and h[2] not in {x[2] for x in found} and not re.search(r"\.{4}|(?:\. ){3}|\D \d{1,3}$", title(text, h))]
+    also = [f"  PDF page {text.count(chr(12), 0, h[2]) + 1}: {title(text, h)}" for h in bare[:8]]
+    if also:
+        also.insert(0, f"Also headed {wanted}, with no commentary of its own there (read them with `page`):")
     if not same:
-        raise SystemExit(f"No article {wanted} with a commentary in this document." + (" It has " + ", ".join(h[1] for h in found[:80]) + "."
+        numbers = {int(h[1]) for h in found if h[1].isdigit()}
+        if wanted.isdigit() and {int(wanted) - 1, int(wanted) + 1} <= numbers:
+            also.append(f"The articles before and after it are there, so its heading was probably misread: look at the pages after article {int(wanted) - 1}.")
+        raise SystemExit("\n".join(also + [""]) + f"No article {wanted} with a commentary was recognised in this document." + (" It has " + ", ".join(h[1] for h in found[:80]) + "."
                          if found else " Use a text \"with commentaries\" (`topic`), or `para`/`grep`."))
     if len(same) > 1 and not a.nth:
         print(f"{len(same)} articles {wanted}, from different texts. Choose with --nth:")
         for k, i in enumerate(same, 1):
             print(f"  --nth {k}  PDF page {text[:found[i][2]].count(chr(12)) + 1}: {title(text, found[i])}")
+            if "/reports/" in getattr(a, "path", "") and (said := reading(text, found[i][2])):
+                print(f"           the report, above that text: {said}")
+        print("\n".join(also))
         return
     if a.nth > len(same):
         raise SystemExit(f"There are {len(same)}.")
     at = same[max(a.nth, 1) - 1]
     start = found[at][2]
     own = _COMMENTARY.search(text, start).start()  # shared, if another article stands between
-    end = next((h[2] for h in found[at + 1:] if h[2] > own), len(text))
+    end, unknown = _end(text, own, next((h[2] for h in found[at + 1:] if h[2] > own), len(text)))
     body, printed = text[start:end], pt.printed_pages(text)
     first = pt.page_name(text, start, printed)
     where = f"[{found[at][0]} {wanted}, from PDF page {text[:start].count(chr(12)) + 1}{f', printed page {first}' if first else ''}]"
+    if "/commentaries/" in getattr(a, "path", "") and first == str(text.count("\f", 0, start) + 1):
+        reader.note("the printed page numbers are this PDF's own, not the annual report's or the Yearbook's.")
+    if "/reports/" in getattr(a, "path", "") and (said := reading(text, start)):
+        reader.note(f"first or second reading? The report says above this text: \"{said}\"")
+    if unknown:
+        reader.note("the heading of the next article was not recognised. It is left out here: see the pages that follow.")
     mark = _COMMENTARY.search(body)
     chain = _numbered(body, mark.start())
     run = chain[-1][0] if chain else 0
     if a.para:
-        lo, hi = pt.ranges(a.para)[0]
+        asked = pt.ranges(a.para)
         ends = [p for _, p in chain[1:]] + [_last_end(body, chain[-1][1], len(body)) if chain else 0]
-        got = [(n, p, e) for (n, p), e in zip(chain, ends) if lo <= n <= hi]
+        got = [(n, p, e) for (n, p), e in zip(chain, ends) if any(lo <= n <= hi for lo, hi in asked)]
         if not got:
             raise SystemExit(f"{where}\nThe commentary has paragraphs (1) to ({run}).")
+        if max(hi for _, hi in asked) > run:
+            print(f"[the commentary ends with paragraph ({run})]")
         for n, p, e in got:
             pg = pt.page_name(text, start + p, printed)
             print(f"\n[commentary, para. ({n}), PDF page {text[:start + p].count(chr(12)) + 1}{f', printed page {pg}' if pg else ''}]\n"
-                  + _with_notes(body, p, e))
+                  + _with_notes(text, start + p, start + e))
             if n == run and e < len(body):
                 print("[the last paragraph of this commentary: what follows it on these pages can be another part of the document]")
         return
-    print(f"\n{where}\n{_with_notes(body, 0, mark.start())}\n\nThe commentary has paragraphs (1) to ({run}): --para 3, or --para 1-5.")
+    print(f"\n{where}\n{_with_notes(text, start, start + mark.start())}\n\nThe commentary has paragraphs (1) to ({run}): --para 3, or --para 1-5.")
     if a.full:
         print("\n" + body[mark.start():].replace("\f", "\n\n[next page]\n\n").strip())
 
@@ -269,7 +326,7 @@ def cmd_article(a) -> None:
 def _with_notes(body: str, start: int, end: int) -> str:
     """A paragraph across pages: its text, then its own footnotes."""
     page_at = body.rfind("\f", 0, start) + 1
-    own, notes = [], {}
+    own, notes, last, more = [], {}, "", False
     pos = page_at
     for pg in body[page_at:].split("\f"):
         m = re.search(r"(?m)^\[fn [^\]]+\] ", pg)
@@ -281,14 +338,25 @@ def _with_notes(body: str, start: int, end: int) -> str:
         if chunk.strip():
             own.append(chunk.strip())
         for n in re.split(r"(?m)^(?=\[fn [^\]]+\] )", pg[foot:]):
-            if k := re.match(r"\[fn ([^\]]+)\]", n):
-                notes[k.group(1)] = n.strip()
+            if n.startswith("[fn continued]"):  # the end of the last note on the page before
+                if last:
+                    notes[last] += "\n" + n.removeprefix("[fn continued]").strip()
+            elif k := re.match(r"\[fn ([^\]]+)\]", n):
+                last = k.group(1)
+                notes[last] = n.strip()
         pos += len(pg) + 1
-        if pos >= end:
+        if more:
             break
+        more = pos >= end  # one page more: the last note can go on there
     text = "\n[next page]\n".join(own)
-    used = [notes[k] for k in re.findall(r"(?<=\S)\[fn ([^\]]+)\]", text) if k in notes]
+    marks = list(dict.fromkeys(re.findall(r"(?<=\S)\[fn ([^\]]+)\]", text)))
+    used = [re.sub(r"\n\d{1,4}\s*\n?(?:GE\.\d\d-\d+)?\s*$|\nGE\.\d\d-\d+\s*(?:\d{1,4}\s*)?$", "", notes[k]) if k in notes else
+            f"[fn {k}] (the note was not found: see the page)" for k in marks]
     return text + ("\n\n" + "\n".join(used) if used else "")
+
+
+_NAMES = {**dict.fromkeys(("arsiwa", "articles on state responsibility", "draft articles on state responsibility", "statsansvarsartiklene",
+                           "statsansvar"), "9_6"), **dict.fromkeys(("dario", "ario"), "9_11")}
 
 
 def topics() -> list[tuple[str, str]]:
@@ -301,7 +369,7 @@ def topics() -> list[tuple[str, str]]:
 
 
 def matching(text: str) -> list[tuple[str, str]]:
-    words, every = pt.norm(text), topics()
+    words, every = _NAMES.get(pt.norm(text), pt.norm(text)), topics()
     same = [x for x in every if words in (x[0], pt.norm(x[1]))]
     return same or [x for x in every if words and all(w in pt.norm(x[1]) for w in words.split())]
 
@@ -348,8 +416,11 @@ def cmd_topic(a) -> None:
             if shown <= a.limit:
                 about = plain(m.group(1).split("</td>")[0])
                 print(f"\n  [{head}] {about if len(about) < 420 else about[:200] + ' ... ' + about[-200:]}")
-                for u, name in found[:6]:
+                found.sort(key=lambda x: "summary_records" in x[0])  # the documents first
+                for u, name in found[:20]:
                     print(f"    {name}: {u}")
+                if len(found) > 20:
+                    print(f"    + {len(found) - 20} more in this row: see the Guide")
     print(f"\n{shown} entries" + (f", {a.limit} shown (--limit N)" if shown > a.limit else ""))
 
 
@@ -374,7 +445,12 @@ def main(argv=None) -> None:
     r.add_argument("--full", action="store_true", help="the whole commentary")
     r.set_defaults(run=cmd_article)
     reader.add_commands(sub, LANGUAGES, grep=cmd_grep)
-    a = p.parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
+        a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])
+        a.cmd = argv[0]
+    else:
+        a = p.parse_args(argv)
     a.run(a)
 
 

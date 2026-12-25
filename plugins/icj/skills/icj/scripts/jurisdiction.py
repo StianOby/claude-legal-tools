@@ -16,6 +16,7 @@ Pages handled:
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
 from _common import BASE, abs_url, fetch_cached
@@ -51,8 +52,12 @@ def _get_text_block(root: Node) -> str:
         if el is h1:
             capture = True
             continue
-        if capture and el.tag in ("p", "li", "h2", "h3", "h4"):
+        if capture and el.tag in ("p", "li", "h2", "h3", "h4", "h6"):
             t = el.get_text(emphasis=el.tag in ("p", "li"))
+            if t and el.tag == "h6":  # the opinions under each organ link to their cases
+                a = el.find("a")
+                case = re.search(r"/case/(\d+)", (a.get("href") or "") if a else "")
+                t = f"- {t}" + (f" (case {case.group(1)})" if case else "")
             if t:
                 parts.append(t)
     if parts:
@@ -156,7 +161,7 @@ def treaties(*, force_refresh: bool = False, year: Optional[int] = None,
             cells = tr.find_all("td")
             if len(cells) == 5:
                 yr, date, place, title, parties = (c.get_text() for c in cells)
-                last_year = yr or last_year
+                yr = last_year = yr or last_year  # one row of 1988 has an empty Year cell
             elif len(cells) == 4:
                 # The Year cell spans several rows (rowspan): carry it forward.
                 yr = last_year
@@ -178,6 +183,7 @@ def treaties(*, force_refresh: bool = False, year: Optional[int] = None,
                 }
             )
     total = len(items)
+    many = sum(i["parties"].strip().lower() == "multilateral" for i in items)
     if year is not None:
         items = [i for i in items if i["year"] == str(year)]
     if search:
@@ -188,6 +194,8 @@ def treaties(*, force_refresh: bool = False, year: Optional[int] = None,
         "fetched_at": entry.fetched_at,
         "intro": "\n\n".join(intro),
         "count_total": total,
+        "count_multilateral": many,
+        "searched": search or "",
         "count": len(items),
         "items": items,
     }

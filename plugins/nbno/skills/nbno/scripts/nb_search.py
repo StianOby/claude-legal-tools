@@ -20,16 +20,19 @@ Usage:
     python nb_search.py "Ibsen" --year 1850-1899 --access everywhere
     python nb_search.py "Eckhoff Rettskildelære" --json
 
-Every word in the query must match somewhere in the record (title,
-creators, publisher, subjects…), so "Eckhoff Rettskildelære" is a good
-query and a full citation with punctuation is not. Narrow with --year
+Every word in the query must match in the record (title, creators …), so
+"Eckhoff Rettskildelære" is a good query and a full citation with
+punctuation is not. When the record gives nothing, the same words are
+looked for in the full text of the items too, and the output says so
+(--fulltext: go there at once). Narrow with --year
 rather than by adding words. --year takes a year or a range (1850-1899);
 --access everywhere|norway|nb keeps only digitised items of that class
 (free / Bokhylla / FEIDE loan), --digitised only digitised items.
 
 Reading the output:
-  - Hits are listed newest first, and the newest is marked — useful when
-    the reference asks for the latest edition. The marker only covers the
+  - Hits are listed newest first, and the newest of those with the same
+    author and title is marked — useful when the reference asks for the
+    latest edition. Excerpts are never marked. The marker only covers the
     hits shown: with more hits in the catalogue than shown, narrow the
     search before trusting it.
   - Several hits with the same title and different years are different
@@ -51,7 +54,7 @@ import urllib.request
 
 API = "https://api.nb.no/catalog/v1/items"
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.2.3"
+VERSION = "3.2.4"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 _MEDIATYPE = {
@@ -91,16 +94,26 @@ def year_filter(year: str) -> str:
     if not m:
         raise ValueError(year)
     a, b = m.groups()
+    if b and int(b) < int(a):
+        raise ValueError(year)
     return f"[{a} TO {b}]" if b else a
 
 
 def search(query: str, year: str | None = None, author: str | None = None,
            mediatype: str | None = "bøker", size: int = 10,
-           access: str | None = None, digitised: bool = False) -> dict:
+           access: str | None = None, digitised: bool = False,
+           date: str | None = None, fulltext: bool = False) -> dict:
     q = query.strip()
     if author:
         q = f"{author.strip()} {q}".strip()
     params = [("q", q), ("size", str(size))]
+    if not fulltext:
+        # The catalogue's default also searches the text inside the items:
+        # "Castberg Folkerett" gave 1994 hits, in the record 14 (2026-12-25).
+        params.append(("searchType", "FIELD_RESTRICTED_SEARCH"))
+    if date:
+        day = date.replace("-", "")
+        params.append(("filter", f"date:[{day} TO {day}]"))
     if mediatype:
         params.append(("filter", f"mediatype:{mediatype}"))
     if year:
@@ -141,23 +154,33 @@ def _year_key(year: str) -> int:
 
 
 def _mark_newest(hits: list) -> None:
-    """Set h["newest"] on hits already sorted newest-first.
+    """Set h["newest"] on the newest of the hits with the same author and
+    main title, excerpts left out: another book is not a newer edition.
 
-    The flag points at the newest *edition* among several, so it is only
-    meaningful when the hits span more than one year; with a single year
+    Only where such hits span more than one year; with a single year
     (typical under --year) it would label every hit and tell nothing.
     """
-    years = {_year_key(h["year"]) for h in hits}
-    newest = _year_key(hits[0]["year"]) if hits else 0
-    distinguishes = len(years) > 1
+    def work(h) -> tuple:
+        first = str((h.get("creators") or [""])[0]).split(",")[0]
+        return first.casefold().strip(), h["title"].split(" : ")[0].casefold().strip(" .")
+
+    years: dict = {}
     for h in hits:
-        h["newest"] = distinguishes and bool(newest) and _year_key(h["year"]) == newest
+        if not h.get("excerpt"):
+            years.setdefault(work(h), set()).add(_year_key(h["year"]))
+    for h in hits:
+        same = years.get(work(h), set())
+        h["newest"] = (not h.get("excerpt") and len(same) > 1
+                       and _year_key(h["year"]) == max(same))
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     ap.add_argument("query", help="Words that must all match (author, title).")
     ap.add_argument("--year", help="Publication year, or a range: 1850-1899.")
+    ap.add_argument("--date", help="A newspaper issue's date, YYYY-MM-DD (with --type avis).")
+    ap.add_argument("--fulltext", action="store_true",
+                    help="Search the text inside the items too, not only the record.")
     ap.add_argument("--author", help="Added to the query; kept separate for readability.")
     ap.add_argument("--type", default="bok",
                     help="bok (default) | avis | tidsskrift | kart | foto | plakat | noter | manus | programrapport | all")
@@ -169,6 +192,9 @@ def main(argv=None) -> int:
     ap.add_argument("--max", type=int, default=10, help="Hits to print (default 10).")
     ap.add_argument("--json", action="store_true", help="Machine-readable output.")
     args = ap.parse_args(argv)
+    if args.max > 100:
+        print("[search] nb.no gives at most 100 hits at a time: showing 100. Narrow with --year or --type.", file=sys.stderr)
+        args.max = 100
 
     if args.type not in _MEDIATYPE:
         ap.error(f"--type must be one of: {', '.join(sorted(_MEDIATYPE))}")
@@ -177,10 +203,21 @@ def main(argv=None) -> int:
             year_filter(args.year)
         except ValueError:
             ap.error("--year takes a year (1867) or a range (1850-1899)")
-    try:
-        data = search(args.query, year=args.year, author=args.author,
+    if args.date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
+        ap.error("--date takes YYYY-MM-DD")
+
+    def ask(fulltext: bool) -> dict:
+        return search(args.query, year=args.year, author=args.author,
                       mediatype=_MEDIATYPE[args.type], size=max(1, args.max),
-                      access=args.access, digitised=args.digitised)
+                      access=args.access, digitised=args.digitised,
+                      date=args.date, fulltext=fulltext)
+
+    fulltext = args.fulltext
+    try:
+        data = ask(fulltext)
+        if not fulltext and not (data.get("page") or {}).get("totalElements"):
+            fulltext = True
+            data = ask(True)
     except Exception as exc:  # network, JSON
         print(f"ERROR: catalogue search failed: {exc}", file=sys.stderr)
         return 2
@@ -192,18 +229,25 @@ def main(argv=None) -> int:
     _mark_newest(hits)
 
     if args.json:
-        print(json.dumps({"total": total, "hits": hits}, ensure_ascii=False, indent=1))
+        print(json.dumps({"total": total, "fulltext": fulltext, "hits": hits}, ensure_ascii=False, indent=1))
         return 0
 
-    print(f"{total} hit(s) in the catalogue; showing {len(hits)}"
+    print(f"{total} hit(s) in the catalogue" + (f" of type {args.type}" if args.type else "") + f"; showing {len(hits)}"
           + (f" for year {args.year}" if args.year else "") + ".")
+    if fulltext and hits:
+        print("Searched the text inside the items"
+              + ("" if args.fulltext else ", as no record has all these words")
+              + ": a hit may only mention them. Check author and title.")
+    if not hits:
+        print("Try the surname and one title word, or the surname and --year. Older titles "
+              "keep their spelling: Lærebog, Statsforfatningsret, Commentar, aa for å.")
     if total > len(hits):
         print("Narrow with --year or --author if the one you want is not listed.")
     for h in hits:
         who = "; ".join(h["creators"]) or "(no creator)"
         flag = "  [EXCERPT — not the full book]" if h["excerpt"] else ""
         if h["newest"]:
-            flag += "  [NEWEST of the hits shown]"
+            flag += "  [NEWEST of the hits shown with this title]"
         print(f"\n{h['id'] or '(no digital copy)'}")
         print(f"  {h['title']}{flag}")
         print(f"  {who}")

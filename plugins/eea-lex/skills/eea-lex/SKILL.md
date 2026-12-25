@@ -1,7 +1,7 @@
 ---
 name: eea-lex
 description: |
-  Use when the user needs the EEA side of an EU act or the EEA Agreement itself, from EFTA (efta.int): whether and when an EU regulation, directive or decision was incorporated into the EEA Agreement, its EEA-Lex status, its annex or protocol, EEA Joint Committee Decisions (JCDs) incl. those not yet in the OJ, the current annexes, protocols and main text with the EFTA adaptations, the Norwegian/Icelandic text of EU acts (Norwegian as a Zotero item), and JCDs awaiting constitutional requirements (Art. 103). Triggers: EEA-Lex, EØS-komiteens beslutning, JCD 154/2018, "er forordningen tatt inn i EØS-avtalen?", "is the AI Act EEA-relevant?", "when did the GDPR enter into force in the EEA?", vedlegg XI til EØS-avtalen, Protocol 31, "which JCDs await Norway's constitutional requirements?". Do NOT use for: the text of EU acts or CJEU case law (eurlex); EFTA Court cases (efta-court); Norwegian implementing law (lovdata-api); Norway's treaty register (norges-traktater); EU-side treaty status (eu-agreements-treaties).
+  Use when the user needs the EEA side of an EU act or the EEA Agreement itself, from EFTA (efta.int): whether and when an EU regulation, directive or decision was incorporated into the EEA Agreement, its EEA-Lex status, its annex or protocol, EEA Joint Committee Decisions (JCDs) incl. those not yet in the OJ, the current annexes, protocols and main text with the EFTA adaptations, the Norwegian/Icelandic text of EU acts (Norwegian as a Zotero item), and JCDs awaiting constitutional requirements (Art. 103). Triggers: EEA-Lex, EØS-komiteens beslutning, JCD 154/2018, "er forordningen tatt inn i EØS-avtalen?", "is the AI Act EEA-relevant?",  vedlegg XI til EØS-avtalen, Protocol 31, "which JCDs await Norway's constitutional requirements?". Do NOT use for: EU acts, CJEU cases (eurlex); EFTA Court cases (efta-court); whether an EFTA State has implemented an act, ESA cases (esa); Norwegian law (lovdata-api); Norway's treaty register (norges-traktater); EU-side treaty status (eu-agreements-treaties).
 ---
 
 # EEA-Lex — EEA status of EU acts, Joint Committee Decisions, EEA Agreement texts
@@ -30,7 +30,7 @@ PDF text needs `pdftotext` (poppler) or `pypdf`; both work.
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/eea-lex}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/eea-lex/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/eea-lex}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/eea-lex/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 
 ## Where each step runs
@@ -127,8 +127,9 @@ means "not in EFTA's list", not "unpublished"; Cellar decides. For 1994–2005
 the lists have a layout the script does not read; dates and title then come
 from the JCD itself, and Cellar gives the CELEX.
 
-"Entry into force (confirmed): -" for a recent JCD usually means it waits for
-constitutional requirements; check `pending103 --jcd NNN/YYYY`.
+Where the list has no confirmed entry into force, `jcd` takes the date from an
+act's factsheet, or says which States' constitutional requirements it awaits
+(`pending103`). "NOT FOUND" does not mean that the decision is not in force.
 
 ### `agreement main | annex <N> | protocol <N> [--find <CELEX | phrase>]`
 

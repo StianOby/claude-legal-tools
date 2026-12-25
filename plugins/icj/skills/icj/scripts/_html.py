@@ -14,7 +14,7 @@ import re
 from html.parser import HTMLParser
 from typing import Iterable, Iterator, Optional
 
-from source_text import SPACES, emphasis as emphasis_mark, finish
+from source_text import clean_controls, SPACES, emphasis as emphasis_mark, finish
 
 _VOID = {
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
@@ -205,7 +205,7 @@ class _Builder(HTMLParser):
 def parse(html: str) -> Node:
     """Parse an HTML document and return the root node."""
     b = _Builder()
-    b.feed(html)
+    b.feed(clean_controls(html))
     b.close()
     return b.root
 

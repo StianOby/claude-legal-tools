@@ -22,7 +22,7 @@
 // the tab — pasted before a skill update — is replaced, dropping its cache;
 // the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '1.4.0';
+  const HELPER_VERSION = '1.4.3';
   if (root.window && root.window.__nt && root.window.__nt.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -146,6 +146,12 @@
       const s = String(raw).trim();
       const m = /(\d{4}-\d{2}-\d{2}-\d+)/.exec(s);
       if (!m) {
+        // "1951-07-28 nr 1", and Lovdata's own "28-07-1951 nr 1"
+        const nr = /(\d{4})-(\d{1,2})-(\d{1,2})\s*nr\.?\s*(\d+)/i.exec(s);
+        const dn = /(\d{1,2})[-.](\d{1,2})[-.](\d{4})\s*nr\.?\s*(\d+)/i.exec(s);
+        const p = (x) => x.padStart(2, '0');
+        if (nr) return `${nr[1]}-${p(nr[2])}-${p(nr[3])}-${nr[4]}`;
+        if (dn) return `${dn[3]}-${p(dn[2])}-${p(dn[1])}-${dn[4]}`;
         throw invalid(
           `Kjente ikke igjen traktat-ID: '${raw}'. Formatet er YYYY-MM-DD-N ` +
           '(f.eks. 1948-12-09-1), eventuelt hele DokID-en eller URL-en.');
@@ -243,9 +249,18 @@
       return unescape(inner.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).trim();
     }
 
+    // Neither a treaty nor the register: maintenance, a challenge, new markup.
+    // Never "no text" or "no hits", and not kept.
+    function unexpected(url) {
+      cache.delete(url);
+      throw new Failure('unexpected_page', `Siden på ${url} ser ikke ut som Lovdatas traktatregister (vedlikehold, `
+        + 'eller ny markup). Det betyr ikke at det ikke finnes treff eller tekst: prøv igjen senere, eller åpne siden i nettleseren.');
+    }
+
     async function searchRaw(query, o) {
       const scMap = { tittel: 'I tittel', tekst: 'I teksten' };
-      const scValue = scMap[String(o.context || 'tittel').toLowerCase()] || 'I tittel';
+      const scValue = scMap[String(o.context || 'tittel').toLowerCase()];
+      if (!scValue) throw invalid(`Ukjent context: '${o.context}'. Bruk 'tittel' eller 'tekst'.`);
       let country = o.country, year = o.year;
       if (country) country = await resolveOption('country', String(country), o.noCache);
       if (year) year = await resolveOption('year', String(year), o.noCache);
@@ -253,7 +268,8 @@
 
       const results = [];
       const seen = new Set();
-      let offset = 0, total = null;
+      const from = Math.max(0, o.offset | 0);
+      let offset = from - from % RESULTS_PER_PAGE, skip = from % RESULTS_PER_PAGE, total = null;
       while (results.length < maxResults) {
         const params = new URLSearchParams();
         if (query) { params.set('search', query); params.set('searchContext', scValue); }
@@ -264,6 +280,7 @@
         const html = await fetchHtml(qs ? `${REGISTER}?${qs}` : REGISTER, o.noCache);
         if (!html) break;
         if (total === null) total = hitCount(html);
+        if (total === null && !/<select[^>]*name="country"/.test(html)) unexpected(qs ? `${REGISTER}?${qs}` : REGISTER);
 
         let rows = [...html.matchAll(
           /<a\s+href="\/dokument\/TRAKTAT\/traktat\/(\d{4}-\d{2}-\d{2}-\d+)(?:\?[^"]*)?"[^>]*>\s*<strong>\s*(.*?)\s*<\/strong>/gs)]
@@ -278,21 +295,37 @@
         for (const [tid, inner] of rows) {
           if (seen.has(tid)) continue;
           seen.add(tid);
-          results.push({ id: tid, title: cleanTitle(inner), year: tid.slice(0, 4) });
+          if (skip > 0) { skip -= 1; newCount += 1; continue; }
+          // "05-09-2024 nr 19 Multilateral" under the title
+          const kind = new RegExp(`${tid}">[\\s\\S]{0,1500}?<span class="red">\\s*[\\d-]+ nr \\d+\\s+([^<]+?)\\s*</span>`).exec(html);
+          results.push({ id: tid, title: cleanTitle(inner), year: tid.slice(0, 4), ...(kind ? { type: kind[1] } : {}) });
           newCount += 1;
           if (results.length >= maxResults) break;
         }
         if (newCount === 0) break;
-        if (total !== null && seen.size >= total) break;
+        if (total !== null && offset + seen.size >= total) break;
         if (!/href="\?[^"]*offset=\d+/.test(html)) break;
         offset += RESULTS_PER_PAGE;
       }
-      return { total, shown: results.length, results };
+      const next = from + results.length;
+      return { total, shown: results.length, ...(from ? { offset: from } : {}), ...(total !== null && results.length && next < total ? { next } : {}), results };
     }
 
     // --- Document fetch / metadata ------------------------------------------
 
-    const fetchDocHtml = (tid, noCache) => fetchHtml(`${DOC_BASE}/${tid}`, noCache);
+    async function fetchDocHtml(tid, noCache) {
+      const html = await fetchHtml(`${DOC_BASE}/${tid}`, noCache);
+      if (html && !html.includes('id="documentBody"') && !/<table class="[^"]*\bmeta\b|id="metaField_/.test(html)) unexpected(`${DOC_BASE}/${tid}`);
+      return html;
+    }
+
+    // What the page has besides the Norwegian text
+    function extras(html, bodyHtml) {
+      const en = /href="(\/dokument\/TRAKTATEN\/traktat\/[^"]+)"[^>]*>[^<]*English version/.exec(html);
+      const images = [...bodyHtml.matchAll(/<img\b/gi)].length;
+      return { ...(en ? { english_url: ORIGIN + en[1] } : {}),
+        ...(images ? { images, images_note: `${images} bilde(r) i teksten er ikke med her (skjemaer, kart, formler): se siden.` } : {}) };
+    }
 
     function tdToText(raw) {
       raw = raw.replace(/<br\s*\/?>/gi, '\n');
@@ -378,8 +411,14 @@
     const ST_SUP = new Map(Array.from('0123456789+-−=()', (c, k) => [c, '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾'[k]]));
     const ST_EMPHASIS = { i: [ST_EM, ST_EM_END], em: [ST_EM, ST_EM_END], b: [ST_STRONG, ST_STRONG_END], strong: [ST_STRONG, ST_STRONG_END] };
 
+    // clean_controls() in source_text.py: stray control characters would be
+    // taken for the placeholders; U+0002 between letters is a lost hyphen.
+    function stCleanControls(html) {
+      return html.replace(/(?<=\p{L})\x02(?=\p{L})/gu, '-').replace(/[\x00-\x08\x0e-\x1f]/g, '');
+    }
+
     function stMarkEmphasis(html) {
-      return html.replace(/<[^>]*>/g, (tag) => {
+      return stCleanControls(html).replace(/<[^>]*>/g, (tag) => {
         const e = /^<(\/?)(i|em|b|strong)(?:\s[^>]*)?>$/i.exec(tag);
         return e ? ST_EMPHASIS[e[2].toLowerCase()][e[1] ? 1 : 0] : tag;
       });
@@ -435,6 +474,7 @@
     const ST_STYLE_KIND = { 'lower-alpha': 'a', 'lower-latin': 'a', 'upper-alpha': 'A', 'upper-latin': 'A', 'lower-roman': 'i', 'upper-roman': 'I', decimal: '1' };
 
     function stListLabel(n, kind) {
+      if (n < 1) return String(n);
       if (kind === 'I' || kind === 'i') {
         let out = '';
         for (const [value, numeral] of ST_ROMAN) {
@@ -454,39 +494,56 @@
       return String(n);
     }
 
+    function stAttr(attrs, name) {
+      const m = new RegExp('(?:^|[\\s"\'])' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'>]+))', 'i').exec(attrs);
+      return m ? (m[1] || m[2] || m[3] || '').trim() : '';
+    }
+
+    function stListStyle(attrs) {
+      const m = /list-style(?:-type)?\s*:\s*([^;]+)/i.exec(stAttr(attrs, 'style'));
+      const words = m ? m[1].toLowerCase().trim().split(/\s+/) : [];
+      const known = words.find((w) => ST_STYLE_KIND[w]);
+      return known ? ST_STYLE_KIND[known] : (words.includes('none') ? 'none' : '');
+    }
+
     function stOlKind(attrs) {
-      let m = /list-style-type\s*:\s*([a-z-]+)/i.exec(attrs);
-      if (m && ST_STYLE_KIND[m[1].toLowerCase()]) return ST_STYLE_KIND[m[1].toLowerCase()];
-      m = /\btype\s*=\s*"?([aAiI1])\b/.exec(attrs);
-      return m ? m[1] : '1';
+      const style = stListStyle(attrs);
+      if (style && style !== 'none') return style;
+      const kind = stAttr(attrs, 'type');
+      return ['a', 'A', 'i', 'I', '1'].includes(kind) ? kind : '1';
     }
 
     function stMarkLists(html, bullet = '- ') {
       const stack = [];
-      return html.replace(/<(\/?)(ol|ul|li)\b([^>]*)>/gi, (tag, closing, name, attrs) => {
+      return html.replace(/<!--[\s\S]*?-->|<(\/?)(ol|ul|li)\b([^>]*)>/gi, (tag, closing, name, attrs) => {
+        if (!name) return tag; // a comment
         name = name.toLowerCase();
         if (name === 'ol' || name === 'ul') {
           if (closing) stack.pop();
-          else if (name === 'ul') stack.push(null);
           else {
-            const start = /\bstart\s*=\s*"?(-?\d+)/.exec(attrs);
-            stack.push([stOlKind(attrs), start ? Number(start[1]) : 1]);
+            const hidden = stListStyle(attrs) === 'none';
+            const start = /^-?\d+/.exec(stAttr(attrs, 'start'));
+            if (name === 'ul') stack.push(hidden ? ['', 0, true] : null);
+            else stack.push([stOlKind(attrs), start ? Number(start[0]) : 1, hidden]);
           }
           return tag;
         }
         if (closing) return tag;
         const top = stack.length ? stack[stack.length - 1] : null;
         if (!top) return tag + '\n' + bullet;
-        const value = /\bvalue\s*=\s*"?(-?\d+)/.exec(attrs);
-        if (value) top[1] = Number(value[1]);
-        const label = stListLabel(top[1], top[0]);
+        const value = /^-?\d+/.exec(stAttr(attrs, 'value'));
+        if (value) top[1] = Number(value[0]);
+        const own = stListStyle(attrs);
+        const label = stListLabel(top[1], (own && own !== 'none') || stAttr(attrs, 'type') ? stOlKind(attrs) : top[0]);
         top[1] += 1;
+        if (own === 'none' || (top[2] && !own)) return tag + '\n';
         return `${tag}\n${label}. `;
       });
     }
 
     function stFold(text) {
-      return text.replace(/\*/g, '').split(String.fromCharCode(0xad)).join('');
+      return text.replace(/\*/g, '').split(String.fromCharCode(0xad)).join('').normalize('NFC')
+        .replace(new RegExp('[' + String.fromCharCode(0x2010, 0x2011) + ']', 'g'), '-');
     }
     // --- end source text ---
 
@@ -600,6 +657,27 @@
       return candidates;
     }
 
+    // The end of an article is the end of its own <div>: what follows (the
+    // next chapter's heading, an annex) is not part of it. null if the markup
+    // is not balanced.
+    function ownDiv(html) {
+      let depth = 0;
+      for (const m of html.matchAll(/<(\/?)div\b[^>]*>/gi)) {
+        depth += m[1] ? -1 : 1;
+        if (depth === 0) return html.slice(0, m.index + m[0].length);
+      }
+      return null;
+    }
+
+    // Lovdata often has the text as first signed, with later amendments as
+    // treaties of their own, listed under "Endret/tillegg" (additional
+    // protocols and accessions are listed there too).
+    function amendments(html) {
+      const am = parseMetadata(html).metadata['Endret/tillegg'];
+      return am ? { amended: am, warning: 'Traktaten er endret eller har tillegg (amended), og teksten her kan være den '
+        + 'opprinnelige. Sjekk endringene før du siterer den som gjeldende.' } : {};
+    }
+
     // --- Operations ---
 
     async function getMeta(rawId, noCache) {
@@ -658,7 +736,7 @@
 
     function tooLarge(result, what) {
       return { error: 'result_too_large', detail:
-        `${what} ga ${jsonLen(result)} tegn (grensen er ${PAGE_SIZE}). Bruk færre treff/ID-er per kall; ` +
+        `${what} ga ${jsonLen(result)} tegn (grensen er ${PAGE_SIZE}). Bruk færre treff/ID-er per kall (søk: max: 100, så offset: 100 …); ` +
         'sidene ligger allerede i hjelperens cache, så nytt kall er raskt.' };
     }
 
@@ -667,8 +745,8 @@
       return { error: 'exception', detail: String(e && e.stack || e) };
     }
 
-    // search(query, {year, country, context: 'tittel'|'tekst', max, full, noCache})
-    // -> {total, shown, results: [{id, title, year}], full_titles?: true}
+    // search(query, {year, country, context: 'tittel'|'tekst', max, offset, full, noCache})
+    // -> {total, shown, next?, results: [{id, title, year, type?}], full_titles?: true}
     async function search(query = '', opts = {}) {
       try {
         const o = Object.assign({}, opts);
@@ -703,11 +781,13 @@
           const l = String(line).split('#', 1)[0].trim();
           if (!l) continue;
           let tid;
-          try { tid = normalizeId(l); } catch (e) { continue; } // read_id_list skips unreadable lines
+          // An unreadable ID keeps its place in the list, as an error row.
+          try { tid = normalizeId(l); } catch (e) { ids.push({ id: l, error: e.detail }); continue; }
           if (!ids.includes(tid)) ids.push(tid);
         }
         if (!ids.length) return { error: 'invalid', detail: 'Fant ingen traktat-ID-er i listen.' };
         const metas = await mapLimit(ids, FULL_CONCURRENCY, async (tid) => {
+          if (typeof tid !== 'string') return tid;
           try { return await getMeta(tid, o.noCache); } catch (e) {
             return { id: tid, url: `${DOC_BASE}/${tid}`, error: e.detail || e.message };
           }
@@ -728,7 +808,7 @@
         const bodyHtml = getBodyHtml(html);
         const url = `${DOC_BASE}/${tid}`;
         if (!bodyHasText(bodyHtml)) return { id: tid, url, body: '', available: false };
-        return chunked({ id: tid, url, body: stripHtml(bodyHtml), available: true }, o);
+        return chunked({ id: tid, url, body: stripHtml(bodyHtml), available: true, ...extras(html, bodyHtml), ...amendments(html) }, o);
       } catch (e) { return fail(e); }
     }
 
@@ -749,17 +829,31 @@
         const keys = normalizeArticleKey(art);
         if (!keys.length) throw invalid(`Kunne ikke tolke artikkelnummer: '${art}'`);
         const bare = art.trim().replace(ART_PREFIX, '').trim().replace(/\.+$/, '');
-        const suffix = splitSubArticle(bare)[1];
+        let suffix = splitSubArticle(bare)[1];
+        // "1.1": article 1.1 in agreements numbered by chapter (Lovdata's id
+        // is 1_1, which elsewhere is a second article 1, so the heading
+        // decides), otherwise paragraph 1 of article 1, like "1 nr. 1".
+        const dotted = /^(\d+)\s*(?:\.|nr\.?)\s*(\d+)$/i.exec(bare);
+        if (dotted) {
+          keys.length = 0;
+          const own = new RegExp(`data-id="ARTIKKEL_${dotted[1]}_${dotted[2]}"[^>]*>\\s*<h\\d[^>]*>(?:\\s|<[^>]+>)*Artikkel\\s+${dotted[1]}\\.${dotted[2]}(?!\\d)`, 'i');
+          if (own.test(bodyHtml)) keys.push(`${dotted[1]}_${dotted[2]}`);
+          else { keys.push(null, ...normalizeArticleKey(dotted[1])); suffix = 'nr. ' + dotted[2]; }
+        }
+        // "1(2)", "II bokstav a", "1 A nr 2": the whole article, and a note
+        const lead = !dotted && !suffix && /^(\d+\s*[a-z]?|[ivxl]+)[\s(,]+(.+)$/i.exec(bare);
+        if (lead) { suffix = lead[2].replace(/[()]/g, ' ').trim(); keys.push(...normalizeArticleKey(lead[1])); }
         for (const key of keys) {
+          if (key === null) continue;
           const sm = new RegExp(`<div[^>]+data-id="ARTIKKEL_${escapeRe(key)}"[^>]*>`, 'i').exec(bodyHtml);
           if (!sm) continue;
           const rest = bodyHtml.slice(sm.index);
           const nxt = /<a[^>]+name="(?:ARTIKKEL_[^"]+|KAPITTEL_[^"]+)"/.exec(rest.slice(1));
-          const chunk = nxt ? rest.slice(0, 1 + nxt.index) : rest;
-          const out = { id: tid, article: art, body: stripHtml(chunk), available: true, url };
+          const chunk = ownDiv(rest) || (nxt ? rest.slice(0, 1 + nxt.index) : rest);
+          const out = { id: tid, article: art, body: stripHtml(chunk), available: true, url, ...extras(html, chunk), ...amendments(html) };
           if (suffix && key !== keys[0]) {
             out.note = `Lovdata har ikke '${art}' som egen artikkel; dette er hele ` +
-              `artikkel ${key}. Finn ledd/bokstav ${suffix.toUpperCase()} i teksten.`;
+              `artikkel ${key}. Finn ${dotted ? suffix : lead ? `«${lead[2]}»` : 'ledd/bokstav ' + suffix.toUpperCase()} i teksten.`;
           }
           return chunked(out, o);
         }
@@ -768,8 +862,8 @@
         return {
           id: tid, article: art, body: '', available: false, url, available_articles: found,
           error: `Artikkel '${art}' ble ikke funnet. Tilgjengelige artikler ` +
-            '(i dokumentets rekkefølge; _1, _2 … er samme nummer i neste ' +
-            'del, f.eks. en protokoll): ' +
+            '(i dokumentets rekkefølge; 1_1 er artikkel 1.1 i avtaler med ' +
+            'kapittelvis nummerering, ellers samme nummer i neste del, f.eks. en protokoll): ' +
             `${found.length ? found.join(', ') : '(ingen)'}.`,
         };
       } catch (e) { return fail(e); }

@@ -163,7 +163,7 @@ def _index(corpus: str, kind: str, lang: str) -> tuple[str, list[dict]]:
     except zipfile.BadZipFile as e:
         raise CorpusError(f"unreadable index of {archive}: {e}")
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     tmp.write_text(json.dumps(entries), encoding="utf-8")
     os.replace(tmp, path)
     return archive, entries
@@ -239,7 +239,15 @@ def _parse_id(s: str) -> tuple[str, str, str]:
 
 def _documents(corpus: str, kind: str, lang: str) -> tuple[str, list[dict]]:
     archive, entries = _index(corpus, kind, lang)
-    return archive, [d for d in map(_document, entries) if d]
+    docs = [d for d in map(_document, entries) if d]
+    # The corpus has B04's two files swapped: the "Application" is Advisory
+    # Opinion No. 4 (26 pages), the "Advisory opinion" the two-page request.
+    b04 = {d["id"]: d for d in docs if d["case"] == "B04"}
+    app, adv = b04.get("B04-19221106-APP-01"), b04.get("B04-19230207-ADV-01-00")
+    if app and adv and app["bytes"] > adv["bytes"]:
+        for k in ("entry", "bytes"):
+            app[k], adv[k] = adv[k], app[k]
+    return archive, docs
 
 
 def search(query: str) -> dict:
@@ -321,6 +329,9 @@ def _with_opinions(given: str, lang: str, pdf: bool) -> list[str]:
 def _beginning(text: str) -> str:
     """The first lines of an appended opinion, which name its author."""
     lines = [" ".join(x.split()) for x in text[:3000].splitlines() if x.strip()]
+    for i, x in enumerate(lines):
+        if re.search(r"(?i)\b(opinion|declaration|observations)\b.{0,20}\b(of|by)\b", x):
+            return " / ".join(lines[i:i + 3])[:160]
     return " / ".join(lines[:4])[:160]
 
 

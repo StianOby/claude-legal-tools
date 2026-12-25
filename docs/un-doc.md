@@ -106,6 +106,13 @@ Not built: sorting, regions, sessions, exact phrase.
 - Text comes from `columns.py` (see `docs/ilc.md`), which marks footnotes; numbered
   paragraphs from the shared `pdf_text.py`. General Comment 36: 70 of 70
   paragraphs; S/RES/1973: 29 of 29; views by chapter (9.11).
+- **Old resolutions** (0.1.5): the PDF is some pages of a bound volume. `own_part` in
+  `symbols.py` cuts it to the resolution, from its heading to the next; the opening
+  words tell the contents list and the French column from the text. Without a
+  heading `para` refuses. `in_turn` reads the numbers, since a resolution can have
+  one or two. Before, resolution 678 para. 3 gave resolution 668's. Checked on 21
+  resolutions of 1950-1993: 17 read, 4 refused (among them 418, 1962 (XVIII), 3281 (XXIX)).
+- **Corrigenda:** `/Corr.1` of a general comment is asked for once a month.
 - **No such document:** the system answers with an HTML page, or with a one-page PDF
   that says so (CAT/C/23/D/121/1998). Both count as not found.
 - Views number by chapter, with whole numbers between (2.10, 3, 4.1 ... 9.14, 10), and

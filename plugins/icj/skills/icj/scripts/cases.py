@@ -214,7 +214,7 @@ def list_all(*, force_refresh: bool = False, year: Optional[int] = None,
              contentious: bool = False, pending: bool = False) -> dict:
     """List ICJ cases: the concluded ones from /list-of-all-cases (which
     carries years and case type) plus the pending ones from /pending-cases
-    (which the former omits). Filters: --year, --country (substring of the
+    (which the former omits). Filters: --year, --country (words of the
     title), --advisory, --contentious, --pending (pending cases only)."""
     html, entry, _ = fetch_cached(LIST_ALL_URL, force_refresh=force_refresh)
     concluded = _parse_case_tables(main_content(parse(html)))
@@ -231,11 +231,18 @@ def list_all(*, force_refresh: bool = False, year: Optional[int] = None,
         cases = sorted(pending_cases + concluded,
                        key=lambda c: -(c["case_id"] or 0))
 
+    # "Norway", "USA", "Russia": by the title's words, as search does, never
+    # by a part of a word ("NO" is in 29 titles)
+    wanted = _query_words(country) if country else []
+
     def keep(c: dict) -> bool:
         if year is not None and str(year) not in (c["year_introduced"], c["year_concluded"]):
             return False
-        if country and country.lower() not in c["title"].lower():
-            return False
+        if country:
+            title = " ".join(re.findall(r"[a-z0-9]+", _fold(c["title"])))
+            name = " ".join(wanted)
+            if not name or not re.search(rf"\b{re.escape(name)}" + (r"\b" if len(name) < 4 else ""), title):
+                return False
         if advisory and "advisory" not in c["kind"].lower():
             return False
         if contentious and "contentious" not in c["kind"].lower():
@@ -243,7 +250,9 @@ def list_all(*, force_refresh: bool = False, year: Optional[int] = None,
         return True
 
     filtered = [c for c in cases if keep(c)]
+    undated = sum(bool(c.get("pending")) for c in cases) if year is not None else 0
     return {
+        "undated_pending": undated,
         "source_url": PENDING_URL if pending else f"{LIST_ALL_URL} + {PENDING_URL}",
         "fetched_at": entry.fetched_at,
         "count_total": len(cases),
@@ -294,7 +303,7 @@ _FOLLOW_UP = re.compile(
     re.IGNORECASE)
 # Short forms the titles spell out.
 _ALIASES = {"usa": "united states", "us": "united states", "uk": "united kingdom",
-            "drc": "congo", "gb": "united kingdom", "cerd": "racial discrimination"}
+            "drc": "congo", "gb": "united kingdom", "turkiye": "turkey", "cerd": "racial discrimination"}
 # Names the Court has since replaced in case titles: tried when a query
 # finds nothing ("Yugoslavia v. Belgium" is now "Serbia and Montenegro v.
 # Belgium").

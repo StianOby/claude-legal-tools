@@ -85,12 +85,28 @@ class Search(unittest.TestCase):
         self.assertNotIn("<", s)
         self.assertEqual(cls.snippet({"highlightFields": None}), "")
 
+    def test_snippet_prefers_the_whole_phrase(self):
+        h = hit()
+        h["highlightFields"] = {
+            "descriptorML.en": ["<em>another long phrase here</em>"],
+            "contentML.en": ["OECD Model <em>Tax</em> Convention.",
+                             "a <em>tax</em> case on <em class='h'>abuse of rights</em> &amp; more"]}
+        self.assertEqual(cls.snippet(h), "a tax case on abuse of rights & more")
+
+    def test_quotation_marks_are_made_straight(self):
+        for q in ("“abuse of rights” tax", "«abuse of rights» tax", "„abuse of rights“ tax"):
+            post = run([q], answer(hit()))[3]
+            self.assertEqual(post.call_args[0][0]["searchTerm"], '"abuse of rights" tax')
+
+    def test_views_are_opinions(self):
+        self.assertEqual(cls.build_filters("opinion")[0]["values"], ["CONCL", "PPO_AG"])
+
     def test_filters(self):
         _, _, _, post = run(["x", "--type", "judgment", "--court", "t", "--from", "2020-01-01",
                              "--to", "2021-12-31", "--page", "2", "--newest"], answer(hit()))
         p = post.call_args[0][0]
         self.assertEqual(p["filtersValue"], [
-            {"field": "docTypeCode", "values": ["ARRET", "ARRET_NP", "ARRET_DR"]},
+            {"field": "docTypeCode", "values": ["ARRET", "ARRET_NP", "ARRET_DR", "ARRET_EXT", "AVIS"]},
             {"field": "affairJurisdictionCode", "values": ["T"]},
             {"field": "docDate", "values": ["2020-01-01", "2021-12-31"]}])
         self.assertEqual(p["pagination"]["pageNumber"], 1)
@@ -196,10 +212,21 @@ class ZeroAndFailure(unittest.TestCase):
 
     def test_usage_errors(self):
         for argv in ([" "], ["x", "--size", "51"], ["x", "--page", "0"],
-                     ["x", "--language", "NO"], ["x", "--from", "2020"]):
+                     ["x", "--language", "NO"], ["x", "--from", "2020"],
+                     ['"abuse of rights'], ["“abuse of rights"],
+                     ["x", "--from", "2020-01-02", "--to", "2020-01-01"],
+                     ["x", "--page", "201", "--size", "50"]):
             with self.assertRaises(SystemExit) as e, contextlib.redirect_stderr(io.StringIO()):
                 cls.arguments(argv)
             self.assertEqual(e.exception.code, 2)
+
+
+class Extracts(unittest.TestCase):
+    def test_extracts_and_hyphens(self):
+        self.assertIn("ARRET_EXT", cls.TYPES["judgment"])
+        self.assertEqual(cls.arguments(['"C' + chr(0x2011) + '131/12"']).query, '"C-131/12"')
+        self.assertLess(cls.rank({"type": "ARRET"}), cls.rank({"type": "ARRET_EXT"}))
+        self.assertLess(cls.rank({"type": "ARRET_EXT"}), cls.rank({"type": "ARRET_DR"}))
 
 
 if __name__ == "__main__":

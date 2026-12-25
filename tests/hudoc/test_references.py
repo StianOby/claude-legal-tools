@@ -95,6 +95,46 @@ check("whole-word match", [hudoc.name_matches({"docname": d}, ["Kurt"]) for d in
 check("name leaves out 'and Others'", hudoc.reference_query("Lautsi and Others v. Italy [GC]")[3], ["Lautsi"])
 check("one-letter applicant", hudoc.reference_query("A v. Norway")[3], ["A"])
 
+# Which judgment a reference means; same rows and answers in test_browser.js.
+cf = json.loads((HERE / "fixtures" / "choose.json").read_text(encoding="utf-8"))
+for ref, want in cf["cases"]:
+    try:
+        got = hudoc.choose(ref, cf["rows"], [hudoc.title_side(ref)], ["ENG", "FRE"])["itemid"]
+    except hudoc.AmbiguousReference as e:
+        listed = [line.split()[0] for line in str(e).splitlines()[1:]]
+        got = sorted(listed) if "different cases" in str(e) else "none fits"
+    check("choose: " + ref, got, want)
+check("other judgments of the case are listed",
+      [d["itemid"] for d in hudoc.choose("Ireland v. UK", cf["rows"], ["Ireland"], ["ENG"])["other_documents"]], ["001-181585"])
+check("a date that fits nothing is reported",
+      "check the date" in hudoc.choose("Ireland v. UK, 1 May 1979", cf["rows"], ["Ireland"], ["ENG"])["resolve_note"], True)
+check("initials are searched as a phrase", hudoc.reference_query("E.H. v. Norway")[0],
+      '(docname:"E.H. v." OR docname:"E.H. c.") AND respondent="NOR"')
+seen_ids = []
+hudoc._query = lambda clause, **kw: seen_ids.append(clause) or {"resultcount": 1, "results": [{"columns": dict(cf["rows"][0])}]}
+hudoc.resolve("https://hudoc.echr.coe.int/eng?i=001-57506")
+check("a HUDOC link is an itemid", seen_ids, ['itemid="001-57506"'])
+
+# A passing error on the HTML must not leave the PDF's text in the cache.
+import tempfile  # noqa: E402
+hudoc.ITEMS_DIR = Path(tempfile.mkdtemp())
+hudoc._save_metadata({"itemid": "001-9"})
+hudoc.pdf_to_text, pdf_to_text = lambda p: "from the PDF", hudoc.pdf_to_text
+
+
+def broken(url, **kw):
+    if "html/body" in url:
+        raise RuntimeError("HTTP 500")
+    return b"%PDF"
+
+
+hudoc._http_get = broken
+first = hudoc.fetch_text("001-9").read_text(encoding="utf-8")
+hudoc._http_get = lambda url, **kw: b"<p>1. From the HTML.</p>"
+check("the HTML is asked for again after an error", [first, hudoc.fetch_text("001-9").read_text(encoding="utf-8")],
+      ["from the PDF", "1. From the HTML.\n"])
+hudoc.pdf_to_text = pdf_to_text
+
 # Citations in `scl`: comma lists, French citations, Series A without a
 # number. Same table as tests/hudoc/test_browser.js.
 for raw, name, appnos, date in json.loads((HERE / "fixtures" / "scl.json").read_text(encoding="utf-8")):
@@ -168,6 +208,25 @@ check("labels", hudoc.labels({"importance": "2", "kpthesaurus": "451;429;999", "
       {"importance": "level 1 (high)",
        "keywords": ["(Art. 8) Right to respect for private and family life", "(Art. 8-1) Respect for private life", "999"],
        "originatingbody": "Court (Grand Chamber)"})
+
+check("CASE OF V. v.: the initial is not the versus", [hudoc.title_side(x) for x in (
+    "CASE OF V. v. THE UNITED KINGDOM", "AFFAIRE C. c. ITALIE", "CASE OF KURT v. TURKEY")], ["V.", "C.", "KURT"])
+_rows = ('<table><tr><td><p>1.</p></td><td></td><td><p>EUR 5</p></td></tr><tr><td><p>7.</p></td><td><p>The Court notes.</p></td></tr></table>')
+check("table rows on one line, empty cells kept", hudoc.html_to_text(_rows), "1. |  | EUR 5\n\n7. The Court notes.\n")
+_asked = []
+
+
+def _paged(clause, fields=None, start=0, length=500, sort=""):
+    _asked.append(sort)
+    return {"resultcount": 600, "results": [{"columns": {"itemid": f"001-{i}", "appno": f"{i}/01", "kpdate": "2001-01-01T00:00:00",
+                                                           "isplaceholder": "False"}} for i in range(start, min(start + length, 600))]}
+
+
+_real, hudoc._query = hudoc._query, _paged
+check("counting asks for a fixed order", (hudoc.count_judgments("x")["judgments"], set(_asked)), (600, {"itemid Ascending"}))
+hudoc._query = _real
+check("application numbers in loose forms", [hudoc.parse_scl(x)[0]["appnos"] for x in (
+    "X v. Italy (dec.), 964/07", "Y v. France, no50015/99", "Z v. Turkey, nos. 1/01, et 32759/03")], [["964/07"], ["50015/99"], ["1/01", "32759/03"]])
 
 print("%d failure(s)" % len(failures) if failures else "all ok")
 sys.exit(1 if failures else 0)

@@ -72,5 +72,11 @@ console.log('spaces, fold');
 check('nbsp', ('Art.' + String.fromCharCode(0xa0) + '20').replace(st.ST_SPACES, ' '), 'Art. 20');
 check('fold', st.stFold('*in blanco* helse' + String.fromCharCode(0xad) + 'undersøkelse'), 'in blanco helseundersøkelse');
 
+console.log('list markers as the browser draws them (list_markers.json, for both languages)');
+for (const [markup, want] of JSON.parse(fs.readFileSync(path.join(__dirname, 'list_markers.json'), 'utf8'))) {
+  const got = /\n([^\n]*?)x/.exec(st.stMarkLists(markup).replace(/<!--.*?-->|<[^>]+>/g, ''))[1];
+  check(markup, got, want ? `${want}. ` : '');
+}
+
 console.log(failures ? `${failures} failure(s)` : 'all ok');
 process.exit(failures ? 1 : 0);

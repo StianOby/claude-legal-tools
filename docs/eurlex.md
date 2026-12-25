@@ -26,10 +26,24 @@ with an XHTML text were fetched. `eurlex_metadata` and `eurlex_sparql`
 are not affected. When it is fixed, remove the first bullet under "When
 something is missing" in SKILL.md and the paragraph in the skill's README.
 
-Another behaviour stays in SKILL.md because it is the source, not the
-server: the oldest judgments have unnumbered grounds, so their outline is empty
-(Van Gend en Loos, 61962CJ0026: only the summary points carry numbers; checked
-in the 2.5.3 plain text, outline still empty on 2.5.4).
+It also hits case law: Opinions 1/17 (`62017CV0001(02)`) and 1/20.
+
+Found 2026-12-25 on 2.5.4, not yet reported:
+
+- **Outline of judgments:** empty when the number stands on the paragraph's own
+  line ("75 That provision", "8IN THE ABSENCE"): most judgments before 2010
+  (Francovich 61990CJ0006, Laval 62005CJ0341) and some from 2026 (62025CJ0205).
+  `NUMBERED_PARAGRAPH_RE` in `utils.ts` wants the number alone between blank lines.
+- **Outline of AG opinions and tables:** a section heading "4. Rules in other
+  Member States" becomes "Paragraph 4" (61993CC0415); table cells become
+  paragraphs (62000CJ0003).
+- **HTTP 300:** `eurlex_fetch` fails when Cellar has two HTML renditions in one
+  language (62011TJ0237; 62012TJ0003 in ENG).
+- **`eurlex_metadata`** gives the dates as adopted, also when they have been amended
+  (32024R1689, by 32026R1744; 32024L1760): Cellar's data, so SKILL.md warns.
+
+Really without numbers in the grounds: Van Gend en Loos, 61962CJ0026 (only the
+summary points carry numbers).
 
 **Kept short on purpose (maintainer's decision, 2026-12-11):** the server's
 developers answer bug reports quickly, so report a bug rather than build on a
@@ -219,6 +233,8 @@ Behaviour, as probed:
 | Point | Evidence |
 |---|---|
 | Quoted = exact phrase; unquoted = the words | 382 / 4,707 |
+| Only straight quotes make a phrase; curly and Norwegian ones are ignored (1,512 against 126 hits), so the script changes them (2026-12-25) | `“abuse of rights”` |
+| Hits beyond the first 10,000 give HTTP 400 (2026-12-25) | page 200 of 50 works, 201 does not |
 | Terms are ANDed; `OR` breaks quoted phrases | `A` 62 hits, `A OR A` 389 |
 | `isSearchExact` had no effect on an unquoted query | 4,707 either way |
 | Filters go in `filtersValue`, as `{field, values}`; dates as two values | `docTypeCode`, `affairJurisdictionCode`, `docDate` |

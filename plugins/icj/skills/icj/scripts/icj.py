@@ -63,6 +63,8 @@ def _print_decl_show(payload):
         return
     print(f"=== {payload['state']}  ({payload['iso2']}) ===")
     print(f"source: {payload['url']}")
+    print(f"deposited: {payload.get('deposit_date') or 'no date on the list'}  fetched: "
+          f"{time.strftime('%Y-%m-%d', time.gmtime(payload['fetched_at']))}")
     print()
     print(payload["text"])
 
@@ -81,12 +83,15 @@ def _print_cases_list(payload):
         f"{payload['count_returned']} cases (of {payload['count_total']} total)  "
         f"source: {src}"
     )
-    for c in payload["cases"][:200]:
+    for c in payload["cases"]:
         cid = c["case_id"] if c["case_id"] is not None else "  -"
         print(
-            f"  [{cid}] {c['title'][:90]:<90}  "
-            f"{c['year_introduced']}/{c['year_concluded']}  {c['kind']}"
+            f"  [{cid}] {c['title']:<90}  "
+            + (f"pending  {c['kind']}" if c.get("pending") else f"{c['year_introduced']}/{c['year_concluded']}  {c['kind']}")
         )
+    if payload.get("undated_pending"):
+        print(f"  NOTE: {payload['undated_pending']} pending cases have no year on the site and are left out: see "
+              "`cases list --pending`, and `cases show <N>` for the date of the application.")
 
 
 def _print_case_show(payload):
@@ -141,6 +146,8 @@ def _print_pcij_list(payload):
 def _print_pcij_show(payload):
     if "error" in payload:
         print(f"ERROR: {payload['error']}")
+        for m in payload.get("matches", []):
+            print(f"  {m['code']}  {m.get('title') or ''}")
         return
     c = payload["case"]
     print(f"=== {c['code']}  {c.get('title') or ''} ===")
@@ -186,11 +193,14 @@ def _print_corpus_fetch(payload):
 def _print_treaties(payload):
     print(f"Treaties conferring jurisdiction: {payload['count']} matched "
           f"(of {payload.get('count_total', '?')} listed)  source: {payload['url']}")
-    for t in payload["items"][:300]:
-        print(f"  - {t['year']} {t['date']:<12} {t['place']:<16} {t['title'][:110]}")
+    for t in payload["items"]:
+        print(f"  - {t['year']} {t['date']:<12} {t['place']:<16} {t['title']}")
         print(f"        parties: {t['parties']}")
         if t.get("url"):
             print(f"        {t['url']}")
+    if payload.get("searched") and payload.get("count_multilateral"):
+        print(f"NOTE: the page names no parties for its {payload['count_multilateral']} multilateral treaties, so a search for a State "
+              "finds bilateral ones only. `--search Multilateral` lists the others; check the parties with `untc` or `ets`.")
 
 
 def _print_text_block(payload):
@@ -205,7 +215,7 @@ def _print_freshness(reports):
         if not r.get("cached"):
             print(f"  {r['url']}  -- not cached")
             continue
-        flag = "CHANGED" if r.get("changed") else "ok"
+        flag = "CHANGED" if r.get("changed") else "UNKNOWN" if r.get("no_validators") else "ok"
         reason = f" ({r['reason']})" if r.get("reason") else ""
         print(f"  {flag:<8} {r['url']}  age={r['age_days']}d  head={r.get('head_status')}{reason}")
 
@@ -224,6 +234,9 @@ def _case_page_summary(manifest, jurisdiction_urls):
 def _print_status(payload):
     print("Jurisdiction and declaration pages (14-day cache, HEAD-checked):")
     _print_freshness(payload["jurisdiction_pages"])
+    if any(r.get("no_validators") for r in payload["jurisdiction_pages"]):
+        print("  UNKNOWN: the server gives no date, so a change since the page was fetched cannot be seen. For the current "
+              "position run the command again with --force-refresh.")
     cp = payload["case_pages"]
     print()
     print(f"Case lists, case pages and PCIJ pages: {cp['count']} cached"
@@ -411,6 +424,7 @@ def _main(argv=None):
         elif args.sub == "show":
             payload = pcij_mod.show(args.code, force_refresh=args.force_refresh)
             emit(payload, as_json=args.json, human_fn=_print_pcij_show)
+            return 1 if "error" in payload else 0
         return 0
 
     if args.cmd == "corpus":
@@ -460,6 +474,8 @@ def _main(argv=None):
         elif args.sub == "compare":
             payload = decl_mod.compare(args.states, force_refresh=args.force_refresh)
             emit(payload, as_json=args.json, human_fn=_print_decl_compare)
+            if any("error" in d for d in payload["declarations"]):
+                return 1
         return 0
 
     parser.error("no subcommand")

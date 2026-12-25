@@ -82,7 +82,7 @@ _LANG_VALUES = " ".join(f"<http://publications.europa.eu/resource/authority/lang
 XSD = "http://www.w3.org/2001/XMLSchema#"
 # The plugin's version (plugin.json); tests/eu-agreements-treaties checks
 # that the two agree.
-VERSION = "0.3.9"
+VERSION = "0.3.10"
 UA = f"eu-agreements-treaties-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 _MONTHS = {m: i for i, m in enumerate(
     ["january", "february", "march", "april", "may", "june", "july", "august",
@@ -164,7 +164,7 @@ def sparql(query: str, timeout: int = 90) -> list:
         except urllib.error.HTTPError as e:
             if e.code not in (429, 502, 503, 504) or wait is None:
                 raise
-        except (urllib.error.URLError, TimeoutError):
+        except (urllib.error.URLError, TimeoutError, ValueError):  # ValueError: a page instead of JSON
             if wait is None:
                 raise
         time.sleep(wait)
@@ -233,12 +233,17 @@ def _merge(rows_by_celex: dict) -> dict:
     return out
 
 
+CELEX_BATCH = 50
+
+
 def cellar_works(celexes: list) -> dict:
     """{celex: {title, lang, type, eli, sig, page, plast, ojnum, ojyear, ojid,
     ojdate, actdate}} for the CELEX numbers that exist (see _merge)."""
     out = {}
-    for i in range(0, len(celexes), 300):
-        vals = " ".join(f'"{c}"^^<{XSD}string>' for c in celexes[i:i + 300])
+    # The Publications Office answers 403 to a request body over some 8 KB
+    # (2026-12-25), and one CELEX number takes about 65 bytes.
+    for i in range(0, len(celexes), CELEX_BATCH):
+        vals = " ".join(f'"{c}"^^<{XSD}string>' for c in celexes[i:i + CELEX_BATCH])
         q = f"""PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
 SELECT DISTINCT ?celex ?type ?title ?eli ?sig ?page ?plast ?ojnum ?ojyear ?ojid ?ojdate ?actdate ?lang ?end WHERE {{
   VALUES ?celex {{ {vals} }}
@@ -617,8 +622,13 @@ def build_item(rec: dict, match: Optional[tuple], today: str = "") -> tuple:
         # (zotero/translators#3721; maintainer's choice, 2026-11-09).
         extra.append("status: not in force")
     elif not rec.get("entry_into_force"):
-        extra.append(f"status: {'provisionally applied, ' if prov else ''}not in force (as of {today}; "
-                     "EU perspective, Council Treaties Office)")
+        # An empty field is not "not in force": the PEM Convention has none.
+        extra.append(f"status: {'provisionally applied; ' if prov else ''}no entry-into-force date in the "
+                     f"Council's database (as of {today})")
+        dates = rec.get("party_entry_into_force") or []
+        notes.append("the database gives no date of entry into force for the agreement itself"
+                     + (f", but dates for the parties: {', '.join(dates[:6])}" if dates else "")
+                     + ". Find out whether it is in force before saying so")
     if celex:
         extra.append(f"CELEX: {celex}")
     extra.append(f"Consilium: {rec['id']}")
@@ -686,12 +696,13 @@ def main(argv=None) -> int:
         raise SystemExit("this record is a Procès-Verbal of Rectification (a correction to language "
                          "versions), not an agreement: make the item for the agreement it corrects")
 
+    failed = False
     try:
         match = find_match(rec)
-    except OSError as e:
+    except (OSError, ValueError) as e:
         print(f"NOTE: the EU Publications Office (Cellar) could not be reached ({e}); "
-              "the item has no OJ citation, ELI or PDF")
-        match = None
+              "the item has no OJ citation, ELI or PDF. Run it again later")
+        match, failed = None, True
     item, notes = build_item(rec, match)
     if match and not match[2]:
         how = ("on its signature date and kind of instrument alone (Cellar has no English version)"
@@ -730,7 +741,10 @@ def main(argv=None) -> int:
         except OSError as e:
             missing = f"the PDF could not be downloaded from Cellar ({e})"
     else:
-        missing = "the agreement's OJ publication could not be identified"
+        missing = ("Cellar did not answer: run this again later" if failed else
+                   "the agreement's OJ publication could not be identified")
+    if failed:
+        notes = [n for n in notes if "could not be identified" not in n]
     for n in notes:
         print(f"NOTE: {n}")
     zotero_rdf.write_zotero_files(item, out_dir, base, pdf_filename=pdf_name, missing_reason=missing,

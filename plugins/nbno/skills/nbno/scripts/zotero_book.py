@@ -85,12 +85,14 @@ class NormalizedBook:
     volume: str = ""                # the part number: "1" for "B. 1"
     edition: str = ""
     extra: str = ""                 # Zotero's Extra field
+    issue_id: str = ""              # what tells this issue or volume from others
+                                    # with its title and date ("46-720-2")
     thesis_type: str = ""           # set for a thesis: "PhD-avhandling" …
     university: str = ""
 
 
 # The plugin's version (plugin.json); tests/nbno checks that they agree.
-VERSION = "3.2.3"
+VERSION = "3.2.4"
 USER_AGENT = f"nbno-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 
 
@@ -188,7 +190,10 @@ def book_to_item(book: NormalizedBook) -> dict:
 # ID handling
 # ---------------------------------------------------------------------------
 
-_URN_PREFIXES = ("URN:NBN:no-nb_", "urn:nbn:no-nb_", "urn:nbn:no-nb:")
+_URN_PREFIXES = ("URN:NBN:no-nb_", "urn:nbn:no-nb_", "urn:nbn:no-nb:", "no-nb_")
+# One page's URN: the item's id and the canvas name (_0033, _C1, _I1).
+_PAGE_URN_RE = re.compile(
+    r"^(digibok_\d{13}|digitidsskrift_\d{13}_\d{3})_(\d{4}|[CI]\d)$")
 # Underscores are part of many real ids, not just a separator after the
 # type: newspapers are digavis_aftenposten_morgen_1_20150107_156_7_2 and
 # journals digitidsskrift_2021052683055_001.
@@ -197,7 +202,7 @@ PICTURE_TYPES = ("digikart_", "digifoto_", "digimanus_")
 
 _TYPE_RE = re.compile(
     r"^(digibok|digavis|digifoto|digitidsskrift|digikart|digimanus|"
-    r"digiprogramrapport|pliktmonografi|pliktperiodika)_[0-9A-Za-z_]+$"
+    r"digiprogramrapport|digistorting|pliktmonografi|pliktperiodika|pliktavlevering)_[0-9A-Za-z_-]+$"
 )
 
 
@@ -230,6 +235,12 @@ def normalise_id(raw: str) -> str:
     """The canonical id from an id, a URN, or an nb.no link with either a URN
     or the catalogue's hash (looked up)."""
     s = raw.strip()
+    if re.match(r"(?:www\.|urn\.)?nb\.no/", s):
+        s = "https://" + s
+    page = re.search(r"[?&]page=(\d+)", s)
+    if page:
+        print(f"[id] the link points to page={page.group(1)}, which is not used here: "
+              "choose pages with --pages or --start/--stop", file=sys.stderr)
     found = _HASH_RE.match(s)
     if found:
         s = resolve_hash(found.group(1))
@@ -244,6 +255,10 @@ def normalise_id(raw: str) -> str:
             "ERROR: no item in this link. Use a link to the item's own page, "
             "or click 'Referere/Sitere' on nb.no and paste the URN."
         )
+    one = _PAGE_URN_RE.match(s)
+    if one:
+        s = one.group(1)
+        print(f"[id] this names one page, canvas _{one.group(2)}, of {s}", file=sys.stderr)
     if not _TYPE_RE.match(s):
         raise SystemExit(
             f"ERROR: '{s}' is not a canonical nb.no media ID. Expected a type "
@@ -305,8 +320,13 @@ def fetch_nb_metadata(canonical_id: str, timeout: float = 30.0) -> dict:
     url = f"https://api.nb.no/catalog/v1/items/{urn_form(canonical_id)}"
     headers = {"Accept": "application/json"}
     req = _request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+        raise SystemExit(f"ERROR: nb.no's catalogue has no item {canonical_id} (HTTP 404). Check the id.")
 
 
 def _squash(value: Optional[str]) -> str:
@@ -434,12 +454,19 @@ def normalize_metadata(api_blob: dict) -> NormalizedBook:
         date = "-".join(m8.groups())
         year = m8.group(1)
     publisher = (origin.get("publisher") or "").strip()
-    edition = _edition(origin.get("edition"))
+    urn = _squash((md.get("identifiers") or {}).get("urn"))
+    # A newspaper's "edition" is year-issue-part ("46-314-2"), not an edition.
+    edition = "" if "_digavis_" in urn else _edition(origin.get("edition"))
     # The volume of a multi-volume work: nb.no's part number, from its first
     # digit on ("B. 1" -> "1", "4 B" and "9a" as they are). Users tidy the rest.
     part = _squash(str(title_infos[0].get("partNumber") or "")) if title_infos else ""
     digit = re.search(r"\d", part)
     volume = part[digit.start():] if digit else part
+    # The volume's own title ("Norges nuværende Statsforfatning", vol. 2 3 of
+    # Norges offentlige Ret), by which the work is cited.
+    part_name = _squash(title_infos[0].get("partName")) if title_infos else ""
+    if part_name and "_digibok_" in urn and part_name not in (title, subtitle):
+        subtitle = f"{subtitle}. {part_name}" if subtitle else part_name
     place = _pick_place(md.get("geographic") or {})
 
     lang_code = ""
@@ -495,6 +522,7 @@ def normalize_metadata(api_blob: dict) -> NormalizedBook:
         isbn=isbn,
         num_pages=num_pages,
         extra="\n".join(extras),
+        issue_id=issue_id_of(urn),
         thesis_type=thesis_type,
         university=university,
     )
@@ -552,6 +580,20 @@ def _slug(s: str, maxlen: int = 60) -> str:
     return s or "Untitled"
 
 
+def issue_id_of(urn: Optional[str]) -> str:
+    """"46-720-2" of digavis_aftenposten_null_null_19051218_46_720_2, the key
+    of a journal volume or a volume of Stortingsforhandlinger (nb.no gives
+    them all one title), else ""."""
+    urn = urn or ""
+    if m := re.search(r"digavis_.*_\d{8}_(\w+)$", urn):
+        return m.group(1).replace("_", "-")
+    if m := re.search(r"digitidsskrift_(\d+)_(\d+)$", urn):
+        return f"{m.group(1)[-6:]}-{m.group(2)}"
+    if m := re.search(r"digistorting_(.+)$", urn):
+        return m.group(1).replace("_", "-")
+    return ""
+
+
 def compute_basename(book: NormalizedBook) -> str:
     """Compose AUTHOR_TITLE_(YEAR), filesystem-safe.
 
@@ -576,7 +618,10 @@ def compute_basename(book: NormalizedBook) -> str:
     # A newspaper issue by its date: two issues of a year must not share a name.
     year = (book.date or book.year or "n.d.").strip()
     head = f"{_slug(surname, 30)}_" if surname else ""
-    return f"{head}{_slug(title_for_name, 60)}_({_slug(year, 10)})"
+    # Two issues of one day, or two volumes of one year, must not take each
+    # other's file.
+    tail = f"_{_slug(book.issue_id, 24)}" if book.issue_id else f"_b{_slug(book.volume, 12)}" if book.volume else ""
+    return f"{head}{_slug(title_for_name, 60)}_({_slug(year, 10)}){tail}"
 
 
 # ---------------------------------------------------------------------------

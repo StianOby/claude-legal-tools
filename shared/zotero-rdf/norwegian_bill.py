@@ -44,16 +44,21 @@ STORTINGET, ODELSTINGET = "Stortinget", "Odelstinget"
 # the start of the citation, in this order (Budsjett-innst. before Innst.).
 # A number may end with a dot as the old volumes print it ("Ot. prp. nr. 23.").
 _N = r"(\d+)\.?"
+# The older series can have a letter: "Budsjett-innst. S. nr. 120 b (1957)",
+# "Innst. S. nr. 17 A". Another document than nr. 120 or nr. 17.
+_NL = r"(\d+(?:\s?[A-Za-z](?![^\W\d_]))?)\.?"
+# "Prop. 1 S Tillegg 1 (2024-2025)" is a document of its own.
+_TILLEGG = re.compile(r"\bTillegg(?:\s*(?:nr\.?)?\s*(\d+))?", re.I)
 _SERIES = [
     (rf"Prop\.?\s*{_N}\s*(LS|L|S)\b", "Prop.", "{0} {1}", STORTINGET),
-    (rf"Ot\.?\s*prp\.?\s*(?:nr\.?\s*)?{_N}", "Ot.prp. nr.", "{0}", ODELSTINGET),
-    (rf"St\.?\s*prp\.?\s*(?:nr\.?\s*)?{_N}", "St.prp. nr.", "{0}", STORTINGET),
+    (rf"Ot\.?\s*prp\.?\s*(?:nr\.?\s*)?{_NL}", "Ot.prp. nr.", "{0}", ODELSTINGET),
+    (rf"St\.?\s*prp\.?\s*(?:nr\.?\s*)?{_NL}", "St.prp. nr.", "{0}", STORTINGET),
     (rf"Meld\.?\s*St\.?\s*(?:nr\.?\s*)?{_N}", "Meld. St.", "{0}", STORTINGET),
-    (rf"St\.?\s*meld\.?\s*(?:nr\.?\s*)?{_N}", "St.meld. nr.", "{0}", STORTINGET),
+    (rf"St\.?\s*meld\.?\s*(?:nr\.?\s*)?{_NL}", "St.meld. nr.", "{0}", STORTINGET),
     (rf"Ot\.?\s*meld\.?\s*(?:nr\.?\s*)?{_N}", "Ot.meld. nr.", "{0}", ODELSTINGET),
-    (r"Budsjett-?\s*innst\.?\s*S\.?\s*(?:nr\.?\s*)?(\d+|[IVX]+)\.?", "Budsjett-innst. S. nr.", "{0}", STORTINGET),
-    (rf"Innst\.?\s*O\.?\s*(?:nr\.?\s*)?{_N}", "Innst. O. nr.", "{0}", ODELSTINGET),
-    (rf"Innst\.?\s*S\.?\s*(?:nr\.?\s*)?{_N}", "Innst. S. nr.", "{0}", STORTINGET),
+    (r"Budsjett-?\s*innst\.?\s*S\.?\s*(?:nr\.?\s*)?(\d+(?:\s?[A-Za-z](?![^\W\d_]))?|[IVX]+)\.?", "Budsjett-innst. S. nr.", "{0}", STORTINGET),
+    (rf"Innst\.?\s*O\.?\s*(?:nr\.?\s*)?{_NL}", "Innst. O. nr.", "{0}", ODELSTINGET),
+    (rf"Innst\.?\s*S\.?\s*(?:nr\.?\s*)?{_NL}", "Innst. S. nr.", "{0}", STORTINGET),
     (rf"Innst\.?\s*{_N}\s*(LS|L|S)?\b", "Innst.", "{0} {1}", STORTINGET),
     (r"Dok(?:ument|\.)?\s*(?:nr\.?\s*)?(8|12)\s*:\s*(\d+)\s*(LS|L|S)?\b", "Dokument", "{0}:{1} {2}", STORTINGET),
 ]
@@ -72,6 +77,8 @@ def _group(g: Optional[str]) -> str:
     """'023' -> '23', 'l' -> 'L', None -> ''."""
     if not g:
         return ""
+    if m := re.fullmatch(r"(\d+)\s?([A-Za-z])", g):
+        return f"{int(m[1])} {m[2]}"
     return str(int(g)) if g.isdigit() else g.upper()
 
 
@@ -106,6 +113,8 @@ def bill_fields(cite: str) -> Optional[dict]:
             continue
         out = {"code": code, "billNumber": fmt.format(*map(_group, m.groups())).strip(),
                "legislativeBody": body}
+        if t := _TILLEGG.search(s):
+            out["billNumber"] += " Tillegg" + (f" {int(t[1])}" if t[1] else "")
         sess = long_session(s[m.end():])
         if sess:
             out["session"] = sess

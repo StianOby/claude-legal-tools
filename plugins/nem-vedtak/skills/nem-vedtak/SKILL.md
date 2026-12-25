@@ -12,8 +12,10 @@ NEM (Den nasjonale forskningsetiske komité for medisin og helsefag) hears
 appeals against decisions of the regional committees (REK) under
 helseforskningsloven. Its decisions are published at
 <https://www.forskningsetikk.no/om-oss/komiteer-og-utvalg/nem/sok-i-nems-vedtak/>:
-about 234 decisions from 2009 on, each with its full text in HTML (and in
-most cases a PDF), all of them appeals (`Klagesak`). The site's own search is
+about 237 decisions from 2009 on (Dec 2026), as web pages and in most cases
+also a PDF. **From 2022 on many web pages are shortened versions, and the PDF
+is the decision.** `get` and `sync` then add the PDF's text and print a NOTE.
+All are appeals (`Klagesak`). The site's own search is
 weak: it ignores quotation marks, so a phrase search returns every page that
 contains any of the words. That is why this skill can keep a **local copy**
 and search it properly.
@@ -23,7 +25,7 @@ One CLI, standard library only: `scripts/nem.py` (`python3`, ≥ 3.10).
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/nem-vedtak}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/nem-vedtak/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/nem-vedtak}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/nem-vedtak/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 
 ## Start here: which route
@@ -98,6 +100,12 @@ headings — usually **Sammendrag**, **Vedtak fra NEM**, **Saksgang**,
 **NEMs vurdering**, **Vedtak**. Older decisions may have other headings;
 `--section` with a heading that does not exist lists the real ones.
 
+**When the front matter has a `note`** ("the web page is a shortened version
+…"), quote from the sections marked **(PDF)**, e.g. "NEMs vurdering (PDF)",
+and never present the web text as the decision. If the note says that the PDF
+could not be read or compared, fetch it with `pdf` and look at it, or tell
+the user that the quotation is from the web version.
+
 A few saksnr are shared by two pages (e.g. NEM 2010/202 "Læring av feil ved
 legevakt I" and "II"). `get` then shows the first and lists the others on
 stderr; say there is more than one.
@@ -119,7 +127,8 @@ stderr; say there is more than one.
    ```bash
    test -f <dir>/.ready || exit 4; PYTHONUTF8=1 <py> <dir>/scripts/nem.py sync --dir "<copy folder>"
    ```
-   A first sync takes about 15 s (234 pages plus the filter lists); later
+   A first sync takes two to five minutes, so usually two or three runs (237 pages plus the filter lists, and about
+   70 PDFs from 2021 on, which are read and not kept); later
    ones fetch only decisions whose sitemap date changed, and refresh the
    facets. `INCOMPLETE … run sync again` means the 140-second budget ran
    out — run the same command again; it resumes. `FAILED <slug>` lines are
@@ -167,8 +176,8 @@ nem.py search --dir D "biobank" --json --limit 200                # machine-read
 - Then read the decisions themselves: `get <saksnr> --dir D [--section …]`
   (from the copy, with facets) — or the Markdown file directly.
 
-About 9 decisions have no outcome facet and some have no keywords or
-principles, because the site never tagged them. A filter misses those, so
+11 decisions have no outcome facet, 35 no keywords and 50 no principles
+(Dec 2026: a filter on those two misses 15–21 %), because the site never tagged them. A filter misses those, so
 when completeness matters, also search the text (e.g. the **Vedtak**
 section).
 

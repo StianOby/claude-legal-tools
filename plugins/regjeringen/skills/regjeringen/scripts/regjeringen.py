@@ -51,12 +51,12 @@ from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 
-from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
+from source_text import (clean_controls, EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.3.12"
-UA = "regjeringen-skill/0.3.12 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.3.13"
+UA = "regjeringen-skill/0.3.13 (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.regjeringen.no"
 SCRIPTS = Path(__file__).resolve().parent
 CONSTRAINTS = SCRIPTS / "requirements.txt"
@@ -159,6 +159,8 @@ def encode_session(text):
     y = int(m[1])
     y2 = m[2]
     y2 = int(y2) if len(y2) == 4 else int(str(y)[:4 - len(y2)] + y2)
+    if y2 < y and len(m[2]) == 2:  # 1999-00
+        y2 += 100
     if y2 != y + 1:
         return None
     return f"{y}{y + 1}"
@@ -171,6 +173,15 @@ def gov_ref(ref):
     digits after the number are a sub-code (Prop. 1 LS: LS0; Prop. 1 S and
     St.prp. nr. 1: the ministry), docs/regjeringen.md."""
     s = re.sub(r"\s+", " ", ref.strip())
+    # The session's parentheses are often left out: "Prop 171 L 2012-2013",
+    # "Ot.prp. nr. 3 for 1998-99".
+    s = re.sub(r"(?i)\s+(?:for\s+)?(\d{4}\s*[-–/]\s*\d{2,4})$", r" (\1)", s)
+    # A page or section after the citation is not part of it.
+    pin = re.fullmatch(r"(?i)((?:[^()]*\([^)]*\))|NOU\s*\d{4}\s*(?::|\s|,?\s*nr\.?)\s*\d+(?:\s*(?:bind\s*)?[AB])?)\s*,?\s*"
+                       r"((?:på\s+)?(?:s\.|side|punkt|pkt\.?|kap\.?|kapittel)\s*\d.*)", s)
+    if pin:
+        s = pin[1].strip()
+        sys.stderr.write(f"[ref] {pin[2]!r} is not part of the citation and is not used here: pages REF N, or text REF --section N\n")
     pats = [
         (r"Prop\.?\s*(\d+)\s*(LS|L|S)?\s*\(([^)]+)\)", "PRP", "Prop. {n}{l} ({s})"),
         (r"Ot\.?\s*prp\.?\s*(?:nr\.?\s*)?(\d+)()\s*\(([^)]+)\)", "OTP", "Ot.prp. nr. {n} ({s})"),
@@ -194,14 +205,31 @@ def gov_ref(ref):
             return {"cite": cite, "budget": pre, "list": "prop"}
         sub = "LS0" if (n == 1 and letter == "LS") else "000"
         return {"cite": cite, "link": f"{BASE}/id/{code}{sess}{n:04d}{sub}DDDEPIS"}
-    m = re.fullmatch(r"NOU\s*(\d{4})\s*[:\s]\s*(\d+)", s, re.I)
+    m = re.fullmatch(r"NOU\s*(\d{4})\s*(?::|\s|,?\s*nr\.?)\s*(\d+)(?:\s*(?:bind\s*)?([AB]))?", s, re.I)
     if m:
         y, n = int(m[1]), int(m[2])
+        if m[3]:
+            sys.stderr.write(f"[ref] volume {m[3].upper()}: both volumes are on one page of regjeringen.no; doc REF lists the PDFs, and --file N picks one\n")
         return {"cite": f"NOU {y}: {n}", "link": f"{BASE}/id/NOU{y}{y}{n:04d}000DDDEPIS"}
     return None
 
 
 _RS = re.compile(r"(?<![A-Za-zÆØÅæøå])([A-ZÆØÅ]{1,4})\s*[- ]\s*(\d{1,3})(?:\s*[/-]\s*(\d{2}|\d{4}))?(?!\d)")
+
+
+def session_problem(ref):
+    """Why a citation that names a document type was not understood, or ""."""
+    if re.match(r"\s*[A-ZÆØÅ]{1,4}\s*-\s*\d{4}\b(?!-\d)", ref):
+        return "a four-digit number (T-1442/2021) cannot be looked up: find it with search \"<subject>\" --type all. "
+    if not re.match(r"(?i)\s*(Prop|Ot\.?\s*prp|St\.?\s*prp|Meld|St\.?\s*meld|Ot\.?\s*meld)\b", ref):
+        return ""
+    if re.search(r"(?i)\btillegg\b", ref):
+        return "a Tillegg is a document of its own, without a fixed address: find it with search \"tillegg <title words>\" --type prop. "
+    if not re.search(r"\d{4}\s*[-–/]\s*\d{2,4}", ref):
+        return "the session is missing: numbers start again every session, so give it, as in Prop. 171 L (2012–2013). "
+    if not encode_session(ref):
+        return "a session is two consecutive years, as in (2012–2013). "
+    return ""
 
 
 def rundskriv_key(text):
@@ -237,6 +265,9 @@ def rundskriv_own_date(text, nr=""):
     test C5, 2026-12-01). None when not found."""
     key = rundskriv_keys_in(nr)
     for ln in text.splitlines()[:80]:
+        # "… erstatter rundskriv av 12.03.2010" gives another one's date
+        if re.search(r"(?i)\b(erstatter|opphev\w*|avløser|endrer|viser til|jf\.?)\b", ln):
+            continue
         if key and any(same_rundskriv(key[0], k) for k in rundskriv_keys_in(ln)):
             m = re.search(_DATE, ln)
             if m:
@@ -269,11 +300,18 @@ def search_page(text, kind="all", page=1, newest=False):
     return parse_list(body)
 
 
+LAST_SHOWN = {}  # the last hit's number on the page read last
+
+
 def parse_list(body):
     """A result list page: (count, [hit]). Hearings also carry deadline
     and status (<p class="event-details">)."""
     m = re.search(r"([\d  ]+)\s*treff", html.unescape(body))
     count = int(re.sub(r"\D", "", m[1])) if m else 0
+    shown = re.search(r"Viser\s+\d+\s*[-–]\s*(\d+)\s+av\s", body)
+    LAST_SHOWN.clear()
+    if shown:
+        LAST_SHOWN["to"] = int(shown[1])
     hits = []
     for li in re.findall(r'<li class="listItem"[^>]*>(.*?)</li>', body, re.S):
         a = re.search(r'<a href="([^"]+)"[^>]*>(.*?)</a>', li, re.S)
@@ -303,7 +341,8 @@ def cmd_search(a):
         print(f"- {h['date']} | {h['type']} | {h['ministry']} | {h['title']}{sub}{hear}\n  {h['url']}")
         if a.excerpts and h["excerpt"]:
             print(f"  {h['excerpt'][:240]}")
-    if hits and count > a.page * len(hits):
+    # "Viser 21-40 av 44": pages have 10, 20 or 50 hits, and the last has fewer
+    if hits and count > LAST_SHOWN.get("to", a.page * len(hits)):
         nxt = a.page + 1
         if nxt <= MAX_SEARCH_PAGE:
             print(f"More: --page {nxt}. Or narrow the terms.")
@@ -399,6 +438,8 @@ def resolve(ref):
         sys.stderr.write(msg + "\n")
         raise SystemExit(2)
     num = re.sub(r"(?i)^\s*rundskriv\s+(nr\.?\s*)?", "", ref).strip()
+    # Lovdata's form, G-2019-3, is the ministry's G-3/2019.
+    num = re.sub(r"^([A-ZÆØÅa-zæøå]{1,4})\s*-\s*((?:19|20)\d\d)\s*-\s*(\d{1,3})$", r"\1-\3/\2", num)
     k = rundskriv_key(num)
     if k:
         url, cands = find_rundskriv(k, num)
@@ -410,7 +451,7 @@ def resolve(ref):
             msg += " Closest hits:\n" + "\n".join(f"- {h['title']} | {h['ministry']} | {h['url']}" for h in cands)
         sys.stderr.write(msg + "\n")
         raise SystemExit(2)
-    sys.stderr.write(f"not understood: {ref!r}. Give a citation (Prop. 171 L (2012–2013), "
+    sys.stderr.write(f"not understood: {ref!r}: {session_problem(ref)}Give a citation (Prop. 171 L (2012–2013), "
                      "Meld. St. 1 (2024–2025), NOU 2023: 1, Ot.prp. nr. 3 (1998–99), "
                      "rundskriv G-05/2025, høring 17/4200), a regjeringen.no URL, or use search.\n")
     raise SystemExit(2)
@@ -775,7 +816,11 @@ class Conv(HTMLParser):
             return
         text = re.sub(r"[ \t\r\n\f]+", " ", text.translate(SPACES)).strip()
         if not text or not re.search(r"[^\x02-\x05 ]", text):
+            # an end of italics must not be lost with an empty paragraph
+            self.buf = [c for c in text if "\x02" <= c <= "\x05"]
             return
+        if self.fn_label is not None:  # a note whose text has no <p> of its own
+            self.pending, self.fn_label = self.fn_label, None
         if self.pending:
             text = self.pending + text
             self.pending = ""
@@ -937,7 +982,7 @@ def section_divs(region, anchor):
 
 def to_text(fragment):
     c = Conv()
-    c.feed(fragment)
+    c.feed(clean_controls(fragment))
     c.close()
     return c.text()
 
@@ -951,7 +996,12 @@ def footnotes_for(region, text):
     if i < 0:
         return ""
     notes = to_text(div_at(region, i))
-    keep = [ln for ln in notes.split("\n\n") if re.match(r"\[fn (\w+)\]", ln) and re.match(r"\[fn (\w+)\]", ln)[1] in nums]
+    keep, wanted = [], False
+    for ln in notes.split("\n\n"):
+        if m := re.match(r"\[fn (\w+)\]", ln):
+            wanted = m[1] in nums
+        if wanted and not ln.startswith("#"):  # a note can have several paragraphs
+            keep.append(ln)
     return "# Fotnoter\n\n" + "\n\n".join(keep) if keep else ""
 
 
@@ -1060,6 +1110,8 @@ def cmd_doc(a):
             tag = ("  (correction letter / rettebrev)" if is_rettebrev(u)
                    else "  (original edition, before corrections)" if is_original(u)
                    else "  (main PDF: the default)" if main and u == main[1] else "")
+            if web_edition(u, [], f):
+                tag += "  (web edition: its page numbers are NOT the printed ones)"
             print(f"  [{n}] {label}: {u}{tag}")
     if any(is_rettebrev(u) for _, u in f["files"]):
         print("NOTE: a correction letter (rettebrev) is published with this document: check it "
@@ -1172,7 +1224,8 @@ def cmd_responses(a):
             return 2
         print(f"{len(pick)} respondents match \"{a.name}\": give the full name.")
         for r in pick:
-            print(f"- {r['name']}" + (f" | {r['group']}" if r["group"] else ""))
+            print(f"- {r['name']}" + (f" | {r['group']}" if r["group"] else "") + f"\n    {r['url']}")
+        print("Several have the same name? Then run responses with the link of the one you want.")
         return 3
     if not items:
         print("No responses published (yet).")
@@ -1287,6 +1340,13 @@ def cmd_text(a):
         want = a.section.strip().rstrip(".")
         hit = next(((c, an, t) for c, an, t in toc if re.match(rf"{re.escape(want)}\s", t)), None)
         if not hit:
+            up = want
+            while "." in up:
+                up = up.rsplit(".", 1)[0]
+                if any(re.match(rf"{re.escape(up)}\s", t) for _, _, t in toc):
+                    print(f"Section {want} is not in the table of contents, which can leave out the lowest level: get --section {up} "
+                          f"and look for the heading {want} in it.", file=sys.stderr)
+                    raise SystemExit(2)
             raise SystemExit(f"section {want} is not in the table of contents (doc REF lists it)")
         ch, anchor = hit[0], hit[1]
     if a.all:
@@ -1361,6 +1421,10 @@ def _ensure_pypdf():
         subprocess.call(base + PDF_PACKAGES, **quiet)
     import importlib
     importlib.invalidate_caches()
+    # A pypdf imported before cryptography was there keeps its fallback, and
+    # cannot open regjeringen.no's encrypted PDFs.
+    for name in [m for m in sys.modules if m.split(".")[0] in ("pypdf", "cryptography")]:
+        del sys.modules[name]
     return _have_pdf_packages()
 
 
@@ -1402,6 +1466,71 @@ def printed_numbers(pages, years=()):
     if n < max(2, 0.3 * texted):
         return None, set()
     return offset, {i for i, c in enumerate(per_page) if (i + offset) in c}
+
+
+def page_labels(pages, offset, confirmed):
+    """[(printed number, sure?)] per PDF page. The majority offset holds
+    unless a page's own header, in step with a neighbour's, says otherwise
+    (a page without a number, or one left out, shifts the rest)."""
+    def cands(i):
+        lines = [ln for ln in pages[i].splitlines() if ln.strip()] if 0 <= i < len(pages) else []
+        return {int(x) for ln in lines[:3] + lines[-3:] for x in re.findall(r"\d+", ln) if len(x) <= 4}
+
+    own = [cands(i) for i in range(len(pages))]
+
+    def in_step(i, c):
+        """How many pages in a row, i among them, carry the number c implies."""
+        k = 1
+        for d in (-1, 1):
+            j = i + d
+            while 0 <= j < len(pages) and c + j - i in own[j]:
+                k, j = k + 1, j + d
+        return k
+
+    out = []
+    for i in range(len(pages)):
+        n = i + offset
+        if i in confirmed:
+            out.append((n, True))
+            continue
+        near = [c for c in own[i] if 0 < abs(c - n) <= 5 and in_step(i, c) >= 5]
+        if near:
+            out.append((min(near, key=lambda c: abs(c - n)), True))
+        else:
+            out.append((out[-1][0] + 1 if out else n, False))
+    return out
+
+
+WEB_EDITION_NOTE = (
+    "NOTE: this PDF is regjeringen.no's web edition, set anew with its own page numbers. They are "
+    "NOT the printed page numbers: never cite them as \"s. N\". Cite the chapter or section (text "
+    "--section), or take the printed page from the scanned volume: stortinget-historisk (Ot.prp., "
+    "St.prp., St.meld. to 2005), nbno (NOU). If neither gives it, tell the user that the printed "
+    "page is not known.")
+
+
+def web_edition(pdf_url, texts, f):
+    """True for a PDF set anew for the web (about 1995–2002), whose page
+    numbers are not the printed volume's. The site keeps these under
+    …/pdfa/ (<id>dddpdfa.pdf) and the printed layout under …/pdfs/. Where
+    the path does not say, line length does: the printed series has two
+    columns (median line about 48 characters), the web edition one (74–81).
+    Not used on rundskriv and hearing papers: one column, own pages."""
+    if f["type"] in (HEARING, "Rundskriv") or f.get("rundskriv") is not None or f.get("hearing") is not None:
+        return False
+    if re.search(r"/pdfa/|dddpdfa\.pdf", pdf_url, re.I):
+        return True
+    m = re.search(r"(?:19|20)\d\d", f["id"] or "")
+    if not m or int(m[0]) > 2003:
+        return False
+    mid = texts[len(texts) // 4: max(1, 3 * len(texts) // 4)]
+    lens = sorted(len(ln.strip()) for t in mid for ln in t.splitlines() if len(ln.strip()) > 25)
+    return len(lens) >= 100 and lens[len(lens) // 2] > 62
+
+
+def unreadable(text):
+    """A page whose fonts have no character map: pypdf gives glyph names."""
+    return len(re.findall(r"/G[0-9A-F]{2}", text)) > 20
 
 
 def page_range(spec):
@@ -1462,22 +1591,41 @@ def cmd_pages(a):
               "and read nothing into it you have not seen.")
         return 2
     offset, confirmed = printed_numbers(texts, years_of(f))
+    web = web_edition(pdf_url, texts, f)
     note = ""
+    if web:
+        note = WEB_EDITION_NOTE
+    elif offset is None:
+        note = ("NOTE: no printed page numbers found; [PDF p. N] are positions in the file, not "
+                "printed pages: do not cite them as \"s. N\".")
     if offset is None:
-        offset = 1
-        note = "NOTE: no printed page numbers found; [s. N] are PDF page numbers."
-    out = []
-    for i, t in enumerate(texts):
-        n = i + offset
+        labels = [(i + 1, True) for i in range(len(texts))]
+    else:
+        labels = page_labels(texts, offset, confirmed)
+    mark = "web-PDF p." if web else "PDF p." if offset is None else "s."
+    out, first = [], None
+    for i, (t, (n, sure)) in enumerate(zip(texts, labels)):
         if lo <= n <= hi:
-            out.append(f"[s. {n}]\n{t.strip()}")
+            first = i if first is None else first
+            if unreadable(t):
+                t = ("(the text layer of this page cannot be read: its fonts have no character map. "
+                     "Use text --section, or give the user the page link.)")
+            out.append(f"[{mark} {n}]{'' if sure else ' (no number read on this page: counted from its neighbours)'}"
+                       f"\n{t.strip()}")
+    kind = {"s.": "printed pages", "PDF p.": "PDF pages"}.get(mark, "web-PDF pages")
     if not out:
-        raise SystemExit(f"page {lo}-{hi} is not in this PDF (printed pages {offset}-{len(texts) - 1 + offset})")
-    head.append(f"printed pages {lo}-{hi}: {pdf_url}#page={lo - offset + 1}")
+        more = (f"; the document has {len(pdfs)} PDFs, and a later volume continues the numbering: "
+                "try --file N (doc REF lists them)") if len(pdfs) > 1 else ""
+        raise SystemExit(f"page {lo}-{hi} is not in this PDF ({kind} {labels[0][0]}-{labels[-1][0]}{more})")
+    given = [n for n, _ in labels if lo <= n <= hi]
+    head.append(f"{kind} {given[0]}-{given[-1]}: {pdf_url}#page={first + 1}")
+    if given[-1] < hi and hi < 900:
+        head.append(f"NOTE: this PDF ends with p. {labels[-1][0]}; pages {given[-1] + 1}-{hi} are not in it."
+                    + (" The document has more PDFs: try --file N." if len(pdfs) > 1 else ""))
     if note:
         head.append(note)
     head.append("(PDF text: line breaks as printed, words hyphenated at line ends; no italics)")
-    return deliver("\n\n".join(out), safe_name((cite or f["h1"]) + f"_s{lo}-{hi}"), a.out, "\n".join(head))
+    return deliver("\n\n".join(out), safe_name((cite or f["h1"]) + f"_{'webpdf' if web else 's'}{lo}-{hi}"), a.out, "\n".join(head))
 
 
 def cmd_pdf(a):
@@ -1493,20 +1641,25 @@ def cmd_pdf(a):
     if a.pages:
         lo, hi = page_range(a.pages)
         r = pdf_reader(data)
-        texts = [(p.extract_text() or "") for p in r.pages]
-        offset, _ = printed_numbers(texts, years_of(f)) if any(t.strip() for t in texts) else (None, set())
-        offset = offset if offset is not None else 1
-        idx = [i for i in range(len(texts)) if lo <= i + offset <= hi]
+        texts = [(p.extract_text() or "").translate(SPACES) for p in r.pages]
+        offset, confirmed = printed_numbers(texts, years_of(f)) if any(t.strip() for t in texts) else (None, set())
+        web = web_edition(pdf_url, texts, f)
+        labels = page_labels(texts, offset, confirmed) if offset is not None else [
+            (i + 1, True) for i in range(len(texts))]
+        idx = [i for i, (n, _) in enumerate(labels) if lo <= n <= hi]
         if not idx:
             raise SystemExit(f"page {lo}-{hi} is not in this PDF")
         import pypdf
         w = pypdf.PdfWriter()
         for i in idx:
             w.add_page(r.pages[i])
-        path = out / f"{name}_s{lo}-{hi}.pdf"
+        path = out / f"{name}_{'webpdf' if web else 's'}{lo}-{hi}.pdf"
         with open(path, "wb") as fh:
             w.write(fh)
-        print(f"saved: {path} (printed pages {lo}-{hi}, PDF pages {idx[0] + 1}-{idx[-1] + 1})")
+        kind = "web-PDF pages" if web else "printed pages" if offset is not None else "pages"
+        print(f"saved: {path} ({kind} {lo}-{hi}, PDF pages {idx[0] + 1}-{idx[-1] + 1})")
+        if web:
+            print(WEB_EDITION_NOTE)
     else:
         path = out / f"{name}.pdf"
         path.write_bytes(data)

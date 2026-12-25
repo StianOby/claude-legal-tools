@@ -11,4 +11,5 @@ mangler). Bruk lovdata-fanen du har; den trenger ikke hjelperen.
 
 Forskjeller fra hjelperen: ingen biter (lange traktater kan bli avkortet av `get_page_text` — si fra hvis
 teksten slutter brått), og `country` valideres ikke. Et land Lovdata ikke kjenner gir hele registeret, så
-sjekk at treffantallet er rimelig. Sitér bare det siden faktisk viser.
+sjekk at treffantallet er rimelig. Et treff betyr ikke at Norge er part (registeret har også EMK-protokoll 12,
+som Norge ikke har undertegnet): se `Ikrafttredelsesdato Norge` og `Merknad` i metadatatabellen. Sitér bare det siden faktisk viser.

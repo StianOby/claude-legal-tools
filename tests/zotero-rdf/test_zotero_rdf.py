@@ -175,5 +175,11 @@ with tempfile.TemporaryDirectory() as tmp:
     check("CLI without --pdf-filename -> notice", "PDF NOT ATTACHED" in out.getvalue(), True)
     check("CLI keeps the web link", "eBok (nb.no)" in (tmp / "again.rdf").read_text(encoding="utf-8"), True)
 
+import xml.etree.ElementTree as _ET  # noqa: E402
+
+for _c in (0x02, 0x0B, 0x0C, 0x1B, 0xFFFE):
+    _x = _ET.fromstring(f"<a b=\"{zr._esc_attr('x' + chr(_c) + 'y')}\">{zr._esc('Ti' + chr(_c) + 'ttel')}</a>")
+    check(f"U+{_c:04X} does not break the file", (_x.text, _x.get("b")), ("Tittel", "xy"))
+
 print(f"{failures} failure(s)" if failures else "all ok")
 sys.exit(1 if failures else 0)

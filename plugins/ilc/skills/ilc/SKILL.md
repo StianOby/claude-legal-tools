@@ -27,7 +27,7 @@ legal.un.org/ilc, live.
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/ilc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/ilc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/ilc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/ilc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 If it prints "SKILL.md not found", use the base directory given with this skill, provided that `ls <it>/scripts/ilc.py` works in `Bash`.
 
@@ -64,7 +64,9 @@ A topic stands for its final text with commentaries.
   numbers on the pages), **`grep <document> <words>`**. `--lang fr` for French.
 
 **An annual report can hold several texts,** and so several articles 1: the script
-lists them, and `--nth N` chooses. Check the title before you quote.
+lists them, and `--nth N` chooses. Check the title before you quote. It also lists
+those printed without a commentary ("State crimes", article 19 in A/51/10): read
+them with `page`.
 
 **`UNREADABLE TEXT`:** a few of the site's PDFs (customary international law 2018,
 diplomatic protection 2006) hold scrambled letters. Do as the message says: the
@@ -82,13 +84,17 @@ quoting. A plain `grep` in the text file can miss a phrase across lines; the
   bind no one as such. Whether a rule is custom is another question.
 - **First or second reading?** Annual reports also hold provisional texts, adopted
   on first reading or by the Drafting Committee. Do not give those as final.
+  `article` quotes the report's own sentence on this when it finds one.
 - **A Special Rapporteur's report** is that person's view, not the Commission's.
 - **Draft numbers differ from the treaty's:** draft article 27 of 1966 became
   article 31 of the Vienna Convention.
 - **Cite** the commentaries by the Yearbook or the report, with the printed page:
   *Yearbook of the International Law Commission*, 2001, vol. II (Part Two), p. 40,
-  commentary to article 4, para. (3). The site's own PDF of the 2001 commentaries
-  has the Yearbook's page numbers; other PDFs have the report's.
+  commentary to article 4, para. (3). Which pages a PDF of commentaries prints
+  differs: the Yearbook's (1966, 2001; also reports taken from the Yearbook, such as
+  A/56/10: `PAGE NUMBERS ARE THE YEARBOOK'S`), the report's (jus cogens 2022), or only its
+  own (2026). The script says so for the last kind: take the page from the report
+  then (`article A/81/10 7`), never "A/81/10, p. 11" from the separate PDF.
 - **`OLD PRINT`:** Yearbooks before 1998 and the 1966 text are scans. The columns
   come out right, but letters and small footnote numbers can be misread: check a
   quotation against the page image before you give it as exact.

@@ -115,10 +115,10 @@ What the item holds:
 | Code | `OJ <OJ year> <series>`; `OJ L` in the act-by-act OJ (since October 2023) | OJ 2016 L |
 | Code Number | the OJ issue; empty in the act-by-act OJ | 141 |
 | Pages | `<first>-<last page>`; `<year>/<act number>` in the act-by-act OJ | 3-10 |
-| Date Enacted | the agreement-level entry into force; **empty when not in force** | 2017-09-01 |
+| Date Enacted | the agreement-level entry into force; **empty when the database gives no date** | 2017-09-01 |
 | URL | the ELI; the EUR-Lex address by CELEX for older agreements without one | http://data.europa.eu/eli/agree_internation/2016/837(1)/oj |
 | Language | the language of the attached text: `en`, or `fr`/`de`/`it`/`nl` when Cellar has no English text (agreements from before 1973) | en |
-| Extra | `type: treaty`, `available-date: <signature>`, `event-date: <OJ date>` (left out when unknown), `provisional application: <date>`, `status: not in force` when Cellar gives a past end date (as the EUR-Lex translator), else `status: not in force (as of …)` when not yet in force, `CELEX: …`, `Consilium: <id>`, `depositary: …` | type: treaty / available-date: 2016-05-03 / event-date: 2016-05-28 / provisional application: 2016-08-01 / CELEX: 22016A0528(01) / Consilium: 2016032 |
+| Extra | `type: treaty`, `available-date: <signature>`, `event-date: <OJ date>` (left out when unknown), `provisional application: <date>`, `status: not in force` when Cellar gives a past end date (as the EUR-Lex translator), else `status: no entry-into-force date in the Council's database (as of …)` when it gives none, `CELEX: …`, `Consilium: <id>`, `depositary: …` | type: treaty / available-date: 2016-05-03 / event-date: 2016-05-28 / provisional application: 2016-08-01 / CELEX: 22016A0528(01) / Consilium: 2016032 |
 
 How the OJ publication is found: the database lists every OJ reference of an
 agreement — its text, but also Council decisions, notices of entry into
@@ -167,9 +167,9 @@ Lines starting `NOTE:` are for the user; pass them on:
   OJ date (`event-date`), the Norsk henvisningsstandard style cites the
   agreement in the wrong form, so say that it should be added.
 
-Also say, when it applies: a "not in force (as of …)" status line is dated
-and is the **EU's perspective** (for Norway's own entry into force,
-`norges-traktater` is authoritative); a plain "status: not in force" means
+Also say, when it applies: a "no entry-into-force date in the Council's database (as of …)" line does
+**not** say that the agreement is not in force: pass on the script's NOTE with the parties'
+dates (for Norway's own entry into force, `norges-traktater` is authoritative); a plain "status: not in force" means
 the agreement has ended (its end of validity in EUR-Lex has passed); and an
 act-by-act OJ citation has no page.
 

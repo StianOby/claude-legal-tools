@@ -219,6 +219,25 @@ check("friendly settlements with undertakings too", 'exectype="FS" OR exectype="
 out, _ = run("cases", "--state", "NO", "--type", "friendly-settlement")
 check("nothing found can be right, and is dated", "0 cases" in out and "can be the right answer. Read on 20" in out)
 
+print("whose text: replies")
+TITLES = [
+    ("ngo;obs;all", "Rule 9.6 - Reply from the authorities (05/03/2026) following a communication from an NGO (X) in the case of A v. Norway", "Government's reply", "THE GOVERNMENT'S VIEW ("),
+    ("ngo;obs;all", "Règle 9.6 - Réponse des autorités (24/06/2021) suite à une communication d'une ONG (X) dans l’affaire A c. Norvège", "Government's reply", "THE GOVERNMENT'S VIEW ("),
+    ("ngo;obs;all", "Rules 9.2 and 9.6 - Communication from an NGO (X) in the case of A v. Norway and response from the Norwegian authorities", "NGO communication and the government's reply", "THE NGO'S VIEW AND"),
+    ("ngo;obs;all", "Règle 9.2 - Communication d’une ONG (X) relative à l'affaire A c. Norvège et réponse des autorités", "NGO communication and the government's reply", "THE NGO'S VIEW AND"),
+    ("ngo;obs;all", "Rule 9.2 - Communication from an NGO (X) in the case of A v. Norway", "NGO communication", "THE NGO'S VIEW"),
+    ("gvo;obs;all", "Communication from the authorities (01/02/2020) in the case of A v. Norway", "Government communication", "THE GOVERNMENT'S VIEW"),
+    ("apo;obs;all", "Rule 9.5 Communication from Norway (11/06/2020) in reply to the applicant's communication in the case of A v. Norway", "Government's reply", "THE GOVERNMENT'S VIEW ("),
+    ("ngo;obs;all", "Communication from an NGO (X) in reply to the authorities' action plan", "NGO communication", "THE NGO'S VIEW"),
+    ("acr;all", "Action report and reply from the authorities", "Action report", "THE STATE'S VIEW"),
+]
+for coll, title, what, whose in TITLES:
+    k = h.kind({"execdocumenttypecollection": coll, "exectitle": title})
+    check(title[:50], (k[1], k[2].startswith(whose)), (what, True))
+run("docs", "--type", "government", "--state", "NO")
+check("--type government asks for replies filed under others", 'exectitle:"reply from"' in asked[-1]["query"])
+check("'mot' between the parties", h.split_name("Aland mot Norge"), ("Aland", "Norge"))
+
 print("closing resolution, dates")
 out, _ = run("case", "100/10")
 check("what closed the case", "Closed by: CM/ResDH(2023)7 (2023-03-03; text with the hudoc skill: 001-9)" in out)

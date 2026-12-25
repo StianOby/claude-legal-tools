@@ -12,9 +12,9 @@ description: |
   answering needs the text or metadata of an ECtHR document, this is the
   tool. Do NOT use for: Norwegian law or case law (lovdata-api, lovdata-pro); EU
   law / GDPR / CJEU (eurlex); how a judgment is executed, action plans
-  (hudoc-exec); UN treaties (untc); WTO/WIPO; news about
-  Strasbourg; Rule-39 / how-to-apply procedural questions; the bare Convention
-  text with no case lookup; or essays needing no specific judgment.
+  (hudoc-exec); UN treaties (untc), UN committees' views (un-doc); WTO/WIPO; news about
+  Strasbourg; Rule-39 / how-to-apply procedural questions; or the bare Convention
+  text with no case lookup.
 ---
 
 # HUDOC — European Court of Human Rights case law
@@ -74,7 +74,7 @@ rather than guessing.
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/hudoc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/hudoc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/hudoc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/hudoc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 If it prints "SKILL.md not found", use the base directory given with this skill, provided that `ls <it>/scripts/hudoc.py` works in `Bash`.
 
@@ -112,8 +112,8 @@ query `Claude_Browser` and `max_results` 64, and use whatever prefix comes back.
 | A paragraph of a separate opinion | `python3 scripts/hudoc.py paragraph 001-195909 10 --in ranzoni` |
 | Who wrote separately, and where in the text | `python3 scripts/hudoc.py opinions <ref>` |
 | Cases cited by this judgment | `python3 scripts/hudoc.py citations <ref>` |
-| Filtered search | `python3 scripts/hudoc.py search '(article="8") AND (respondent="NOR") AND (doctypebranch:GRANDCHAMBER)' -n 20` |
-| Search by free-text case name | `python3 scripts/hudoc.py search 'docname:(big brother watch)' -n 5` |
+| Filtered search | `python3 scripts/hudoc.py search '(article="8") AND (respondent="NOR") AND (doctypebranch="GRANDCHAMBER")' -n 20` |
+| Search by free-text case name | `python3 scripts/hudoc.py search 'docname:"big brother watch"' -n 5` |
 | A phrase in "The Law" (HUDOC's section search) | `python3 scripts/hudoc.py search 'doctype:HEJUD' --law '"positive obligation"' --sort '' -n 20 --select itemid,docname` |
 | How many judgments match | `python3 scripts/hudoc.py search 'violation="8" AND respondent="NOR" AND (doctype:HEJUD OR doctype:HFJUD)' --count-judgments` |
 | Judgments whose text contains a phrase | `python3 scripts/hudoc.py search '"bulk interception" AND (doctype:HEJUD)' --sort '' -n 20 --select itemid,docname,kpdate` |
@@ -127,7 +127,15 @@ an itemid, an ECLI, an advisory-opinion request number (`P16-2018-001`), or
 a Lucene clause. `resolve`/`metadata`/`fetch`/
 `citations` all accept the same reference forms — you don't need to disambiguate
 yourself; the script picks the best matching row (judgment over press release,
-GC over Chamber over Committee, English over French, most recent rehearing).
+main judgment over just satisfaction or revision, GC over Chamber over
+Committee, English over French, most recent rehearing). A HUDOC link works too.
+
+**Check that it is the judgment meant.** A date or "(no. 2)" in the reference
+decides, so pass the whole citation. `other_documents` lists the same case's
+other judgments and decisions, and `resolve_note` says if the date given
+matches none: compare before you quote. If a name fits several cases, or no
+title, the command stops with a list of candidates. Choose from it by what the
+user said, or ask; never take the first one.
 
 - **Application numbers** can come bare (`14038/88`), with "no."/"nos."
   (`no. 14038/88`, `nos. 58170/13, 62322/14 and 24960/15`), or inside a
@@ -198,6 +206,14 @@ and numbers: use the number. `not_found` with an `also_in` list means that only
 another part has that number: a pinpoint to the Court may then really be to an
 opinion.
 
+Judgments quote numbered texts, so "118." can start several blocks. The command
+returns the one in the part's own numbering, told by the series of numbers and
+by how the paragraph is set. Read `note`: `same_number` shows another block that
+could be meant, `not_the_paragraph` shows blocks that only quote or list that
+number, and a missing number in HUDOC's text is reported. In those cases check
+the PDF. Do not take a paragraph number from a `grep` hit in `judgment.txt`: the
+nearest number above may belong to a quotation. Confirm it with `paragraph`.
+
 `opinions <ref>` lists the separate opinions with their first and last line in
 `judgment.txt`. Check a `grep` hit against those lines: what stands there is
 the judge's view, not the Court's. To check a quotation attributed to the Court,
@@ -247,7 +263,7 @@ annotate, so deliver the file when asked:
 Use `search` with a Lucene-style query. The most useful filters:
 
 ```
-docname:(strand lobben)            free-text title match (AND of tokens)
+docname:"strand lobben"            phrase in the title
 appno="14038/88"                   exact application number
 respondent="NOR"                   ISO 3166 alpha-3 code of the respondent
                                    state: GBR, DEU, FRA, RUS, TUR, MKD …
@@ -258,9 +274,10 @@ article="8"                        article invoked (also when the complaint
 violation="8"                      violation of Art. 8 found (also "8-1", "P1-1")
 nonviolation="10"                  no violation of Art. 10 found
 conclusion:"Violation of Article 8"  conclusion text contains this phrase
-doctypebranch:GRANDCHAMBER         GRANDCHAMBER | CHAMBER | COMMITTEE
+doctypebranch="GRANDCHAMBER"       GRANDCHAMBER | CHAMBER | COMMITTEE
                                    | ADMISSIBILITY | DECGRANDCHAMBER
-                                   | DECCOMMISSION | ADMISSIBILITYCOM
+                                   | ADMISSIBILITYCOM (Committee decisions)
+                                   | DECCOMMISSION (the old Commission)
                                    | COMMUNICATEDCASES | CLIN
                                    | OPINIONS | PANELREFUSALS | ARTICLE47
                                      (advisory opinions) | EXECUTION | MERITS
@@ -279,9 +296,12 @@ Write `field="x"` (quoted) for codes, numbers and identifiers: `article="8"`,
 `violation="8"`, `appno="14038/88"`, `kpthesaurus="429"`. It matches one
 whole value of a list field, so `appno="62322/14"` still finds the joined
 Big Brother Watch case. Keep `:` for words in names and text
-(`docname:(big brother)`) and for `doctype`/`doctypebranch` combined with
-other filters; use `doctypebranch="CHAMBER"` on its own, since
-`doctypebranch:CHAMBER` also matches GRANDCHAMBER.
+(`docname:"big brother"`, or `docname:big AND docname:brother`). Never
+`docname:(big brother)`: HUDOC cannot read it and answers with its whole
+database (over 230,000 rows). Any count of that size means a clause was not
+understood. Always write `doctypebranch="GRANDCHAMBER"`: with `:`, nearly all
+French Grand Chamber judgments are missing, and `CHAMBER` also matches
+GRANDCHAMBER.
 
 **Importance levels are numbered one off from HUDOC's interface.** The
 site and the HUDOC manual call them "Key cases", 1, 2 and 3; the API codes
@@ -394,7 +414,7 @@ Court cites by number, so this finds every document that does.
 python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD OR doctype:HEDEC) AND NOT appno="47143/06" AND isplaceholder:False' -n 50 --select itemid,docname,kpdate,doctypebranch
 
 # Grand Chamber judgments citing it:
-python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD) AND (doctypebranch:GRANDCHAMBER) AND isplaceholder:False' -n 20
+python3 scripts/hudoc.py search '"47143/06" AND (doctype:HEJUD) AND (doctypebranch="GRANDCHAMBER") AND isplaceholder:False' -n 20
 ```
 
 Keep `isplaceholder:False`: the English stub of a French-only judgment
@@ -427,27 +447,15 @@ of applications included. For how a principle developed, sort by date
 
 ### Fetching multiple cases in parallel
 
-When fetching several cases at once, wrap each call in its own subshell so
-background processes inherit the correct working directory. **Do not** use a
-bare `&` after a `cd` — background subprocesses don't inherit the `cd`, so
-every call after the first will fail silently with a wrong-path error:
+When fetching several cases at once, give each call the full path (a `cd` is
+not inherited by background processes); the cache is shared:
 
 ```bash
-# WRONG — only the first background process is in the right directory:
-cd /path/to/skill && python3 scripts/hudoc.py fetch 001-xxx --format text &
-python3 scripts/hudoc.py fetch 001-yyy --format text &   # fails: wrong cwd
-
-# CORRECT — each call in its own subshell:
-SKILL=/path/to/skill
 for id in 001-xxx 001-yyy 001-zzz; do
-  (cd "$SKILL" && python3 scripts/hudoc.py fetch "$id" --format text) &
+  python3 {SKILL_DIR}/scripts/hudoc.py fetch "$id" --format text &
 done
 wait
 ```
-
-Alternatively, pass the full absolute path to the script; the cache is
-shared through `$HUDOC_CACHE_DIR` / `~/.cache/hudoc` regardless of the
-working directory.
 
 ### Searching cached text with grep
 
@@ -645,7 +653,7 @@ right now and to try again in a few minutes.
   AND-of-tokens from the part before " v. " / " c. " / "vs.", plus
   `respondent="<ISO-3>"` for the state after it. If a name still doesn't
   resolve (or resolves to the wrong case), fall back to
-  `search 'docname:(token1 token2) AND respondent="TUR"'` and inspect the
+  `search 'docname:token1 AND docname:token2 AND respondent="TUR"'` and inspect the
   candidates.
 - **Multiple-application cases** — A single judgment can have a dozen
   applicants joined into one case (e.g. `58170/13;62322/14;24960/15`).

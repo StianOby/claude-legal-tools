@@ -10,10 +10,8 @@ description: |
   observations), "pending EFTA Court cases", "next hearings", "hva sa
   EFTA-domstolen om Z"; the Court's Rules of Procedure, Statute, Guidance for
   Counsel, or the Surveillance and Court Agreement (SCA). Full-text search of
-  case documents; works with the EFTA Court MCP if installed. Use even when
-  eftacourt.int isn't named, and prefer it over training-data recall: only
-  eftacourt.int has current text. Do NOT use for: CJEU case law (eurlex);
-  EEA status of EU acts, EEA JCDs (eea-lex);
+  case documents; works with the EFTA Court MCP if installed. Prefer it over training-data recall. Do NOT use for: CJEU case law (eurlex);
+  ESA's own decisions and cases (esa); EEA status of EU acts, JCDs (eea-lex);
   Norwegian Høyesterett (lovdata-pro); Norwegian statutes (lovdata-api); ECHR
   (hudoc).
 ---
@@ -25,13 +23,15 @@ description: |
 One CLI, `scripts/efta_court.py` (stdlib only), over the open JSON API
 behind eftacourt.int. It loads every case and document record in about two
 seconds and caches them for an hour, so filters see every case. Full-text
-search runs on the Court's server and covers the text of all published
-judgments, hearing reports, requests and orders.
+search runs on the Court's server and covers the text of nearly all published
+judgments, hearing reports, requests and orders. **Not searched:** written
+observations, and some 35 scanned documents (mostly requests and orders). So
+no hit in those is no proof: `get` the document and read it.
 
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/efta-court}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/efta-court/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/efta-court}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/efta-court/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 
 Run everything as `python3 {SKILL_DIR}/scripts/efta_court.py <command>` in
@@ -110,16 +110,16 @@ language. The original is authoritative; the English version is a translation.
 | "Norwegian version of the request in E-8/26" | `get E-8/26 --type request --lang NO` |
 | "What did Norway argue in E-25/24?" | `get E-25/24 --type observations --party Norway` |
 | "Cases on collective action" | `search '"collective action"'` |
-| "State aid judgments since 2020 from Iceland" | `search "state aid" --type judgment --country IS` and filter by year |
+| "State aid judgments since 2020 from Iceland" | `search '"state aid"' --type judgment --since 2020 --country IS`; read the `[note]` too: it names matching actions against ESA, which have no State in the data |
 | "Which judgments cite Restamark / E-1/94?" | `cited-by E-1/94 --judgments` (see "Citing judgments" below) |
 | "Advisory opinions since 2022" | `list --procedure AO --since 2022` |
 | "Pending cases" / "ESA v Norway cases" | `list --pending`, `list --procedure INF --country NO` |
-| "Cases where Liechtenstein submitted observations" | `list --observer Liechtenstein` |
+| "Cases where Liechtenstein submitted observations" | `list --observer Liechtenstein`; nearly nothing before 2015, so add the MCP's `actor_profile` |
 | "Referrals from Høyesterett" | `list --court Høyesterett` |
 | "What subject areas?" | `subjects` (takes the same filters) |
 | "Next hearings / judgment dates" | `calendar` (`--days 180`, `--past 30`) |
 | "Rules of Procedure, Art. 97" | `texts get "rules of procedure"`, then grep the `.txt` |
-| "What do the procedural texts say about remote hearings?" | `texts search "remote"` |
+| "What do the procedural texts say about remote hearings?" | `texts search "remote"`, then `texts search '"video conference"'` |
 
 ## Commands
 
@@ -155,12 +155,13 @@ language. The original is authoritative; the English version is a translation.
   the parties, the EFTA States, ESA and the Commission, published for cases
   from about 2021 on. Pick one with `--party Norway` /
   `--party Commission` / `--doc N`. The diary in `case` shows who submitted
-  observations, for older cases too, even where the text is not published.
+  observations from about 2015 on, even where the text is not published. For
+  older cases, see the judgment's first pages or the MCP's `actor_profile`.
   Observations are in the submitter's language; the list shows `--` for
   their language because the site does not record it.
 - **`search "<query>"`**: matches the case details (ref, parties,
-  keywords, subject matter, referring court) and the full text of every
-  case document (server). It prints matching cases, newest first, with the
+  keywords, subject matter, referring court) and the full text of the
+  case documents (server; not scans or written observations). It prints matching cases, newest first, with the
   document types hit and a snippet. Filters: everything `list` takes, plus
   `--type` (hits in that document type only) and `--lang EN|NO|IS|DE`;
   `--meta-only` skips the full text; `--oldest`, `--limit`, `--json`.
@@ -321,7 +322,8 @@ documents). Cached documents never count.
   both listed as Borgarting lagmannsrett, so `list --court` and the country
   column are wrong for them; `case` warns and `list --court` marks the
   row); side-record dates (E-2/12 INT is lodged 11 Oct 2012 on the site,
-  11 Oct 2013 in the order). Where the CLI marks a date or court, check
+  11 Oct 2013 in the order). Wrong judgment dates are corrected from the
+  judgment's first page, and `case` says so. Where the CLI marks a date or court, check
   the document before stating it.
 - **Before the Court:** ESA's letters of formal notice, reasoned opinions and
   decisions, and cases that ended with ESA, are in the `esa` skill, if installed.

@@ -144,9 +144,12 @@ _YEAR_PAIR = re.compile(r"\(?\s*(\d{4})\s*[-–/]\s*(\d{2,4})\s*\)?")
 # word, so the "p." at the end of "Ot.prp." is never taken for a page.
 _PINPOINT = re.compile(
     r"\s*(?:,|\bpå\b|\bjf\.?|\bat\b)?\s*"
-    r"(?<!\w)((?:avsnitt|avsn\.?|premiss(?:ene)?|side|s\.|punkt|pkt\.?|kapittel|kap\.?|§"
+    r"(?<!\w)((?:avsnitt(?:ene)?|avsn\.?|premiss(?:ene)?|side(?:ne)?|s\.|punkt|pkt\.?|kapittel|kap\.?|§"
     r"|paragraphs?|paras?\.?|¶|pp?\.|pages?|sections?|sec\.|chapter|ch\.)"
-    r"\s*[\d][\d.\-–]*[a-z]?(?:\s*(?:flg\.?|ff\.?|et\s+seq\.?))?)\s*$",
+    r"\s*\d[\d.\-–]*[a-z]?(?:\s*(?:,|og|and|til|to|&)\s*\d[\d.\-–]*[a-z]?)*(?:\s*(?:flg\.?|ff\.?|et\s+seq\.?))?"
+    # "§ 14-9 annet ledd bokstav b", "s. 229 første spalte"
+    r"(?:,?\s*(?:(?:første|annet|annen|andre|tredje|fjerde|femte|sjette|siste)\s+(?:ledd|punktum|spalte|avsnitt|strekpunkt|punkt)"
+    r"|(?:bokstav|litra)\s+[a-zæøå]|nr\.?\s*\d+))*)\s*$",
     re.I,
 )
 
@@ -297,6 +300,23 @@ class Reference:
         return out
 
 
+def _sentence(s):
+    """Without the full stop of the sentence it was pasted from, and with
+    the hyphens of the id ("dom HR 2016\u20132554\u2013P")."""
+    s = re.sub(r"(?<!flg)(?<!ff)(?<!seq)(?<=[\w)])\.$", "", s.strip())
+    return re.sub(r"^(?:dom(?:men)?\s+)?(HR|L[ABEFGH])[\s\u2013-]+(\d{4})[\u2013-]0*(\d+)[\u2013-]?",
+                  lambda m: f"{m[1]}-{m[2]}-{m[3]}" + ("-" if m[0][-1] in "-\u2013" else ""), s, flags=re.I)
+
+
+def left_over(ref):
+    """Words after the reference that were not understood, or ""."""
+    s, _ = split_pinpoint(_sentence(ref))
+    m = (re.match(r"(?!Rt|RG)[^()]*\(\s*\d{4}\s*[-\u2013/]\s*\d{2,4}\s*\)\s*,?\s*(\S.*)$", s, re.I)
+         or re.match(r"NOU\s*\d{4}\s*[:\s]\s*\d+(?:\s*,?\s*(?:bind\s*)?[AB]\b(?:\s*(?:og|and|&)\s*[AB]\b)?)?\s*,?\s*(\S.*)$", s, re.I))
+    rest = m.group(1).strip() if m else ""
+    return "" if re.fullmatch(r"\([^)]*\)", rest) else rest
+
+
 def split_pinpoint(s):
     """Return (citation, pinpoint) — pinpoint is "" when there is none."""
     pins = []
@@ -322,7 +342,7 @@ def search_hint(ref):
     Pro quick search matches most precisely; a free-text query with spaces
     and "s." mostly returns documents that *cite* the decision.
     """
-    s, _ = split_pinpoint(ref.strip())
+    s, _ = split_pinpoint(_sentence(ref))
     s = re.sub(r"\s*\((?![\d–\-]+\))[^)]*\)\s*$", "", s).strip()
     m = re.match(rf"({_REPORTERS})\.?\s*[-–]?\s*(\d{{4}})\s*(?:s\.?|side|p\.?|page|[-–])\s*(\d+)", s, re.I)
     if m:
@@ -350,8 +370,8 @@ def _parse_law(s):
         kind = "lov" if m.group(1).upper() == "LOV" else "forskrift"
         return kind, m.group(2) + (f"-{m.group(3)}" if m.group(3) else "")
     m = re.fullmatch(
-        r"(lov(?:en)?|forskrift(?:en)?)\s+(?:av\s+)?(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})\.\s*([a-zæøå]+)\s+(\d{4}))"
-        r"(?:\s+nr\.?\s*(\d+))?", s, re.I)
+        r"(lov(?:en)?|forskrift(?:en)?)\s+(?:av\s+)?(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})\.?\s*([a-zæøå]+)\s+(\d{4}))"
+        r"(?:\s+nr\.?\s*(\d+))?(?:\s*,?\s+om\s+.*)?", s, re.I)
     if m:
         kind = "lov" if m.group(1).lower().startswith("lov") else "forskrift"
         if m.group(2):
@@ -408,7 +428,11 @@ def parse_reference(ref):
     See the module docstring for supported forms and examples.
     """
     raw = ref.strip()
-    s, pinpoint = split_pinpoint(raw)
+    # A pasted link has the path in it: https://pro2.lovdata.no/dokument/HRSIV/avgjorelse/hr-2016-2554-p/a77
+    m = re.search(r"lovdata\.no/(?:pro/)?#?(?:dokument|document)/([A-Z0-9]+)/([a-z]+)/([^/?#\s]+)(?:/([^?#\s]+))?", raw, re.I)
+    if m:
+        return Reference(m.group(1).upper(), m.group(2).lower(), m.group(3).lower(), raw=raw, pinpoint=m.group(4) or "")
+    s, pinpoint = split_pinpoint(_sentence(raw))
     # Strip a trailing parenthetical name suffix when it doesn't look like a
     # year span. Year spans contain only digits, hyphens, and en-dashes.
     s_for_parse = re.sub(r"\s*\((?![\d–\-]+\))[^)]*\)\s*$", "", s).strip()
@@ -584,10 +608,13 @@ def parse_reference(ref):
 
     # NOU YYYY: N (also "NOU YYYY:N" or "NOU YYYY N"), optional part letter
     # ("NOU 2001: 32 A" -> nou-2001-32a).
-    m = re.match(r"NOU\s*(\d{4})\s*[:\s]\s*(\d+)(?:\s*([A-Ba-b]))?(?![A-Za-z])", s, re.I)
+    m = re.match(r"NOU\s*(\d{4})\s*[:\s]\s*(\d+)(?:\s*,?\s*(?:bind\s*)?([AB])\b(?:\s*(?:og|and|&)\s*([AB])\b)?)?(?![A-Za-z])", s, re.I)
     if m:
-        part = (m.group(3) or "").lower()
-        return ref_("NOU", "forarbeid", f"nou-{m.group(1)}-{m.group(2)}{part}")
+        slug = f"nou-{m.group(1)}-{m.group(2)}"
+        first, second = (m.group(3) or "").lower(), (m.group(4) or "").lower()
+        if second:
+            return ref_("NOU", "forarbeid", slug + first, note=f"two volumes, two documents: load NOU/forarbeid/{slug}{second} too")
+        return ref_("NOU", "forarbeid", slug + first)
 
     return None
 
@@ -603,6 +630,8 @@ def explain(ref):
     if parsed:
         if parsed.pinpoint:
             out["pinpoint"] = parsed.pinpoint
+        if rest := left_over(ref):
+            out["unparsed"] = rest
         if parsed.note:
             out["note"] = parsed.note
         if parsed.stortinget:
@@ -612,7 +641,7 @@ def explain(ref):
             # Lovdata's register of the law's forarbeider (RFA).
             out["forarbeider"] = f"RFA/lov/{parsed.slug}"
     else:
-        s, pin = split_pinpoint(ref.strip())
+        s, pin = split_pinpoint(_sentence(ref))
         if pin:
             out["pinpoint"] = pin
         out["search_hint"] = search_hint(ref)

@@ -61,6 +61,8 @@ check("integrated amending protocol", p11["history"],
 check("(*) removed", p11["nameOfAct"].endswith("established thereby"), True)
 p12 = zt.treaty_to_item(BY_NUM["177"], TODAY)
 check("other protocol", p12["history"], "Parent treaty: ETS No. 5")
+check("parent '0' (CETS 221) is no parent", "history" in zt.treaty_to_item(BY_NUM["221"], TODAY), False)
+check("parent '54' (ETS 081)", zt.treaty_to_item(BY_NUM["081"], TODAY)["history"][:27], "Parent treaty: ETS No. 54 (")
 ai = zt.treaty_to_item(BY_NUM["225"], TODAY)
 check("not in force: no dateEnacted", "dateEnacted" in ai, False)
 check("not in force: status line", "status: not in force (as of 2026-10-21)" in ai["extra"], True)

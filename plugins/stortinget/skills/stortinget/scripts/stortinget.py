@@ -45,12 +45,12 @@ from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
 
-from source_text import (EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
+from source_text import (clean_controls, EM, EM_END, SPACES, STRONG, STRONG_END, emphasis,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.3.11"
-UA = "stortinget-skill/0.3.11 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.3.12"
+UA = "stortinget-skill/0.3.12 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -114,14 +114,22 @@ _YEAR_PAIR = re.compile(r"(1[89]\d\d|20\d\d)\s*[-–/]\s*(\d{2,4})")
 def encode_session(text):
     """'2024-2025', '(1995-96)', '1999-2000' -> '202425', '199596', '199900'."""
     m = _YEAR_PAIR.search(text or "")
-    if not m:
-        return None
+    if not m or (int(m.group(1)) + 1) % 100 != int(m.group(2)[-2:]):
+        return None  # no session, or not one session ("1995-97")
     return m.group(1) + m.group(2)[-2:]
 
 
 def long_session(sess):
     y = int(sess[:4])
     return f"{y}-{y + 1}"
+
+
+def api_session(sess):
+    """The open data's session id. It writes the sessions up to 1998-99 as
+    "1998-99" and from 1999-2000 on as "1999-2000" (eksport/sesjoner); the
+    other form gives HTTP 400. Web paths always use the long form."""
+    y = int(sess[:4])
+    return f"{y}-{y + 1}" if y >= 1999 else f"{y}-{(y + 1) % 100:02d}"
 
 
 def session_of_date(d):
@@ -150,7 +158,7 @@ def _num(n, letter, sess):
     # From 2016-17 the id carries the citation's letter (inns-202425-106l);
     # before, none (inns-201213-010): L and S share one number series.
     letter = (letter or "").lower()
-    if int(sess[:4]) < 2016 or letter not in ("l", "s"):
+    if int(sess[:4]) < 2016 or letter not in ("l", "s", "ls"):
         letter = ""
     return f"{int(n):03d}{letter}"
 
@@ -173,16 +181,28 @@ def parse_ref(ref):
     if m:
         return {"id": s.lower(), "kind": "ref-old", "session": _old_meeting_session(s)}
 
+    # "Dokument 1 (2023-2024) Tillegg 1", "Dokument 1 Tillegg 1 (2023-2024)": its own document
+    if m := re.search(r"\s*,?\s*Tillegg\s*(?:nr\.?\s*)?(\d+)", s, re.I):
+        main = parse_ref(s[:m.start()] + s[m.end():])
+        return main and {**main, "id": f"{main['id']}-t{int(m[1]):03d}"}
+    if m := re.match(r"Budsjett-?\s*innst\.?\s*S\.?\s*(I{1,2})\b", s):  # I and II, before the numbered ones
+        se = encode_session(s)
+        return se and {"id": f"innb-{se}-{m[1].rjust(3, '0')}", "kind": "innb", "session": se}
+
+    # "Innst. 106 L 2024-2025": the brackets are often left out.
+    if "(" not in s:
+        s = re.sub(r"\s((?:1[89]|20)\d\d\s*[-/]\s*(?:\d{4}|\d{2}))(?!\d)", r" (\1)", s, count=1)
+
     def mk(prefix, num, sess, letter=""):
         return {"id": f"{prefix}-{sess}-{_num(num, letter, sess)}",
                 "kind": prefix, "session": sess}
 
     pats = [
         (r"Budsjett-?\s*innst\.?\s*S\.?\s*(?:nr\.?\s*)?(\d+)\s*\(([^)]+)\)", lambda m, se: mk("innb", m[1], se)),
-        (r"Innst\.?\s*([OS])\.?\s*nr\.?\s*(\d+)\s*\(([^)]+)\)",
+        (r"Inn?st\.?\s*([OS])\.?\s*nr\.?\s*(\d+)\s*\(([^)]+)\)",
          lambda m, se: mk("inno" if m[1].upper() == "O" else "inns", m[2], se)),
-        (r"Innst\.?\s*(\d+)\s*([LSE]?)\s*\(([^)]+)\)", lambda m, se: mk("inns", m[1], se, m[2])),
-        (r"(?:Dok(?:ument)?\.?\s*(?:nr\.?\s*)?8\s*:\s*|Representantforslag\s*(?:nr\.?\s*)?)(\d+)\s*([LS]?)\s*\(([^)]+)\)",
+        (r"(?:Inn?st\.?|Innstilling)\s*(\d+)\s*(LS|[LSE]?)\s*\(([^)]+)\)", lambda m, se: mk("inns", m[1], se, m[2])),
+        (r"(?:Dok(?:ument)?\.?\s*(?:nr\.?\s*)?8\s*:\s*|Representantforslag\s*(?:nr\.?\s*)?)(\d+)\s*(LS|[LS]?)\s*\(([^)]+)\)",
          lambda m, se: mk("dok8", m[1], se, m[2])),
         (r"(?:Dok(?:ument)?\.?\s*(?:nr\.?\s*)?12\s*:\s*|Grunnlovsforslag\s*(?:nr\.?\s*)?)(\d+)\s*\(([^)]+)\)",
          lambda m, se: mk("dok12", m[1], se)),
@@ -231,7 +251,7 @@ def web_url(r):
 
 def api_list(ptype, sess):
     """The API's publication list for a type and session: [{id, title, date, pdfs, formats}]."""
-    x = fetch(f"{API}publikasjoner?publikasjontype={ptype}&sesjonid={long_session(sess)}")
+    x = fetch(f"{API}publikasjoner?publikasjontype={ptype}&sesjonid={api_session(sess)}")
     out = []
     for rec in re.findall(r"<publikasjon>(.*?)</publikasjon>", x, re.S):
         g = lambda t: (re.search(rf"<{t}>([^<]*)</{t}>", rec) or [None, ""])[1]
@@ -474,7 +494,7 @@ def content_html(page):
 
 def html_to_text(page):
     c = _Conv()
-    c.feed(content_html(page))
+    c.feed(clean_controls(content_html(page)))
     c.close()
     return c.text()
 
@@ -619,6 +639,169 @@ def printed_numbers(pages, years=()):
     return offset, confirmed
 
 
+# A document's own running head: its type, its session, and the page number
+# before or after them, sometimes glued ("2 Innst. S. nr. 56 – 2007-2008",
+# "Dokument nr. 8:61 – 2006-2007 3", "2001–2002 11Dokument nr. 4",
+# "Dokument 3:17 (2024−2025) Rapport 11"). Only a number in that place
+# counts: the other digits in a head or a last line are document numbers
+# and dates (Dok. 8:49 (2006-2007), signed 9 March, was read as pp. 8-9).
+_DOCW = (r"(?:Budsjett-?\s?inn?st|Innst|Dokument|Dok|Representantforslag|Representantframlegg|"
+         r"Grunnlovsforslag|Grunnlovsframlegg|Lovvedtak|Besl|Innberetning)\b\.?")
+_SESS = r"\(?(?:1[89]|20)\d\d\s*[-/]\s*(?:(?:19|20)\d\d|\d\d(?!\d))\)?"
+_CITE = r"(?:\s*[OS]\.)?\s*(?:nr\.?)?\s*\d+(?:\s?:\s?\d+)?\s*(?:LS|[LSE])?"
+_HEADS = [re.compile(p) for p in (
+    rf"(?P<n>\d{{1,4}})\s*{_DOCW}.{{0,30}}?{_SESS}",
+    rf"(?P<n>\d{{1,4}})\s+{_SESS}\s*{_DOCW}{_CITE}",
+    rf"{_SESS}\s*(?P<n>\d{{1,4}})\s*{_DOCW}{_CITE}",
+    rf"{_DOCW}{_CITE}\s*-?\s*{_SESS}\s*(?P<r>Rapport)?\s*(?P<n>\d{{1,4}})",
+    rf"{_SESS}\s*{_DOCW}{_CITE}\s+(?P<n>\d{{1,4}})")]
+# Appended transcripts: a hearing's pages are numbered 1*, 2* … ("2* 2021
+# Åpen høring i …", "2021 *3 …", in older PDFs "… *15 2014"), a chamber
+# debate keeps its Stortingstidende pages ("4978 2023 14. jun. – …").
+# pypdf 7 glues the head's parts ("2019 *1Åpen høring", "2023 497714. jun."):
+# a page number glued to the day is read only when 4 + 2 digits tell them apart.
+_STAR = re.compile(r"(?:^|\s)(?:\*(?P<a>\d{1,3})(?=\D|$|(?:19|20)\d\d$)|(?P<b>\d{1,3})\*(?=\D|$|(?:19|20)\d\d))")
+_STID = re.compile(r"(?:(?P<a>\d{1,4})\s*(?:19|20)\d\d\s*|(?:19|20)\d\d\s*(?P<b>\d{1,4}\s+|\d{4}(?=\d\d\.)))\d{1,2}\.\s?"
+                   r"(?:jan|feb|mars?|apr|mai|juni?|juli?|aug|sep|okt|nov|des)")
+_LETTER = re.compile(r"Side\s+(?P<a>\d{1,3})(?:\s+av\s+\d+)?|(?P<b>\d{1,3})/\d{1,3}")
+_BARE = re.compile(rf"(?P<a>\d{{1,3}})$|(?P<b>\d{{1,3}})\s+{_SESS}\s*[A-ZÆØÅ]|{_SESS}\s+(?P<c>\d{{1,3}})\s*[A-ZÆØÅ]")
+_COLOPHON = re.compile(r"^.*(?:Trykk og layout|www\.stortinget\.no).*$", re.M)
+SERIES = {"doc": "s. {n}", "rapport": "Rapport s. {n}", "star": "s. {n}*", "stid": "S.tid. s. {n}",
+          "letter": "letter p. {n}"}
+
+
+def _page_number(text):
+    """The printed number a PDF page carries: (series, number); None."""
+    lines = [re.sub(r"\s+", " ", re.sub("[–—−\x96]", "-", ln)).strip()
+             for ln in text.splitlines() if ln.strip()]
+    edge = lines[:3] + lines[3:][-3:]
+    for ln in edge:
+        for rx in _HEADS:
+            m = rx.fullmatch(ln)
+            if m and int(m["n"]):
+                return ("rapport" if m.groupdict().get("r") else "doc"), int(m["n"])
+    for rx, series in ((_STAR, "star"), (_STID, "stid")):
+        for ln in edge:
+            m = rx.search(ln) if series == "star" else rx.match(ln)
+            if m and (series != "star" or re.search(r"(?:19|20)\d\d", ln)):
+                return series, int(m["a"] or m["b"])
+    for ln in edge:
+        m = _LETTER.fullmatch(ln)
+        if m:
+            return "letter", int(m["a"] or m["b"])
+    # A number alone, or beside the session and a section's name (Dokument 1:
+    # "2003–2004 3 Arbeids- og administrasjonsdepartementet").
+    for ln in (lines[:1] + lines[-1:]):
+        m = _BARE.match(ln)
+        if m and int(m["a"] or m["b"] or m["c"]):
+            return "bare", int(m["a"] or m["b"] or m["c"])
+    return None
+
+
+def page_labels(pages):
+    """The printed number of each PDF page: [(series, number) or None].
+
+    One PDF can hold several numberings: an innstilling with the hearing
+    transcripts and the letters appended to it. So the pages are read as
+    runs of consecutive numbers, never as one offset for the whole file."""
+    runs = []  # [series, offset, first index, last index]
+    for i, t in enumerate(pages):
+        got = _page_number(t)
+        if not got:
+            continue
+        series, off = got[0], got[1] - i
+        last = runs[-1] if runs else None
+        # A bare number, and a head without "Rapport", go on with the run
+        # they continue (Dokument 3:8 (2010-2011)).
+        if last and last[1] == off and (last[0] == series or "bare" in (last[0], series)
+                                        or {last[0], series} == {"doc", "rapport"}):
+            last[3] = i
+            if last[0] == "bare":
+                last[0] = series
+        else:
+            runs.append([series, off, i, i])
+    # A run that goes on after a misread page, or after pages with other
+    # numbers inside it, is one run.
+    k = 0
+    while k + 2 < len(runs):
+        a, b, c = runs[k:k + 3]
+        if a[0] == c[0] and a[1] == c[1] and b[3] == b[2]:
+            runs[k:k + 3] = [[a[0], a[1], a[2], c[3]]]
+        else:
+            k += 1
+    # Bare numbers can be table cells: three pages in a row at least.
+    runs = [r for r in runs if r[0] != "bare" or r[3] - r[2] >= 2]
+    if not any(r[0] == "doc" for r in runs):
+        first = next((r for r in runs if r[0] in ("bare", "rapport")), None)
+        if first:
+            first[0] = "doc"
+    else:
+        # The document's own numbering is its first run, unless that is one
+        # page against a longer run.
+        docs = [r for r in runs if r[0] == "doc"]
+        main = docs[0]
+        if main[2] == main[3]:
+            main = max(docs, key=lambda r: r[3] - r[2])
+        runs = [r for r in runs if r[0] != "doc" or r is main
+                or (r[2] > main[3] and r[3] - r[2] >= 2)]
+    out = [None] * len(pages)
+    prev_end = -1
+    for series, off, lo, hi in runs:
+        if series == "bare":
+            series = "annex"
+        # The first page of a run (title page, contents) carries no number.
+        # An appended transcript's pages all do.
+        while series in ("doc", "rapport", "letter") and lo - 1 > prev_end and lo - 1 + off >= 1 and pages[lo - 1].strip():
+            lo -= 1
+        for i in range(lo, hi + 1):
+            out[i] = (series, i + off)
+        prev_end = hi
+    # The document's last page, when it prints text but no number and nothing
+    # follows it (Dokument 8:15 LS (2021-2022) p. 4).
+    if len(out) > 1 and not out[-1] and out[-2] and out[-2][0] == "doc" \
+            and len(_COLOPHON.sub("", pages[-1]).strip()) > 60:
+        out[-1] = ("doc", out[-2][1] + 1)
+    return out
+
+
+def label_text(label, i):
+    """'s. 4', 's. 2*' (an appended hearing), 'Rapport s. 11' …"""
+    if not label:
+        return f"PDF p. {i + 1}: no printed number"
+    if label[0] == "annex":
+        return f"annex p. {label[1]}"
+    return SERIES[label[0]].format(n=label[1])
+
+
+def _series_spans(labels):
+    """'s. 1-15 (PDF pp. 3-17); s. 1*-91* (PDF pp. 33-123)'."""
+    spans = []
+    for i, lab in enumerate(labels):
+        if not lab:
+            continue
+        if spans and spans[-1][0] == lab[0] and spans[-1][2] == i - 1 and spans[-1][4] + 1 == lab[1]:
+            spans[-1][2], spans[-1][4] = i, lab[1]
+        else:
+            spans.append([lab[0], i, i, lab[1], lab[1]])
+    out = []
+    for series, i, j, a, b in spans:
+        t = label_text((series, a), i) + ("" if a == b else "-" + label_text((series, b), j).split()[-1])
+        out.append(f"{t} (PDF p{'' if i == j else 'p'}. {i + 1}{'' if i == j else f'-{j + 1}'})")
+    return "; ".join(out)
+
+
+def page_spec(spec):
+    """'4', '4-6', '2*' (an appended hearing), 'Rapport 11', 'PDF 34'
+    -> (series, first, last); the series is None for a plain number."""
+    m = re.fullmatch(r"\s*(?:s(?:ide)?\.?\s*)?(rapport|pdf)?\s*(?:s\.|p\.)?\s*(\d+)\s*(\*?)\s*"
+                     r"(?:[-–]\s*(\d+)\s*\*?)?\s*", str(spec), re.I)
+    if not m:
+        raise SystemExit(f"bad page spec: {spec!r} (use 4, 4-6, '2*' for an appended hearing's "
+                         "page 2*, 'Rapport 11' or 'PDF 34')")
+    series = "star" if m[3] else (m[1] or "").lower() or None
+    return series, int(m[2]), int(m[4] or m[2])
+
+
 def page_range(spec):
     m = re.fullmatch(r"\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*", str(spec))
     if not m:
@@ -627,33 +810,71 @@ def page_range(spec):
     return a, int(m[2] or a)
 
 
-def pdf_with_pages(data, years, first=None, last=None):
-    """Text of a PDF with '[s. N]' before each page (printed numbers when they
-    can be read, else PDF page numbers, said so)."""
+NO_NUMBERS = ("NOTE: no printed page numbers found; [s. N] are PDF page numbers; "
+              "for printed page numbers use lovdata-pro: its text marks the pages (\"Side N\") where Lovdata has them.")
+
+
+def pdf_with_pages(data, years, spec=None, meeting=False, continued=False):
+    """Text of a PDF with '[s. N]' before each page: the printed numbers, or
+    the PDF's page numbers, said so. -> (text, notes, [(label, PDF page)]).
+    `meeting`: a Stortingstidende PDF (one numbering, no document head).
+    `continued`: the series' numbering goes on (Dok. 12): page 1 of the PDF
+    need not be page 1."""
     pages = pdf_pages(data)
-    offset, confirmed = printed_numbers(pages, years)
-    note = ""
-    if offset is None:
-        offset = 1  # PDF page numbers, 1-based
-        note = ("NOTE: no printed page numbers found; [s. N] are PDF page numbers; "
-                "for printed page numbers use lovdata-pro: its text marks the pages (\"Side N\") where Lovdata has them.")
-    out = []
-    for i, t in enumerate(pages):
-        n = i + offset
-        if first is not None and not (first <= n <= last):
-            continue
-        out.append(f"[s. {n}]\n{t.strip()}")
-    if first is not None and not out:
-        lo, hi = offset, len(pages) - 1 + offset
-        raise SystemExit(f"page {first}-{last} is not in this PDF (printed pages {lo}-{hi})")
-    return "\n\n".join(out), note, offset
+    if meeting:
+        offset, _ = printed_numbers(pages, years)
+        labels = [("doc", i + offset) for i in range(len(pages))] if offset is not None else []
+    else:
+        labels = page_labels(pages)
+    notes = []
+    if not any(labels):
+        labels = [("doc", i + 1) for i in range(len(pages))]
+        long_pages = [i for i, t in enumerate(pages) if len(t) > 200]
+        if long_pages == [0] and not continued:
+            # Cover page and colophon only: nothing to number.
+            notes.append("NOTE: the document is a single page, which prints no number; [s. 1] is that page.")
+        else:
+            notes.append(NO_NUMBERS)
+    printed = NO_NUMBERS not in notes
+    pick = range(len(pages))
+    if spec is not None:
+        series, first, last = page_spec(spec)
+        if series == "pdf":
+            pick = [i for i in pick if first <= i + 1 <= last]
+        else:
+            hits = [i for i in pick if labels[i] and first <= labels[i][1] <= last]
+            pick = [i for i in hits if labels[i][0] == (series or "doc")]
+            other = [i for i in hits if i not in pick]
+            if not pick and other and not series:
+                pick, other = other, []
+                notes.append("NOTE: the document's own pages have no such number; it is a page of "
+                             "something appended to it (or of its separately numbered report). "
+                             "Cite it as that, not as a page of the document.")
+            elif series == "star" and len({labels[i][1] for i in pick}) < len(pick):
+                notes.append("NOTE: several hearings are appended, each numbered from 1*: see the "
+                             "running heads for which one a page belongs to.")
+            elif other and series is None:
+                notes.append("NOTE: the PDF has other pages with this number, in what is appended to the "
+                             "document or in its report: "
+                             + ", ".join(f"{label_text(labels[i], i)} = PDF p. {i + 1}" for i in other[:8])
+                             + ". --page '2*', 'Rapport 11' or 'PDF 34' prints one.")
+        if not pick:
+            raise SystemExit(f"page {spec} is not in this PDF. "
+                             + (f"Printed pages: {_series_spans(labels)}" if printed else
+                                f"No printed page numbers were found in it; it has {len(pages)} PDF pages"))
+        if series != "pdf" and pick and last > (top := max(labels[i][1] for i in pick)) and first != last:
+            notes.append(f"NOTE: the last page given is {top}: the PDF has no page {top + 1}-{last} in this numbering.")
+    text = "\n\n".join(f"[{label_text(labels[i], i)}]\n{pages[i].strip()}" for i in pick)
+    if spec is None and printed and len({lab[0] for lab in labels if lab}) > 1:
+        notes.append(f"NOTE: the PDF holds more than one numbering: {_series_spans(labels)}")
+    return text, notes, [(label_text(labels[i], i), i + 1) for i in pick]
 
 
-def page_link(pdf, n, offset):
-    """The PDF link that opens printed page n: #page= counts PDF pages,
-    which differ from printed ones when the PDF has a cover or the series
-    continues its numbering (Dokument 12)."""
-    return f"{pdf}#page={n - offset + 1}"
+def page_link(pdf, pdf_page):
+    """The PDF link that opens a page: #page= counts PDF pages, which differ
+    from printed ones when the PDF has a cover or the series continues its
+    numbering (Dokument 12)."""
+    return f"{pdf}#page={pdf_page}"
 
 
 # ---------------------------------------------------------------- output
@@ -808,6 +1029,22 @@ def same_gov_doc(a, b):
             and (not a.get("letter") or not b.get("letter") or a["letter"] == b["letter"]))
 
 
+def hv_refs(hv):
+    """The citations in a case's `henvisning`. Before about 1997 the session
+    stands once, after the last of them: "Ot.prp. nr. 45, innst. O. nr. 72,
+    besl. O. nr. 90 for 1995-96"."""
+    out, sess = [], None
+    for p in reversed(hv.split(",")):
+        p = re.sub(r"\sfor\s+(\d{4}-\d{2,4})\b", r" (\1)", p.strip())
+        m = re.search(r"\([^)]*\d{4}[^)]*\)", p)
+        if m:
+            sess = m[0]
+        elif p and sess:
+            p = f"{p} {sess}"
+        out.append(p)
+    return out[::-1]
+
+
 def find_cases_by_doc(g):
     """The Storting cases a government document went to, as [(id, short
     title)]: the case list's `henvisning` names it ("Prop. 95 L
@@ -818,11 +1055,11 @@ def find_cases_by_doc(g):
         return []
     y = int(g["session"][:4])
     for sy in (y, y + 1):
-        x = fetch(f"{API}saker?sesjonid={sy}-{sy + 1}")
+        x = fetch(f"{API}saker?sesjonid={api_session(str(sy))}")
         found = []
         for rec in re.findall(r"<sak>(.*?)\n    </sak>", x, re.S):
             hv = _x(rec, "henvisning")
-            if any(same_gov_doc(p, g) for p in filter(None, map(gov_doc, hv.split(",")))):
+            if any(same_gov_doc(p, g) for p in filter(None, map(gov_doc, hv_refs(hv)))):
                 m = re.search(r"\n      <id>(\d+)</id>", rec)
                 if m and m[1] not in (f[0] for f in found):
                     found.append((m[1], _x(rec, "korttittel")))
@@ -841,10 +1078,10 @@ def find_case_by_ref(r):
         return None
     y = int(r["session"][:4])
     for sy in (y, y - 1):
-        x = fetch(f"{API}saker?sesjonid={sy}-{sy + 1}")
+        x = fetch(f"{API}saker?sesjonid={api_session(str(sy))}")
         for rec in re.findall(r"<sak>(.*?)\n    </sak>", x, re.S):
             hv = _x(rec, "henvisning")
-            if any((parse_ref(p.strip()) or {}).get("id") == r["id"] for p in hv.split(",")):
+            if any((parse_ref(p.strip()) or {}).get("id") == r["id"] for p in hv_refs(hv)):
                 m = re.search(r"\n      <id>(\d+)</id>", rec)
                 if m:
                     return m[1]
@@ -856,7 +1093,7 @@ def case_of(r, page_ids):
     data's `henvisning` comes first: stortinget.no links Dokument 12:2
     (2003-2004) to 27705, the case of Dokument nr. 12:2 (1999-2000); the
     case list ties it to 30220. The page's link is used when the list
-    names no case (Besl. O. pages name none; the 1990s lists are empty)."""
+    names no case (Besl. O. pages name none)."""
     try:
         hv = find_case_by_ref(r)
     except (NotFound, RuntimeError, OSError):
@@ -867,6 +1104,13 @@ def case_of(r, page_ids):
         return hv, (f"NOTE: the stortinget.no page links case {', '.join(page_ids)}, but the open "
                     f"data's case list ties this document to case {hv}; {hv} is used.")
     return hv, None
+
+
+def before_1993(r, ref):
+    if r["session"] < "199394":
+        print(f"{ref!r}: the Storting's documents from before 1993-94 are scans, not on these pages: use "
+              "stortinget-historisk (`pubs --session ... --grep ...`).", file=sys.stderr)
+        sys.exit(2)
 
 
 def find_doc(ref):
@@ -880,8 +1124,21 @@ def find_doc(ref):
                   f"Storting run: sak \"{ref}\". For its text, use the regjeringen skill "
                   f"(or lovdata-pro if it is not installed).")
             sys.exit(0)
+        m = re.match(r"\s*S\.?\s*tid\.?.*?s(?:ide)?\.?\s*(\d+(?:\s*[-–]\s*\d+)?)\s*$", ref, re.I)
+        if m:
+            raise SystemExit(f"{ref!r} is a Stortingstidende page: use stid --session "
+                             f"{(_YEAR_PAIR.search(ref) or ['SESSION'])[0]} --page {m[1]}")
+        m = re.match(r"\s*(?:stortings)?vedtak\s*(?:nr\.?\s*)?(\d+)", ref, re.I)
+        if m:
+            raise SystemExit(f"{ref!r} is a Stortingsvedtak: use vedtak --session "
+                             f"{(_YEAR_PAIR.search(ref) or ['SESSION'])[0]} --number {m[1]}")
+        y = re.search(r"\b(1[89]\d\d)\b", ref)
+        if y and int(y[1]) < 1993:
+            raise SystemExit(f"{ref!r}: the Storting's documents from before 1993-94 are scans: "
+                             "use stortinget-historisk.")
         raise SystemExit(f"not understood: {ref!r}. Give a citation such as "
                          "'Innst. 106 L (2024-2025)', an id such as inns-202425-106l, or a URL.")
+    before_1993(r, ref)
     url = web_url(r)
     try:
         return r, url, fetch(url + "?all=true")
@@ -898,8 +1155,26 @@ def find_doc(ref):
             return alt, web_url(alt), fetch(web_url(alt) + "?all=true")
         except NotFound:
             pass
+    hit = _pdf_only(r)
+    if hit:
+        return hit
     raise SystemExit(f"not found on stortinget.no: {ref} ({url}). Check the number and "
                      "session; documents before 1993-94 are only in the historical archive (stortinget-historisk).")
+
+
+def _pdf_only(r):
+    """A document with no page of its own, only a PDF in the open data's
+    list (every Dokument 3:N and other numbered parts of Dokumentserien).
+    The page is made up from the list: title and PDF links."""
+    if r["kind"] == "ref-old":
+        return None
+    for p in api_list(KINDS[r["kind"]][1], r["session"]):
+        if p["id"].lower() == r["id"].lower() and p["pdfs"]:
+            # The document before its appendices ("…-vedlegg.pdf").
+            pdfs = sorted(p["pdfs"], key=lambda u: "vedlegg" in u.lower())
+            links = "".join(f'<a href="{html.escape(u)}"></a>' for u in pdfs)
+            return r, pdfs[0], f"<title>{html.escape(p['title'])}</title>{links}"
+    return None
 
 
 def cmd_resolve(a):
@@ -917,6 +1192,10 @@ def cmd_resolve(a):
 
 
 def cmd_get(a):
+    # "Innst. 106 L (2024-2025) s. 4": the page belongs to the citation.
+    m = re.match(r"(.*\))\s*,?\s*(?:s|side)\.?\s*(\d+(?:\s*[-–]\s*\d+)?\*?)\s*$", a.ref, re.I)
+    if m and not re.match(r"\s*S\.?\s*tid", a.ref, re.I):
+        a.ref, a.page = m[1], a.page or m[2]
     q = parse_question(a.ref)
     if q:
         return cmd_question(q, a)
@@ -936,13 +1215,15 @@ def cmd_get(a):
         if not meta["pdfs"]:
             not_here("this document has no PDF on stortinget.no, so it has no printed pages "
                      "here (web text only). " + no_pages(r))
-        first, last = page_range(a.page)
-        text, note, offset = pdf_with_pages(fetch(meta["pdfs"][0], binary=True),
-                                            _years(r["session"]), first, last)
-        head.append("source: PDF text, printed pages (line-end hyphens and running heads as printed)")
-        head.append(f"page link: s. {first} = {page_link(meta['pdfs'][0], first, offset)}"
+        text, notes, got = pdf_with_pages(fetch(meta["pdfs"][0], binary=True), _years(r["session"]),
+                                          a.page, **_page_kind(r))
+        printed = NO_NUMBERS not in notes
+        head.append(f"source: PDF text, {'printed' if printed else 'PDF'} pages (line-end hyphens "
+                    "and running heads as printed)")
+        label, n = got[0]
+        head.append(f"page link: {label if printed else f'PDF p. {n}'} = {page_link(meta['pdfs'][0], n)}"
                     " (#page= counts PDF pages: use this, do not put the printed number there)")
-        print("\n".join(head + ([note] if note else [])))
+        print("\n".join(head + notes))
         print()
         print(text)
         return 0
@@ -950,9 +1231,20 @@ def cmd_get(a):
     if from_pdf:
         head.append("source: PDF text (no web text for this document)")
     if not text.strip():
+        parts = [p for p in api_list("dokumentserie", r["session"])
+                 if p["id"].lower().startswith(r["id"] + "-")] if r["kind"] == "dok" else []
+        if parts:
+            print("\n".join(head[:3] + ["This is a series: a number of documents, each with its own "
+                                        "text. Run get on one:"]
+                            + [f"  {p['id']:20} {p['title']}" for p in parts]))
+            return 0
         raise SystemExit(f"no text found at {url}")
     deliver(text, r["id"], a.out, a.full, "\n".join(head))
     return 0
+
+
+def _page_kind(r):
+    return {"meeting": r["kind"] in ("refs", "ref-old"), "continued": r["kind"] == "dok12"}
 
 
 def doc_text(r, url, page, meta):
@@ -961,7 +1253,7 @@ def doc_text(r, url, page, meta):
     # Older documents are split into chapter pages; the whole publication
     # is behind the page's own "?lvl=0" link ("Vis hele publikasjonen på
     # en side"), not "?all=true".
-    if "?lvl=0" in page or len(text) < 300:
+    if ("?lvl=0" in page or len(text) < 300) and not url.endswith(".pdf"):
         try:
             alt = html_to_text(fetch(url + "?lvl=0"))
             if len(alt) > len(text):
@@ -971,9 +1263,9 @@ def doc_text(r, url, page, meta):
     if len(text) < 300 and meta["pdfs"]:
         parts = []
         for i, p in enumerate(meta["pdfs"]):
-            t, note, _ = pdf_with_pages(fetch(p, binary=True), _years(r["session"]))
+            t, notes, _ = pdf_with_pages(fetch(p, binary=True), _years(r["session"]), **_page_kind(r))
             parts.append((f"## PDF {i + 1}: {p}\n" if len(meta["pdfs"]) > 1 else "") +
-                         (note + "\n\n" if note else "") + t)
+                         "".join(n + "\n\n" for n in notes) + t)
         return "\n\n".join(parts), True
     return text, False
 
@@ -1025,7 +1317,7 @@ def cmd_zotero(a):
         raise SystemExit(f"no title for {cite}: the case API gives none. Read it from the "
                          "document's first page and pass --title \"…\".")
     if not a.title and case and not any(
-            (parse_ref(p.strip()) or {}).get("id") == r["id"] for p in case["henvisning"].split(",")):
+            (parse_ref(p.strip()) or {}).get("id") == r["id"] for p in hv_refs(case["henvisning"])):
         notes.append(f"CHECK: case {sakid} does not list {cite}; check the title against the "
                      "document's first page (--title to correct).")
     date = a.date
@@ -1043,7 +1335,7 @@ def cmd_zotero(a):
     base = nb.file_base(cite)
     pdf_url = meta["pdfs"][0] if meta["pdfs"] else None
     pdf_name = None
-    missing = "stortinget.no has no PDF of this document (common for 1993-1999)"
+    missing = "stortinget.no has no PDF of this document (common for 1993-1998)"
     if pdf_url:
         data = fetch(pdf_url, binary=True)
         if data.startswith(b"%PDF"):
@@ -1159,7 +1451,8 @@ def cmd_list(a):
         print(f"nothing matched {a.grep!r}: titles here are citations only "
               "(Innst. 106 L (2024–2025)), so match a number or id, not a subject")
     elif not items:
-        print("nothing listed (the API covers 1993-94 onwards, fully from 1999-2000)")
+        print("nothing listed (the API covers innstillinger from 1993-94, the other types "
+              "fully from 1998-99 or 1999-2000)")
     return 0
 
 
@@ -1167,7 +1460,7 @@ def cmd_vedtak(a):
     sess = encode_session(a.session)
     if not sess:
         raise SystemExit("session like 2024-2025")
-    x = fetch(f"{API}stortingsvedtak?sesjonid={long_session(sess)}")
+    x = fetch(f"{API}stortingsvedtak?sesjonid={api_session(sess)}")
     recs = re.findall(r"<stortingsvedtak>(.*?)</stortingsvedtak>", x, re.S)
     shown = 0
     seen = set()
@@ -1198,7 +1491,7 @@ def cmd_vedtak(a):
             print(f"(stopped at --limit {a.limit})")
             break
     if not shown:
-        print("no decision matched. Stortingsvedtak are in the API from 1999-2000 and "
+        print("no decision matched. Stortingsvedtak are in the API from 1998-99 and "
               "are listed by the session in which they were made. A law case ends in a "
               "Lovvedtak instead (`sak` shows it).")
     return 0
@@ -1234,6 +1527,10 @@ def cmd_debate(a):
         if not hits:
             raise SystemExit(f"no {CHAMBERS[chamber]} meeting listed on {ref}")
         pid = hits[0][1]
+        others = [x[1] for x in hits[1:] if not x[1].endswith("k")]
+        if others:
+            print(f"NOTE: there was more than one meeting on {ref}; this is {pid}. The other{'s' * (len(others) > 1)}: "
+                  f"{', '.join(others)} (run debate with that id).")
     else:
         pid = ref.lower()
         sess = (re.search(r"-(\d{6})", pid) or [None, None])[1] or _old_meeting_session(pid)
@@ -1262,7 +1559,9 @@ def cmd_debate(a):
             seg = re.sub(r"\s+", " ", html.unescape(seg)).strip()
             agenda.append(f"  {h.rstrip('/').rsplit('/', 1)[1]}: {seg[:400]}")
         if a.agenda:
-            print("\n".join(head + ["agenda:"] + agenda))
+            if not agenda and pid.endswith("k"):
+                agenda = [f"  (none here: an evening meeting's items are on the day's page: debate {pid[:-1]} --agenda)"]
+            print("\n".join(head + ["agenda:"] + (agenda or ["  (none listed on the page)"])))
             return 0
         parts = []
         for h in items:
@@ -1276,6 +1575,12 @@ def cmd_debate(a):
                 parts.append(f"## [{h.rstrip('/').rsplit('/', 1)[1]}]\n\n{t}")
         text = "\n\n".join(parts)
         head += ["agenda:"] + agenda
+        if a.item and not parts:
+            raise SystemExit("\n".join(head) + f"\nThere is no agenda item {a.item} with text here.")
+    elif a.item:
+        head.append(f"NOTE: --item does not apply: the whole meeting is on one page. Search the text for item {a.item}.")
+    if not text.strip():
+        raise SystemExit("\n".join(head) + "\nstortinget.no has no text of this meeting. Try the PDF above, or stortinget-historisk.")
     deliver(text, pid, a.out, a.full, "\n".join(head))
     return 0
 
@@ -1290,7 +1595,7 @@ def cmd_stid(a):
     if not meets:
         raise SystemExit("no Storting meeting PDFs listed for that session")
     years = _years(sess)
-    cache = {}
+    cache, starts = {}, {}
 
     def span(k):
         if k not in cache:
@@ -1300,6 +1605,11 @@ def cmd_stid(a):
         pages, off = cache[k]
         if off is None:
             return pages, None, None
+        # Since 2017-18 a cover and a blank page, which are not part of the
+        # numbering, come first: counted, they would claim the last two pages
+        # of the meeting before.
+        start = 2 if len(pages) > 2 and not pages[1].strip() else 0
+        starts[k] = start + off
         # A meeting PDF can end with a blank page: the span ends at the last
         # page with text, or the blank would claim the next meeting's page.
         last_text = max((i for i, t in enumerate(pages) if t.strip()), default=0)
@@ -1328,12 +1638,12 @@ def cmd_stid(a):
                 lo = mid + 1
             continue
         rate = last / (mid + 1)
-        if want[0] < first:
+        if want[0] < starts[mid]:
             hi = mid - 1
         elif want[0] > last:
             lo = mid + 1
         else:
-            hits = [(i, t) for i, t in enumerate(pages) if want[0] <= i + first <= want[1]]
+            hits = [(i, t) for i, t in enumerate(pages) if want[0] <= i + first <= want[1] and starts[mid] <= i + first <= last]
             out = [f"[s. {i + first}]\n{t.strip()}" for i, t in hits]
             d, pid, pdf = meets[mid]
             # The running head (top or, in older PDFs, bottom of the page)
@@ -1351,13 +1661,27 @@ def cmd_stid(a):
                         heads = lines[j:j + 2] if j < 3 else [lines[j]]
                         break
             print(f"# Stortingstidende {long_session(sess)} s. {a.page}")
-            print(f"meeting: {d} ({pid})  pages {first}-{last}")
+            print(f"meeting: {d} ({pid})  pages {starts[mid]}-{last}")
             if heads:
                 print("running head: " + " ".join(heads))
             print(f"url: {_meeting_url(pid, sess)}")
             print(f"pdf: {pdf}")
             print()
             print("\n\n".join(out))
+            # A range can go on into the next meetings.
+            k, done = mid + 1, last
+            while done < want[1] and k < len(meets) and k <= mid + 4:
+                pages, first, last = span(k)
+                if first is not None:
+                    more = [f"[s. {i + first}]\n{t.strip()}" for i, t in enumerate(pages)
+                            if done < i + first <= want[1] and starts[k] <= i + first <= last]
+                    if more:
+                        print(f"\n## NEXT MEETING: {meets[k][0]} ({meets[k][1]})  pages {starts[k]}-{last}\npdf: {meets[k][2]}\n")
+                        print("\n\n".join(more))
+                        done = last
+                k += 1
+            if done < want[1]:
+                print(f"\nNOTE: pages {done + 1}-{want[1]} were not found in the meetings that follow.")
             return 0
     raise SystemExit(f"page {a.page} not found in the {long_session(sess)} meeting PDFs "
                      f"(searched {tried})")
@@ -1416,10 +1740,10 @@ def _field(rec, tag, indent):
 
 def question_id(q):
     """Number + session -> the open data's id, from the session's list
-    (written questions: 2-11 MB, from 1999-2000)."""
+    (written questions: up to 11 MB, from 1996-97)."""
     try:
-        x = fetch(f"{API}{QKINDS[q['kind']][0]}?sesjonid={long_session(q['session'])}")
-    except (NotFound, RuntimeError):  # HTTP 400 for sessions before 1999-2000
+        x = fetch(f"{API}{QKINDS[q['kind']][0]}?sesjonid={api_session(q['session'])}")
+    except (NotFound, RuntimeError):
         return None
     for rec in x.split("<sporsmal>")[1:]:
         if _field(rec, "sporsmal_nummer", 6) == str(q["num"]):
@@ -1465,7 +1789,7 @@ def dok15_volumes(sess):
 
 
 def volume_link(q):
-    """A question missing from the open data (1996-1999; 2004-2005 nos.
+    """A question missing from the open data (a few single numbers; 2004-2005 nos.
     994-1238): the printed Dokument 15 volume that holds it, as a link
     (maintainer, 2026-11-30: link only, no PDF text or pages)."""
     try:
@@ -1495,7 +1819,7 @@ def cmd_question(q, a):
         if not nid:
             sess = long_session(q["session"])
             if q["session"] < "199900":
-                why = "stortinget.no's question pages start in 1999-2000"
+                why = "stortinget.no's question pages start in 1996-97 and lack a few single numbers"
             elif q["session"] == "200405" and 994 <= q["num"] <= 1238:
                 why = "stortinget.no's question pages lack 2004-2005 nos. 994-1238"
             else:
@@ -1514,7 +1838,7 @@ def cmd_question(q, a):
     page = fetch(url)
     doc = _prop(page, "presentationDocumentTitleText")
     if q["num"] is not None:
-        want = rf"(?:[:\s]){q['num']}\s*\({long_session(q['session'])}\)"
+        want = rf"(?:[:\s]){q['num']}\s*\((?:{long_session(q['session'])}|{api_session(q['session'])})\)"
         if not re.search(want, _norm(doc)):
             raise SystemExit(f"stortinget.no returned {doc or 'another page'!r} for question "
                              f"{q['num']} ({long_session(q['session'])}); not used.")
@@ -1628,7 +1952,8 @@ def main(argv=None):
         sp = sub.add_parser(name)
         sp.add_argument("ref")
         if name == "get":
-            sp.add_argument("--page", help="printed page(s) from the PDF: 4 or 4-6")
+            sp.add_argument("--page", help="printed page(s) from the PDF: 4, 4-6, "
+                            "'2*' (appended hearing), 'Rapport 11', 'PDF 34'")
             sp.add_argument("--out", help="folder for long texts (default: current folder)")
             sp.add_argument("--full", action="store_true", help="print long texts too")
     sp = sub.add_parser("sporsmal", help="search questions as stortinget.no's search does")
@@ -1669,6 +1994,13 @@ def main(argv=None):
     sp.add_argument("--title", help="the title, when the case API gives none or the wrong one")
     sp.add_argument("--date", help="YYYY-MM-DD, when no signed date is found in the text")
     a = p.parse_args(argv)
+    try:
+        return run(a)
+    except (RuntimeError, OSError) as e:
+        raise SystemExit(f"stortinget.no or its open data did not answer as expected ({e}). Nothing can be concluded from this; try again.")
+
+
+def run(a):
     return {"resolve": cmd_resolve, "get": cmd_get, "pdf": cmd_pdf, "sak": cmd_sak,
             "list": cmd_list, "vedtak": cmd_vedtak, "debate": cmd_debate,
             "stid": cmd_stid, "sporsmal": cmd_sporsmal, "zotero": cmd_zotero}[a.cmd](a)

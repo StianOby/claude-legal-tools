@@ -33,7 +33,7 @@ reads page numbers; without it the script saves crops for you to read.
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/stortinget-historisk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/stortinget-historisk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/stortinget-historisk}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/stortinget-historisk/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 
 ## Which skill
@@ -92,8 +92,20 @@ citation as usual.
    the case and its outcome. A bare number in the list ("759 786") belongs
    to the document the register entry names before it.
 
+An entry with no linked documents is often a cross-reference: `case` says so
+and gives the scanned register page.
+
 For a speaker: `speaker "SURNAME"`; the entries name the matter and link
-each printed page.
+each printed page. **No hit does not mean that the person did not speak**:
+the register has gaps (none for Statsminister Michelsen in 1904–05, though
+he speaks on S.tid. 1904–05 s. 2545). Then go by the case (`find`, `case`).
+The search also matches similar names (Hansen, Hanssen), and one person can
+stand under two headings: read the heading.
+
+**Sessions.** `pubs --session` takes the site's session: "1911", "1989-90".
+A bare year can be in two (7 June 1905 is in 1904–05, not 1905–06; 1898,
+1945 and 1959 each start two): a `NOTE:` names the other. An empty `--type`
+does not mean the volume is missing: run it again without `--type`.
 
 ## Pages: printed page vs. position
 

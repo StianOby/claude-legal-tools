@@ -1,7 +1,7 @@
 ---
 name: untc
 description: |
-  Retrieve UN Treaty Collection source documents — UN Treaty Series (UNTS) treaty text or MTDSG status docs (parties, ratifications, reservations, declarations, objections) for treaties deposited with the UN Secretary-General; for treaties with another depositary (NATO, Geneva Conventions, Chicago Convention) the UNTS text only; any UN-registered treaty, bilaterals too, by title. Trigger on: a treaty by name/acronym (ICCPR, ICESCR, CAT, CRPD, CEDAW, CRC, VCLT, Genocide/Refugee Convention, Rome Statute, UNCLOS, NPT, CTBT, TPNW); an MTDSG ref like IV-4 or XXIII-1; a UNTS citation (729 UNTS 161) or volume + registration number; asks to fetch the text, what reservations did [state] make, list parties to, who ratified, when did X enter into force, add it to Zotero (RDF or Zoteus). Prefer over web search. Do NOT trigger for: Norwegian law (lovdata-api); EU law (eurlex); ECHR / Council of Europe treaties (hudoc, ets); WIPO/WTO procedure; UN GA/SC resolutions; news about draft treaties; contract clauses.
+  Retrieve UN Treaty Collection source documents — UN Treaty Series (UNTS) treaty text or MTDSG status docs (parties, ratifications, reservations, declarations, objections) for treaties deposited with the UN Secretary-General; for treaties with another depositary (NATO, Geneva Conventions, Chicago Convention) the UNTS text only; any UN-registered treaty, bilaterals too, by title. Trigger on: a treaty by name/acronym (ICCPR, ICESCR, CAT, CRPD, CEDAW, CRC, VCLT, Genocide/Refugee Convention, Rome Statute, UNCLOS, NPT, CTBT, TPNW); an MTDSG ref like IV-4 or XXIII-1; a UNTS citation (729 UNTS 161) or volume + registration number; asks to fetch the text, what reservations did [state] make, list parties to, who ratified, when did X enter into force, add it to Zotero (RDF or Zoteus). Prefer over web search. Do NOT trigger for: Norwegian law (lovdata-api); EU law (eurlex); ECHR / Council of Europe treaties (hudoc, ets); WIPO/WTO procedure; UN resolutions, general comments (un-doc); ILC texts (ilc); contract clauses.
 ---
 
 # UN Treaty Collection (UNTC) skill
@@ -57,7 +57,7 @@ so once you have the status doc the CLI derives the text URL itself.
 Many recent volumes have no per-treaty files; the CLI then downloads the
 full volume PDF and slices out the pages of the registration number.
 
-Volume rule for MTDSG: **chapters I–XII → Volume I, chapters XIII–XXIX → Volume II**.
+Volume rule for MTDSG: **chapters I–XI → Volume I, chapters XII–XXIX → Volume II**.
 
 ## Where each step runs
 
@@ -80,7 +80,7 @@ The skill is a single self-contained CLI: `scripts/untc.py` (Python
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/untc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/untc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/untc}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/untc/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 
 Concrete invocations Claude should use:
@@ -89,7 +89,7 @@ Concrete invocations Claude should use:
 |---|---|
 | "get me the ICCPR" / "fetch the Vienna Convention text" | `python3 scripts/untc.py fetch "ICCPR"` |
 | "what's the ratification status of CEDAW" | `python3 scripts/untc.py status IV-8` (the status doc has the parties table) |
-| "show me reservations to the ICCPR by France" | `python3 scripts/untc.py status IV-4`, then grep `France` in the `status_txt` file the command prints |
+| "show me reservations to the ICCPR by France" | `python3 scripts/untc.py status IV-4`, then `grep -niE '^france' <status_txt>` and read on from each hit (step 4) |
 | "I have ref XXIII-1, give me everything" | `python3 scripts/untc.py fetch XXIII-1` |
 | "the Optional Protocol to CAT" / "OPCAT" | `python3 scripts/untc.py fetch OPCAT` (or `status IV-9-b`) |
 | "I need the French version" | add `--lang fr` (`status`/`fetch`, `text`) |
@@ -111,9 +111,13 @@ Available subcommands (`python3 scripts/untc.py --help` shows all):
   2. **No hit → live UNTS Online title search** over every treaty
      registered with the UN (bilaterals and treaties with other
      depositaries: tens of thousands). Hits are printed as
-     `Not in the MTDSG index … Registered in the UNTS`, each with its
+     `No title in the MTDSG index … Registered in the UNTS`, each with its
      registration number, dates, type and `untc.py unts-details <objid>`.
-     These have no status document — with one exception the script guards
+     A hit with `MTDSG <ref>` under it has a status document after all (the
+     words asked for were not in its title as typed): use that ref. The
+     others have none under that title; before telling the user that a
+     multilateral treaty has no status document, look at its depositary with
+     `unts-details`. One more case the script guards
      against: a treaty deposited with the Secretary-General *after* the
      index was built. So when a multilateral hit was concluded after the
      index date and the index is older than 70 days, `lookup` rebuilds the
@@ -176,7 +180,11 @@ Available subcommands (`python3 scripts/untc.py --help` shows all):
   are read from the cached status doc (fetched first if needed). With
   `--page`, the cited page is mapped to a registration number from the
   running headers printed in the volume itself, with the parsed contents
-  as a cross-check. Falls back to slicing the full volume PDF when there
+  as a cross-check. Where the text layer has no page numbers (vols. 2173,
+  2187, 2237, 2349 …), the page is worked out from the contents
+  (`"via": "contents-offset"`); if that fails, or the volume has no such
+  page, the command exits 1 rather than guess: find the registration number
+  with `lookup` or in the status document, and use `--reg`. Falls back to slicing the full volume PDF when there
   is no per-treaty file (the output then says `"via": "volume-pdf"` and
   gives both the PDF page range and the `printed_pages` those pages
   carry). `--from-volume` slices the volume PDF even when a per-treaty
@@ -196,8 +204,10 @@ Available subcommands (`python3 scripts/untc.py --help` shows all):
   contents: registration number, first page, title (Annex A entries,
   i.e. later actions on earlier treaties, are flagged).
 - `fetch <name-or-ref> [--no-text]` — combo: resolve a name (or accept a
-  ref), grab the status doc, then the text. If a name is ambiguous the
-  command lists the candidates and exits; re-run with the ref.
+  ref), grab the status doc, then the text. If a name fits several treaties
+  equally well ("Vienna Convention", "Convention on Road Traffic") the
+  command lists the candidates and exits; re-run with the ref. A convention
+  whose title is part of the others' titles (its protocols) is taken.
 - `show <ref> [--kind status|text] [--lang ..]` / `show --vol N --reg M`
   — print a previously cached extracted-text file.
 - `index [--refresh]` — rebuild the chapter index (about 35 page
@@ -223,11 +233,27 @@ Available subcommands (`python3 scripts/untc.py --help` shows all):
 ~/.cache/untc/unts/volumes/v<vol>.pdf                # full volume PDFs (+ v<vol>.pages.json)
 ```
 
-`status.en.txt` is the most useful file: one line per participant with
+`status.en.txt` is the most useful file: the table of participants with
 the signature and ratification/accession dates
 (`Norway ....... 20 Mar 1968 13 Sep 1972`), followed by the full text of
-every declaration, reservation and objection, organised by state. It's
-plain text and easy to grep.
+every declaration, reservation and objection, organised by state, and the
+numbered notes. A long name is split over two lines ("United States of" /
+"America ....").
+
+**Reading the table.** Get this right before saying who is a party:
+- Two dates: signature, then consent. **One date without a letter is a
+  signature only** (`China4,5,6 …… 5 Oct 1998` under the ICCPR: signed, not a
+  party); one date with a letter is consent without signature.
+- `a` accession, `d` succession, `A` acceptance, `AA` approval, no letter
+  ratification. The head of the table prints the letters that treaty uses.
+- **Square brackets: the state has withdrawn**, `[13 Jan 1999 ] [21 Sep 2004 ]`;
+  the note has the dates.
+- A small number after the name is a note at the end of the document
+  (`Norway36`): withdrawn reservations, predecessor states, territorial
+  extent. Read it.
+- The table has no entry into force per state. `entry_into_force` in
+  `meta.json` is the treaty's own; for a later party, work it out from the
+  treaty's final clauses, or for Norway use `norges-traktater`.
 
 `meta.json` holds the parsed bits. Read this first when answering quick
 factual questions (parties count, entry into force, registration number)
@@ -260,9 +286,16 @@ is known. The index is only used for name-based `lookup` / `fetch`.
 3. **Prefer reading `meta.json` for factual questions** (parties count,
    entry into force, registration number) — it's already parsed.
 4. **For "what reservations did $STATE make"** open
-   `status.<lang>.txt` and search for the state name. The participant
-   table comes first (one row per state); reservations and declarations
-   follow, organised by state in alphabetical order.
+   `status.<lang>.txt` and find **every** heading of the state:
+   `grep -niE '^norway'`. The headings are in capitals with note numbers
+   attached (`FRANCE[fn 21][fn 22]`), so a search for the exact name misses them, and
+   long names break over two lines ("UNITED KINGDOM OF GREAT BRITAIN AND
+   NORTHERN" / "IRELAND[fn 43]"). A state can have several: reservations and
+   declarations, objections, and sections of the treaty's own (for the
+   ICCPR: article 41 declarations, derogations). Then read the numbered notes
+   on the heading and on the state's row in the table: a withdrawn reservation
+   may be recorded only there. "[See chapter IV.3.]" sends you to
+   another status document (`status IV-3`): read that one too.
 5. **For the actual treaty text** open `text_txt` from the output
    (`text.<lang>.txt`): the registration note and the text in that
    language, with a header naming the parts left out. Where English is
@@ -321,7 +354,9 @@ is known. The index is only used for name-based `lookup` / `fetch`.
    registration number. For a Norwegian bilateral, norges-traktater's
    metadata often carries the UNTS citation.
 7. **Check the pages you were given before quoting a sliced text.** The
-   output of `text` carries `printed_pages` — the folios the slice
+   output of `text` carries `instruments_note` when the text holds
+   several instruments under one number (IV-5: the whole Covenant comes
+   before the Optional Protocol, so "article 5" is there twice), `printed_pages` — the folios the slice
    actually holds — and `resolved_from.entry` when a `--page` citation
    was mapped to a registration number. If either carries a `warning`,
    or the printed pages do not contain the page cited, the contents of

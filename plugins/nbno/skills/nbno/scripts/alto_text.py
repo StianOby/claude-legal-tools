@@ -104,7 +104,9 @@ def alto_index(urn: str, read: Callable[[str], bytes]) -> Optional[set]:
     import urllib.error
     try:
         blob = json.loads(read(f"{ALTO_BASE}/{urn}/altos").decode("utf-8"))
-    except urllib.error.HTTPError:
+    except urllib.error.HTTPError as e:
+        if e.code >= 500:   # a fault at nb.no, not a refusal: the caller says so
+            raise
         return None
     links = (blob.get("_links") or {}).get("alto") or []
     names = {l["href"].rsplit("/", 1)[-1] for l in links if l.get("href")}

@@ -48,7 +48,7 @@ ikke prøv `curl` e.l.
 **Skill-katalogen (`{SKILL_DIR}`).** Kjør alltid dette én gang før første kommando, også når «Base directory for this skill:» er oppgitt: den stien virker for å lese filer, men shellet ser den ofte ikke.
 Bruk den utskrevne stien bokstavelig i senere kommandoer:
 ```bash
-for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/lovdata-pro}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/skills/lovdata-pro/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -1 | cut -d' ' -f2-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
+for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/lovdata-pro}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/lovdata-pro/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
 Erstatt `{SKILL_DIR}` nedenfor med den stien.
 
@@ -161,6 +161,9 @@ kandidatlisten, klar for `__lp.load([...])`), og når de er aktuelle:
   Lovdata ikke har teksten (se `metadataOnly` og Feilhåndtering): gi
   brukeren lenken, ikke hent den.
 
+- **`unparsed`** — ord i referansen som ikke ble forstått (`vedlegg 2`): de
+  er ikke med i oppslaget, så finn stedet selv.
+
 `parsed:false`: prøv `load(pro2_ref)`; ellers Steg 3 med `search_hint`, og
 verifiser treffet.
 
@@ -211,6 +214,10 @@ Flagg i svaret:
   er ofte bare metadata). **Hent heller ikke teksten andre steder**
   (WebFetch, curl, nye faner på regjeringen.no e.l.): si at Lovdata ikke
   har teksten, gi lenken du har, og stopp der.
+- **`shortText`** — teksten er svært kort. Les den med `page()`: den kan
+  være hele dokumentet (en ikraftsettingsresolusjon på én setning), eller
+  bare vise til en PDF.
+- **`titleMissing`** — tittelen kunne ikke leses nå: `load()` igjen.
 - **`alternatives`** — flere dokumenter deler referansen; `load()` tok det
   første. Sjekk tittelen.
 - **`noHeadings`** — ingen overskrifter (vanlig for dommer): bruk `grep` og
@@ -227,6 +234,7 @@ await __lp.section(path, i)                   // én seksjon fra toc
 await __lp.toc(path, start)                   // resten av toc
 ```
 
+- Trykt side: `grep(path, "^Side 12$", 600, 3, true)`; `"Side 12"` alene treffer også side 120–129.
 - `grep` er bokstavelig (`"§ 4-6 (2)"` og `"(77)"` virker som de står),
   skiller ikke store og små bokstaver, og hopper over uthevingsmerker; `true`
   som femte argument gir et regulært uttrykk. `page(path, offset - 2000)` gir
@@ -268,7 +276,8 @@ Sjekken leter i teksten, tittelen og metadata, skiller store og små
 bokstaver og tåler uthevingsmerker, linjeskift og en «Side N»-linje mellom
 to ord (et sitat over et sideskift skrives uten den). `grep` med
 `regex=true` lar `^` og `$` treffe hver linje. `matches: 0` betyr et
-avvik (et ord, en bokstav, et tegn, to biter satt sammen); `ignoringCase`
+avvik (et ord, en bokstav, et tegn, to biter satt sammen); `partialWord`
+betyr at sitatet starter eller slutter midt i et ord; `ignoringCase`
 over 0 betyr at bare store og små bokstaver avviker. Finn stedet igjen og
 rett sitatet.
 
@@ -292,12 +301,14 @@ avgjørelser og uttalelser er `title` ofte bare id-en.
   «fra 2020 og senere»; relevansrekkefølgen blander årene.
 - **Flere treff:** `search(…, { offset: nextOffset })` (samme `sort` og
   `bases`); `nextOffset` mangler på siste side.
-- Treffene er dokumentene der søkeordet står, og `totalHits` er alle. En
-  datosortert liste er fullstendig for søkeordet: ikke `load()` treffene for
-  å kontrollere den; søk heller på andre ord eller ordformer. Velg ut fra
-  `subject` og titlene hvilke treff som handler om spørsmålet, og `load()` bare dem du
-  siterer fra. Er nyeste treff gammelt, er det svaret: si at det ikke finnes
-  nyere dokumenter med søkeordet. Ikke bla i en bred datosortert liste uten
+- **Pro søker på deler av sammensatte ord:** `tomtefeste` gir de samme 2117
+  treffene i Høyesterett som `feste`, også saker uten ordet. Anførselstegn
+  hjelper ikke (`'"tomtefeste"'` ga også 2117 med `search`). `totalHits` er
+  derfor ikke antall saker om emnet, og et treff er ikke bevis for at ordet
+  står der. Velg ut fra `subject` og titlene; er de uklare for et treff du vil
+  nevne, sjekk med `load()` og `grep`. Prøv også en mer særpreget form
+  (`tomtefestelov` gir 128). Er nyeste treff som handler om emnet gammelt, si
+  at søket ikke ga nyere. Ikke bla i en bred datosortert liste uten
   søkeordet (f.eks. et søk på organets navn) for å se etter nyere.
 - Søket treffer innhold, ikke bare dokumentet du mener: et søk på
   «St.prp. nr. 100 1991-92 EØS-avtalen» gir EU-direktiver. **Verifiser
@@ -408,6 +419,9 @@ som regel hva du skal gjøre.
   `references/lovdata-pro-mapping.md` (lovproposisjoner fra 1984/85, NOU-er
   fra 1994, lovinnstillinger fra 1991/92; andre innstillinger fra
   1990-tallet kan være bare metadata).
+- **`http_…`** (429, 500, 503 …), **`unexpected_reply`** → en feil hos
+  Lovdata, aldri «dokumentet finnes ikke»: vent litt, sjekk `isLoggedIn()`,
+  prøv én gang til, og si det til brukeren hvis det ikke hjelper.
 - **`missing_json`**, **`static_file`** → dokumentet har ingen tekst i nye
   Pro: prøv Klassisk (`references/klassisk.md`), eller si det til brukeren.
   Har dokumentet en `stortinget`-lenke, gi den i stedet for Klassisk.

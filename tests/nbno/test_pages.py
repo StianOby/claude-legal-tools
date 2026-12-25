@@ -7,6 +7,7 @@ Needs Pillow. Run: python tests/nbno/test_pages.py
 """
 
 import io
+import json
 import sys
 import tempfile
 import urllib.error
@@ -203,6 +204,19 @@ np._fetch_manifest = manifest(["p1"], width=400)
 np._fetch_page_singleshot = single_rec
 check("downsampled answer -> tiles", sizes(workers=1), ([2], [2]))
 
+print("fetch_pages: tiles without info.json, which nb.no answers empty")
+keep_info, infos = np._fetch_iiif_info, []
+np._fetch_iiif_info = lambda *a, **k: json.loads("")
+np._fetch_page_tiled = lambda base, info, hdr, scale=1: infos.append(info) or jpeg("gray")
+np._fetch_manifest = manifest(["p1"], width=400, height=600)
+check("the manifest's size is used", (bool(run(workers=1, tiles="always")[0][0]["path"]), infos),
+      (True, [{"width": 400, "height": 600}]))
+np._fetch_manifest = manifest(["p1"])
+np.time.sleep, keep_sleep = (lambda s: None), np.time.sleep
+check("no size anywhere: the reason is given", "info.json without content" in str(run(workers=1, tiles="always")[0]), True)
+np.time.sleep = keep_sleep
+np._fetch_iiif_info, np._fetch_page_tiled = keep_info, tiled_rec
+
 print("fetch_pages: stops early when the first pages all fail")
 attempts.clear()
 
@@ -295,6 +309,26 @@ try:
     check("past the end", "accepted", "ValueError")
 except ValueError as e:
     check("past the end names the canvas", "_0045" in str(e), True)
+
+print("labels that only count the scans")
+ONE_TO_N = ["1", "2", "3"]
+check("a journal", np.labels_are_scan_numbers("digitidsskrift_1_001", ONE_TO_N), True)
+check("not a newspaper", np.labels_are_scan_numbers("digavis_x_1", ONE_TO_N), False)
+check("not a book with covers", np.labels_are_scan_numbers("digibok_1", ["-", "1", "2"]), False)
+
+
+def headings(offset, explicit, confirmed, scan=True):
+    ps = [{"canvas": "j_0451", "label": "451" if scan else "425", "path": None, "scan_numbers": scan}]
+    np.set_printed_numbers(ps, offset, explicit, confirmed)
+    return np.page_heading(ps[0]).split(" (canvas")[0]
+
+
+check("a scan number is not a printed page", headings(None, False, False),
+      "=== scan 451, printed page not known: look at the image")
+check("nor with --pages when the check fails", headings(0, False, False).startswith("=== scan 451"), True)
+check("--page-offset shifts the heading", headings(26, True, True), "=== printed p. 425")
+check("... and says when it was not confirmed", "not confirmed" in headings(26, True, False), True)
+check("real labels stand", headings(None, False, False, scan=False), "=== printed p. 425")
 
 print("printed pages by nb.no's labels")
 LABELS = ["-", "-", "-", "I", "II", "1", "2", "-", "3", "3", "4"]

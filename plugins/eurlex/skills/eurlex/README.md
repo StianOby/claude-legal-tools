@@ -15,7 +15,7 @@ Board and EU agencies.
 
 Up to version 2.5.4 the server cannot fetch documents whose CELEX number ends in
 a parenthesis, such as `52016XC0719(05)`. That is most Commission notices from
-before October 2023, and Council positions. Claude finds them, but can then only
+before October 2023, Council positions, and some Opinions of the Court (1/17). Claude finds them, but can then only
 give you the link.
 
 For a judgment, Claude can also look up the language of the case, the referring

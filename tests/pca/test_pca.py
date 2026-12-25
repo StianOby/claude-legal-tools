@@ -205,5 +205,13 @@ print("version")
 version = json.loads((ROOT / "plugins" / "pca" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
 check("User-Agent", pca.USER_AGENT.startswith(f"pca-skill/{version} (+https://"), True)
 
+
+# audit of 25 December 2026
+check("an award with opinions in the file is the award",
+      [pca.not_the_award(t) for t in ("Final Award Incl. Dissenting Opinions", "Dissenting Opinion of Judge X", "Final Award", "Separate Opinion to the Award")],
+      [False, True, False, True])
+check("the document's own date", [pca.front_date("AWARD\n17 December 2003\f", "28 April 2004"), pca.front_date("AWARD\nApril 28, 2004\f", "28 April 2004"),
+                                  pca.front_date("AWARD\f", "28 April 2004")], ["17 December 2003", "", ""])
+
 print("FAILED" if failures else "all ok")
 sys.exit(1 if failures else 0)

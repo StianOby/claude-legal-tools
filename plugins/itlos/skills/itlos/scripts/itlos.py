@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import http.client
 import json
 import os
 import re
@@ -30,10 +31,11 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from source_text import SPACES, finish, fold, mark_emphasis, mark_lists  # noqa: E402
+import pdf_text as pt  # noqa: E402
+from source_text import SPACES, finish, fold, mark_emphasis, mark_lists, mark_superscripts  # noqa: E402
 
 SITE = "https://www.itlos.org"
-USER_AGENT = "itlos-skill/0.2.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "itlos-skill/0.2.3 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_TTL = 86400
 PAGES = {
     "en": {"list": "/en/main/cases/list-of-cases/", "docket": "/en/main/cases/docket/",
@@ -118,7 +120,7 @@ def request(url: str, data: bytes | None = None, timeout: int = 60) -> bytes:
                 raise SystemExit(f"BLOCKED: itlos.org answered HTTP {e.code} for {url}")
             if e.code < 500 or attempt == 2:
                 raise SystemExit(f"HTTP {e.code} for {url}")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             if attempt == 2:
                 raise SystemExit(f"Could not reach {url}: {e}")
         time.sleep(1)
@@ -155,7 +157,8 @@ def content(s: str) -> str:
 def html_to_text(s: str) -> str:
     s = re.sub(r"(?s)<!--.*?-->|<(script|style)\b.*?</\1>", "", s)
     s = re.sub(r"\s+", " ", s)
-    s = mark_emphasis(mark_lists(s))
+    s = mark_superscripts(mark_emphasis(mark_lists(s)))
+    s = re.sub(r"(?i)</t[dh]>\s*(?=<t[dh]\b)", " | ", s)
     s = re.sub(r"(?i)<br\s*/?>", "\n", s)
     s = re.sub(r"(?i)</?(p|div|h[1-6]|ul|ol|li|table|tr|hr|header)\b[^>]*>", "\n", s)
     s = finish(html.unescape(re.sub(r"<[^>]+>", "", s)).translate(SPACES))
@@ -217,7 +220,11 @@ def resolve_case(query: str, cases: list[dict]) -> dict:
                 return c
         raise SystemExit(f"There is no Case No. {m.group(1)} on the Tribunal's list (it goes to No. "
                          f"{max(max(c['numbers']) for c in cases)}).")
-    words = re.findall(r"\w+", norm(query))
+    q = norm(query).replace("ivory coast", "cote d'ivoire")
+    if re.fullmatch(r"3\s*(?:/|and|&|-)\s*4", q) or re.fullmatch(r"(?:m/v )?saiga(?: \(?no\.? ?[12]\)?)", q) or q == "cosis":
+        want = 31 if q == "cosis" else 3 if q[0] == "3" else 1 if "1" in q else 2
+        return next(c for c in cases if want in c["numbers"])
+    words = re.findall(r"\w+", q)
     words = [w for w in words if w not in ("v", "c", "the", "case", "m")] or words
     hit = [c for c in cases if all(re.search(r"\b" + re.escape(w), norm(c["title"])) for w in words)]
     if len(hit) == 1:
@@ -237,18 +244,18 @@ def classify(section: str, title: str) -> str:
     if s.startswith(("press", "communique")) or t.startswith(("itlos/press", "tidm/presse")):
         return "press"
     for pat, kind in ((r"final submission|conclusions finales", "submissions"),
-                      (r"oral|procedure orale|questions", "oral"),
+                      (r"oral|(?:pieces de la )?procedure orale|questions", "oral"),
                       (r"special agreement|compromis", "special-agreement"), (r"rep|rapport", "report")):
         if re.match(pat, s):
             return kind
-    if re.match(r"judgment|order|advisory opinion|arret|ordonnance|avis consultatif", s):
+    if re.match(r"judgment|order|advisory opinion|arret|ordonnance|avis consul?tatif", s):
         if re.search(r"issent|separate|individuel|joint|declaration", t):
             return "opinion"
         for pat, kind in ((r"judgment|arret", "judgment"), (r"order|ordonnance", "order"),
-                          (r"advisory opinion|avis consultatif", "advisory-opinion")):
+                          (r"advisory opinion|avis consul?tatif", "advisory-opinion")):
             if re.match(pat, t):
                 return kind
-        return "opinion" if "opinion" in t else "other"
+        return "opinion" if re.search(r"opini?on", t) else "other"
     return "written"
 
 
@@ -406,7 +413,12 @@ def citation_lines(case: dict, doc: dict, text: str) -> str:
         return f"Official citation as printed{scan}: {cit}"
     pages = printed_pages(text)
     pdf_page, n = next(((i, n) for i, n in enumerate(pages, 1) if n), (0, 0))
-    start = n - pdf_page + 1
+    if not n:
+        return ("No official citation printed, and no page numbers were recognised: read them off the page images. They may be "
+                "those of the ITLOS Reports.")
+    # Covers have little text and no number; an opinion's first page is a full page
+    covers = sum(len(re.sub(r"\s", "", p)) < 700 for p in text.split("\f")[:pdf_page - 1])
+    start = n - (pdf_page - 1 - covers)
     if start > 1:
         whose = "This opinion" if doc["type"] == "opinion" else "The decision"
         return (f"No official citation printed. {whose} starts on printed page {start}, probably its page in the ITLOS "
@@ -415,21 +427,42 @@ def citation_lines(case: dict, doc: dict, text: str) -> str:
             "Reports: cite the date and paragraph.")
 
 
+# "ITLOS/PV.27/C37/3 13 11/11/2026 a.m.": the page number stands in the middle.
+_PV_FOOTER = re.compile(r"(?m)^(?:ITLOS|TIDM)/PV\.\S+ (\d{1,3}) \d\d/\d\d/\d{2,4}\b")
+
+
 def printed_pages(text: str) -> list[int | None]:
     """Each page's printed number, from its running head or a line of its own,
     kept only where neighbouring pages confirm it."""
-    cand = []
+    cand, footers = [], []
     for p in text.split("\f"):
+        m = _PV_FOOTER.search(p)
+        footers.append(int(m.group(1)) if m else None)
         lines = [x.strip() for x in p.strip().split("\n") if x.strip()]
         near = lines[:3] + lines[-1:]
         cand.append({int(m.group(1)) for x in near if (m := re.search(r"(?:^|\D )(\d{1,4})$", x))}
                     | {int(m.group(1)) for x in lines[:2] if (m := re.match(r"(\d{1,4}) \D", x))})
+    if any(footers):  # a verbatim record: the numbers at the line starts are line numbers
+        return footers
     out: list[int | None] = []
     for i, c in enumerate(cand):
         score = {n: sum(n + d in cand[i + d] for d in (-3, -2, -1, 1, 2, 3) if 0 <= i + d < len(cand)) for n in c}
         best = max(score, key=lambda n: (score[n], -n), default=None)
-        out.append(best if best is not None and score[best] >= 2 else None)
+        # two or three pages cannot confirm each other twice
+        out.append(best if best is not None and score[best] >= (1 if len([x for x in text.split("\f") if x.strip()]) <= 3 else 2) else None)
     return out
+
+
+def missing_pages(text: str) -> list[int]:
+    """Printed pages that the site's file lacks (Volga, No. 11: p. 26)."""
+    pages = printed_pages(text)
+    return [x for a, b in zip(pages, pages[1:]) if a and b and 1 < b - a <= 4 for x in range(a + 1, b)]
+
+
+def missing_note(text: str, lang: str) -> str:
+    gone = missing_pages(text)
+    return (f"PRINTED PAGE {', '.join(map(str, gone))} IS MISSING FROM THIS PDF: the site's own file lacks it, and with it the text there. "
+            f"Try --lang {'en' if lang == 'fr' else 'fr'}, and tell the user.") if gone else ""
 
 
 # Paragraph numbers stand at the start of a line, but so do numbered lists
@@ -450,8 +483,37 @@ def paragraphs(text: str) -> list[tuple[int, int]]:
     if body:
         part = _number_chain(text, body.end())
         if len(part) >= 0.9 * len(whole):
-            return part
-    return whole
+            whole = part
+    whole = _own_numbers(text, whole)
+    return whole if _plausible(whole, text) else []
+
+
+_SENTENCE_END = re.compile(r"[.;:,?!\"'\]\u201d\u2019][ \d]{0,4}$")
+
+
+def _plausible(ps: list[tuple[int, int]], text: str) -> bool:
+    """False for numbers that are not the document's own paragraphs. Many opinions have none, and then a quoted
+    article, a list of questions, section headings or the ends of references ("ll. 9-13") can look like a run."""
+    if not ps or len(ps) / ps[-1][0] < 0.7:
+        return False
+    last = ps[-1][1]
+    if last < 0.5 * len(text) and text.count("\f", last) > 4:  # a short run, then page after page without a number
+        return False
+    headings = 0
+    for _, p in ps:  # "2. The Disposal of the Case" on a line of its own
+        m = re.match(r"(?s)(.{1,200}?)\n[^\S\n]*\n", text[p:p + 210])
+        headings += bool(m and not _SENTENCE_END.search(m.group(1).strip()))
+    return headings <= len(ps) / 2
+
+
+def _own_numbers(text: str, run: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The run, with the document's own paragraph where a quoted list has the
+    same numbers (No. 17: the Council's questions 1-3 stand in para. 1)."""
+    if len(run) < 3:
+        return run
+    better = dict(pt.paragraphs(text))
+    out = [(n, better.get(n, p)) for n, p in run]
+    return out if all(a[1] < b[1] for a, b in zip(out, out[1:])) else run
 
 
 def _number_chain(text: str, start: int) -> list[tuple[int, int]]:
@@ -459,7 +521,7 @@ def _number_chain(text: str, start: int) -> list[tuple[int, int]]:
     for m in _PARA.finditer(text, start):
         raw = re.sub(r"[ .,]", "", m.group(1))
         sure = bool(re.search(r"\d", raw))
-        if sure or raw in ("l", "I", "ll", "lI", "Il", "BB"):
+        if sure or raw in ("l", "I", "ll", "lI", "Il", "B", "BB"):
             t = raw.translate(_OCR)
             if t.isdigit() and 0 < int(t) < 900:
                 cand.append((int(t), m.start(1)))
@@ -593,7 +655,7 @@ def normed(text: str) -> tuple[str, list[int]]:
     """norm(text) and, for each of its characters, the offset in text. A word
     divided at a line end is joined."""
     out, pos, space = [], [], True
-    for m in re.finditer(r"(?<=\w)-\n(?=[a-z])|\S|\s", text):
+    for m in re.finditer(r"(?<=\w)-\n(?=[a-zß-öø-ÿœ])|\S|\s", text):
         ch = m.group(0)
         if len(ch) > 1:
             continue
@@ -614,13 +676,19 @@ def normed(text: str) -> tuple[str, list[int]]:
 def excerpts(text: str, query: str, most: int = 3) -> tuple[int, list[str]]:
     """(occurrences, the first passages with their place), one per paragraph."""
     t, pos = normed(text)
-    hits = list(query_regex(query).finditer(t))
+    rx = query_regex(query)
     paras, printed, out, last = paragraphs(text), printed_pages(text), [], None  # last: the paragraph shown
-    for m in hits:
-        where = locate(text, pos[m.start()], paras, printed)
+    hits = [(pos[m.start()], 0, text[pos[max(m.start() - 160, 0)]:pos[min(m.end() + 160, len(pos) - 1)]]) for m in rx.finditer(t)]
+    t2, pos2 = pt.normed(text, loose=True)  # past footnote numbers and divided words
+    t2 = t2.replace(pt.DIVIDED, "-")
+    hits += [(pos2[m.start()], 0, text[pos2[max(m.start() - 160, 0)]:pos2[min(m.end() + 160, len(pos2) - 1)]]) for m in rx.finditer(t2)
+             if pos2[m.start()] not in {h[0] for h in hits}]
+    once = {h[0] for h in hits}
+    hits += [h for h in pt.across(text, rx, 2 * len(query) + 80 + 200 * query.count("%"), own=[p for _, p in paras]) if h[0] not in once]
+    for a, b, cut in sorted(hits):
+        where = locate(text, a, paras, printed) + (f", running on to PDF page {text.count(chr(12), 0, b) + 1}" if b else "")
         unit = where.split(", PDF page")[0] if paras else where
         if unit != last and len(out) < most:
-            cut = text[pos[max(m.start() - 160, 0)]:pos[min(m.end() + 160, len(pos) - 1)]]
             out.append(f"{where}: ...{' '.join(cut.split())}...")
         last = unit
     return len(hits), out
@@ -692,7 +760,7 @@ def cmd_search(a: argparse.Namespace) -> None:
         for e in h.get("excerpts", []):
             print(f"  - {e}")
         if h.get("n") == 0:
-            print("  - not found in the extracted text (a page break inside the phrase, or an OCR error): try one word of it")
+            print("  - not found in the extracted text (a footnote number inside the phrase, or an OCR error): try one word of it")
         elif h.get("n", 0) > len(h.get("excerpts", [])):
             print(f"  ({h['n']} occurrences in all" + ("; --occurrences 0 shows every paragraph)" if a.occurrences else ")"))
         if "error" in h:
@@ -755,9 +823,12 @@ def cmd_get(a: argparse.Namespace) -> None:
     print(f"PDF:  {pdf}\nText: {pdf.with_name(pdf.name[:-4] + '.txt')}  ({text.count(chr(12))} pages)")
     if ps:
         miss = sorted(set(range(1, ps[-1][0])) - {n for n, _ in ps})
+        gone = missing_note(text, a.lang)
+        where = "" if gone else " (the text is there, after the paragraph before it)"
         print(f"Numbered paragraphs: 1-{ps[-1][0]}"
-              + (f"; number not recognised (the text is there, after the paragraph before it): {', '.join(map(str, miss))}"
-                 if miss else ""))
+              + (f"; number not recognised{where}: {', '.join(map(str, miss))}" if miss else ""))
+    if gone := missing_note(text, a.lang):
+        print(gone)
 
 
 def para_ranges(spec: str) -> list[tuple[int, int]]:
@@ -770,13 +841,26 @@ def para_ranges(spec: str) -> list[tuple[int, int]]:
     return out
 
 
+def _drop_headings(passage: str) -> str:
+    """Without a last page that holds only a running head and headings: they belong to the next paragraph.
+    In doubt (a line that ends a sentence, a block that goes on in lower case) the page stays."""
+    while "\f" in passage:
+        body, tail = passage.rsplit("\f", 1)
+        blocks = [x.strip() for x in re.split(r"\n\s*\n", tail) if x.strip()]
+        if (len(tail) > 400 or any(_SENTENCE_END.search(x.strip()) for x in tail.split("\n"))
+                or any(x[0].islower() or x[0] == "[" or x.endswith(")") for x in blocks[1:])):
+            break
+        passage = body.rstrip()
+    return passage
+
+
 def para_text(text: str, lo: int, hi: int) -> str:
     """Paragraphs lo-hi with their place, or why they cannot be given."""
     ps = paragraphs(text)
     if not ps:
         return "No numbered paragraphs recognised: read the .txt from `get`."
     if lo > ps[-1][0]:
-        return f"The last numbered paragraph is {ps[-1][0]}; there is no para. {lo}."
+        return f"The last paragraph number recognised is {ps[-1][0]}: no para. {lo} was found. In a scan, look at the last pages."
     found = {n for n, _ in ps}
     missing = [n for n in range(lo, min(hi, ps[-1][0]) + 1) if n not in found]
     # an unrecognised number's text runs on from the paragraph before it
@@ -789,10 +873,16 @@ def para_text(text: str, lo: int, hi: int) -> str:
         out.append(f"[number not recognised: {', '.join(map(str, missing))}. The text below starts at the paragraph "
                    "before or runs on into the next; check the PDF]")
     printed = printed_pages(text)
-    last = text.count("\f", 0, start) + text[start:after].rstrip().count("\f")
+    passage = text[start:after].rstrip()
+    if after is not None:
+        passage = _drop_headings(passage)
+    last = text.count("\f", 0, start) + passage.count("\f")
     until = f" to {printed[last]}" if last > text.count("\f", 0, start) and printed[last] else ""
     out.append(f"[{locate(text, start, ps, printed)}{until}]")
-    out.append(show_pages(text[start:after], text.count("\f", 0, start) + 1))
+    if gone := [x for x in missing_pages(text) if printed[text.count("\f", 0, start)] and printed[last] and printed[text.count("\f", 0, start)] < x < printed[last]]:
+        out.append(f"PRINTED PAGE {', '.join(map(str, gone))} IS MISSING FROM THIS PDF (the site's own file): this passage is incomplete. "
+                   "Try the other language (--lang), and tell the user.")
+    out.append(show_pages(passage, text.count("\f", 0, start) + 1))
     if after is None:
         out.append("[the last numbered paragraph: everything after it is shown, signatures included]")
     return "\n".join(out)
@@ -900,6 +990,9 @@ STATE_NAMES = {
     "drc": "democratic republic of the congo", "dr congo": "democratic republic of the congo",
     "republic of the congo": "congo", "cape verde": "cabo verde", "east timor": "timor-leste",
     "kingdom of the netherlands": "netherlands",
+    "norge": "norway", "sverige": "sweden", "danmark": "denmark", "island": "iceland", "tyskland": "germany",
+    "frankrike": "france", "spania": "spain", "nederland": "netherlands", "russland": "russian federation",
+    "storbritannia": "united kingdom", "kina": "china",
 }
 
 
@@ -966,10 +1059,14 @@ def cmd_jurisdiction(a: argparse.Namespace) -> None:
         name = next((c[1] for sel in found[q].values() for c in sel), q)
         print(f"\n# {name} ({role})")
         for art, sel in found[q].items():
-            print(f"\n## Article {art}\n" + ("\n\n".join(c[2] for c in sel) or NO_ENTRY[art]))
+            if any(found[q].values()):
+                print(f"\n## Article {art}\n" + ("\n\n".join(c[2] for c in sel) or NO_ENTRY[art]))
         if not any(found[q].values()):
             missing = True
-            print(f"\nCAUTION: {q!r} is on neither page. Make sure that it is the State's English name as the UN writes it.")
+            print(f"\nCAUTION: {q!r} is on neither page. Either it is not the State's English name as the UN writes it, and "
+                  "nothing can be said yet, or the State has no declaration. Compare it with the names below and run the "
+                  "command again if it is there under another name.\nOnly if it is the right name of a State Party:\n"
+                  f"- Article 287: {NO_ENTRY['287']}\n- Article 298: {NO_ENTRY['298']}")
     if missing:
         print("\nStates on the pages: " + "; ".join(sorted({c[1] for cs in cards.values() for c in cs})))
 

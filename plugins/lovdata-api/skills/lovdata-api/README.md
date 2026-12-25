@@ -118,7 +118,7 @@ Common laws and their short-form IDs:
 | offl. (offentleglova) | `NL/lov/2006-05-19-16` |
 | strl. (straffeloven) | `NL/lov/2005-05-20-28` |
 | strpl. (straffeprosessloven) | `NL/lov/1981-05-22-25` |
-| tvl. (tvisteloven) | `NL/lov/2005-05-20-25` |
+| tvl. (tvisteloven) | `NL/lov/2005-06-17-90` |
 | pasientrettighetsloven | `NL/lov/1999-07-02-63` |
 | helsepersonelloven | `NL/lov/1999-07-02-64` |
 | internkontrollforskriften (HMS) | `SF/forskrift/1996-12-06-1127` |

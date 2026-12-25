@@ -27,7 +27,7 @@
 // version already in the tab — pasted before a skill update — is replaced,
 // dropping its cache; the same version is left alone.
 (function (root) {
-  const HELPER_VERSION = '0.2.2';
+  const HELPER_VERSION = '0.3.10';
   if (root.window && root.window.__cs && root.window.__cs.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -36,6 +36,7 @@
     // headroom for the tool's wrapper text and JSON-escaping expansion.
     // (Measured for the lovdata-pro skill; same tool channel.)
     const PAGE_SIZE = 45000;
+    const TEXT_PART = PAGE_SIZE - 600; // of a declaration, in declaration() and page()
 
     const ORIGIN = 'https://www.consilium.europa.eu';
     const BASE = '/en/documents/treaties-agreements/';
@@ -118,6 +119,10 @@
         };
       }
       if (res.status >= 400) return { error: `http_${res.status}`, url };
+      // The site sends every page to /maintenance/ when it is down, with a 200.
+      if (res.url && !/\/treaties-agreements\//.test(res.url)) {
+        return { error: 'redirected', url, detail: `the site answered with ${res.url} instead (maintenance?): nothing can be said about the agreement or its parties now` };
+      }
       return { html, url, status: res.status };
     }
 
@@ -225,7 +230,7 @@
     // with {literal: true} (Ecuador) or rewritten as CE (European Community).
     const ISO_TRAPS = {
       AT: 'A', BE: 'B', DE: 'D', FR: 'F', IT: 'I', IE: 'IRL', HU: 'H', PT: 'P', SE: 'S', FI: 'SF',
-      EU: 'UE', EC: 'CE', EEC: 'CEE', EEA: 'EEE',
+      EU: 'UE', EC: 'CE', EEC: 'CEE', EEA: 'EEE', UK: 'GB', EL: 'GR',
     };
 
     async function resolveParty(code, { literal = false } = {}) {
@@ -439,6 +444,21 @@
     // value; it is refused.
     const DATE_FIELD = { signature: 'signature', eif: 'entry_into_force' };
 
+    // Rows and the site's own count must agree, and a page without rows must
+    // be the real search page (it has the parties list): else "0 agreements"
+    // would be said of a maintenance page or a changed layout.
+    function checkedResults(doc, url) {
+      const parsed = parseResults(doc);
+      const n = parsed.results.length;
+      if (parsed.site_total !== null && parsed.site_total !== n) {
+        return { error: 'unreadable_page', url, detail: `the page says ${parsed.site_total} results, but ${n} could be read: the layout may have changed. Do not report a number` };
+      }
+      if (!n && !doc.querySelector('[name="Parties"]')) {
+        return { error: 'unreadable_page', url, detail: 'this is not the search page (maintenance?): it does not mean that there are no agreements' };
+      }
+      return parsed;
+    }
+
     async function search(opts = {}) {
       const o = { ...opts };
       const codesOr = Array.isArray(o.parties) ? o.parties : (o.parties ? [o.parties] : []);
@@ -464,17 +484,24 @@
       // Only DateFrom goes to the site; `to` is enforced locally below.
       const base = { title: o.title || '', dateType, from: o.from || null, to: null, sort: o.sort || null, lang: o.lang || 'en' };
       const urls = [];
-      let results, siteTotal = null, semantics;
+      let results, siteTotal = null, semantics, perSet;
 
       if (andCodes.length > 0) {
-        semantics = 'AND';
+        // The site only does OR, so every `all` party is a request of its own
+        // and `parties` (an OR group) one more; the sets are intersected here.
+        const sets = andCodes.map((c) => [c]);
+        if (orCodes.length) sets.push(orCodes);
+        semantics = orCodes.length > 1 ? `(${orCodes.join(' OR ')}) AND ${andCodes.join(' AND ')}` : 'AND';
         let acc = null;
-        for (const code of andCodes) {
-          const url = buildSearchUrl({ ...base, parties: [...orCodes, code] });
+        perSet = {};
+        for (const codes of sets) {
+          const url = buildSearchUrl({ ...base, parties: codes });
           urls.push(url);
           const r = await fetchHtml(url);
           if (r.error) return r;
-          const parsed = parseResults(deps.parse(r.html));
+          const parsed = checkedResults(deps.parse(r.html), url);
+          if (parsed.error) return parsed;
+          perSet[codes.join(' OR ')] = parsed.results.length;
           const ids = new Map(parsed.results.map((x) => [x.id, x]));
           acc = acc === null ? ids : new Map([...acc].filter(([id]) => ids.has(id)));
         }
@@ -485,7 +512,8 @@
         urls.push(url);
         const r = await fetchHtml(url);
         if (r.error) return r;
-        const parsed = parseResults(deps.parse(r.html));
+        const parsed = checkedResults(deps.parse(r.html), url);
+        if (parsed.error) return parsed;
         results = parsed.results;
         siteTotal = parsed.site_total;
       }
@@ -516,6 +544,7 @@
           from: fromIso, to: toIsoDate, dateType: (fromIso || toIsoDate) ? dateType : null,
           sort: base.sort, noPV: !!o.noPV,
           site_total: siteTotal,
+          per_party_totals: perSet,
           urls,
           notes: notes.length ? notes : undefined,
           warning: semantics === 'OR'
@@ -550,7 +579,8 @@
         const url = buildSearchUrl({});
         const r = await fetchHtml(url);
         if (r.error) return r;
-        const parsed = parseResults(deps.parse(r.html));
+        const parsed = checkedResults(deps.parse(r.html), url);
+        if (parsed.error) return parsed;
         cache.searches[key] = { meta: { semantics: 'all', site_total: parsed.site_total, urls: [url] }, results: parsed.results };
       }
       const e = cache.searches[key];
@@ -562,18 +592,26 @@
     async function find(pattern, { noPV = false, limit = 60, regex = false } = {}) {
       const l = await list();
       if (l.error) return l;
-      let re;
-      try {
-        re = regex ? new RegExp(pattern, 'i') : new RegExp(String(pattern).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      } catch (e) {
-        return { error: 'bad_regex', detail: String(e.message || e) };
+      // Every word, in any order; hyphens do not count ("co-operation").
+      const flat = (s) => String(s).normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, '').toLowerCase();
+      let test;
+      if (regex) {
+        try {
+          const re = new RegExp(pattern, 'i');
+          test = (title) => re.test(title);
+        } catch (e) {
+          return { error: 'bad_regex', detail: String(e.message || e) };
+        }
+      } else {
+        const words = flat(String(pattern)).split(/\s+/).filter(Boolean);
+        test = (title) => { const t = flat(title); return words.every((w) => t.includes(w)); };
       }
-      let hits = cache.searches.list.results.filter((x) => re.test(x.title));
+      let hits = cache.searches.list.results.filter((x) => test(x.title));
       if (noPV) hits = hits.filter((x) => !x.is_proces_verbal);
       const key = 'find:' + pattern + (noPV ? ':nopv' : '');
       cache.searches[key] = { meta: { semantics: 'local-title', pattern, noPV }, results: hits };
       const out = await items(key, 0, limit);
-      return { ...out, note: 'local title match over the full list; party filters need search()' };
+      return { ...out, note: 'local title match over the full list; party filters need search()' + (hits.length ? '' : '. Only titles are searched: try fewer words, or the party') };
     }
 
     // --- detail page --------------------------------------------------------
@@ -710,7 +748,8 @@
           // into force. The footnote's inheritance rule excludes them, so they
           // get no inherited signature (Cowork run 11, 2026-10-07).
           const obs = cellText(idx.observations);
-          const acceding = /acced|accession|adh[ée]sion/i.test(obs) || (!sig && !notif && !!eif);
+          // not "See Act of Accession 2005 on extension to territory"
+          const acceding = /\bacced|^\W*(?:accession|adh[ée]sion)|\badh[ée]ra/i.test(obs) || (!sig && !notif && !!eif);
           parties.push({
             name,
             code,
@@ -725,8 +764,8 @@
             inherited_signature: !sig && !acceding ? agreementDates.signature : undefined,
             notification: notif,
             entry_into_force: eif,
-            entry_into_force_inherited: !eif,
-            inherited_entry_into_force: !eif ? agreementDates.entry_into_force : undefined,
+            entry_into_force_inherited: !eif && !acceding,
+            inherited_entry_into_force: !eif && !acceding ? agreementDates.entry_into_force : undefined,
             has_declaration: !!declLink,
             declaration_url: declLink ? (/^https?:/i.test(declLink.getAttribute('href')) ? declLink.getAttribute('href') : ORIGIN + declLink.getAttribute('href')) : null,
             observations: obs || null,
@@ -783,7 +822,7 @@
       const plist = await loadParties();
       const d = parseDetail(deps.parse(r.html), id, plist.error ? null : partyIndexOf(plist));
       d.url = url;
-      if (!d.title && d.parties.length === 0) return { error: 'not_found', detail: 'no title and no ratification table on the page', url };
+      if (d.parties.length === 0 && !d.signature && !d.entry_into_force && !(d.oj_references || []).length) return { error: 'not_found', detail: 'the page has no ratification table, dates or OJ reference: no such agreement, or not the real page (maintenance?)', url };
       cache.details[cacheKey] = d;
       return fitDetail(d);
     }
@@ -836,8 +875,14 @@
     const ST_SUP = new Map(Array.from('0123456789+-−=()', (c, k) => [c, '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾'[k]]));
     const ST_EMPHASIS = { i: [ST_EM, ST_EM_END], em: [ST_EM, ST_EM_END], b: [ST_STRONG, ST_STRONG_END], strong: [ST_STRONG, ST_STRONG_END] };
 
+    // clean_controls() in source_text.py: stray control characters would be
+    // taken for the placeholders; U+0002 between letters is a lost hyphen.
+    function stCleanControls(html) {
+      return html.replace(/(?<=\p{L})\x02(?=\p{L})/gu, '-').replace(/[\x00-\x08\x0e-\x1f]/g, '');
+    }
+
     function stMarkEmphasis(html) {
-      return html.replace(/<[^>]*>/g, (tag) => {
+      return stCleanControls(html).replace(/<[^>]*>/g, (tag) => {
         const e = /^<(\/?)(i|em|b|strong)(?:\s[^>]*)?>$/i.exec(tag);
         return e ? ST_EMPHASIS[e[2].toLowerCase()][e[1] ? 1 : 0] : tag;
       });
@@ -893,6 +938,7 @@
     const ST_STYLE_KIND = { 'lower-alpha': 'a', 'lower-latin': 'a', 'upper-alpha': 'A', 'upper-latin': 'A', 'lower-roman': 'i', 'upper-roman': 'I', decimal: '1' };
 
     function stListLabel(n, kind) {
+      if (n < 1) return String(n);
       if (kind === 'I' || kind === 'i') {
         let out = '';
         for (const [value, numeral] of ST_ROMAN) {
@@ -912,39 +958,56 @@
       return String(n);
     }
 
+    function stAttr(attrs, name) {
+      const m = new RegExp('(?:^|[\\s"\'])' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'>]+))', 'i').exec(attrs);
+      return m ? (m[1] || m[2] || m[3] || '').trim() : '';
+    }
+
+    function stListStyle(attrs) {
+      const m = /list-style(?:-type)?\s*:\s*([^;]+)/i.exec(stAttr(attrs, 'style'));
+      const words = m ? m[1].toLowerCase().trim().split(/\s+/) : [];
+      const known = words.find((w) => ST_STYLE_KIND[w]);
+      return known ? ST_STYLE_KIND[known] : (words.includes('none') ? 'none' : '');
+    }
+
     function stOlKind(attrs) {
-      let m = /list-style-type\s*:\s*([a-z-]+)/i.exec(attrs);
-      if (m && ST_STYLE_KIND[m[1].toLowerCase()]) return ST_STYLE_KIND[m[1].toLowerCase()];
-      m = /\btype\s*=\s*"?([aAiI1])\b/.exec(attrs);
-      return m ? m[1] : '1';
+      const style = stListStyle(attrs);
+      if (style && style !== 'none') return style;
+      const kind = stAttr(attrs, 'type');
+      return ['a', 'A', 'i', 'I', '1'].includes(kind) ? kind : '1';
     }
 
     function stMarkLists(html, bullet = '- ') {
       const stack = [];
-      return html.replace(/<(\/?)(ol|ul|li)\b([^>]*)>/gi, (tag, closing, name, attrs) => {
+      return html.replace(/<!--[\s\S]*?-->|<(\/?)(ol|ul|li)\b([^>]*)>/gi, (tag, closing, name, attrs) => {
+        if (!name) return tag; // a comment
         name = name.toLowerCase();
         if (name === 'ol' || name === 'ul') {
           if (closing) stack.pop();
-          else if (name === 'ul') stack.push(null);
           else {
-            const start = /\bstart\s*=\s*"?(-?\d+)/.exec(attrs);
-            stack.push([stOlKind(attrs), start ? Number(start[1]) : 1]);
+            const hidden = stListStyle(attrs) === 'none';
+            const start = /^-?\d+/.exec(stAttr(attrs, 'start'));
+            if (name === 'ul') stack.push(hidden ? ['', 0, true] : null);
+            else stack.push([stOlKind(attrs), start ? Number(start[0]) : 1, hidden]);
           }
           return tag;
         }
         if (closing) return tag;
         const top = stack.length ? stack[stack.length - 1] : null;
         if (!top) return tag + '\n' + bullet;
-        const value = /\bvalue\s*=\s*"?(-?\d+)/.exec(attrs);
-        if (value) top[1] = Number(value[1]);
-        const label = stListLabel(top[1], top[0]);
+        const value = /^-?\d+/.exec(stAttr(attrs, 'value'));
+        if (value) top[1] = Number(value[0]);
+        const own = stListStyle(attrs);
+        const label = stListLabel(top[1], (own && own !== 'none') || stAttr(attrs, 'type') ? stOlKind(attrs) : top[0]);
         top[1] += 1;
+        if (own === 'none' || (top[2] && !own)) return tag + '\n';
         return `${tag}\n${label}. `;
       });
     }
 
     function stFold(text) {
-      return text.replace(/\*/g, '').split(String.fromCharCode(0xad)).join('');
+      return text.replace(/\*/g, '').split(String.fromCharCode(0xad)).join('').normalize('NFC')
+        .replace(new RegExp('[' + String.fromCharCode(0x2010, 0x2011) + ']', 'g'), '-');
     }
     // --- end source text ---
 
@@ -1007,11 +1070,11 @@
       return domText(clone);
     }
 
-    async function declaration(id, party, lang = 'en') {
+    async function declaration(id, party, lang = 'en', { literal = false } = {}) {
       id = norm(id);
       if (!/^\d{7}$/.test(id)) return { error: 'bad_id', detail: 'agreement IDs are exactly 7 digits' };
-      const p = await resolveParty(party);
-      if (p.error) return p;
+      const p = await resolveParty(party, { literal });
+      if (p.error) return p.error === 'ambiguous_code' ? { ...p, detail: `${p.detail} Here: declaration(id, "EC", "en", {literal: true})` } : p;
       // Note the casing: docLanguage on the agreement page, doclanguage here.
       const url = `${RATIFICATION_URL}?id=${id}&partyid=${encodeURIComponent(p.code)}&doclanguage=${encodeURIComponent(lang)}`;
       const r = await fetchHtml(url);
@@ -1025,9 +1088,9 @@
         key, id, party: p.code, party_name: p.name, url,
         title: norm(h1 ? h1.textContent : doc.title),
         total: text.length,
-        text: text.slice(0, PAGE_SIZE - 600),
-        truncated: text.length > PAGE_SIZE - 600,
-        note: text.length > PAGE_SIZE - 600 ? 'continue with page(key, 1)' : undefined,
+        text: text.slice(0, TEXT_PART),
+        truncated: text.length > TEXT_PART,
+        note: text.length > TEXT_PART ? 'continue with page(key, 1)' : undefined,
       };
     }
 
@@ -1036,7 +1099,7 @@
     async function page(key, n = 0) {
       const text = cache.texts[key];
       if (text === undefined) return { error: 'not_cached', detail: `no text under key "${key}"`, keys: Object.keys(cache.texts) };
-      const size = PAGE_SIZE - 400;
+      const size = TEXT_PART;
       const pages = Math.ceil(text.length / size) || 1;
       n = Math.max(0, Math.min(n | 0, pages - 1));
       return { key, page: n, pages, total: text.length, text: text.slice(n * size, (n + 1) * size) };
@@ -1101,6 +1164,9 @@
         id: d.id, title: d.title, is_proces_verbal: d.is_proces_verbal,
         signature: d.signature, signature_place: d.signature_place,
         entry_into_force: d.entry_into_force, observations: d.observations,
+        // the parties' own dates: an empty agreement-level date does not mean
+        // that the agreement is not in force (the PEM Convention, 2010035)
+        party_entry_into_force: [...new Set(d.parties.map((x) => x.entry_into_force).filter(Boolean))].sort(),
         oj: (d.oj_references || []).map((o) => Object.assign({ text: o.text }, o.oj || {})),
         url: d.url,
       };

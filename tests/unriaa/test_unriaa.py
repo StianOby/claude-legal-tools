@@ -157,7 +157,11 @@ print("citations")
 for s, want in {"2 RIAA 829, 838": (2, 829, 838), "RIAA vol. II, p. 829": (2, 829, None), "UNRIAA, vol. III, pp. 1905\u20131982, at p. 1965": (3, 1905, 1965),
                 "III R.I.A.A. 1905 (1941)": (3, 1905, None), "Recueil des sentences arbitrales, vol. XI, p. 167": (11, 167, None),
                 "Reports of International Arbitral Awards, Vol. XX (1990), pp. 215-284": (20, 215, None), "(1928) 2 RIAA 829": (2, 829, None),
-                "XXXIII RIAA 153, para. 278": (33, 153, None), "33 R.I.A.A. 153, 261 (2016)": (33, 153, 261), "II 829": (2, 829, None)}.items():
+                "XXXIII RIAA 153, para. 278": (33, 153, None), "33 R.I.A.A. 153, 261 (2016)": (33, 153, 261), "II 829": (2, 829, None),
+                "2 RIAA 829, at 838": (2, 829, 838), "2 RIAA 829, p. 838": (2, 829, 838), "XXVII RIAA 35 at 80": (27, 35, 80), "2 RIAA 829 (838)": (2, 829, 838),
+                "2 R.I.A.A. 829 (Perm. Ct. Arb. 1928)": (2, 829, None), "2 RIAA 829 (4 April 1928)": (2, 829, None),
+                "R.I.A.A., Vol. III, pp. 1905-1982 (1938 & 1941)": (3, 1905, None), "2 RIAA 829, 50 ILR 1": (2, 829, None), "II RIAA 829 note 3": (2, 829, None),
+                "RIAA bind II s. 829": (2, 829, None), "R.S.A. t. XII p. 281": (12, 281, None), "2 Rep. Int'l Arb. Awards 829": (2, 829, None)}.items():
     check(s, u.parse_citation(s), want)
 check("no citation", "No volume and page" in run("cite", "Palmas")[1], True)
 o = run("cite", "2 RIAA 829, 831")[0]
@@ -193,6 +197,11 @@ check("download brake", run("get", "XXXIV", "9")[1].startswith("STOPPED"), True)
 print("version")
 version = json.loads((ROOT / "plugins" / "unriaa" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
 check("User-Agent", u.USER_AGENT.startswith(f"unriaa-skill/{version} (+https://"), True)
+
+print("an agreement quoted inside an award")
+check("does not end it", [bool(u._QUOTED.match(x)) for x in ("Compromis of arbitration signed at Washington, 11 July 1978", "Complementary agreement signed at Bissau",
+                                                          "Exchanges of letters between A and B", "Award of 22 July 2009", "Dissenting opinion", "Sentence arbitrale du 9 décembre 1978")],
+      [True, True, True, False, False, False])
 
 print("FAILED" if failures else "all ok")
 sys.exit(1 if failures else 0)

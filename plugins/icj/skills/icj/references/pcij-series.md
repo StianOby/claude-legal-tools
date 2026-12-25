@@ -20,15 +20,14 @@ cases:
 
 Each case page lists the judgment, dissenting / individual opinions, and
 any orders or annexes. Each link is a French-language descriptor pointing
-to a PDF (typically French only for the early period; some have English
-translations elsewhere).
+to a PDF, which has the French and the English text on facing pages.
 
 ## Series B — Collection of Advisory Opinions (1923–1930)
 
-Advisory opinions of the same period. ~17 opinions. Notable:
+Advisory opinions of the same period. 18 opinions. Notable:
 
-- **B01 / B02 Designation of Workers' Delegate at the ILO** — early law
-  of international organisations.
+- **B01 Designation of the Workers' Delegate** and **B02 Competence of the
+  ILO in regard to agriculture** — early law of international organisations.
 - **B04 Nationality Decrees Issued in Tunis and Morocco** — domestic
   jurisdiction reservation.
 - **B05 Status of Eastern Carelia** — discretion to decline an opinion.
@@ -47,16 +46,16 @@ A/B 40, A/B 53, etc. Notable:
   phase) — treaty interpretation, *clausula rebus sic stantibus*.
 - **A/B 53 Legal Status of Eastern Greenland** (Norway/Denmark) — title
   to territory, the *Ihlen declaration*.
-- **A/B 70 Société Commerciale de Belgique** (Greek loans).
+- **A/B 70 Diversion of Water from the Meuse** (Netherlands/Belgium).
 - **A/B 76 Panevezys-Saldutiskis Railway** — diplomatic protection,
   exhaustion of local remedies.
 - **A/B 77 Electricity Company of Sofia and Bulgaria** — interim
   measures, treaty interpretation.
+- **A/B 78 Société Commerciale de Belgique** (Greek loans).
 
 ## Series C — Pleadings, Oral Arguments, Documents (out of scope here)
 
-Not exposed by this skill. A separate hearing-documents skill is planned
-to handle PCIJ Series C alongside ICJ pleadings/CRs.
+Not exposed by this skill.
 
 ## Series D, E, F (out of scope)
 
@@ -76,4 +75,5 @@ not surfaced by the CLI.
 - `B04`, `B 4`, `B-4` → series B, case 4.
 - `A/B 53`, `A/B53`, `AB 53` → series A/B, case 53.
 
-Codes are case-insensitive.
+Codes are case-insensitive. Words of the title work too (`pcij show lotus`)
+if only one case has them.

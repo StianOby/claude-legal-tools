@@ -71,7 +71,7 @@ own. Pass a raw clause to
 | `ADMISSIBILITY` | Court admissibility decision |
 | `DECGRANDCHAMBER` | Grand Chamber decision (as opposed to judgment) |
 | `DECCOMMISSION` | Old Commission decision |
-| `ADMISSIBILITYCOM` | Old Commission admissibility decision (pre-1998) |
+| `ADMISSIBILITYCOM` | Committee admissibility decision (3 judges; the old Commission is `DECCOMMISSION`) |
 | `COMMUNICATEDCASES` | Case communicated to the respondent state (2008–2011 mostly in the separate `eng-comold` database) |
 | `OPINIONS` | Protocol No. 16 advisory opinion (and its legal summary) |
 | `PANELREFUSALS` | Panel decision refusing a Protocol No. 16 request |
@@ -134,7 +134,7 @@ judgments and decisions, `extractedappno` 6 and `scl` 1 (2026-11).
 ### "Latest 10 GC judgments finding a violation of Article 10"
 
 ```
-(violation="10") AND (doctypebranch:GRANDCHAMBER) AND
+(violation="10") AND (doctypebranch="GRANDCHAMBER") AND
 (languageisocode="ENG") AND (isplaceholder:False)
 ```
 Sort: `kpdate Descending`.
@@ -155,7 +155,7 @@ Sort: empty (`--sort ''`), i.e. relevance.
 ### "All Article 6 admissibility decisions from 2023"
 
 ```
-(article="6") AND (doctypebranch:ADMISSIBILITY) AND
+(article="6") AND (doctypebranch="ADMISSIBILITY" OR doctypebranch="ADMISSIBILITYCOM") AND
 (kpdate:[2023-01-01T00:00:00Z TO 2023-12-31T00:00:00Z])
 ```
 

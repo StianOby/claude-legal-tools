@@ -13,6 +13,7 @@ from __future__ import annotations
 import bisect
 import hashlib
 import html
+import http.client
 import os
 import re
 import sys
@@ -28,6 +29,7 @@ import pdf_text as pt
 MAX_DOCS = 40          # documents downloaded in an hour; no way past it
 GAP = 1.0              # seconds between requests
 TTL = 86400
+MOST = 25_000          # characters of one answer from `para`
 NAME, USER_AGENT, OPEN = "", "", None
 
 
@@ -95,7 +97,7 @@ def request(url: str) -> bytes | None:
                                  "link; if they download the PDF, read it with --file.")
             if e.code < 500 or attempt == 2:
                 raise SystemExit(f"HTTP {e.code} for {url}")
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
             if attempt == 2:
                 raise SystemExit(f"Could not reach {url}: {e}")
         finally:
@@ -120,10 +122,17 @@ def plain(markup: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", markup))).strip()
 
 
+TEXT = f".{columns.LAYOUT}.txt"  # a new way of reading does not take an old one's text
+
+
+def text_file(pdf: Path) -> Path:
+    return pdf.with_suffix(TEXT)
+
+
 def fetch(name: str, url: str) -> tuple[Path, str] | None:
     """(PDF, text), from the cache or the site; None when there is no such PDF."""
     stem = re.sub(r"[^\w.-]+", "_", name)[:90] + "-" + hashlib.sha1(url.encode()).hexdigest()[:6]
-    pdf, txt = (cache_dir() / "docs" / (stem + x) for x in (".pdf", ".txt"))
+    pdf, txt = (cache_dir() / "docs" / (stem + x) for x in (".pdf", TEXT))
     if not (pdf.is_file() and pdf.stat().st_size):
         data = request(url)
         if data is None or b"%PDF" not in data[:1024]:  # the document system answers 200 with a page
@@ -158,7 +167,7 @@ def user_file(path: str) -> tuple[Path, Path, str]:
         raise SystemExit(f"No such file: {pdf}")
     st = pdf.stat()
     key = hashlib.sha1(f"{pdf.resolve()}{st.st_size}{st.st_mtime}".encode()).hexdigest()[:10]
-    txt = cache_dir() / "docs" / f"file-{key}.txt"
+    txt = cache_dir() / "docs" / f"file-{key}{TEXT}"
     return pdf, txt, text_of(pdf, txt)
 
 
@@ -190,7 +199,7 @@ def link(url: str) -> str:
 
 
 _TOP = r"(?:^|(?<=\f))"  # a line's start, also at the top of a page
-_UNIT = re.compile(rf"(?m){_TOP}(\d{{1,2}})(?:\.(\d{{1,2}})\.?|\.) +(?=[A-Z\u00c0-\u00dd\u0400-\u042f\u201c\u00ab\"(\[])")
+_UNIT = re.compile(rf"(?m){_TOP}(\d{{1,2}})(?:\. ?(\d{{1,2}})\.?|\.) +(?=[A-Z\u00c0-\u00dd\u0400-\u042f\u201c\u00ab\"(\[])")
 # The heading of an annex or an opinion: a short line, with a capital, so not a
 # sentence that happens to break before "individual opinion".
 _OPINION = re.compile(rf"(?m){_TOP}[ ]*(?:(?:Annex|ANNEX|Appendix|APPENDIX|Appendice|Anexo)\b[^\n]{{0,30}}$|"
@@ -245,6 +254,8 @@ def _labels(found: list[tuple[str, int]], spec: str) -> list[str]:
         if lo != hi and lo in names and hi in names and names.index(lo) < names.index(hi):
             out += names[names.index(lo):names.index(hi) + 1]
         else:
+            if lo != hi:
+                note(f"{lo}-{hi}: not both numbers were recognised, so what stands between them is not shown.")
             out += [lo] if lo == hi else [lo, hi]
     return out
 
@@ -265,6 +276,42 @@ def places(text: str) -> list[tuple[int, str]]:
     return out
 
 
+_NUMBER = re.compile(rf"(?m){_TOP}([\dIlS]{{1,2}})[.,] +(?=[^\W\d_])")
+
+
+def in_turn(text: str, start: int, end: int) -> list[tuple[int, int]]:
+    """(number, position) of a resolution's paragraphs, which can be only one or
+    two: each must follow the one before, with at most two missed. A scan can
+    have an S for a 5 and an I or l for a 1."""
+    out: list[tuple[int, int]] = []
+    for m in _NUMBER.finditer(text, start, end):
+        n = int(m.group(1).translate(str.maketrans("IlS", "115")))
+        if 0 < n - (out[-1][0] if out else 0) <= (3 if m.group(1).isdigit() else 1):
+            out.append((n, m.start()))
+    return out
+
+
+def span_text(text: str, start: int, end: int, lo: int, hi: int) -> str:
+    """Paragraphs lo-hi of the resolution in text[start:end]."""
+    found = in_turn(text, start, end)
+    if not found:
+        return "This resolution has no numbered paragraph that was recognised. It can have none: read it with `page`."
+    have, printed, out = dict(found), pt.printed_pages(text), []
+    lost = [n for n in range(lo, hi + 1) if n not in have]
+    if lost:
+        out.append(f"[not recognised: para. {', '.join(map(str, lost[:20]))}. Recognised: {', '.join(map(str, have))}. In an old print a number "
+                   "can be misread, so look at the page before you say that there is no such paragraph]")
+    for i, (n, p) in enumerate(found):
+        after = found[i + 1] if i + 1 < len(found) else (n + 1, end)
+        if n > hi or after[0] <= lo and n < lo:
+            continue
+        name = pt.page_name(text, p, printed)
+        out.append(f"[para. {n}" + (f"-{after[0] - 1} (a number between was not recognised)" if after[0] > n + 1 else "")
+                   + f", PDF page {text.count(chr(12), 0, p) + 1}{f', printed page {name}' if name else ''}]\n"
+                   + pt.show_pages(text[p:after[1]], text.count("\f", 0, p) + 1))
+    return "\n".join(out)
+
+
 def cmd_para(a) -> None:
     spec = a.target.pop()
     text = OPEN(a)
@@ -277,8 +324,15 @@ def cmd_para(a) -> None:
     if dotted:
         print("\n" + pt.dotted_text(text, spec))
         return
+    if span := getattr(a, "span", None):  # one resolution of several on the pages
+        for lo, hi in pt.ranges(spec):
+            print("\n" + span_text(text, *span, lo, hi))
+        return
     for i, (lo, hi) in enumerate(pt.ranges(spec)):
-        print("\n" + pt.para_text(text, lo, hi, part=a.part, note=not i))
+        out = pt.para_text(text, lo, hi, part=a.part, note=not i)
+        if len(out) > MOST:
+            out = out[:MOST].rsplit("\n", 1)[0] + "\n[CUT HERE: too long for a paragraph, so probably a text that it introduces. Go on with `page`.]"
+        print("\n" + out)
 
 
 def cmd_page(a) -> None:
@@ -293,6 +347,8 @@ def cmd_page(a) -> None:
         for n in range(lo, min(hi, lo + 19, len(pages) - 1) + 1):
             p = printed[n - 1]
             print(f"\n[PDF page {n}{f', printed page {p}' if p else ''}]\n{pages[n - 1].strip()}")
+        if hi > lo + 19 and len(pages) - 1 > lo + 19:
+            print(f"\n[STOPPED at PDF page {lo + 19}, at most 20 at a time: go on with {lo + 20}-{min(hi, len(pages) - 1)}]")
         if lo > len(pages) - 1:
             print(f"\nThe PDF has {len(pages) - 1} pages.")
 
@@ -300,14 +356,18 @@ def cmd_page(a) -> None:
 def cmd_grep(a) -> None:
     words = a.target if a.file else a.target[1:]
     a.target = a.target[:1]
-    grep_in(OPEN(a), words, a.limit)
+    text = OPEN(a)
+    grep_in(text, words, a.limit, getattr(a, "where", None))
 
 
-def grep_in(text: str, words: list[str], limit: int) -> None:
+def grep_in(text: str, words: list[str], limit: int, where: list[tuple[int, str]] | None = None) -> None:
     phrase = " ".join(words)
     if not pt.norm(phrase):
         raise SystemExit("Give the document (in quotation marks) and the phrase; with --file, the phrase only.")
-    if where := places(text):
+    if chr(0x33FF) < phrase[:1] < chr(0xA000):
+        grep_chinese(text, phrase, limit)
+        return
+    if where := where or places(text):
         grep_placed(text, phrase, limit, where)
         return
     n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
@@ -319,24 +379,45 @@ def grep_in(text: str, words: list[str], limit: int) -> None:
         note("only this form of the words was looked for: try another form, or one word of it.")
 
 
+def grep_chinese(text: str, phrase: str, limit: int) -> None:
+    """Chinese has no spaces between words, and a line can break inside one."""
+    at = [i for i, c in enumerate(text) if not c.isspace()]
+    flat, printed = "".join(text[i] for i in at), pt.printed_pages(text)
+    hits = [m.start() for m in re.finditer(re.escape(re.sub(r"\s+", "", phrase)), flat)]
+    print(f"\n{pt.times(len(hits))}" + (f"; the first {limit} (--limit N):" if len(hits) > limit else ":"))
+    for h in hits[:limit]:
+        pg, pr = text.count("\f", 0, at[h]) + 1, pt.page_name(text, at[h], printed)
+        print(f"  - PDF page {pg}{f' (printed {pr})' if pr else ''}: ...{flat[max(h - 30, 0):h + 50]}...")
+
+
 def grep_placed(text: str, words: str, limit: int, where: list[tuple[int, str]]) -> None:
     """The phrase's places, named by where = [(position, name)], in order."""
     phrase = pt.norm(words)
     flat, at = pt.normed(text)
     printed, starts = pt.printed_pages(text), [p for p, _ in where]
-    groups: dict[tuple[int, str], list[int]] = {}
-    hits = [m.start() for m in re.finditer(rf"(?<!\w){re.escape(phrase)}", flat)]
+    groups: dict[tuple[int, str], list[tuple[int, str]]] = {}
+    rx = re.compile(rf"(?<!\w){re.escape(phrase)}")
+    hits = []  # (position, the passage)
+    for m in rx.finditer(flat):
+        pos = at[m.start()]
+        lo, hi = max(at[max(m.start() - 90, 0)], text.rfind("\f", 0, pos) + 1), at[min(m.end() + 110, len(at) - 1)]
+        hits.append((pos, text[lo:hi]))
+    flat2, at2 = pt.normed(text, loose=True)  # past footnote marks and divided words
+    for m in pt.loose_pattern(phrase).finditer(flat2):
+        if (pos := at2[m.start()]) not in {p for p, _ in hits}:
+            hits.append((pos, text[max(at2[max(m.start() - 90, 0)], text.rfind("\f", 0, pos) + 1):at2[min(m.end() + 110, len(at2) - 1)]]))
+    once = {p for p, _ in hits}
+    hits = sorted(hits + [(a, cut) for a, _, cut in pt.across(text, rx, 2 * len(phrase) + 80, own=starts) if a not in once])
     for h in hits:
-        i = bisect.bisect_right(starts, at[h]) - 1
+        i = bisect.bisect_right(starts, h[0]) - 1
         groups.setdefault((i, where[i][1] if i >= 0 else f"before {where[0][1]}"), []).append(h)
     print(f"\n{pt.times(len(hits))} of {words!r}, in {len(groups)} place{'s' * (len(groups) != 1)}"
           + (f"; {limit} shown (--limit N):" if len(groups) > limit else ":"))
     for (_, name), hs in list(groups.items())[:limit]:
-        pos = at[hs[0]]
+        pos, cut = hs[0]
         pg, pr = text[:pos].count("\f") + 1, pt.page_name(text, pos, printed)
-        lo, hi = max(at[max(hs[0] - 90, 0)], text.rfind("\f", 0, pos) + 1), at[min(hs[0] + len(phrase) + 110, len(at) - 1)]
         print(f"  - {name}, PDF page {pg}{f' (printed {pr})' if pr else ''}{f', {len(hs)} times' if len(hs) > 1 else ''}: ..."
-              + re.sub(r"\s+", " ", re.sub(r"(?<=\w)-\n(?=[a-z])", "", text[lo:hi])).strip() + "...")
+              + re.sub(r"\s+", " ", re.sub(r"(?<=\w)-\n(?=[a-zß-öø-ÿ])", "-", cut)).strip() + "...")
     if hits:
         note("a hit in a footnote is placed under the last paragraph on its page. Read the place before you cite it.")
     else:

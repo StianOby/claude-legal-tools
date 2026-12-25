@@ -10,7 +10,7 @@ See `SKILL.md` for the full workflow guide. Quick test:
 
 ```bash
 python3 scripts/hudoc.py fetch "Soering v. UK" --format text
-python3 scripts/hudoc.py search '(article:"8") AND (respondent:"NOR") AND (doctypebranch:GRANDCHAMBER)' -n 5
+python3 scripts/hudoc.py search '(article:"8") AND (respondent:"NOR") AND (doctypebranch="GRANDCHAMBER")' -n 5
 python3 scripts/hudoc.py citations "Big Brother Watch v. UK"
 ```
 

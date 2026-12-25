@@ -119,6 +119,11 @@ def _norm(s):
     return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
 
 
+def _key(s):
+    """A row key as it is compared: "Å" and "Ø" are different sections."""
+    return " ".join(str(s or "").casefold().split())
+
+
 def _fill_of(cell):
     """The row-colour hex of a cell, or "" when it has no solid fill."""
     fill = cell.fill
@@ -243,6 +248,10 @@ def check_rows(rows, report):
                 report.bad("unavailable", r,
                            "checked = source unavailable with no description; "
                            "say which tools were tried")
+            if v["source"]:
+                report.bad("unavailable", r,
+                           "checked = source unavailable, but the link column has %r: it is for a source "
+                           "that was read. Mention it in the description instead" % v["source"][:80])
         elif checked == "yes":
             # 4. a checked row has a verdict
             if discrepancy not in ("yes", "no"):
@@ -458,7 +467,9 @@ def finish_row(sheet, cols, row):
 
 
 def set_text(cell, text):
-    """Write text as text: a description starting with "=" is not a formula."""
+    """Write text as text: a description starting with "=" is not a formula,
+    and a form feed (pdftotext's page break) is not allowed in a cell."""
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", text) if text else text
     cell.value = text or None
     if text:
         cell.data_type = "s"
@@ -470,7 +481,7 @@ def apply_result(sheet, cols, at, done, result):
         raise UpdateRefused("each result must be an object with a key and its fields")
     result = dict(result)
     keys = result.pop("keys", None) or result.pop("key", None)
-    keys = [keys] if isinstance(keys, str) else [str(k) for k in keys or []]
+    keys = [str(k) for k in (keys if isinstance(keys, (list, tuple)) else [keys] if keys is not None else [])]
     if not keys:
         raise UpdateRefused("a result has no key")
     unknown = set(result) - set(RESULT_FIELDS)
@@ -514,6 +525,7 @@ def update(path, results):
         except UpdateRefused as e:
             refused.append(str(e))
     if done:
+        drop_stats(book)
         save(book, path)
     return done, refused
 
@@ -526,7 +538,7 @@ WIDTHS = {"location": 22, "checked": 12, "reference": 60, "quoted": 50, "discrep
 def check_new_rows(rows, taken=()):
     """The extracted references as (key, reference, quoted), or UpdateRefused
     with everything that is wrong with them."""
-    problems, out, seen = [], [], {_norm(k) for k in taken}
+    problems, out, seen = [], [], {_key(k) for k in taken}
     for n, row in enumerate(rows, start=1):
         if not isinstance(row, dict) or set(row) - ROW_FIELDS:
             problems.append("entry %d: must be an object with key, reference and quoted only" % n)
@@ -534,11 +546,11 @@ def check_new_rows(rows, taken=()):
         key, reference, quoted = (_cell(row.get(f)) for f in ("key", "reference", "quoted"))
         if not key or not reference:
             problems.append("entry %d (%s): needs both a key and a reference" % (n, key or reference or "empty"))
-        elif _norm(key) in seen:
+        elif _key(key) in seen:
             problems.append("entry %d: the key %r is already used" % (n, key))
         elif reference.lower() in RESULT_WORDS or quoted.lower() in RESULT_WORDS:
             problems.append("entry %d (%s): the reference or quotation is a result word" % (n, key))
-        seen.add(_norm(key))
+        seen.add(_key(key))
         out.append((key, reference, quoted))
     if not rows:
         problems.append("there are no rows")
@@ -560,6 +572,19 @@ def set_meta(sheet, key, value):
             sheet.cell(row=r, column=2).value = value
             return
     sheet.append([key, value])
+
+
+CLOSING = re.compile(r"(?i)^(checked|source unavailable|discrepancies(, .*)?)$")
+
+
+def drop_stats(book):
+    """Remove the closing statistics: they are out of date as soon as a row
+    changes, and `finish` writes them again."""
+    if "Metadata" in book.sheetnames:
+        meta = book["Metadata"]
+        for r in range(meta.max_row, 0, -1):
+            if CLOSING.match(_cell(meta.cell(row=r, column=1).value)):
+                meta.delete_rows(r)
 
 
 def set_counts(book, sheet, cols):
@@ -608,6 +633,7 @@ def add(path, rows, after=None):
     for r, (key, reference, quoted) in enumerate(rows, start=start):
         write_row(sheet, cols, r, {"location": key, "checked": "no", "reference": reference, "quoted": quoted})
     counts = set_counts(book, sheet, cols)
+    drop_stats(book)
     save(book, path)
     return counts
 
@@ -615,6 +641,7 @@ def add(path, rows, after=None):
 def write_stats(path, report):
     """The closing statistics, as rows in the Metadata sheet."""
     book, sheet, cols, _ = open_rows(path)
+    drop_stats(book)
     meta, stats = book["Metadata"], report.stats
     set_meta(meta, "Checked", stats["checked"]["yes"])
     set_meta(meta, "Source unavailable", stats["checked"]["source unavailable"])
@@ -651,7 +678,53 @@ def move_quote(path, source, target, text=None):
         for name in RESULT_FIELDS:
             set_text(sheet.cell(row=row, column=cols[name]), "no" if name == "checked" else "")
         finish_row(sheet, cols, row)
+    drop_stats(book)
     save(book, path)
+
+
+def _bare(text):
+    """A passage as it is compared for coverage: letters and digits only."""
+    text = re.sub(r"\[(?:fn|en) [^\]]+\]", "", text)
+    return "".join(c for c in text.casefold() if c.isalnum())
+
+
+def coverage(path, manuscript):
+    """(notes without a row, quoted passages in no row's quoted text). It
+    reports, and does not judge: a note can be without a source, and words in
+    quotation marks can be a title or a term."""
+    import word_manuscript
+    try:
+        ms = word_manuscript.Manuscript(manuscript)
+    except word_manuscript.ManuscriptError as e:
+        raise UpdateRefused(str(e))
+    _, sheet, cols, _ = open_rows(path)
+    rows = read_rows(sheet, cols)
+    keys = [e["values"]["location"].casefold() for e in rows]
+    quoted = [_bare(part) for e in rows for part in e["values"]["quoted"].split(" | ")]
+    alone = []
+    for label in ms.notes:
+        n = label.split(" ", 1)[1].casefold()
+        want = re.compile(r"(?:(?:fn|en|note|sluttnote|endnote)\W*)?" + re.escape(n) + r"(?![\d.])")
+        if not any(want.match(k) for k in keys):
+            alone.append((label, " ".join(ms.notes[label].text.split())))
+    loose = []
+    for section, where, _, text, label, _ in ms.quotes():
+        q = _bare(text)
+        if q and not any(q in x or (len(x) > 15 and x in q) for x in quoted if x):
+            loose.append(("sec. %s" % section if where == "text" else where, label or "no note after it", " ".join(text.split())))
+    return alone, loose
+
+
+def print_coverage(alone, loose):
+    print("%d note(s) without a row in the worklist%s" % (len(alone), ":" if alone else "."))
+    for label, text in alone:
+        print("  [%s] %.160s" % (label, text or "(empty)"))
+    print("%d quoted passage(s) that no row has in its quoted text column%s" % (len(loose), ":" if loose else "."))
+    for where, label, text in loose:
+        print("  %s | %s | %.200s" % (where, label, text))
+    if alone or loose:
+        print("Go through each: a source or a quotation that was missed gets a row (`add`); a note without a source, a title and "
+              "a term do not.")
 
 
 def load_results(name):
@@ -726,8 +799,18 @@ def main(argv=None):
     q.add_argument("source", metavar="FROM")
     q.add_argument("target", metavar="TO")
     q.add_argument("--text", help="which quotation, when the row has several (separated by ' | ')")
+    c = sub.add_parser("coverage", help="notes and quoted passages of the manuscript that no row covers")
+    c.add_argument("path")
+    c.add_argument("manuscript", help="the manuscript (.docx)")
     args = parser.parse_args(argv)
 
+    if args.command == "coverage":
+        try:
+            print_coverage(*coverage(args.path, args.manuscript))
+        except UpdateRefused as e:
+            print("cannot compare: %s" % e, file=sys.stderr)
+            return 2
+        return 0
     refused = []
     if args.command in ("init", "add", "update", "move-quote"):
         try:
@@ -778,4 +861,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except BrokenPipeError:              # "| head": everything was saved before it was printed
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        sys.exit(0)

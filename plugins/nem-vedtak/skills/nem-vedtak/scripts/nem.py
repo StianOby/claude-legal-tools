@@ -25,10 +25,12 @@ INCOMPLETE; run it again. Standard library only (Python >= 3.10).
 import argparse
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -37,19 +39,24 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 from pathlib import Path
 
-from source_text import SPACES, fold, finish, mark_emphasis, mark_lists
+from source_text import SPACES, fold, finish, mark_emphasis, mark_lists, mark_superscripts
 
 BASE = "https://www.forskningsetikk.no"
 LIST_PATH = "/om-oss/komiteer-og-utvalg/nem/sok-i-nems-vedtak/"
 LIST_URL = BASE + LIST_PATH
 SITEMAP_URL = BASE + "/sitemaps/forskningsetikk/no/content.xml"
-UA = "nem-vedtak-skill/0.3.17 (+https://github.com/StianOby/claude-legal-tools)"
+UA = "nem-vedtak-skill/0.3.18 (+https://github.com/StianOby/claude-legal-tools)"
 PAGE_SIZE = 10
 # How a decision's text is converted. A decision in the copy with another
 # (or no) text_format is fetched again on the next sync. 2 (0.3.6): soft
 # hyphens are kept, PDF text keeps its printed lines (pdftotext -raw).
 # 3 (0.3.7): *italic* and **bold**, <ol> numbers as the page draws them.
-TEXT_FORMAT = 3
+# 4: the PDF's text is added where the page is only a shortened version.
+TEXT_FORMAT = 5  # 5: stray control characters (2022/42 was italic from one on)
+# From 2022 many pages are shortened versions; none sampled from 2009-2020
+# was. `sync` compares page and PDF from this year on; a live `get` always.
+PDF_SINCE = 2021
+MAX_NUMBER_PAGES = 40  # result pages read for a saksnr (all decisions are 24)
 
 # List-page filter parameter -> front-matter key. Institusjon (ni) and
 # Førsteinstans (nfi) are on the decision pages themselves.
@@ -149,11 +156,13 @@ def html_to_md(fragment, emphasis=True):
                s, flags=re.S | re.I)
     if emphasis:
         s = mark_emphasis(s)
-    s = mark_lists(s)
+    s = mark_superscripts(mark_lists(s))
     s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
     s = re.sub(r"</?(p|div|ul|ol|table|tr|blockquote|dl|dt|dd)\b[^>]*>", "\n\n", s, flags=re.I)
     s = re.sub(r"</t[dh]>", " | ", s, flags=re.I)
     s = finish(unescape(re.sub(r"<[^>]+>", "", s)))
+    # A heading inside <em> would come out as "*## Vedtak*".
+    s = re.sub(r"(?m)^[ \t]*\*+[ \t]*(#{2,6} .*?)[ \t]*\*+[ \t]*$", r"\1", s)
     lines = [squeeze(l) for l in s.split("\n")]
     out, blank = [], True
     for l in lines:
@@ -262,7 +271,7 @@ def parse_sitemap(xml):
 
 FM_ORDER = ["saksnr", "saksnr_raw", "title", "sakstype", "url", "pdf", "lastmod",
             "institusjon", "klager", "forsteinstans", "henvisninger",
-            *FACET_KEYS, "text_source"]
+            *FACET_KEYS, "text_source", "note"]
 
 
 def render_md(meta, body):
@@ -312,7 +321,50 @@ def pdf_text(pdf_path):
     return r.stdout if r.returncode == 0 else None
 
 
-def fetch_decision(slug, url, root):
+def pdf_adds(pdf, web):
+    """Share of the PDF's four-word runs that the web text lacks. 0.04-0.21
+    where both hold the whole decision (letterhead, dates, line breaks),
+    0.41-0.77 where the page is a summary."""
+    def words(t):
+        return re.findall(r"\w+", re.sub(r"-\s*\n\s*", "", fold(t)).casefold())
+
+    a, b = words(pdf), words(web)
+    have = {tuple(b[i:i + 4]) for i in range(len(b) - 3)}
+    runs = [tuple(a[i:i + 4]) for i in range(len(a) - 3)]
+    return sum(x not in have for x in runs) / len(runs) if runs else 0.0
+
+
+def add_pdf_text(meta, body):
+    """Append the PDF's text when it holds clearly more than the page, and
+    say so in meta["note"]."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "vedtak.pdf"
+        try:
+            f.write_bytes(fetch(meta["pdf"], binary=True))
+            txt = pdf_text(f)
+        except Exception as e:
+            meta["note"] = f"NOTE: the PDF could not be fetched ({e}); the page may be a shortened version of it."
+            return body
+    size = lambda t: len(re.sub(r"\s+", "", t))  # noqa: E731
+    if not txt or size(txt) < 400:
+        if meta["saksnr"] and int(meta["saksnr"][:4]) >= PDF_SINCE or "vedtakstekst" in fold(body).casefold():
+            why = "has no text layer" if txt is not None else "could not be read (no pdftotext)"
+            meta["note"] = (f"NOTE: the PDF {why}, so it was not compared; the page may be a "
+                            "shortened version of it: check the PDF before quoting.")
+        return body
+    if size(txt) < 1.2 * size(body) or pdf_adds(txt, body) < 0.25:
+        return body
+    meta["text_source"] = "html+pdf"
+    meta["note"] = (f"NOTE: the web page is a shortened version of this decision; the PDF is "
+                    f"{size(txt) / size(body):.1f} times as long. Quote and cite the PDF text "
+                    "(the sections marked (PDF)), not the page.")
+    txt = re.sub(r"\n{3,}", "\n\n", txt.replace("\f", "\n\n")).strip()
+    # The PDF's own headings stand alone on a line.
+    txt = re.sub(r"(?m)^[ \t]*(Sammendrag|Saksgang|NEMs vurdering|Vedtak)[ \t]*$", r"\n## \1 (PDF)\n", txt)
+    return body.rstrip() + "\n\n## Vedtakstekst (PDF)\n\n" + txt + "\n"
+
+
+def fetch_decision(slug, url, root, always_pdf=False):
     page = fetch(url)
     meta, body = parse_page(page, url)
     meta["text_source"] = "html"
@@ -328,6 +380,9 @@ def fetch_decision(slug, url, root):
             meta["text_source"] = "pdf"
         else:
             meta["text_source"] = "pdf (no pdftotext: text not extracted)"
+    elif meta.get("pdf") and (always_pdf or int((meta["saksnr"] or "0")[:4]) >= PDF_SINCE
+                              or "vedtakstekst" in fold(body).casefold()):
+        body = add_pdf_text(meta, body)
     return meta, body
 
 
@@ -363,16 +418,34 @@ def fetch_facets(workers, deadline):
                 lst = result.setdefault(s, {}).setdefault(FACETS[p], [])
                 if v not in lst:
                     lst.append(v)
+    for keys in result.values():  # the threads finish in any order
+        for lst in keys.values():
+            lst.sort()
     return result, {FACETS[p]: filters.get(p, []) for p in FACETS}
 
 
 def load_index(root):
     f = root / "index.json"
-    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"vedtak": {}}
+    if not f.exists():
+        return {"vedtak": {}}
+    try:
+        return json.loads(f.read_text(encoding="utf-8"))
+    except ValueError:
+        print(f"{f} is damaged (an interrupted sync?): run sync, which makes it anew", file=sys.stderr)
+        return {"vedtak": {}}
+
+
+def incomplete(idx):
+    """What the copy lacks, or ""."""
+    missing = idx.get("missing") or []
+    return (f"INCOMPLETE COPY: {len(missing)} of the site's {idx.get('site_count')} decisions are not in it. Run sync before "
+            "saying that NEM has no decision on something" if missing else "")
 
 
 def save_index(root, idx):
-    (root / "index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp = root / f"index.json.{os.getpid()}.tmp"  # a killed run must not leave half an index
+    tmp.write_text(json.dumps(idx, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, root / "index.json")
 
 
 README_TXT = """\
@@ -443,6 +516,8 @@ def cmd_sync(a):
                 try:
                     write(s, *f.result())
                     done += 1
+                    if done % 25 == 0:
+                        save_index(root, idx)
                 except Exception as e:
                     failed.append(f"{s}: {e}")
                 if time.time() > deadline:
@@ -475,11 +550,19 @@ def cmd_sync(a):
                     rec.update(new)
                     retagged += 1
 
+    for s in sm:
+        if s in ved:
+            ved[s].pop("removed", None)
     removed = [s for s in ved if s not in sm and not ved[s].get("removed")]
+    if len(removed) > max(5, len(ved) // 10):
+        print(f"WARNING: {len(removed)} of {len(ved)} decisions are not on the site's list this time. That is too many to be "
+              "removals, so they are kept; run sync again another day")
+        removed = []
     for s in removed:
         ved[s]["removed"] = True  # files in the user's folder are never deleted
     idx["source"], idx["last_sync"] = LIST_URL, date.today().isoformat()
     idx["count"] = sum(1 for v in ved.values() if not v.get("removed"))
+    idx["site_count"], idx["missing"] = len(sm), sorted(s for s in sm if s not in ved)
     save_index(root, idx)
 
     left = len(todo) - done - len(failed)
@@ -494,6 +577,8 @@ def cmd_sync(a):
         print("facets missing (utfall, emneord, … are empty); run sync again")
     if left > 0:
         print(f"INCOMPLETE: {left} decisions left; run sync again")
+    elif idx["missing"]:
+        print(incomplete(idx))
     else:
         print(f"OK: {idx['count']} decisions in {root / 'vedtak'}")
 
@@ -511,13 +596,15 @@ def cmd_status(a):
     srcs = {}
     for x in v:
         srcs[x.get("text_source")] = srcs.get(x.get("text_source"), 0) + 1
+    if incomplete(idx):
+        print(incomplete(idx))
     print("text source:", ", ".join(f"{k}: {n}" for k, n in srcs.items()))
 
 
 # ---------------------------------------------------------------- search
 
 def norm(s):
-    return re.sub(r"\s+", " ", s.replace("\xad", "")).casefold()
+    return re.sub(r"\s+", " ", fold(s)).casefold()
 
 
 def load_corpus(root):
@@ -535,14 +622,25 @@ def load_corpus(root):
     return out
 
 
+REF_RE = re.compile(r"\s*(?:NEM(?:[\s-]*(?:sak|vedtak))?(?:\s+nr\.?)?\s*)?(\d{4}\s*[/-]\s*\d+)\s*", re.I)
+
+
+def ref_saksnr(ref):
+    """"NEM 2021/169", "NEM-sak 2021/169", "2021-169" -> "2021/169"; else None."""
+    m = REF_RE.fullmatch(ref)
+    if not m and re.fullmatch(r"\s*(?:NEM\S*\s+)?\d{2}\s*/\s*\d+\s*", ref, re.I):
+        sys.exit(f"{ref!r}: give the year with four digits, as in 2021/169")
+    return norm_saksnr(m.group(1)) if m else None
+
+
 def year_ok(saksnr, spec):
     if not spec:
         return True
     if not saksnr:
         return False
     y = int(saksnr[:4])
-    lo, _, hi = spec.partition("-")
-    return int(lo) <= y <= int(hi or lo)
+    lo, dash, hi = spec.replace("\u2013", "-").replace(" ", "").partition("-")
+    return int(lo or 0) <= y <= int(hi or (9999 if dash else lo))
 
 
 def field_ok(meta, keys, needle):
@@ -557,19 +655,59 @@ def field_ok(meta, keys, needle):
     return False
 
 
+def lov_matcher(needle, corpus):
+    """--lov: "§ 35" means section 35 of helseforskningsloven, which the site
+    tags by chapter ("7. … (§§ 32-38)"); anything else is a substring."""
+    keys = ["helseforskningsloven", "andre_lover", "henvisninger"]
+    m = re.fullmatch(r"\s*(?:(?:hfl|helseforskningsloven)\.?\s*)?(?:§\s*(\d+)|kap(?:ittel|\.)?\s*(\d+))\s*",
+                     needle or "", re.I)
+    if not m:
+        return lambda meta: field_ok(meta, keys, needle)
+    chapters = set()
+    for _, meta, _ in corpus:
+        for v in meta.get("helseforskningsloven") or []:
+            c = re.match(r"(\d+)\..*\(§§ (\d+)-(\d+)\)", v)
+            if c and (m[2] == c[1] or (m[1] and int(c[2]) <= int(m[1]) <= int(c[3]))):
+                chapters.add(v)
+    if chapters:
+        print(f"note: --lov {needle!r} matches the site's chapter tag {'; '.join(sorted(chapters))}"
+              + (f", or \"§ {m[1]}\" in Henvisninger. The tag covers the whole chapter: for the section "
+                 "itself search the text" if m[1] else ""), file=sys.stderr)
+    sec = re.compile(rf"§\s*{m[1]}(?![\d-])") if m[1] else None
+    return lambda meta: (bool(chapters & set(meta.get("helseforskningsloven") or []))
+                         or bool(sec and sec.search(str(meta.get("henvisninger") or ""))))
+
+
 def cmd_search(a):
+    if a.year:
+        m = re.fullmatch(r"(\d{4})?(?:\s*[-\u2013]\s*(\d{4})?)?", a.year.strip())
+        if not m or not (m[1] or m[2]) or (m[1] and m[2] and m[2] < m[1]):
+            sys.exit(f"--year {a.year}: use YYYY, YYYY-YYYY (the earlier year first), YYYY- or -YYYY")
     corpus = load_corpus(Path(a.dir))
     if a.regex:
-        pats = [re.compile(t, re.I | re.S) for t in a.terms]
+        try:
+            pats = [re.compile(t, re.I | re.S) for t in a.terms]
+        except re.error as e:
+            sys.exit(f"not a valid regex: {e}")
     else:  # phrase: case-insensitive, any whitespace between words
         pats = [re.compile(r"\s+".join(map(re.escape, fold(t).split())), re.I) for t in a.terms]
     filters = [(["utfall"], a.utfall), (["emneord"], a.emneord), (["prinsipper"], a.prinsipp),
                (["helseforskningsloven", "andre_lover", "henvisninger"], a.lov),
                (["forsteinstans"], a.forsteinstans), (["institusjon"], a.institusjon),
                (["klager"], a.klager)]
-    hits = []
+    lov_ok = lov_matcher(a.lov, corpus)
+    for keys, needle in filters:
+        ok = lov_ok if "helseforskningsloven" in keys else (lambda m, k=keys, n=needle: field_ok(m, k, n))
+        if needle and not any(ok(m) for _, m, _ in corpus):
+            vals = sorted({str(x) for _, m, _ in corpus for x in (m.get(keys[0]) or [])}
+                          if keys[0] != "klager" else [])
+            print(f"note: no decision has {needle!r} in {'/'.join(keys)}"
+                  + (f"; values: {'; '.join(vals[:25])}" + (" … (facets lists all)" if len(vals) > 25 else "")
+                     if vals else ""), file=sys.stderr)
+    filters = [f for f in filters if "helseforskningsloven" not in f[0]]
+    hits, without = [], 0
     for slug, meta, body in corpus:
-        if not year_ok(meta.get("saksnr"), a.year):
+        if not lov_ok(meta) or not year_ok(meta.get("saksnr"), a.year):
             continue
         if not all(field_ok(meta, k, n) for k, n in filters):
             continue
@@ -578,6 +716,7 @@ def cmd_search(a):
         secs = [(h, fold(t)) for h, t in sections(body)
                 if not a.section or norm(a.section) in norm(h)]
         if a.section and not secs:
+            without += 1
             continue
         found, snips = set(), []
         for i, p in enumerate(pats):
@@ -598,6 +737,10 @@ def cmd_search(a):
                      "url": meta.get("url"), "file": file_name(meta.get("saksnr"), slug),
                      "snippets": snips})
     hits.sort(key=lambda h: tuple(map(int, (h["saksnr"] or "0/0").split("/"))), reverse=True)
+    for warning in (incomplete(load_index(Path(a.dir))),
+                    f"note: {without} decision(s) have no section matching {a.section!r} and were not searched" if without else ""):
+        if warning:
+            print(warning, file=sys.stderr)
     if a.json:
         print(json.dumps({"total": len(hits), "searched": len(corpus), "hits": hits[:a.limit]},
                          ensure_ascii=False, indent=1))
@@ -636,7 +779,7 @@ def cmd_facets(a):
 def resolve_local(root, ref):
     idx = load_index(root)
     ved = {s: v for s, v in idx["vedtak"].items() if not v.get("removed")}
-    sn = norm_saksnr(ref) if re.fullmatch(r"\s*(NEM\s*)?\d{4}\s*[/-]\s*\d+\s*", ref, re.I) else None
+    sn = ref_saksnr(ref)
     if sn:
         return [s for s, v in ved.items() if v.get("saksnr") == sn]
     slug = slug_of(ref) if "/" in ref else ref.strip()
@@ -650,10 +793,12 @@ def resolve_live(ref):
     """REF -> [(slug, title, saksnr)] using the site's own search."""
     if ref.startswith("http"):
         return [(slug_of(ref), None, None)]
-    sn = norm_saksnr(ref) if re.fullmatch(r"\s*(NEM\s*)?\d{4}\s*[/-]\s*\d+\s*", ref, re.I) else None
+    sn = ref_saksnr(ref)
     q = sn or ref
     found = []
-    for n in range(6):
+    # A number is matched loosely and listed newest first: "2018/4" gave 182
+    # results with the decision after the first 60, so read them all.
+    for n in range(MAX_NUMBER_PAGES if sn else 6):
         page = fetch(list_url({"q": q, "p": n} if n else {"q": q}))
         items = parse_list_items(page)
         for it in items:
@@ -670,9 +815,10 @@ def resolve_live(ref):
 
 def pick(cands, ref):
     if not cands:
-        sys.exit(f"no NEM decision found for {ref!r}")
+        sys.exit(f"no NEM decision found for {ref!r} (it may still exist: try words from the title, "
+                 "or the list on the site)")
     if len(cands) > 1:
-        print(f"{len(cands)} decisions match {ref!r}; showing the first. Others:", file=sys.stderr)
+        print(f"At least {len(cands)} decisions match {ref!r}; showing the first. Others:", file=sys.stderr)
         for c in cands[1:]:
             print("  ", *[x for x in (c if isinstance(c, tuple) else (c,)) if x], file=sys.stderr)
     return cands[0]
@@ -686,7 +832,7 @@ def cmd_get(a):
         live = False
     else:
         slug = pick(resolve_live(a.ref), a.ref)[0]
-        meta, body = fetch_decision(slug, LIST_URL + slug + "/", Path(a.dir or "."))
+        meta, body = fetch_decision(slug, LIST_URL + slug + "/", Path(a.dir or "."), always_pdf=True)
         live = True
     if a.meta:
         print(json.dumps({k: meta.get(k) for k in FM_ORDER if not (live and k in FACET_KEYS)},
@@ -699,8 +845,8 @@ def cmd_get(a):
                     a.section, ", ".join(h for h, _ in sections(body) if h)))
             body = "\n".join(f"## {h}\n{t}" for h, t in secs)
         print(render_md(meta, body))
-    if live:
-        print("\n" + LIVE_NOTE)
+    if live:  # after --meta on stderr, so that stdout is JSON
+        print("\n" + LIVE_NOTE, file=sys.stderr if a.meta else sys.stdout)
 
 
 def cmd_pdf(a):
@@ -748,7 +894,7 @@ def main(argv=None):
     p.add_argument("--section", help="only sections whose heading contains this (e.g. vurdering)")
     for f in ("utfall", "emneord", "prinsipp", "lov", "forsteinstans", "institusjon", "klager"):
         p.add_argument("--" + f)
-    p.add_argument("--year", help="YYYY or YYYY-YYYY (from saksnr)")
+    p.add_argument("--year", help="YYYY, YYYY-YYYY, YYYY- or -YYYY (from saksnr)")
     p.add_argument("--context", type=int, default=200)
     p.add_argument("--snippets", type=int, default=3)
     p.add_argument("--limit", type=int, default=50)
@@ -773,7 +919,10 @@ def main(argv=None):
     p.set_defaults(fn=cmd_pdf)
 
     a = ap.parse_args(argv)
-    a.fn(a)
+    try:
+        a.fn(a)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"HTTP {e.code} for {e.url}" + (": no such decision page" if e.code == 404 else ""))
 
 
 if __name__ == "__main__":

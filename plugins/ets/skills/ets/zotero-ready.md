@@ -130,7 +130,7 @@ cloud sandbox, so:
      and download the PDF into the same folder, under the name the `.rdf`
      expects. rm.coe.int refuses `curl`'s default request (403) and serves
      the one the skill sends:
-     `curl -fsSL -A "ets-skill/0.2 (treaty research tool, Python-urllib)" -H "Accept: application/pdf,*/*" -o "$HOME/mnt/<folder name>/ets/<base>.pdf" "<pdf.url>"`
+     `curl -fsSL -A "ets-skill (+https://github.com/StianOby/claude-legal-tools)" -H "Accept: application/pdf,*/*" -o "$HOME/mnt/<folder name>/ets/<base>.pdf" "<pdf.url>"`
      (`$HOME/mnt/<folder name>/` is the connected folder as the local shell
      sees it; `ls -d "$HOME"/mnt/*/` lists it);
    - tell the user to drag the `.rdf` into Zotero from that folder.

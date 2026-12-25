@@ -284,6 +284,21 @@ check("run() prints EXIT n last", _err.getvalue().rstrip().splitlines()[-1], "EX
 pages = ["Prop. 171 L\nForside", "2 Prop. 171 L\ntekst", "2012–2013 Prop. 171 L 3\ntekst", "4 Prop. 171 L\ntekst"]
 check("printed = position", rg.printed_numbers(pages, (2012, 2013))[0], 1)
 check("page_range", rg.page_range("33-35"), (33, 35))
+F = {"type": "NOU", "id": "NOU199919990002000DDDEPIS"}
+two_col, one_col = ["x" * 48 + "\n" + ("y" * 47 + "\n") * 40] * 8, [("x" * 76 + "\n") * 40] * 8
+check("web edition by path", rg.web_edition("/no/pdfa/nou199919990002000dddpdfa.pdf", [], F), True)
+check("printed layout by path", rg.web_edition("/no/pdfs/a.pdf", two_col, F), False)
+check("web edition by line length", rg.web_edition("/x.pdf", one_col, F), True)
+check("line length: not after 2003", rg.web_edition("/x.pdf", one_col, {"type": "NOU", "id": "NOU202320230001000DDDEPIS"}), False)
+check("line length: not a rundskriv", rg.web_edition("/x.pdf", one_col, {"type": "Rundskriv", "id": ""}), False)
+shift = [f"NOU {i + 1 + (i >= 10)}\ntekst" for i in range(18)] + ["uten tall"]
+check("numbers that shift midway", [n for n, _ in rg.page_labels(shift, *rg.printed_numbers(shift))],
+      list(range(1, 11)) + list(range(12, 21)))
+check("last page: not confirmed", rg.page_labels(shift, *rg.printed_numbers(shift))[-1][1], False)
+check("glyph names", rg.unreadable("/G31/G32" * 20), True)
+check("session without parentheses", rg.gov_ref("Prop 171 L 2012-2013")["cite"], "Prop. 171 L (2012–2013)")
+check("NOU 2023 nr. 1", rg.gov_ref("NOU 2023 nr. 1")["cite"], "NOU 2023: 1")
+check("session missing", "session is missing" in rg.session_problem("Prop. 171 L"), True)
 total += 1
 try:
     rg.page_range("35-33")
@@ -581,6 +596,24 @@ check("VERSION = plugin.json", rg.VERSION, manifest["version"])
 check("UA carries the version", rg.UA, f"regjeringen-skill/{manifest['version']} "
       "(+https://github.com/StianOby/claude-legal-tools)")
 check("UA is not a browser or urllib UA", bool(re.match(r"(Mozilla|Python-urllib)/", rg.UA)), False)
+
+def _fn(n, body):
+    return (f'<div id="fn{n}"><div data-footnote-text><span class="footnote_wrap"><a href="#fn{n}_doc" class="footnoteitem" '
+            f'aria-label="Fotnote {n}">{n}</a></span>{body}</div></div>')
+
+
+_region = ('<div class="footnotecontainer" data-longdoc-section>' + _fn(1, " EUT C 229.") + _fn(2, " EUT C 391.")
+           + _fn(3, "<p>Difi 2017.</p><p>Se også rapporten.</p>") + "</div>")
+check("notes without a <p> keep their own numbers", rg.footnotes_for(_region, "a[fn 1] b[fn 2]").split("\n\n")[1:], ["[fn 1] EUT C 229.", "[fn 2] EUT C 391."])
+check("a note's second paragraph is kept", rg.footnotes_for(_region, "c[fn 3]").split("\n\n")[1:], ["[fn 3] Difi 2017.", "Se også rapporten."])
+check("session 1999-00", rg.encode_session("(1999-00)"), "19992000")
+
+check("a pinpoint after the citation", rg.gov_ref("Prop. 171 L (2012–2013) s. 33")["cite"], "Prop. 171 L (2012–2013)")
+check("a volume", rg.gov_ref("NOU 2001: 32 B s. 645")["cite"], "NOU 2001: 32")
+check("why it was refused", ["Tillegg" in rg.session_problem("Prop. 1 S Tillegg 1 (2024–2025)"), "four-digit" in rg.session_problem("T-1442/2021")], [True, True])
+check("a replaced rundskriv's date is not this one's", rg.rundskriv_own_date("Rundskriv G-05/2025 erstatter rundskriv av 12.03.2010\nG-05/2025 18.12.2025", "G-05/2025"), "18.12.2025")
+rg.parse_list("<p>Viser 41-44 av 44 treff.</p>")
+check("the last page has no next", rg.LAST_SHOWN, {"to": 44})
 
 print(f"{total - errors}/{total} passed")
 sys.exit(1 if errors else 0)

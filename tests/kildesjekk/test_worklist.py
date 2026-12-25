@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "kildesjekk" / "skills" / "kildesjekk" / "scripts"))
 
 try:
-    from openpyxl import Workbook
+    from openpyxl import Workbook, load_workbook
     from openpyxl.styles import PatternFill
 except ImportError:
     sys.exit("these tests need openpyxl: pip install openpyxl")
@@ -299,6 +299,44 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a row without a quotation is refused", worklist.main(["move-quote", str(work), "1", "2b"]), 1)
     worklist.main(["move-quote", str(work), "2a", "2b"])
     check("a second one joins it", cells()["2b"][3], "«as a whole» | «a single combined operation»")
+
+    print("audit of 25 December 2026")
+    late = Path(tmp) / "Kildesjekk_Late.xlsx"
+    worklist.init(str(late), [{"key": 1, "reference": "A", "quoted": "\xaben to\xbb"}, {"key": "text sec. \xc5 a", "reference": "B"},
+                              {"key": "text sec. \xd8 a", "reference": "C"}], "Late.docx")
+    ok = {"checked": "yes", "discrepancy": "no", "source": "Z"}
+    bad = {"checked": "yes", "discrepancy": "yes", "severity": "high", "source": "Z", "description": "side 1\x0cside 2"}
+    done, refused = worklist.update(str(late), [{"key": 1, **bad, "type": "Quotation not verbatim"}, {"key": "text sec. \xc5 a", **bad, "type": "Weak support"},
+                                                {"key": "text sec. \xd8 a", "checked": "source unavailable", "description": "d", "source": "http://x"}])
+    check("a numeric key and a form feed do not stop the batch", (done, len(refused)), (["1", "text sec. \xc5 a"], 1))
+    worklist.update(str(late), [{"key": "text sec. \xd8 a", **ok}])
+    keys = lambda: [str(r[0]) for r in load_workbook(late)["Metadata"].iter_rows(values_only=True)]
+    worklist.main(["finish", str(late)])
+    check("types are counted", "Discrepancies, type: Quotation not verbatim" in keys(), True)
+    worklist.update(str(late), [{"key": "1", **ok}])
+    check("a change removes the old statistics", [k for k in keys() if k.startswith("Discrepancies")], [])
+    worklist.main(["finish", str(late)])
+    check("and they are written anew", [k for k in keys() if "type:" in k], ["Discrepancies, type: Weak support"])
+
+    print("coverage")
+    import word_manuscript
+
+    class Note:
+        text = "See B (2001)."
+
+    class Fake:
+        notes = {"fn 1": Note, "fn 12": Note}
+
+        def __init__(self, path):
+            pass
+
+        def quotes(self):
+            return [("Intro", "text", "marks", "\xaben to\xbb", "fn 1", ""), ("Intro", "text", "marks", "\xabtre\xbb", "fn 12", "")]
+
+    real, word_manuscript.Manuscript = word_manuscript.Manuscript, Fake
+    check("a note without a row and a quotation in none", worklist.coverage(str(late), "x.docx"),
+          ([("fn 12", "See B (2001).")], [("sec. Intro", "fn 12", "\xabtre\xbb")]))
+    word_manuscript.Manuscript = real
 
     print("a workbook that is not a worklist")
     other = Path(tmp) / "Notes.xlsx"

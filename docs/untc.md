@@ -86,6 +86,18 @@ Two rules decide whether a page is authentic or a translation:
 If the asked-for text cannot be found, the whole registration is kept and the
 output says so. `tests/untc/test_parts.py` holds fixtures for each pattern.
 
+## Volumes without page numbers in the text layer (1.6.16)
+
+Vols. 2173, 2187, 2237, 2303 and 2349 head every page "Volume 2173, A-27531"
+and have the folio only in the page image. Up to 1.6.15 `--page` then answered
+from the contents, which leave Annex A out: 2173 UNTS 222 (CRC protocol on
+armed conflict) gave a Spain-Guatemala agreement. PDF page minus printed page
+is constant, so `offset_from_contents()` finds each contents entry in the PDF,
+takes the commonest offset and reads the number from the running head there
+(checked against the page image: 2173 p. 222 = PDF p. 248). One entry only
+(2187, 2237): answered with a warning. No plausible offset (2303, whose
+contents are not readable) or a page past the end: exit 1, never a guess.
+
 ## Survey (2026-11-02)
 
 Six registrations per volume: vols. 8, 30, 100, 138, 158, 188, 232, 348, 400,

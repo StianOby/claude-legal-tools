@@ -129,5 +129,10 @@ print("file names")
 check("file_base", nb.file_base("Prop. 71 L (2024–2025)"), "Prop_71_L_2024-2025")
 check("file_base NOU", nb.file_base("NOU 2022: 8"), "NOU_2022_8")
 
+print("a letter and a supplement are part of the number")
+for cite, want in (("Budsjett-innst. S. nr. 120 b (1957)", "120 b"), ("Innst. S. nr. 17 A (1965–66)", "17 A"), ("Prop. 1 S Tillegg 1 (2024–2025)", "1 S Tillegg 1"),
+                   ("St.prp. nr. 1 Tillegg nr. 3 (1985–86)", "1 Tillegg 3"), ("Prop. 1 S (2024–2025) Tillegg 2", "1 S Tillegg 2"), ("Innst. S. nr. 17 (1965–66)", "17")):
+    check(cite, nb.bill_fields(cite)["billNumber"], want)
+
 print(f"\n{failures} failure(s)" if failures else "\nall ok")
 sys.exit(1 if failures else 0)

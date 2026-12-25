@@ -199,7 +199,7 @@ check("extra", item["extra"].split("\n"), ["type: treaty", "available-date: 2016
                                            "Consilium: 2016032"])
 air_item, _ = za.build_item(PROBE["2011036"], None, today=TODAY)
 check("not in force, provisionally applied: status line", air_item["extra"].split("\n")[-2],
-      "status: provisionally applied, not in force (as of 2026-10-22; EU perspective, Council Treaties Office)")
+      "status: provisionally applied; no entry-into-force date in the Council's database (as of 2026-10-22)")
 check("no match: Consilium URL and a note", (air_item["url"].startswith("https://www.consilium"), "code" in air_item),
       (True, False))
 old, _ = za.build_item(PROBE["2003104"], ("22004A0429(04)", w("x", "2003-10-14", "0081", ojnum="130", ojyear="2004",
@@ -212,13 +212,18 @@ check("no OJ date in Cellar: the database's reference to the same issue (L 130 (
       "event-date: 2004-04-29" in old2["extra"].split("\n"), True)
 check("missing pages are reported", [n.split(";")[0] for n in old_notes],
       ["the pages of the agreement in the OJ issue are not in Cellar"])
+NO_EIF = ("the database gives no date of entry into force for the agreement itself. Find out whether it is in force "
+          "before saying so")
 _, nodate_notes = za.build_item({"id": "0000000", "title": "x", "oj": []}, ("22016A0528(01)", w(
     "x", page="0003", ojnum="141", ojyear="2016", ojid="oj:JOL_2016_141_R"), True), today=TODAY)
 check("missing OJ date is reported", [n.split(";")[0] for n in nodate_notes],
-      ["the OJ date is not in Cellar or the database"])
+      ["the OJ date is not in Cellar or the database", NO_EIF])
 aba, aba_notes = za.build_item({"id": "2026004", "title": "x", "oj": []}, ("22026A02350", w("x"), True), today=TODAY)
 check("act-by-act OJ without a date: no event-date, no note",
-      (any(l.startswith("event-date") for l in aba["extra"].split("\n")), aba_notes), (False, []))
+      (any(l.startswith("event-date") for l in aba["extra"].split("\n")), aba_notes), (False, [NO_EIF]))
+pem, pem_notes = za.build_item({"id": "2010035", "title": "x", "oj": [], "party_entry_into_force": ["2012-01-01", "2012-05-01"]}, None, today=TODAY)
+check("an empty date is not \"not in force\"; the parties' dates are named",
+      ("not in force" in pem["extra"], any("2012-01-01, 2012-05-01" in n for n in pem_notes)), (False, True))
 
 print("agreements without an English version (before 1973)")
 L = "http://publications.europa.eu/resource/authority/language/"

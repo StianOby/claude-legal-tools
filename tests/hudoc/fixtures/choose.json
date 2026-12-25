@@ -1,0 +1,277 @@
+{
+ "rows": [
+  {
+   "itemid": "001-57506",
+   "docname": "CASE OF IRELAND v. THE UNITED KINGDOM",
+   "appno": "5310/71",
+   "kpdate": "1978-01-18T00:00:00",
+   "doctypebranch": "CHAMBER",
+   "doctype": "HEJUD",
+   "violation": "3",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-181585",
+   "docname": "CASE OF IRELAND v. THE UNITED KINGDOM (REVISION)",
+   "appno": "5310/71",
+   "kpdate": "2018-03-20T00:00:00",
+   "doctypebranch": "CHAMBER",
+   "doctype": "HEJUD",
+   "violation": "",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-207757",
+   "docname": "CASE OF GEORGIA v. RUSSIA (II)",
+   "appno": "38263/08",
+   "kpdate": "2021-01-21T00:00:00",
+   "doctypebranch": "GRANDCHAMBER",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-224629",
+   "docname": "CASE OF GEORGIA v. RUSSIA (II)",
+   "appno": "38263/08",
+   "kpdate": "2023-04-28T00:00:00",
+   "doctypebranch": "GRANDCHAMBER",
+   "doctype": "HEJUD",
+   "violation": "",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": "Non-pecuniary damage - award"
+  },
+  {
+   "itemid": "001-145546",
+   "docname": "CASE OF GEORGIA v. RUSSIA (I)",
+   "appno": "13255/07",
+   "kpdate": "2014-07-03T00:00:00",
+   "doctypebranch": "GRANDCHAMBER",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-213407",
+   "docname": "CASE OF E.H. v. NORWAY",
+   "appno": "39717/19",
+   "kpdate": "2021-11-25T00:00:00",
+   "doctypebranch": "COMMITTEE",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-2603",
+   "docname": "E.H. v. NORWAY, SWEDEN AND FINLAND",
+   "appno": "23008/93",
+   "kpdate": "1994-01-11T00:00:00",
+   "doctypebranch": "DECCOMMISSION",
+   "doctype": "HEDEC",
+   "violation": "",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-1",
+   "docname": "CASE OF A.S. v. NORWAY",
+   "appno": "1/15",
+   "kpdate": "2019-12-17T00:00:00",
+   "doctypebranch": "CHAMBER",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-226472",
+   "docname": "CASE OF S.S. AND J.H. v. NORWAY",
+   "appno": "15784/19",
+   "kpdate": "2023-09-12T00:00:00",
+   "doctypebranch": "COMMITTEE",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-158235",
+   "docname": "CASE OF PERİNÇEK v. SWITZERLAND",
+   "appno": "27510/08",
+   "kpdate": "2015-10-15T00:00:00",
+   "doctypebranch": "GRANDCHAMBER",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "002-10930",
+   "docname": "Perinçek v. Switzerland [GC]",
+   "appno": "27510/08",
+   "kpdate": "2015-10-15T00:00:00",
+   "doctypebranch": "CLIN",
+   "doctype": "CLIN",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-57553",
+   "docname": "CASE OF ÖZTÜRK v. GERMANY",
+   "appno": "8544/79",
+   "kpdate": "1984-02-21T00:00:00",
+   "doctypebranch": "CHAMBER",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-57552",
+   "docname": "CASE OF ÖZTÜRK v. GERMANY (ARTICLE 50)",
+   "appno": "8544/79",
+   "kpdate": "1984-10-23T00:00:00",
+   "doctypebranch": "CHAMBER",
+   "doctype": "HEJUD",
+   "violation": "",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-94467",
+   "docname": "CASE OF OZTURK v. GERMANY (ARTICLE 50) - [Romanian Translation]",
+   "appno": "8544/79",
+   "kpdate": "1984-10-23T00:00:00",
+   "doctypebranch": "CHAMBER",
+   "doctype": "HJUDRUM",
+   "violation": "",
+   "nonviolation": "",
+   "languageisocode": "RUM",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-59454",
+   "docname": "CASE OF CYPRUS v. TURKEY",
+   "appno": "25781/94",
+   "kpdate": "2001-05-10T00:00:00",
+   "doctypebranch": "GRANDCHAMBER",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-2",
+   "docname": "CASE OF GÜZELYURTLU AND OTHERS v. CYPRUS AND TURKEY",
+   "appno": "36925/07",
+   "kpdate": "2019-01-29T00:00:00",
+   "doctypebranch": "GRANDCHAMBER",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-59607",
+   "docname": "CASE OF HIRST v. THE UNITED KINGDOM",
+   "appno": "40787/98",
+   "kpdate": "2001-07-24T00:00:00",
+   "doctypebranch": "CHAMBER",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  },
+  {
+   "itemid": "001-70442",
+   "docname": "CASE OF HIRST v. THE UNITED KINGDOM (No. 2)",
+   "appno": "74025/01",
+   "kpdate": "2005-10-06T00:00:00",
+   "doctypebranch": "GRANDCHAMBER",
+   "doctype": "HEJUD",
+   "violation": "8",
+   "nonviolation": "",
+   "languageisocode": "ENG",
+   "conclusion": ""
+  }
+ ],
+ "cases": [
+  [
+   "Ireland v. the United Kingdom, 18 January 1978, Series A no. 25",
+   "001-57506"
+  ],
+  [
+   "Ireland v. UK",
+   "001-57506"
+  ],
+  [
+   "Georgia v. Russia (II)",
+   "001-207757"
+  ],
+  [
+   "Georgia v. Russia (II), 28 April 2023",
+   "001-224629"
+  ],
+  [
+   "Georgia v. Russia (I)",
+   "001-145546"
+  ],
+  [
+   "E.H. v. Norway",
+   "001-213407"
+  ],
+  [
+   "S.S. v. Norway",
+   "001-226472"
+  ],
+  [
+   "Perincek v. Switzerland",
+   "001-158235"
+  ],
+  [
+   "Ozturk v. Germany",
+   "001-57553"
+  ],
+  [
+   "Cyprus v. Turkey",
+   "001-59454"
+  ],
+  [
+   "Hirst v. UK (no. 2)",
+   "001-70442"
+  ],
+  [
+   "Hirst v. UK",
+   [
+    "001-59607",
+    "001-70442"
+   ]
+  ],
+  [
+   "Kurt v. Norway",
+   "none fits"
+  ]
+ ]
+}

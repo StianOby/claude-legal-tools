@@ -15,8 +15,14 @@
     const ST_SUP = new Map(Array.from('0123456789+-−=()', (c, k) => [c, '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾'[k]]));
     const ST_EMPHASIS = { i: [ST_EM, ST_EM_END], em: [ST_EM, ST_EM_END], b: [ST_STRONG, ST_STRONG_END], strong: [ST_STRONG, ST_STRONG_END] };
 
+    // clean_controls() in source_text.py: stray control characters would be
+    // taken for the placeholders; U+0002 between letters is a lost hyphen.
+    function stCleanControls(html) {
+      return html.replace(/(?<=\p{L})\x02(?=\p{L})/gu, '-').replace(/[\x00-\x08\x0e-\x1f]/g, '');
+    }
+
     function stMarkEmphasis(html) {
-      return html.replace(/<[^>]*>/g, (tag) => {
+      return stCleanControls(html).replace(/<[^>]*>/g, (tag) => {
         const e = /^<(\/?)(i|em|b|strong)(?:\s[^>]*)?>$/i.exec(tag);
         return e ? ST_EMPHASIS[e[2].toLowerCase()][e[1] ? 1 : 0] : tag;
       });
@@ -72,6 +78,7 @@
     const ST_STYLE_KIND = { 'lower-alpha': 'a', 'lower-latin': 'a', 'upper-alpha': 'A', 'upper-latin': 'A', 'lower-roman': 'i', 'upper-roman': 'I', decimal: '1' };
 
     function stListLabel(n, kind) {
+      if (n < 1) return String(n);
       if (kind === 'I' || kind === 'i') {
         let out = '';
         for (const [value, numeral] of ST_ROMAN) {
@@ -91,38 +98,55 @@
       return String(n);
     }
 
+    function stAttr(attrs, name) {
+      const m = new RegExp('(?:^|[\\s"\'])' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'>]+))', 'i').exec(attrs);
+      return m ? (m[1] || m[2] || m[3] || '').trim() : '';
+    }
+
+    function stListStyle(attrs) {
+      const m = /list-style(?:-type)?\s*:\s*([^;]+)/i.exec(stAttr(attrs, 'style'));
+      const words = m ? m[1].toLowerCase().trim().split(/\s+/) : [];
+      const known = words.find((w) => ST_STYLE_KIND[w]);
+      return known ? ST_STYLE_KIND[known] : (words.includes('none') ? 'none' : '');
+    }
+
     function stOlKind(attrs) {
-      let m = /list-style-type\s*:\s*([a-z-]+)/i.exec(attrs);
-      if (m && ST_STYLE_KIND[m[1].toLowerCase()]) return ST_STYLE_KIND[m[1].toLowerCase()];
-      m = /\btype\s*=\s*"?([aAiI1])\b/.exec(attrs);
-      return m ? m[1] : '1';
+      const style = stListStyle(attrs);
+      if (style && style !== 'none') return style;
+      const kind = stAttr(attrs, 'type');
+      return ['a', 'A', 'i', 'I', '1'].includes(kind) ? kind : '1';
     }
 
     function stMarkLists(html, bullet = '- ') {
       const stack = [];
-      return html.replace(/<(\/?)(ol|ul|li)\b([^>]*)>/gi, (tag, closing, name, attrs) => {
+      return html.replace(/<!--[\s\S]*?-->|<(\/?)(ol|ul|li)\b([^>]*)>/gi, (tag, closing, name, attrs) => {
+        if (!name) return tag; // a comment
         name = name.toLowerCase();
         if (name === 'ol' || name === 'ul') {
           if (closing) stack.pop();
-          else if (name === 'ul') stack.push(null);
           else {
-            const start = /\bstart\s*=\s*"?(-?\d+)/.exec(attrs);
-            stack.push([stOlKind(attrs), start ? Number(start[1]) : 1]);
+            const hidden = stListStyle(attrs) === 'none';
+            const start = /^-?\d+/.exec(stAttr(attrs, 'start'));
+            if (name === 'ul') stack.push(hidden ? ['', 0, true] : null);
+            else stack.push([stOlKind(attrs), start ? Number(start[0]) : 1, hidden]);
           }
           return tag;
         }
         if (closing) return tag;
         const top = stack.length ? stack[stack.length - 1] : null;
         if (!top) return tag + '\n' + bullet;
-        const value = /\bvalue\s*=\s*"?(-?\d+)/.exec(attrs);
-        if (value) top[1] = Number(value[1]);
-        const label = stListLabel(top[1], top[0]);
+        const value = /^-?\d+/.exec(stAttr(attrs, 'value'));
+        if (value) top[1] = Number(value[0]);
+        const own = stListStyle(attrs);
+        const label = stListLabel(top[1], (own && own !== 'none') || stAttr(attrs, 'type') ? stOlKind(attrs) : top[0]);
         top[1] += 1;
+        if (own === 'none' || (top[2] && !own)) return tag + '\n';
         return `${tag}\n${label}. `;
       });
     }
 
     function stFold(text) {
-      return text.replace(/\*/g, '').split(String.fromCharCode(0xad)).join('');
+      return text.replace(/\*/g, '').split(String.fromCharCode(0xad)).join('').normalize('NFC')
+        .replace(new RegExp('[' + String.fromCharCode(0x2010, 0x2011) + ']', 'g'), '-');
     }
     // --- end source text ---
