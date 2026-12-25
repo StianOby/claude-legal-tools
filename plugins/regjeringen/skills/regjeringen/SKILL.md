@@ -263,7 +263,9 @@ without its PDF, tell the user.**
   ones; see "A page pinpoint" above.
 - **"no PDF on regjeringen.no"** (about 1996–2000): cite by section, or take
   the printed page from stortinget-historisk (scans to 2005) or lovdata-pro.
-- **Not on regjeringen.no** (exit 2, 404): the script says where to go.
+- **Not on regjeringen.no** (exit 2, 404): the script says where to go. For a
+  NOU from 1999 on, `BEYOND THE SERIES` means that the number does not exist:
+  tell the user, with the year's last number.
 
 ## Exit codes
 

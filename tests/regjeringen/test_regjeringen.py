@@ -355,6 +355,29 @@ try:
 except rg.NotFound:
     pass
 
+# the end of a year's NOU series
+_fetch = rg.fetch
+
+
+def series(last, gap=()):
+    def f(url, binary=False, tries=3):
+        n = int(re.search(r"NOU\d{8}(\d{4})", url)[1])
+        if n > last or n in gap:
+            raise rg.NotFound(url)
+        return "", url
+    return f
+
+
+rg.fetch = series(26)
+check("NOU beyond the series", "the last NOU of 2019 there is NOU 2019: 26, so there is no NOU 2019: 31" in rg.nou_series("NOU 2019: 31"), True)
+check("NOU far beyond it", "NOU 2019: 26" in rg.nou_series("NOU 2019: 900"), True)
+check("NOU one beyond it", "NOU 2019: 26" in rg.nou_series("NOU 2019: 27"), True)
+check("an old NOU: nothing is claimed", rg.nou_series("NOU 1994: 90"), "")
+check("the year is not over", "not closed" in rg.nou_series(f"NOU {__import__('time').localtime().tm_year}: 90"), True)
+rg.fetch = series(26, gap=(12,))
+check("a hole in the series is not its end", "BEYOND" in rg.nou_series("NOU 2019: 12"), False)
+rg.fetch = _fetch
+
 # ---------------------------------------------------------------- Zotero
 
 check("Ot.meld. citation", rg.gov_ref("Ot.meld. nr. 1 (2006-2007)"),

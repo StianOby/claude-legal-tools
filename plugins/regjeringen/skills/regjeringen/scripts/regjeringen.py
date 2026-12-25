@@ -55,8 +55,8 @@ from source_text import (clean_controls, EM, EM_END, SPACES, STRONG, STRONG_END,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.3.13"
-UA = "regjeringen-skill/0.3.13 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.3.14"
+UA = "regjeringen-skill/0.3.14 (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.regjeringen.no"
 SCRIPTS = Path(__file__).resolve().parent
 CONSTRAINTS = SCRIPTS / "requirements.txt"
@@ -469,6 +469,40 @@ def prop_letter_note(cite, h1):
     return None
 
 
+def nou_series(cite):
+    """For a NOU that is not there: where its year's series ends, as a
+    sentence, or "". From 1999 on regjeringen.no has the series without gaps
+    (six years checked 2026-12-25), so a few lookups find the last number."""
+    m = re.fullmatch(r"NOU (\d{4}): (\d+)", cite or "")
+    if not m or int(m[1]) < 1999:
+        return ""
+    year, asked = int(m[1]), int(m[2])
+
+    def there(n):
+        try:
+            fetch(gov_ref(f"NOU {year}: {n}")["link"])
+            return True
+        except NotFound:
+            return False
+
+    try:
+        lo, hi = 0, min(asked, 128)     # lo exists (or is 0), hi does not
+        if hi < asked and there(hi):
+            return ""
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            lo, hi = (mid, hi) if there(mid) else (lo, mid)
+        if not lo or any(there(n) for n in range(lo + 1, lo + 4) if n != asked):
+            return ""
+        if there(asked + 1):
+            return f" NOU {year}: {asked + 1} is there, so this number is missing on the site and may still exist: try lovdata-pro."
+    except (RuntimeError, SystemExit):
+        return ""
+    if year >= time.localtime().tm_year:
+        return f" The last one there so far is NOU {year}: {lo}, but the year's series is not closed."
+    return f" BEYOND THE SERIES: the last NOU of {year} there is NOU {year}: {lo}, so there is no NOU {year}: {asked}."
+
+
 def load(ref):
     """Resolve and fetch the front page: (page html, final URL, cite, ch)."""
     url, cite, ch = resolve(ref)
@@ -480,7 +514,7 @@ def load(ref):
         if cite and re.search(r"\((19[89]\d|200[0-4])", cite):
             hint = (" regjeringen.no's documents start around 1995–96 (some NOUs earlier). "
                     "Older bills: lovdata-pro; the printed volumes to 2005: stortinget-historisk.")
-        sys.stderr.write(f"{what} is not on regjeringen.no ({url} → 404).{hint}\n")
+        sys.stderr.write(f"{what} is not on regjeringen.no ({url} → 404).{hint}{nou_series(cite)}\n")
         raise SystemExit(2)
     final = final.split("?")[0].split("#")[0]
     note = prop_letter_note(cite, front_facts(body, final)["h1"]) if cite else None

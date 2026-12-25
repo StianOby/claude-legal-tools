@@ -340,7 +340,7 @@ Suggested labels:
 - Assessment uncertain
 - Outdated/superseded source
 - Ambiguous reference (e.g. unresolved short form or chain reference)
-- Wrong source (the reference points to the wrong work entirely)
+- Wrong source (the reference points to the wrong work entirely, or to a number that a complete series does not have)
 - Citation format error (e.g. wrong year, wrong volume, wrong case number)
 - Uncited entry (a bibliography entry that no note or passage cites)
 - Missing from bibliography (a short form with no bibliography entry)
