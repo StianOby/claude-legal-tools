@@ -39,8 +39,8 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
-VERSION = "0.2.10"
-UA = "stortinget-historisk-skill/0.2.10 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.2.11"
+UA = "stortinget-historisk-skill/0.2.11 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 BASE = WEB + "/no/Saker-og-publikasjoner/Stortingsforhandlinger/"
 SCRIPTS = Path(__file__).resolve().parent
@@ -278,10 +278,39 @@ def cmd_list(a):
 
 # ---------------------------------------------------------------- case page
 
+def _case_from_props(page):
+    """A cross-reference entry ("Ang. regjeringsskiftet i 1905"): the page
+    draws no documents, and its title, topic and register page are only in
+    its data. Prints them; False when there are none."""
+    i = page.find('"digiProceedingItem":')
+    if i < 0:
+        return False
+    try:
+        o, _ = json.JSONDecoder().raw_decode(page[i + len('"digiProceedingItem":'):])
+    except ValueError:
+        return False
+    if not o.get("proceedingTitleText"):
+        return False
+    print(f"\n# {clean(o['proceedingTitleText'])}")
+    if o.get("proceedingTopicAndPeriodInfo"):
+        print(clean(o["proceedingTopicAndPeriodInfo"]))
+    link = (o.get("proceedingIndexPageLink") or {}).get("href")
+    if link:
+        print(f"register page (scan): {absolute(link)}")
+    print("\nThe site links no documents to this entry; it is often a cross-reference to another "
+          "entry. Read the register page for what it refers to, or run `find` with other words "
+          "from the title.")
+    return True
+
+
 def cmd_case(a):
     page = fetch(a.url)
     print(f"url: {a.url}")
-    events = outline(content_html(page))
+    events = [e for e in outline(content_html(page))
+              if not (e[0] == "item" and "gammel nettleser" in e[1])]
+    if not any("Lesevisning" in u for e in events if e[0] == "item" for _, u in e[2]) \
+            and _case_from_props(page):
+        return 0
     out, register = [], False
     for ev in events:
         if ev[0] in Outline.HEAD:
@@ -325,17 +354,38 @@ def _span(pid):
 
 def session_param(session):
     """'1989-90', '1989-1990', '1911' -> (register period, the site's session value)."""
-    y = int(re.match(r"\s*(\d{4})", session)[1])
+    m = re.match(r"\s*(\d{4})\s*(?:[-–—/]\s*(\d{2,4}))?\s*$", session)
+    if not m:
+        raise SystemExit(f"session {session!r}: write 1911, 1989-90 or 1989-1990")
+    y = int(m[1])
+    want = {y} if not m[2] else {y, y + 1 if int(m[2][-2:]) == (y + 1) % 100 else -1}
+    found = []  # every session that has the year y: [(period, value, its years)]
     for pid in _periods():
         lo, hi = _span(pid)
-        if not lo <= y <= hi:
+        if not lo <= y <= hi + 1:
             continue
         page = fetch(search_url("Publication", "", extra={"pid": pid}))
         for it in _dropdown(page, "Velg sesjon"):
             v = it.get("value") or ""
-            if v.startswith(str(y)):
-                return pid, v
-    raise SystemExit(f"no session {session!r} in the historical archive (1814-2005)")
+            s = re.match(r"(\d{4})(?:-(\d{2,4}))?", v)
+            years = {int(s[1])} | ({int(s[1]) + 1} if s[2] else set()) if s else set()
+            if y in years and v not in [f[1] for f in found]:
+                found.append((pid, v, years))
+    # 1898, 1945 and 1959 each start two sessions ("1945" and "1945-46"), so
+    # two years given must both match; one year takes the session of that
+    # year alone, else the one that starts in it, and names the others.
+    hit = [f for f in found if f[2] == want]
+    if not hit and not m[2]:
+        hit = [f for f in found if min(f[2]) == y] or found
+    if not hit:
+        near = ", ".join(f[1] for f in found)
+        raise SystemExit(f"no session {session!r} in the historical archive (1814-2005)"
+                         + (f"; it has {near}" if near else ""))
+    others = [f[1] for f in found if f is not hit[0]]
+    if not m[2] and others:
+        print(f"NOTE: {y} is also in the session {' and '.join(others)}; this is {hit[0][1]}. "
+              "For a date in the other one, run again with that --session.")
+    return hit[0][:2]
 
 
 # The archive's titles often drop the dots and use a long dash: "St prp nr 40
@@ -373,16 +423,32 @@ def cmd_pubs(a):
     pid, sess = session_param(a.session)
     first = fetch(search_url("Publication", "", extra={"pid": pid, "p": sess, "ptid": "-1"}))
     types = [(it["value"], it["text"]) for it in _dropdown(first, "Velg publikasjonstype")]
-    ptid = "-1"
+    chosen = [("-1", "")]
     if a.type:
-        hit = [v for v, t in types if re.search(a.type, t, re.I)]
+        hit = [(v, t) for v, t in types if v != "-1" and re.search(a.type, t, re.I)]
         if not hit:
             raise SystemExit(f"no publication type matching {a.type!r}; types: "
                              + "; ".join(f"{t}" for v, t in types))
-        ptid = hit[0]
+        chosen = hit
     print(f"session: {sess} (register period {pid})")
     print("types: " + "; ".join(t for v, t in types if v != "-1"))
-    n, shown, heads = 1, 0, []
+    shown, heads = 0, []
+    for ptid, name in chosen:
+        if len(chosen) > 1:
+            print(f"\n## {name}")
+        shown += _list_pubs(a, pid, sess, ptid, first, heads)
+    if shown == 0:
+        print("(nothing matched)" + (
+            " This does not mean that the archive lacks it: the site files some volumes under no "
+            "type or another one. Try again without --type." if a.type else ""))
+    if heads:
+        save_heads(heads, default_out(a.out))
+    return 0
+
+
+def _list_pubs(a, pid, sess, ptid, first, heads):
+    """Print one publication type's list; -> the number shown."""
+    n, shown = 1, 0
     while True:
         url = search_url("Publication", "", page=n, extra={"pid": pid, "p": sess, "ptid": ptid})
         page = first if (n == 1 and ptid == "-1") else fetch(url)
@@ -392,6 +458,8 @@ def cmd_pubs(a):
             print(f"result: {info}")
         for _, text, links in items:
             lab, u = links[0]
+            if "Lesevisning" not in u:
+                continue  # the site's own result-page links
             if a.grep and not title_matches(a.grep, lab or text):
                 continue
             print(f"- {lab or text}\n    {u}")
@@ -407,11 +475,7 @@ def cmd_pubs(a):
                   f"--max-pages {-(-int(m[2]) // 20)} reads all)")
             break
         n += 1
-    if shown == 0:
-        print("(nothing matched)")
-    if heads:
-        save_heads(heads, default_out(a.out))
-    return 0
+    return shown
 
 
 def save_heads(links, out):
@@ -433,6 +497,8 @@ def save_heads(links, out):
         f = out / f"head-{q['p']}-{q['paid']}-{q['psid']}.png"
         im.save(f)
         print(f"- {f}  ({len(ids)} pages; position {pos})\n    {u}")
+    if len(links) > 20:
+        print(f"(heads of the first 20 of {len(links)} publications; narrow with --type or --grep)")
 
 
 # ---------------------------------------------------------------- reading view
@@ -481,7 +547,11 @@ def offset_of(q, ids, at, shift):
     printed page are assumed equal, then checked."""
     off = 0
     anchored = False
-    if at is not None and q.get("pgid") in ids:
+    if at is not None and q.get("pgid") not in ids:
+        raise SystemExit("--at needs a link that opens a page (with pgid=…, from `case` or `speaker`): "
+                         "this one opens the publication only. Leave --at out; the position is then "
+                         "checked against the page header.")
+    if at is not None:
         off = ids.index(q["pgid"]) + 1 - at
         anchored = True
     return off + (shift or 0), anchored
@@ -690,8 +760,8 @@ def resolve_positions(q, ids, first, last, at, shift, out_dir, check=True):
     elif st == "look":
         note.append(LOOK.format(crops=" and ".join(str(p) for p in crops), want=first,
                                 shift=shift or 0)
-                    + (" No page number was found on this page at all: a title page has "
-                       "none, so look at it rather than shifting." if nonum else ""))
+                    + (" No page number could be read on this page: a title page has "
+                       "none, or the reading missed it: look at it rather than shifting." if nonum else ""))
     if last != first and st == "look":
         # I-3: the last page is evidence too, though it never confirms the first.
         st3, found3, crops3 = check_position(q, ids, last + off, last, out_dir, f"p{last}")

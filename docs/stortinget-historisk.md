@@ -130,3 +130,14 @@ R6), where an agent went on to stortinget-historisk for printed pages:
 - `image --positions 2` was rejected: `pages` takes `--positions A-B`,
   `image` only `--position N`. `image` now accepts `--positions` as the
   same option; SKILL.md names both forms.
+
+## 0.2.11 (2026-12-25, night test)
+
+- `pubs --session` took the first session that starts with the year, so
+  1898-99, 1945-46 and 1959-60 opened 1898, 1945 and 1959. Two years must now
+  both match; a bare year that is in two sessions prints a `NOTE:`.
+- `--type` searches every matching type, not the first.
+- `case` on an entry without documents reads the page's `digiProceedingItem`
+  (title, topic, register page) instead of printing only the site's
+  "gammel nettleser" notice.
+- `--at` on a link without `pgid` stops; it was ignored in silence.

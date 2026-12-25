@@ -196,7 +196,7 @@ def title_page(q_, ids_, pos, want, out_dir, tag):
 
 
 notes = run(title_page, first=1, last=1)[2]
-check("resolve: title page says so", any("No page number was found" in n for n in notes), True)
+check("resolve: title page says so", any("No page number could be read" in n for n in notes), True)
 
 u = h.pdf_url(q, "a", 425, 429, "x")
 check("pdf_url", dict(re.findall(r"(\w+)=([^&]*)", u.split("?", 1)[1])),
@@ -298,6 +298,48 @@ try:
     check("--no-pdf: no PDF file", sorted(p.suffix for p in Path(ns.out).iterdir()), [".json", ".rdf"])
 finally:
     h.reading_view, h.fetch = saved
+
+# Sessions: two that start in the same year, and a year in two sessions.
+MENUS = {"": ["1900-10", "1935-1945", "1945-1955"], "1900-10": ["1904-05", "1905-06"],
+         "1935-1945": ["1939", "1945"], "1945-1955": ["1945-46", "1947"]}
+
+
+def _menu(u, binary=False):
+    pid = dict(h.urllib.parse.parse_qsl(h.urllib.parse.urlparse(u).query)).get("pid", "")
+    label = "Velg sesjon" if pid else "Fra hovedregisterperiode"
+    return '"labelText":"%s","items":%s' % (label, json.dumps([{"value": v} for v in MENUS[pid]]))
+
+
+def _sess(s):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        try:
+            return h.session_param(s)[1], "NOTE" in out.getvalue()
+        except SystemExit as e:
+            return str(e).split(";")[-1].strip(), None
+
+
+saved = h.fetch
+h.fetch = _menu
+check("sessions", [_sess(x) for x in ("1945-46", "1945-1946", "1945", "1905", "1904-05", "1939", "1939-40")],
+      [("1945-46", False), ("1945-46", False), ("1945", True), ("1905-06", True), ("1904-05", False),
+       ("1939", False), ("it has 1939", None)])
+PROPS = ('<div class="page-wrapper-react"><p>Du bruker en gammel nettleser.</p></div>{"digiProceedingItem":'
+         '{"proceedingTitleText":"Ang. noe,","proceedingTopicAndPeriodInfo":"Tema: X",'
+         '"proceedingIndexPageLink":{"href":"/x/Lesevisning/?pgid=a_1"}}}')
+h.fetch = lambda u, binary=False: PROPS
+_o = io.StringIO()
+with contextlib.redirect_stdout(_o):
+    h.cmd_case(argparse.Namespace(url="https://x/"))
+check("case without documents", ["Ang. noe," in _o.getvalue(), "pgid=a_1" in _o.getvalue(),
+                                 "nettleser" in _o.getvalue()], [True, True, False])
+h.fetch = saved
+try:
+    h.offset_of({"psid": "D"}, ["a_1"], 3000, None)
+    check("--at without pgid", "no error", "error")
+except SystemExit as e:
+    check("--at without pgid", "--at needs a link" in str(e), True)
+check("--at with pgid", h.offset_of({"pgid": "a_2"}, ["a_1", "a_2"], 425, None), (2 - 425, True))
 
 print(f"{total - errors}/{total} passed")
 sys.exit(1 if errors else 0)

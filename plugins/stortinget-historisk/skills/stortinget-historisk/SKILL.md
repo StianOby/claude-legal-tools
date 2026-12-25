@@ -92,8 +92,20 @@ citation as usual.
    the case and its outcome. A bare number in the list ("759 786") belongs
    to the document the register entry names before it.
 
+An entry with no linked documents is often a cross-reference: `case` says so
+and gives the scanned register page.
+
 For a speaker: `speaker "SURNAME"`; the entries name the matter and link
-each printed page.
+each printed page. **No hit does not mean that the person did not speak**:
+the register has gaps (none for Statsminister Michelsen in 1904–05, though
+he speaks on S.tid. 1904–05 s. 2545). Then go by the case (`find`, `case`).
+The search also matches similar names (Hansen, Hanssen), and one person can
+stand under two headings: read the heading.
+
+**Sessions.** `pubs --session` takes the site's session: "1911", "1989-90".
+A bare year can be in two (7 June 1905 is in 1904–05, not 1905–06; 1898,
+1945 and 1959 each start two): a `NOTE:` names the other. An empty `--type`
+does not mean the volume is missing: run it again without `--type`.
 
 ## Pages: printed page vs. position
 
