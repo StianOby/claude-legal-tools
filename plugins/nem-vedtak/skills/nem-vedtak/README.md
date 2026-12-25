@@ -4,7 +4,7 @@ Lets Claude look up and search the appeal decisions of **NEM** (Den nasjonale
 forskningsetiske komité for medisin og helsefag), published at
 [forskningsetikk.no](https://www.forskningsetikk.no/om-oss/komiteer-og-utvalg/nem/sok-i-nems-vedtak/).
 NEM hears appeals against REK decisions under helseforskningsloven; there are
-about 234 published decisions from 2009 on.
+about 237 published decisions from 2009 on.
 
 The site's own search ignores quotation marks, so it cannot do phrase searches.
 This skill can therefore download **all** decisions into a folder on your

@@ -216,6 +216,31 @@ with tempfile.TemporaryDirectory() as d:
     meta, body = nem.fetch_decision("bare-pdf", nem.LIST_URL + "bare-pdf/", Path(d))
 check("no pdftotext reported", meta["text_source"].startswith("pdf (no pdftotext"), True)
 
+print("web page shorter than the PDF")
+FULL = " ".join(f"ord{i} begrunnelse{i}" for i in range(400))
+PAGE = PDF_ONLY.replace("2012/7", "2024/7").replace("<p>Se PDF.</p>", "<p>" + FULL[:1500] + "</p>"
+                        "<em><h2>NEMs vurdering</h2></em><p>Det vises til vedtaksteksten.</p>")
+nem.fetch = lambda url, binary=False, tries=3: b"%PDF-1.4 fake" if binary else PAGE
+nem.pdf_text = lambda p: "NEMs vurdering\n" + FULL + "\nVedtak\nKlagen tas til følge.\f"
+meta, body = nem.fetch_decision("x", nem.LIST_URL + "x/", Path("."))
+check("PDF text added", (meta["text_source"], "shortened version" in meta["note"]), ("html+pdf", True))
+check("its headings are marked", [h for h, _ in nem.sections(body)],
+      ["Sammendrag", "NEMs vurdering", "Vedtakstekst (PDF)", "NEMs vurdering (PDF)", "Vedtak (PDF)"])
+nem.pdf_text = lambda p: FULL[:1500]
+meta, body = nem.fetch_decision("x", nem.LIST_URL + "x/", Path("."))
+check("same text: nothing added", (meta["text_source"], "note" in meta), ("html", False))
+nem.pdf_text = lambda p: None
+meta, body = nem.fetch_decision("x", nem.LIST_URL + "x/", Path("."))
+check("no pdftotext: said", "not compared" in meta["note"], True)
+
+print("numbers")
+check("forms", [nem.ref_saksnr(x) for x in ("NEM 2021/169", "NEM-sak 2021/169", "NEM-vedtak 2022-32", "Læring av feil")],
+      ["2021/169", "2021/169", "2022/32", None])
+nem.fetch = lambda url, binary=False, tries=3: "".join(
+    f'<article><a href="/x/sok-i-nems-vedtak/{sl}/"><h3>T</h3></a><strong>{sn}</strong></article>'
+    for sl, sn in ([("hit", "2018/4")] if "p=8" in url else [("a", "2025/4")] * 10))
+check("a number found late in the list", nem.resolve_live("2018/4"), [("hit", "T", "2018/4")])
+
 print("live get")
 nem.fetch = lambda url, binary=False, tries=3: (
     '<article>\n<a href="/om-oss/komiteer-og-utvalg/nem/sok-i-nems-vedtak/faktoranalyse-av-core-om/">'

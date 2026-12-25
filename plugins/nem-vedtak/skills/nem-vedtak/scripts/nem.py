@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -49,7 +50,12 @@ PAGE_SIZE = 10
 # (or no) text_format is fetched again on the next sync. 2 (0.3.6): soft
 # hyphens are kept, PDF text keeps its printed lines (pdftotext -raw).
 # 3 (0.3.7): *italic* and **bold**, <ol> numbers as the page draws them.
-TEXT_FORMAT = 3
+# 4: the PDF's text is added where the page is only a shortened version.
+TEXT_FORMAT = 4
+# From 2022 many pages are shortened versions; none sampled from 2009-2020
+# was. `sync` compares page and PDF from this year on; a live `get` always.
+PDF_SINCE = 2021
+MAX_NUMBER_PAGES = 40  # result pages read for a saksnr (all decisions are 24)
 
 # List-page filter parameter -> front-matter key. Institusjon (ni) and
 # Førsteinstans (nfi) are on the decision pages themselves.
@@ -154,6 +160,8 @@ def html_to_md(fragment, emphasis=True):
     s = re.sub(r"</?(p|div|ul|ol|table|tr|blockquote|dl|dt|dd)\b[^>]*>", "\n\n", s, flags=re.I)
     s = re.sub(r"</t[dh]>", " | ", s, flags=re.I)
     s = finish(unescape(re.sub(r"<[^>]+>", "", s)))
+    # A heading inside <em> would come out as "*## Vedtak*".
+    s = re.sub(r"(?m)^[ \t]*\*+[ \t]*(#{2,6} .*?)[ \t]*\*+[ \t]*$", r"\1", s)
     lines = [squeeze(l) for l in s.split("\n")]
     out, blank = [], True
     for l in lines:
@@ -262,7 +270,7 @@ def parse_sitemap(xml):
 
 FM_ORDER = ["saksnr", "saksnr_raw", "title", "sakstype", "url", "pdf", "lastmod",
             "institusjon", "klager", "forsteinstans", "henvisninger",
-            *FACET_KEYS, "text_source"]
+            *FACET_KEYS, "text_source", "note"]
 
 
 def render_md(meta, body):
@@ -312,7 +320,50 @@ def pdf_text(pdf_path):
     return r.stdout if r.returncode == 0 else None
 
 
-def fetch_decision(slug, url, root):
+def pdf_adds(pdf, web):
+    """Share of the PDF's four-word runs that the web text lacks. 0.04-0.21
+    where both hold the whole decision (letterhead, dates, line breaks),
+    0.41-0.77 where the page is a summary."""
+    def words(t):
+        return re.findall(r"\w+", re.sub(r"-\s*\n\s*", "", fold(t)).casefold())
+
+    a, b = words(pdf), words(web)
+    have = {tuple(b[i:i + 4]) for i in range(len(b) - 3)}
+    runs = [tuple(a[i:i + 4]) for i in range(len(a) - 3)]
+    return sum(x not in have for x in runs) / len(runs) if runs else 0.0
+
+
+def add_pdf_text(meta, body):
+    """Append the PDF's text when it holds clearly more than the page, and
+    say so in meta["note"]."""
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "vedtak.pdf"
+        try:
+            f.write_bytes(fetch(meta["pdf"], binary=True))
+            txt = pdf_text(f)
+        except Exception as e:
+            meta["note"] = f"NOTE: the PDF could not be fetched ({e}); the page may be a shortened version of it."
+            return body
+    size = lambda t: len(re.sub(r"\s+", "", t))  # noqa: E731
+    if not txt or size(txt) < 400:
+        if meta["saksnr"] and int(meta["saksnr"][:4]) >= PDF_SINCE or "vedtakstekst" in fold(body).casefold():
+            why = "has no text layer" if txt is not None else "could not be read (no pdftotext)"
+            meta["note"] = (f"NOTE: the PDF {why}, so it was not compared; the page may be a "
+                            "shortened version of it: check the PDF before quoting.")
+        return body
+    if size(txt) < 1.2 * size(body) or pdf_adds(txt, body) < 0.25:
+        return body
+    meta["text_source"] = "html+pdf"
+    meta["note"] = (f"NOTE: the web page is a shortened version of this decision; the PDF is "
+                    f"{size(txt) / size(body):.1f} times as long. Quote and cite the PDF text "
+                    "(the sections marked (PDF)), not the page.")
+    txt = re.sub(r"\n{3,}", "\n\n", txt.replace("\f", "\n\n")).strip()
+    # The PDF's own headings stand alone on a line.
+    txt = re.sub(r"(?m)^[ \t]*(Sammendrag|Saksgang|NEMs vurdering|Vedtak)[ \t]*$", r"\n## \1 (PDF)\n", txt)
+    return body.rstrip() + "\n\n## Vedtakstekst (PDF)\n\n" + txt + "\n"
+
+
+def fetch_decision(slug, url, root, always_pdf=False):
     page = fetch(url)
     meta, body = parse_page(page, url)
     meta["text_source"] = "html"
@@ -328,6 +379,9 @@ def fetch_decision(slug, url, root):
             meta["text_source"] = "pdf"
         else:
             meta["text_source"] = "pdf (no pdftotext: text not extracted)"
+    elif meta.get("pdf") and (always_pdf or int((meta["saksnr"] or "0")[:4]) >= PDF_SINCE
+                              or "vedtakstekst" in fold(body).casefold()):
+        body = add_pdf_text(meta, body)
     return meta, body
 
 
@@ -535,6 +589,17 @@ def load_corpus(root):
     return out
 
 
+REF_RE = re.compile(r"\s*(?:NEM(?:[\s-]*(?:sak|vedtak))?(?:\s+nr\.?)?\s*)?(\d{4}\s*[/-]\s*\d+)\s*", re.I)
+
+
+def ref_saksnr(ref):
+    """"NEM 2021/169", "NEM-sak 2021/169", "2021-169" -> "2021/169"; else None."""
+    m = REF_RE.fullmatch(ref)
+    if not m and re.fullmatch(r"\s*(?:NEM\S*\s+)?\d{2}\s*/\s*\d+\s*", ref, re.I):
+        sys.exit(f"{ref!r}: give the year with four digits, as in 2021/169")
+    return norm_saksnr(m.group(1)) if m else None
+
+
 def year_ok(saksnr, spec):
     if not spec:
         return True
@@ -557,19 +622,59 @@ def field_ok(meta, keys, needle):
     return False
 
 
+def lov_matcher(needle, corpus):
+    """--lov: "§ 35" means section 35 of helseforskningsloven, which the site
+    tags by chapter ("7. … (§§ 32-38)"); anything else is a substring."""
+    keys = ["helseforskningsloven", "andre_lover", "henvisninger"]
+    m = re.fullmatch(r"\s*(?:(?:hfl|helseforskningsloven)\.?\s*)?(?:§\s*(\d+)|kap(?:ittel|\.)?\s*(\d+))\s*",
+                     needle or "", re.I)
+    if not m:
+        return lambda meta: field_ok(meta, keys, needle)
+    chapters = set()
+    for _, meta, _ in corpus:
+        for v in meta.get("helseforskningsloven") or []:
+            c = re.match(r"(\d+)\..*\(§§ (\d+)-(\d+)\)", v)
+            if c and (m[2] == c[1] or (m[1] and int(c[2]) <= int(m[1]) <= int(c[3]))):
+                chapters.add(v)
+    if chapters:
+        print(f"note: --lov {needle!r} matches the site's chapter tag {'; '.join(sorted(chapters))}"
+              + (f", or \"§ {m[1]}\" in Henvisninger. The tag covers the whole chapter: for the section "
+                 "itself search the text" if m[1] else ""), file=sys.stderr)
+    sec = re.compile(rf"§\s*{m[1]}(?![\d-])") if m[1] else None
+    return lambda meta: (bool(chapters & set(meta.get("helseforskningsloven") or []))
+                         or bool(sec and sec.search(str(meta.get("henvisninger") or ""))))
+
+
 def cmd_search(a):
+    if a.year:
+        m = re.fullmatch(r"(\d{4})(?:-(\d{4}))?", a.year.strip())
+        if not m or (m[2] and m[2] < m[1]):
+            sys.exit(f"--year {a.year}: use YYYY or YYYY-YYYY, the earlier year first")
     corpus = load_corpus(Path(a.dir))
     if a.regex:
-        pats = [re.compile(t, re.I | re.S) for t in a.terms]
+        try:
+            pats = [re.compile(t, re.I | re.S) for t in a.terms]
+        except re.error as e:
+            sys.exit(f"not a valid regex: {e}")
     else:  # phrase: case-insensitive, any whitespace between words
         pats = [re.compile(r"\s+".join(map(re.escape, fold(t).split())), re.I) for t in a.terms]
     filters = [(["utfall"], a.utfall), (["emneord"], a.emneord), (["prinsipper"], a.prinsipp),
                (["helseforskningsloven", "andre_lover", "henvisninger"], a.lov),
                (["forsteinstans"], a.forsteinstans), (["institusjon"], a.institusjon),
                (["klager"], a.klager)]
+    lov_ok = lov_matcher(a.lov, corpus)
+    for keys, needle in filters:
+        ok = lov_ok if "helseforskningsloven" in keys else (lambda m, k=keys, n=needle: field_ok(m, k, n))
+        if needle and not any(ok(m) for _, m, _ in corpus):
+            vals = sorted({str(x) for _, m, _ in corpus for x in (m.get(keys[0]) or [])}
+                          if keys[0] != "klager" else [])
+            print(f"note: no decision has {needle!r} in {'/'.join(keys)}"
+                  + (f"; values: {'; '.join(vals[:25])}" + (" … (facets lists all)" if len(vals) > 25 else "")
+                     if vals else ""), file=sys.stderr)
+    filters = [f for f in filters if "helseforskningsloven" not in f[0]]
     hits = []
     for slug, meta, body in corpus:
-        if not year_ok(meta.get("saksnr"), a.year):
+        if not lov_ok(meta) or not year_ok(meta.get("saksnr"), a.year):
             continue
         if not all(field_ok(meta, k, n) for k, n in filters):
             continue
@@ -636,7 +741,7 @@ def cmd_facets(a):
 def resolve_local(root, ref):
     idx = load_index(root)
     ved = {s: v for s, v in idx["vedtak"].items() if not v.get("removed")}
-    sn = norm_saksnr(ref) if re.fullmatch(r"\s*(NEM\s*)?\d{4}\s*[/-]\s*\d+\s*", ref, re.I) else None
+    sn = ref_saksnr(ref)
     if sn:
         return [s for s, v in ved.items() if v.get("saksnr") == sn]
     slug = slug_of(ref) if "/" in ref else ref.strip()
@@ -650,10 +755,12 @@ def resolve_live(ref):
     """REF -> [(slug, title, saksnr)] using the site's own search."""
     if ref.startswith("http"):
         return [(slug_of(ref), None, None)]
-    sn = norm_saksnr(ref) if re.fullmatch(r"\s*(NEM\s*)?\d{4}\s*[/-]\s*\d+\s*", ref, re.I) else None
+    sn = ref_saksnr(ref)
     q = sn or ref
     found = []
-    for n in range(6):
+    # A number is matched loosely and listed newest first: "2018/4" gave 182
+    # results with the decision after the first 60, so read them all.
+    for n in range(MAX_NUMBER_PAGES if sn else 6):
         page = fetch(list_url({"q": q, "p": n} if n else {"q": q}))
         items = parse_list_items(page)
         for it in items:
@@ -670,7 +777,8 @@ def resolve_live(ref):
 
 def pick(cands, ref):
     if not cands:
-        sys.exit(f"no NEM decision found for {ref!r}")
+        sys.exit(f"no NEM decision found for {ref!r} (it may still exist: try words from the title, "
+                 "or the list on the site)")
     if len(cands) > 1:
         print(f"{len(cands)} decisions match {ref!r}; showing the first. Others:", file=sys.stderr)
         for c in cands[1:]:
@@ -686,7 +794,7 @@ def cmd_get(a):
         live = False
     else:
         slug = pick(resolve_live(a.ref), a.ref)[0]
-        meta, body = fetch_decision(slug, LIST_URL + slug + "/", Path(a.dir or "."))
+        meta, body = fetch_decision(slug, LIST_URL + slug + "/", Path(a.dir or "."), always_pdf=True)
         live = True
     if a.meta:
         print(json.dumps({k: meta.get(k) for k in FM_ORDER if not (live and k in FACET_KEYS)},
@@ -773,7 +881,10 @@ def main(argv=None):
     p.set_defaults(fn=cmd_pdf)
 
     a = ap.parse_args(argv)
-    a.fn(a)
+    try:
+        a.fn(a)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"HTTP {e.code} for {e.url}" + (": no such decision page" if e.code == 404 else ""))
 
 
 if __name__ == "__main__":
