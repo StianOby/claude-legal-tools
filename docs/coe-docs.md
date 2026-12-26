@@ -53,4 +53,4 @@ wordings of the 2025 Checklist, one at rm.coe.int (Word, seemingly the newer) an
 - Scope as decided for the second skill (maintainer, 2026-12-26): the Venice Commission and the recommendations. Pre-1979 resolutions came along
   at no cost, since they have the same form; ResDH are left to hudoc.
 - Live only, no snapshot. Test fixtures are invented.
-- Not built: Zotero items; a link from kildesjekk (a separate step, on the maintainer's request).
+- Linked from kildesjekk in its 1.21.0. Not built: Zotero items.

@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, the ILC, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -18,7 +18,7 @@ You will look up each and every reference in the text, check/assess it, and docu
 8) Check Norwegian case law
 9) Check EU legal sources
 10) Check EEA status, EEA texts and ESA documents
-11) Check case law from international courts, UN documents and ILC texts
+11) Check case law from international courts, UN documents, ILC texts and Council of Europe documents
 12) Check treaties
 13) Check books at Nasjonalbiblioteket (nb.no)
 14) Sources not found with the tools
@@ -39,6 +39,8 @@ See which of these tools you have:
 		- eurlex MCP
 		- Claude Desktop's built-in browser (its tools are found with ToolSearch `Claude_Browser`; see **Browser tools** below).
 	- Skills:
+		- coe-docs
+		- coe-monitoring
 		- eea-lex
 		- efta-court
 		- esa
@@ -88,7 +90,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 |---|---|
 | `scripts/word_manuscript.py`, `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
-| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, ILC, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, ILC, Council of Europe documents, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
 | stortinget-historisk (§7, Storting documents before 1993–94 and printed pages to 2005) | cloud sandbox (`Bash`) |
@@ -186,6 +188,8 @@ Do this when the references are extracted. Sort them by what the citation looks 
 | RIAA, R.I.A.A., UNRIAA | /unriaa |
 | UN resolutions ("S/RES/1973 (2011)", "GA Res 56/83"), general comments, views of the human rights committees, other UN symbols ("CCPR/C/…") | /un-doc |
 | ILC, ARSIWA, draft articles or conclusions with commentaries, YILC, "A/CN.4/…", the ILC's report ("A/56/10") | /ilc |
+| CPT, ECRI, GRECO, GRETA, GREVIO, the Advisory Committee on national minorities, the Language Charter's experts ("CPT/Inf (2019) 1", "CRI(2026)29", "GrecoRC5(2025)4", "ACFC/OP/V(2021)7"); the European Committee of Social Rights ("Complaint No. 198/2021", "Conclusions 2023") | /coe-monitoring |
+| Venice Commission ("CDL-AD(2016)007"); recommendations of the Committee of Ministers ("CM/Rec(2010)5", "Rec(2006)2", "No. R (97) 20"), the European Prison Rules | /coe-docs |
 | ETS or CETS number, Council of Europe conventions | /ets |
 | UNTS, treaties registered with the UN | /untc |
 | Norway's treaties, the Norwegian text of a treaty | /norges-traktater |
@@ -487,7 +491,7 @@ Rows for decisions, letters and cases of the EFTA Surveillance Authority, and fo
 
 **Read `references/step-10-esa.md` before you check the first of these rows.**
 
-# 11) Check case law from international courts, UN documents and ILC texts
+# 11) Check case law from international courts, UN documents, ILC texts and Council of Europe documents
 Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals (PCA, ICSID, awards cited to the RIAA), when not found in Zotero.
 
 **Read `references/step-11-international-courts.md` before you check the first of these rows.**
@@ -495,6 +499,10 @@ Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribun
 Rows for UN resolutions, general comments, views and other UN documents, and for the International Law Commission, when not found in Zotero: /un-doc and /ilc.
 
 **Read `references/step-11-un-documents.md` before you check the first of these rows.**
+
+Rows for the Council of Europe's monitoring bodies, the Venice Commission and the Committee of Ministers' recommendations, when not found in Zotero: /coe-monitoring and /coe-docs.
+
+**Read `references/step-11-council-of-europe.md` before you check the first of these rows.**
 
 # 12) Check treaties
 Rows for treaties not found in Zotero, and for the status of a treaty: /ets, /untc, /norges-traktater or /eu-agreements-treaties.
