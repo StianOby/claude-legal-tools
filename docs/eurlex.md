@@ -1,6 +1,6 @@
 # eurlex: what the skill adds to the MCP server
 
-Last reviewed against: eurlex-mcp-server **2.5.4** (2026-12-21).
+Last reviewed against: eurlex-mcp-server **2.6.0** (2026-12-26).
 
 The skill covers only what the eurlex MCP server's own tool descriptions and
 instructions do not. Parameters are left to the server, so they cannot go
@@ -13,22 +13,11 @@ the instructions to Claude is untested. The skill adds triggering,
 installation help, quoting by paragraph, citation, authentic language,
 routing to the other skills, full-text search, and the traps below.
 
-## Traps, as tested on 2.5.4 (2026-12-21)
+## Traps, as tested on 2.6.0 (2026-12-26)
 
-One open, found and reported 2026-12-22,
-[#126](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/126): `eurlex_fetch` and
-`eurlex_structure` answer "Document not found" for every CELEX with a
-parenthesis suffix (`52016XC0719(05)`, `52022XC0629(04)`, `52016AG0006(01)`).
-`cellarDocumentUrl` (`services/identifiers.ts`) uses `encodeURIComponent`, which
-leaves `(` and `)` alone, and Cellar answers 404 unless they are sent as `%28` and
-`%29`. With that one line patched in a scratch copy, five of five tested documents
-with an XHTML text were fetched. `eurlex_metadata` and `eurlex_sparql`
-are not affected. When it is fixed, remove the first bullet under "When
-something is missing" in SKILL.md and the paragraph in the skill's README.
+Open:
 
-It also hits case law: Opinions 1/17 (`62017CV0001(02)`) and 1/20.
-
-Found and reported 2026-12-25 on 2.5.4; still there on `main` (125f977):
+Found and reported 2026-12-25 on 2.5.4; retested on 2.6.0, all still there:
 
 - **Outline of judgments** ([#132](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/132)): empty when the number stands on the paragraph's own
   line ("75 That provision", "8IN THE ABSENCE"): most judgments before 2010
@@ -120,6 +109,27 @@ offset 6900 has paragraph 1 on one line; the paragraph numbers in 62000CJ0112
 and 62012CJ0131 still stand on their own lines. Otherwise 2.5.4 has only
 dependency bumps; tool names and descriptions are unchanged.
 
+Fixed in 2.6.0, all from here (closed), and used by the skill since 1.7.0:
+
+- [#126](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/126): CELEX numbers
+  with a parenthesis suffix can be fetched. Retested: 52016XC0719(05), 52022XC0629(04),
+  52016AG0006(01), Opinions 1/17 (62017CV0001(02), outline to paragraph 245) and 1/20
+  (62020CV0001(01)). 51990PC0314(01) is still not found; it may exist only as PDF.
+- [#127](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/127):
+  `eurlex_preparatory`, the skill's own query built in. Compared for 20 acts: the same
+  documents for 19, in 0.1-0.2 s. For the DSA it lacks a Commission statement
+  (32022C1027(01)), since it keeps only sector 5. Its default limit is 20, so SKILL.md
+  asks for 100; the most seen was 11.
+- [#128](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/128): `case_details` in
+  `eurlex_metadata`. Nine judgments tried, from C-415/93 to C-205/25, three of them from the General Court: all with data; the number of works
+  for C-131/12 is 148, as by SPARQL. It shows 20 works, and nothing for Opinions of
+  the Court (its pattern is `6....[CTF]J`), so a short query for the literature stays.
+
+**Updates reach users by a restart.** `npx -y eurlex-mcp-server`, without a version, replaced
+a cached 2.5.4 with 2.6.0 at the next start (npm 11.17, tested 2026-12-26). So
+`@latest` is not needed in the config, and the skill asks for a restart when
+`eurlex_preparatory` is missing.
+
 **The `provision` route (skill 1.4.0, maintainer's decision 2026-12-09).** With
 #104 fixed, SKILL.md sends cases on an article of an act to `eurlex_case_law`
 with `provision`, as the server's instructions do. It ranks by relevance, gives
@@ -138,7 +148,9 @@ the paragraph down.
 The server fetches sector 5 documents, but its tools do not lead to them:
 `eurlex_citations` has no relation from an act to its proposal, and
 `eurlex_search` has no filter for these types (its `any` search timed out).
-Hence three SPARQL queries in SKILL.md. Measured 2026-12-22:
+Hence three SPARQL queries in SKILL.md. Measured 2026-12-22 (the first, act to
+proposal and onwards, has been the server's `eurlex_preparatory` since 2.6.0; the two for
+guidelines remain):
 
 - **Act to proposal:** `cdm:resource_legal_adopts_resource_legal`. Of the
   regulations and directives of Parliament and Council, 815 of 821 have it (all
@@ -190,7 +202,7 @@ date of judgment, measured 2026-12-23:
 
 Proposed upstream as fields of `eurlex_metadata` on 2026-12-23,
 [#128](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/128). If it is
-built, drop the query from SKILL.md.
+built, drop the query from SKILL.md. Built in 2.6.0, dropped in skill 1.7.0.
 
 Not used: the case-law directory (`fd_578`), which about a third of the judgments
 since 2012 have, and whose labels take 7-20 s to search.
@@ -294,7 +306,7 @@ If it breaks, look at the request the site itself sends and compare.
 
 ## Reviewing a new release
 
-1. Compare the source with the last reviewed version (`git diff v2.5.4..` in
+1. Compare the source with the last reviewed version (`git diff v2.6.0..` in
    a clone of the server's repository). If nothing under `src/` changed, go
    to step 5.
 2. List the tools of the new version and compare their names and descriptions
