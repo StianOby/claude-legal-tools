@@ -57,7 +57,9 @@ MARKERS = (
     (re.compile(r"\[((?:web-)?PDF p\. [^\]]+)\]"), "%s"),
     (re.compile(r"=== (?:printed )?(.+?)(?: \(canvas .*)? ==="), "%s"),
 )
-PARAGRAPH = re.compile(r"(?:\((\d{1,4})\)|\[(\d{1,4})\]|(\d{1,4})\.) ")
+PARAGRAPH = re.compile(r"(?:\((\d{1,4})\)|\[(\d{1,4})\]|(\d{1,4})\.) (?=.)")
+BARE = re.compile(r"(\d{1,4}) (?=[^\W\d_]|[«“\"'‘(\[])")   # "53 Therefore": the EFTA Court has no full stop
+A_RUN = 25   # so many bare numbers in order are paragraphs, not chapters
 
 
 class Text:
@@ -84,7 +86,7 @@ class Text:
         self.same = self.plain.translate(_SAME)
         self.any = self.plain.translate(_ANY)
         self.emphasised = any(self.flags)
-        self._words = None
+        self._words = self._bare = None
 
     def _line(self, line, source):
         line = " ".join(line.split())
@@ -137,11 +139,28 @@ class Text:
     def paragraph(self, at):
         """The nearest number that opens a line before `at`: a hint only."""
         i = bisect.bisect_right(self.lines, at) - 1
+        bare = self.bare()
         for k in range(i, max(-1, i - 80), -1):
+            if bare:   # then "1. The following ..." is a provision quoted in a paragraph
+                if self.lines[k] in bare:
+                    return bare[self.lines[k]]
+                continue
             m = PARAGRAPH.match(self.plain, self.lines[k])
-            if m:
+            if m and not (m.group(3) and self.plain[m.end()].islower()):   # "22. juli" is a date
                 return next(g for g in m.groups() if g)
         return ""
+
+    def bare(self):
+        """Where paragraphs numbered without a full stop begin: 1, 2, 3 ... in
+        order, each before a capital or a mark. Empty if there is no long run."""
+        if self._bare is None:
+            found = {}
+            for start in self.lines:
+                m = BARE.match(self.plain, start)
+                if m and int(m.group(1)) == len(found) + 1 and not self.plain[m.end()].islower():
+                    found[start] = m.group(1)
+            self._bare = found if len(found) >= A_RUN else {}
+        return self._bare
 
 
 def _emphasis(line):

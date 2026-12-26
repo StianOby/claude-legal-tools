@@ -306,6 +306,14 @@ emphasis from a document without any, since Lovdata's text would have shown it.
   cannot turn "not found" into a match.
 - A row with a discrepancy is saved without a comparison, and says "not compared".
 
+**Live test in Desktop** (2026-12-26, 13 notes): all quotations settled at the first
+answer, no wrong refusals, and receipts worked in a logged-in Lovdata Pro tab. Two extra
+tool calls in all. Claude found both misquotations itself and recorded them, so no
+refusal was seen live. Fixed after it (1.20.1): the hint "last paragraph number before
+it" read "22. juli" as paragraph 22, and missed the EFTA Court's numbers, which have no
+full stop. Such numbers count only in an unbroken run of at least 25 from 1, so that
+chapter numbers are not taken for paragraphs.
+
 **Measured** on real texts with poppler 24.02 (twelve texts from efta-court, esa, ets,
 hudoc, ilc, un-doc, stortinget and regjeringen):
 - Runs of 1 to 60 words from the same text: no false alarms in about 5,000. The same runs with
