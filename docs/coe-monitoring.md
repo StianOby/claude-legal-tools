@@ -115,6 +115,6 @@ a paragraph whose first line ended in a number was lost (CDL-AD(2009)024, para. 
   Ministers' recommendations. All eight bodies from the start. MONEYVAL, the Commissioner for Human Rights and the
   Lanzarote Committee wait: they are only in the general search.
 - Live only, no snapshot. Nothing is checked in: reports describe detained persons and victims. Test fixtures are invented.
-- Not built: Zotero items; a link from kildesjekk (a separate step, on the maintainer's request).
+- Linked from kildesjekk in its 1.21.0. Not built: Zotero items.
 
 The second skill is `coe-docs` (`docs/coe-docs.md`). The code that both use is in `shared/coe-html/coe_reader.py`.

@@ -114,6 +114,17 @@ text keeps its own row also when the note cites it (maintainer: two rows are bet
 a more complex rule). Changes in 1.18.1: a replaced general comment has a type and a
 severity, and the four skills missing from `dependencies` were added.
 
+## Council of Europe: coe-monitoring and coe-docs (2026-12-26, 1.21.0)
+
+Step 11 has a third file, `step-11-council-of-europe.md`, read only when a text cites these sources. The rules cover what a check can get wrong: a view that a
+report only retells, a State's reply or the Committee of Ministers given as the expert body, a grade raised ("invites" to "urges"), a replaced
+recommendation, the repeated numbers in a recommendation, checklist questions without a number, a wrong number in the search, and the
+two official wordings of the 2025 Checklist.
+
+quote_check.py was run on 613 passages of 10-60 words from 17 real texts of the two skills (2026-12-26): 593 exact, page breaks and columns included. 19 differed in emphasis
+only, 18 of them in the 2016 Checklist, whose comments are in italics throughout; hence the rule about whole paragraphs. One failed at a running head
+("Opinion No. 1294/2026"), and says so.
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA

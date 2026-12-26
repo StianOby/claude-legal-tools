@@ -3,7 +3,7 @@
 A Claude skill that verifies every reference and quotation in an academic legal
 text against the original sources. The skill checks sources across Zotero,
 Lovdata, stortinget.no, regjeringen.no, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents,
-the ILC, EFTA Court, ESA, UNTC, ETS, Norges traktater, the
+the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, the
 Council of the EU Treaties Office database, and Nasjonalbiblioteket, then
 produces an `.xlsx` worklist with per-reference status, severity-coded
 discrepancies, and a metadata sheet.
@@ -100,6 +100,8 @@ For the skill to work you need:
 
 | Skill | Purpose |
 |---|---|
+| [`coe-docs`](../../../coe-docs/skills/coe-docs/README.md) | The Venice Commission, and the Committee of Ministers' recommendations |
+| [`coe-monitoring`](../../../coe-monitoring/skills/coe-monitoring/README.md) | CPT, ECRI, GRECO, GRETA, GREVIO, the minorities and languages committees, and the European Committee of Social Rights |
 | [`eea-lex`](../../../eea-lex/skills/eea-lex/README.md) | What EUR-Lex lacks on the EEA side: an act's EEA status and EEA dates, Joint Committee Decisions not yet in the OJ, the current EEA annexes, Art. 103, and the Norwegian/Icelandic text of EU acts |
 | [`efta-court`](../../../efta-court/skills/efta-court/README.md) | EFTA Court decisions |
 | [`esa`](../../../esa/skills/esa/README.md) | Decisions and cases of the EFTA Surveillance Authority, and its database of how EEA acts are implemented |
