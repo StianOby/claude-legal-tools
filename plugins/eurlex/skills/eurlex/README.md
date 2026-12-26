@@ -13,11 +13,6 @@ communications. Not included: Council working documents, trilogue papers,
 Parliament's committee reports, and guidelines from the European Data Protection
 Board and EU agencies.
 
-Up to version 2.5.4 the server cannot fetch documents whose CELEX number ends in
-a parenthesis, such as `52016XC0719(05)`. That is most Commission notices from
-before October 2023, Council positions, and some Opinions of the Court (1/17). Claude finds them, but can then only
-give you the link.
-
 For a judgment, Claude can also look up the language of the case, the referring
 decision, later decisions in the national court, and the Court's own list of
 case notes and articles. The last two are incomplete, above all for recent
@@ -44,11 +39,12 @@ only once its documents are published, two to three months after it was lodged.
   the Start menu for "Edit environment variables for your account"). Without
   Node.js the server stops at once, and Claude Desktop's MCP log shows
   `spawn npx ENOENT` or "'npx' is not recognized".
-- The eurlex MCP server, installed by you — neither the plugin nor the skill
+- The eurlex MCP server, version 2.6.0 or newer, installed by you — neither the plugin nor the skill
   zip bundles it, so that you keep control of its settings (e.g. tool
   permission defaults) in Claude Desktop. Add it under **Settings →
   Developer → Edit Config** (`claude_desktop_config.json`) and restart
-  Claude Desktop. Minimal config:
+  Claude Desktop. New versions are fetched when Claude Desktop starts, so
+  restart it now and then. Minimal config:
 
   ```json
   {

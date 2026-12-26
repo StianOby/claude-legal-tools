@@ -49,6 +49,10 @@ If the user reports that the server failed to start, with `spawn npx ENOENT`
 or "'npx' is not recognized" in Claude Desktop's MCP log, Node.js is missing
 or not on the PATH.
 
+**If the tools are there but `eurlex_preparatory` is not,** the server is older
+than 2.6.0. Ask the user to quit Claude Desktop completely and start it again: that
+fetches the newest version. Until then, say what you cannot look up.
+
 Do not go on without the server, not even if the user asks you to: this skill
 works only with it. Help the user get it running, and continue once the
 tools are there.
@@ -185,25 +189,12 @@ Then, for any article:
 
 ## About a case: language, national courts, literature
 
-One `eurlex_sparql` call gives the language of the case, the Advocate General
-and the opinion, the judge-rapporteur, the formation, the national courts'
-decisions and the literature on the judgment (here Schmidberger):
+`eurlex_metadata` with the judgment's CELEX gives, in `case_details`, the language of
+the case, the Advocate General and the opinion, the judge-rapporteur and the
+formation. With `include_case_references: true` it adds the national courts'
+decisions and the literature on the judgment.
 
-```sparql
-PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT DISTINCT ?what ?value WHERE {
-  ?w cdm:resource_legal_id_celex "62000CJ0112"^^xsd:string .
-  { ?w cdm:case-law_uses_procedure_language ?value . BIND("a language of the case" AS ?what) }
-  UNION { ?w cdm:case-law_delivered_by_advocate-general/cdm:agent_name ?value . BIND("b Advocate General" AS ?what) }
-  UNION { ?w cdm:case-law_has_conclusions_opinion_advocate-general/cdm:resource_legal_id_celex ?value . BIND("c opinion" AS ?what) }
-  UNION { ?w cdm:case-law_delivered_by_judge/cdm:agent_name ?value . BIND("d judge-rapporteur" AS ?what) }
-  UNION { ?w cdm:case-law_delivered_by_court-formation ?value . BIND("e formation" AS ?what) }
-  UNION { ?w cdm:case-law_national-judgement ?value . BIND("f national courts" AS ?what) }
-  UNION { ?w cdm:case-law_article_journal_related ?value . BIND("g literature" AS ?what) }
-} ORDER BY ?what ?value LIMIT 100
-```
-
+- **`case_details: null`** means that the lookup failed: retry.
 - **National courts:** `*A9*` is the decision that referred the case, `*P1*`,
   `*P2*` … are later national decisions, normally the one applying the ruling.
   Later decisions are recorded for a minority of cases: if there is none, say
@@ -212,32 +203,26 @@ SELECT DISTINCT ?what ?value WHERE {
   languages (`(EN)`, `(NO)` at the end). For most judgments since about 2016 the
   list is empty, and it is never complete: offer it as a starting point. The number in
   front is the list's own, not part of the reference. You have not read these
-  works: do not say what they argue. **100 rows** means there are more: repeat with
-  `OFFSET 100` after `LIMIT 100`.
-- Leave out the lines the user did not ask for.
+  works: do not say what they argue.
+- **Only the first 20 works are shown.** `literature_total` is the full number: give it
+  to the user. For the rest, and for an Opinion of the Court (1/17), which has no
+  `case_details`, use `eurlex_sparql`. **100 rows** means there are more: repeat
+  with `OFFSET 100` after `LIMIT 100`.
+
+  ```sparql
+  PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+  PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+  SELECT DISTINCT ?value WHERE {
+    ?w cdm:resource_legal_id_celex "62012CJ0131"^^xsd:string ; cdm:case-law_article_journal_related ?value .
+  } ORDER BY ?value LIMIT 100
+  ```
+
+- Leave out what the user did not ask for.
 
 ## Preparatory works of an act
 
-One `eurlex_sparql` call lists an act's preparatory documents (here the GDPR):
-
-```sparql
-PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT DISTINCT ?celex ?type ?date WHERE {
-  ?act cdm:resource_legal_id_celex "32016R0679"^^xsd:string .
-  { ?act cdm:resource_legal_adopts_resource_legal ?x }
-  UNION { ?act cdm:work_part_of_dossier ?d . ?x cdm:work_part_of_dossier ?d }
-  UNION {
-    VALUES ?rel { cdm:work_related_to_work cdm:resource_legal_influences_resource_legal cdm:resource_legal_amends_resource_legal
-      cdm:resource_legal_contains_ep_opinion_on_resource_legal cdm:resource_legal_contains_eesc_opinion_on_resource_legal
-      cdm:resource_legal_contains_cor_opinion_on_resource_legal }
-    ?act cdm:resource_legal_adopts_resource_legal ?p . ?x ?rel ?p }
-  UNION { ?act cdm:resource_legal_adopts_resource_legal ?p . ?p cdm:work_related_to_work ?x }
-  ?x cdm:resource_legal_id_celex ?celex .
-  OPTIONAL { ?x cdm:work_has_resource-type ?type }
-  OPTIONAL { ?x cdm:work_date_document ?date }
-} ORDER BY ?date LIMIT 100
-```
+`eurlex_preparatory` with the act's CELEX and `limit: 100` lists its preparatory
+documents. Fetch them with `eurlex_fetch`.
 
 - **What the codes mean:** `PC` Commission proposal (also amended proposals,
   and its opinions on the other institutions' positions), `SC` staff working
@@ -444,21 +429,15 @@ one that applied on that day.
 
 Judgments are authentic only in the language of the case (usually the
 referring court's). If the user's argument turns on exact wording, fetch
-that language too and quote both. The query under "About a case" gives the
-language; it is also in a footnote at the very end of the judgment.
+that language too and quote both. `eurlex_metadata` gives the
+language (`procedure_languages`); it is also in a footnote at the very end of the judgment.
 
 ## When something is missing
 
-- **"Document not found" for a CELEX ending in `(01)`, `(02)` …** (most
-  notices before October 2023, Council positions, Opinions of the Court such as
-  1/17 and 1/20, some AG opinions): a known fault in the server up to
-  2.5.4, not a missing document. The text is on EUR-Lex: give the user the link
-  (`https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:52016XC0719(05)`),
-  say that you have not read it, and offer to work from the PDF if they
-  attach it.
 - **"Ambiguous alternatives (HTTP 300)":** a fault in fetching, not a missing
-  document. Try `FRA`, then another language; if all fail, give the EUR-Lex link
-  as above.
+  document. Try `FRA`, then another language; if all fail, give the user the EUR-Lex
+  link (`https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:62011TJ0237`), and
+  say that you have not read the text.
 - **"Document not found" otherwise:** check the CELEX with `eurlex_case_law` or
   `eurlex_search`, and try another language (`FRA` is the most complete for case
   law). If the document exists, perhaps only as PDF, give the user the EUR-Lex
