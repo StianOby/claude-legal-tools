@@ -1,7 +1,7 @@
 # coe-docs: probe findings (issue #82)
 
 Built 2026-12-26 (0.1.0): the Venice Commission's texts and the Committee of Ministers' recommendations. All probes ran from a home
-connection with the honest User-Agent, and PDF text was tested with poppler 24.02. **Not yet tested from the Cowork cloud sandbox.**
+connection with the honest User-Agent, and PDF text was tested with poppler 24.02. Live-tested from the Cowork cloud sandbox the same day, without a block.
 
 ## Source
 
@@ -41,6 +41,12 @@ A recommendation has numbered points and an appendix whose numbers can begin aga
 `points` lists every label with its part and heading, and `para` shows all that match. Checked on 48 recommendations of 1981-2026: two are scans, five have no
 numbers, and the rest came out in order. Known imperfections: a footnote "1." in an old PDF can be listed as a point, and
 one number was skipped in Rec(2001)17 (19). Venice Commission texts use the ordinary paragraph finder (of 45 random ones, three lacked one number each).
+
+## Live test in Cowork (2026-12-26, 0.1.0)
+
+Fixed in 0.1.1: rules with a letter (16A, 53A) counted as part of the rule before; checklist questions given the number of the paragraph above; footnotes lost or
+added to the last paragraph; the 2006 memorandum offered for the 2020 rules without a warning. Not to be fixed: the Venice Commission has two
+wordings of the 2025 Checklist, one at rm.coe.int (Word, seemingly the newer) and one on its own site (PDF). `get` says that they can differ.
 
 ## Decisions
 

@@ -28,7 +28,7 @@ from coe_reader import (  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 reader.NAME = "coe-monitoring"
-USER_AGENT = reader.USER_AGENT = "coe-monitoring-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = reader.USER_AGENT = "coe-monitoring-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
 CODES_TTL = 30 * 86400
 THIN = 150          # words; a Word conversion with fewer is checked against the PDF
 MAX_GENERAL = 200   # rows read from the general search for one body
@@ -202,6 +202,10 @@ def guess(d: dict) -> tuple[str, str, str]:
     send in under the body as its author. So a text is called the body's own
     only when it has a number in the body's own series."""
     t, own, name = norm(d["title"]), is_own(d), BODIES[d["body"]]["name"]
+    number = ref_key(d["ref"]) or ref_key(d["title"])
+    if number and not own and (whose := next((b for b, rx in OWN.items() if b != d["body"] and re.match(rx, number)), "")):
+        name = BODIES[whose]["name"]
+        return f"A paper of {name}'s, filed under {BODIES[d['body']]['name']}", "other", f"{name}, by its number: see its first page"
     if d.get("multi") or not own and re.search(r"news ?letter|calendar|\bpress\b|agenda|list of decisions|\bprogramme\b|plenary|meeting report", t):
         return "Other paper", "other", "read its first page for the author"
     if re.search(r"questionnaire|\breply\b|state report|\bsr\b|rapport etatique|periodical report|national report|rap_rcha|report submitted by", t) or re.match("ACFCSR", ref_key(d["ref"])):
@@ -777,7 +781,7 @@ def pdf_url(d: dict) -> str:
 def fetch(d: dict) -> tuple[Path, str]:
     """(the file, its text). A PDF's text has its pages, divided by form feeds;
     a Word document's has none."""
-    base = cache_dir() / "docs" / (d["body"] + "_" + re.sub(r"[^\w()-]+", "_", d["id"])[:100] + "_" + hashlib.sha1(d["id"].encode()).hexdigest()[:6])
+    base = cache_dir() / reader.DOCS / (d["body"] + "_" + re.sub(r"[^\w()-]+", "_", d["id"])[:100] + "_" + hashlib.sha1(d["id"].encode()).hexdigest()[:6])
     page, pdf, txt = (Path(f"{base}{x}") for x in (".html", ".pdf", ".txt"))
     if not (_fresh(page, 86400 * 7) or _fresh(pdf, 86400 * 7)):
         if d.get("general") or d.get("store") == "PDF":
@@ -828,6 +832,15 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[dict, Path, str]:
             print(f"{url_of(d)}\nWhose text: read its first page")
         path, text = fetch(d)
     tell_scan(path, text)
+    if d.get("general") and d["body"]:
+        def own(s: str) -> str:
+            k = ref_key(s)
+            return k if re.match(OWN[d["body"]], k) else ""
+
+        filed = ref_key(d["ref"]) or ref_key(d["title"])
+        if number := reader.other_number(text, own, filed):
+            print(f"THE FIRST PAGE HAS ANOTHER NUMBER: {number}" + (f", not {human_ref(d) or filed}. Cite the first page's, and check it there."
+                                                                    if filed else " (the search has none). Cite that."))
     return d, path, text
 
 

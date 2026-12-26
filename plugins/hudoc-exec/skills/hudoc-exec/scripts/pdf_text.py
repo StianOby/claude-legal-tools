@@ -88,10 +88,11 @@ def normed(text: str, loose: bool = False) -> tuple[str, list[int]]:
 
 
 def excerpts(text: str, phrase: str, most: int = 3, start: int = 0, end: Optional[int] = None,
-             printed: Optional[list[Optional[int]]] = None, heads: bool = False) -> tuple[int, list[str]]:
+             printed: Optional[list[Optional[int]]] = None, heads: bool = False, notes: bool = False) -> tuple[int, list[str]]:
     """(occurrences, the first passages with their place), one per paragraph.
     A hyphen in the phrase matches a hyphen, a space or nothing. heads: add
-    the nearest heading above each passage."""
+    the nearest heading above each passage. notes: say when a passage is in a
+    footnote, instead of giving it the number of the paragraph above."""
     end = len(text) if end is None else end
     t, pos = normed(text[start:end])
     pat = "".join("(?:- ?| )?" if c == "-" else re.escape(c) for c in norm(phrase))
@@ -115,6 +116,8 @@ def excerpts(text: str, phrase: str, most: int = 3, start: int = 0, end: Optiona
         k = bisect_right([p for p, _ in above], a)
         in_heading = k and a < above[k - 1][0] + len(above[k - 1][1])
         where = _place(text, a, runs, main, printed, bool(in_heading))
+        if notes and in_note(text, a, frozenset(p for r in runs for _, p in r)):
+            where = "IN A FOOTNOTE, " + locate(text, a, [], printed).split(", ", 1)[1]
         unit = where.split(", PDF page")[0] if "para. " in where else where
         if unit != last and len(out) < most:
             out.append((f"[under: {above[k - 1][1]}] " if k else "") + f"{where}{on}: ...{' '.join(cut.split())}...")
@@ -220,6 +223,65 @@ def _joints(text: str, start: int, end: int, own: set[int]) -> list[tuple[int, i
             if c:
                 ends.append(lines[c - 1][0] + len(lines[c - 1][1]))
     return out
+
+
+@lru_cache(maxsize=8)
+def _bodies(text: str, own: frozenset[int]) -> list[tuple[int, int, int]]:
+    """(where the text begins, where it ends, where the footnotes end) on each
+    page: without its running head and page number. A page whose footnotes are
+    not certain has none here, and neither has one where a paragraph follows them."""
+    def opens(line: tuple[int, str]) -> bool:
+        return line[0] + len(line[1]) - len(line[1].lstrip()) in own
+
+    out, at = [], 0
+    for page in text.split("\f"):
+        lines, off = [], at
+        for x in page.split("\n"):
+            lines.append((off, x))
+            off += len(x) + 1
+        at = off
+        top, last = 0, len(lines)
+        # a paragraph's line is never a running head, however alike the pages begin
+        while top < min(6, last) and _furniture(lines[top][1], text) and not opens(lines[top]):
+            top += 1
+        while last > top and _furniture(lines[last - 1][1], text) and not opens(lines[last - 1]):
+            last -= 1
+        k, certain = _notes(lines[top:last], set(own))
+        first = lines[top][0] if top < len(lines) else lines[0][0]
+        end = lines[last - 1][0] + len(lines[last - 1][1]) if last > top else first
+        cut = end
+        if k > 0 and certain:
+            at_note = lines[top + k]
+            n = re.search(r"\d+|[*\u2020\u2021]+", at_note[1]).group()  # type: ignore[union-attr]
+            # stricter than _notes(), since this text is left out: "Rec(2006)2" and "1.5" have no footnote mark
+            mark = re.compile(rf"(?:[^\W\d_]|(?<!\d)[.,;:]|[\"'\u201d\u2019\u00bb\]]|(?<!\d)\)){re.escape(n)}(?![\d%])(?![.,]\d)")
+            if at_note[1].lstrip().startswith("[fn") or mark.search(text[first:at_note[0]]):
+                cut = at_note[0]
+        out.append((first, end if any(cut <= p < end for p in own) else cut, end))
+    return out
+
+
+def in_note(text: str, pos: int, own: frozenset[int]) -> bool:
+    """Whether pos is in a page's footnotes."""
+    _, cut, end = _bodies(text, own)[text.count("\f", 0, pos)]
+    return cut <= pos < end
+
+
+def _tidy(text: str, a: int, b: int, own: frozenset[int]) -> tuple[str, list[str], bool]:
+    """(text[a:b] without what the page prints around it, its own footnotes,
+    whether anything was left out)."""
+    body, notes, out = [], [], False
+    first = text.count("\f", 0, a)
+    for pg in range(first, text.count("\f", 0, b) + 1):
+        lo, cut, end = _bodies(text, own)[pg]
+        x = text[max(a, lo):min(b, cut)] if max(a, lo) < min(b, cut) else ""
+        body.append(x)
+        out |= cut < min(b, end) or pg > first
+        for m in re.finditer(r"(?ms)^[^\S\n]*(?:\[fn (\d{1,4})\]|\(?(\d{1,4})[.)]?(?=\s)).*?(?=^[^\S\n]*(?:\[fn \d|\(?\d{1,4}[.)]?\s+\S)|\Z)", text[cut:end]):
+            n = m.group(1) or m.group(2)
+            if re.search(rf"[^\s\d(\[]\s?{n}(?!\d)|\[fn {n}\]", x):
+                notes.append(" ".join(m.group(0).split()))
+    return "\f".join(body), notes, out
 
 
 def across(text: str, pattern: re.Pattern, reach: int, start: int = 0, end: Optional[int] = None,
@@ -371,7 +433,7 @@ def page_name(text: str, pos: int, printed: list[Optional[int]]) -> str:
     return str(printed[pg]) if pg < len(printed) and printed[pg] else ""
 
 
-_HEADING = re.compile(r"(?!pp?\.)(?:[IVXL]{1,6}\.|[A-Za-z]\.|\(?[A-Za-z]{1,4}\)|\d{1,2}(?:\.\d{1,2})*[.)])\s+\S")
+_HEADING = re.compile(r"(?!pp?\.)(?:[IVXL]{1,6}\.|[ivxl]{2,6}\.|[A-Za-z]\.|\(?[A-Za-z]{1,4}\)|\d{1,2}(?:\.\d{1,2})*[.)])\s+\S")
 
 
 _CAPITAL = re.compile(r"\W*\w+\W+[^\W\d_a-z\u00DF-\u00F6\u00F8-\u00FF]")  # a label, then a capital letter
@@ -860,11 +922,12 @@ _LAST_PAGES = 3  # so far the last numbered paragraph may run; annexes and opini
 
 
 def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = None,
-              printed: Optional[list[Optional[int]]] = None, part: int = 0, note: bool = True) -> str:
+              printed: Optional[list[Optional[int]]] = None, part: int = 0, note: bool = True, tidy: bool = False) -> str:
     """Paragraphs lo-hi of text[start:end] with their place, or why they
     cannot be given. printed: the pages' numbers, if the caller knows better
     than printed_pages(). part: which numbered part, if not the main one.
-    note: list the parts, if there are several (once per command is enough)."""
+    note: list the parts, if there are several (once per command is enough).
+    tidy: without running heads, page numbers and other paragraphs' footnotes."""
     runs = parts(text, start, end)
     if not runs:
         return NO_NUMBERS
@@ -882,7 +945,15 @@ def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = 
         return "\n".join([f"The last numbered paragraph recognised is {ps[-1][0]}" + (
             f", but a line begins with {lo}. on PDF page {', '.join(str(text.count(chr(12), 0, start + x) + 1) for x in at[:4])}: look there (`page`)." if at else
             f"; there is no para. {lo} in the text.")] + heads)
-    printed = printed or printed_pages(text)
+    printed, own = printed or printed_pages(text), frozenset(p for r in runs for _, p in r)
+
+    def shown_text(a: int, b: int) -> str:
+        if not tidy:
+            return show_pages(text[a:b], text.count("\f", 0, a) + 1)
+        body, notes, cut = _tidy(text, a, b, own)
+        return (show_pages(body, text.count("\f", 0, a) + 1).rstrip() + ("\nFootnotes:\n  " + "\n  ".join(notes) if notes else "")
+                + ("\n[running heads and the page's other footnotes are left out: `page`]" if cut else "") + "\n")
+
     out = heads + [""] if heads else []
     found = dict(ps)
     lost = [n for n in range(lo, min(hi, ps[-1][0]) + 1) if n not in found]
@@ -901,7 +972,7 @@ def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = 
         if i + 1 < len(ps):
             stop = _own_end(text, a, ps[i + 1][1])
             out.append(f"[{locate(text, a, ps, printed)}{_until(text, a, stop, printed)}]\n"
-                       + show_pages(text[a:stop], text.count("\f", 0, a) + 1) + ("\n" if i != shown[-1] else ""))
+                       + shown_text(a, stop) + ("\n" if i != shown[-1] else ""))
             if i != shown[-1]:  # a heading on a page that was cut off above
                 out += [f"[heading: {h}]" for p, h in titles if stop <= p < ps[i + 1][1]]
             continue
@@ -912,7 +983,7 @@ def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = 
         stop = min([whole] + breaks[_LAST_PAGES:_LAST_PAGES + 1] + covers[:1]
                    + [p for r in runs[k + 1:] if (p := text.rfind("\f", 0, r[0][1])) > a])
         left = len(re.findall(r"\f(?=\s*\S)", text[stop:whole]))
-        out.append(f"[{locate(text, a, ps, printed)}]\n" + show_pages(text[a:stop], text.count("\f", 0, a) + 1))
+        out.append(f"[{locate(text, a, ps, printed)}]\n" + shown_text(a, stop))
         out.append("[the last numbered paragraph: what follows it is shown, signatures included"
                    + (f"; {left} more pages (annexes, opinions) are left out: `page`]" if left else "]"))
     return "\n".join(out)

@@ -209,6 +209,9 @@ check("a table of contents is no paragraph", pt.paragraphs(TOC + "".join(f"{n}. 
 
 
 def report(notes_dotted: bool, paras_per_page: int = 3, notes_per_page: int = 3, pages: int = 12) -> str:
+    def word(x: int) -> str:  # lines that are the same on each page would be running heads
+        return "".join(chr(97 + int(d)) * 3 for d in str(x))
+
     out, n, k = "", 0, 0
     for _ in range(pages):
         body, foot = "", ""
@@ -218,8 +221,8 @@ def report(notes_dotted: bool, paras_per_page: int = 3, notes_per_page: int = 3,
             if i < notes_per_page:
                 k += 1
                 mark = str(k)
-                foot += f"{k}{'.' if notes_dotted else ''} See the report on the matter, page {k + 3}, and the plan of the Ministry.\n"
-            body += f"{n}. The authorities have taken measures of kind {n}, laid down in several policy documents.{mark} More is needed,\nand the experts ask for it.\n\n"
+                foot += f"{k}{'.' if notes_dotted else ''} See the report on the matter, page {k + 3}, and the plan of {word(k)}.\n"
+            body += f"{n}. The authorities have taken measures of kind {n}, laid down in several policy documents.{mark} More is needed,\nand {word(n)} asks for it.\n\n"
         out += body + "\n" + foot + "\f"
     return out
 
@@ -227,6 +230,15 @@ def report(notes_dotted: bool, paras_per_page: int = 3, notes_per_page: int = 3,
 for name, text in (("as many notes as paragraphs", report(True)), ("fewer notes", report(True, 4, 2)), ("notes without a full stop", report(False))):
     got = pt.paragraphs(text)
     check(f"footnotes beside the paragraphs: {name}", (len(got), all("The authorities" in text[at:at + 40] for _, at in got)), (text.count("The authorities"), True))
+HEADED = "".join(f"            REPORT ON THINGS\n\n{pg.strip()}\n\n                 {i}\n\f" for i, pg in enumerate(report(False).split("\f")[:-1], 1))
+got = pt.para_text(HEADED, 6, 7, tidy=True)
+check("tidy: a paragraph has its own footnote only, and no running head", ("6 See the report" in got, "4 See the report" in got, "8 See the report" in got, "REPORT ON THINGS" in got,
+      "left out" in got), (True, False, False, False, True))
+check("  without tidy all is shown", "4 See the report" in pt.para_text(HEADED, 6, 7), True)
+check("a passage in a footnote is not in a paragraph", "IN A FOOTNOTE" in pt.excerpts(HEADED, "page 9", 1, notes=True)[1][0], True)
+RULES = "".join(f"{n}. States shall follow Rec(2006)2 and act on point 1.{n}.\n\n" for n in range(1, 8)) + "\f"
+check("numbered rules are no footnotes", [cut == end for _, cut, end in pt._bodies(RULES, frozenset())][0], True)
+check("a small roman number opens a heading", [h for _, h in pt.headings("Text above.\n\nii. Children and young people\n\n47. The vulnerability of children is high.\n\f", 0, 200, [(47, 43)])], ["ii. Children and young people"])
 check("a footnote is no heading", [h for _, h in pt.headings(report(True), 0, 10 ** 6, [])], [])
 
 print("FAILED" if failures else "all ok")

@@ -92,6 +92,16 @@ All seven test questions were answered from the cloud sandbox; about 230 documen
 - `escdatedec` of the 2023 conclusions is a year too early, so no date of adoption is shown for conclusions.
 - Word forms: the databases match nearly as written (ECRI: "sterilisation" 105, "sterilised" 15, `sterilis*` 126).
 
+Second round, same day (0.1.1 and coe-docs 0.1.0), fixed in 0.1.2:
+
+- **Two-column PDFs** came out mixed line by line: the Advisory Committee's fifth-cycle opinions, and some older CPT, GRETA and GRECO reports. `read_pdf` uses
+  `shared/un-documents/columns.py` for them, when at least 15 % of the pages have a gap down the middle *and* that finds more paragraphs. Not for all PDFs: in ordinary
+  reports it loses a few numbers.
+- **The search files some papers under a wrong number** (5 of 113 compared: Serbia is CPT/Inf (2026) 13, not 11). `other_number` compares with the first page.
+- `para` leaves out running heads and other paragraphs' footnotes, and `grep` says when a passage is in a footnote (`tidy`, `notes` in pdf_text.py; only the two CoE skills use them).
+  30 of 522 cuts were read: all footnotes.
+- rm.coe.int's notes are `<div id="ftn5">`, without the underscore.
+
 ## Decisions
 
 - Two skills rather than one (maintainer, 2026-12-26): this one, and later one for the Venice Commission and the Committee of

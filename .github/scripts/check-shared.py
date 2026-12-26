@@ -35,7 +35,7 @@ SHARED = {
     "shared/coe-html/coe_html.py": (["coe-docs", "coe-monitoring", "hudoc-exec"], "scripts/coe_html.py"),
     "shared/coe-html/coe_reader.py": (["coe-docs", "coe-monitoring"], "scripts/coe_reader.py"),
     "shared/un-documents/reader.py": (["ilc", "un-doc"], "scripts/reader.py"),
-    "shared/un-documents/columns.py": (["ilc", "un-doc"], "scripts/columns.py"),
+    "shared/un-documents/columns.py": (["coe-docs", "coe-monitoring", "ilc", "un-doc"], "scripts/columns.py"),
     "shared/browser-paste/paste.py": (
         ["eu-agreements-treaties", "hudoc", "lovdata-pro", "norges-traktater"],
         "scripts/browser/paste.py",

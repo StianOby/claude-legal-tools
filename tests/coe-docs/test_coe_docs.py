@@ -151,7 +151,7 @@ FILES["0912594880000001"] = p("I. INTRODUCTION", *(f"{n}. Paragraph {n} of the t
 out, _ = run("get", "https://www.venice.coe.int/webforms/documents/?pdf=CDL-AD(2016)007-e")
 check("the Commission's own text, not the booklet", "/0912594880000001" in out and "adopted text" in out)
 check("the date of adoption is in the title", "Venice, 11-12 March 2016" not in out.split("Checklist")[0] and "11-12 March 2016, by its title" in out)
-txt = reader.cache_dir() / "docs" / "CDL-AD(2016)007_0912594880000001.txt"
+txt = reader.cache_dir() / reader.DOCS / "CDL-AD(2016)007_0912594880000001.txt"
 text = txt.read_text(encoding="utf-8")
 check("the page's title and doctype are not text", "DOCTYPE" in text or "nobody sees" in text, False)
 check("an endnote is marked", "[fn 1]" in text and "[fn 1] See the report." in text)
@@ -208,6 +208,20 @@ check("a translation is told", "authentic" in run("get", "Rec(2006)2", "--lang",
 paged = "Recommends that:\n1. they act;\n\n                      Appendix to Recommendation No. R (97) 20\n\nScope\n\n1. The rules apply\nto all of\n15. them.\n\f106\n   Recommendation No. R (97) 20\n\n2. They are strict.\n\f"
 pts = c.points(c.rec_lines(paged))
 check("a PDF: appendix, line ends and page headers", [(x["label"], x["part"][:8]) for x in pts], [("1", "the reco"), ("1", "Appendix"), ("2", "Appendix")])
+
+FILES["0912594880000012"] = p("Recommends that they act.", "Appendix to Recommendation Rec(2006)2-rev",
+                              "1. Details.", "2. At admission:", "a. health;", "2A.1 Records are kept.", "2A.2. They hold:", "e. separations.", "3A The following applies.", "4. Allocation.")
+out, _ = run("para", "Rec(2006)2-rev", "2A.2, 3a, 2", "--refresh")
+check("a rule with a letter is a rule of its own", "[2A.2]" in out and "e. separations." in out and "[3A]" in out and out.count("separations") == 1)
+check("grep too", "[2A.2]" in run("grep", "Rec(2006)2-rev", "separations")[0])
+FILES["0912594880000004"] = p("CDL-AD(2020)019", "I. INTRODUCTION", *(f"{n}. Paragraph {n} is a comment on courts that goes on for some time." for n in range(1, 9)),
+                              "<b>II. Judicial Councils</b>", "i. Is there a council?", "9. A last comment on councils in this text.") \
+    + b'<div id="ftn1"><p><a href="#_ftnref1" id="_ftn1">[1]</a> A note.</p></div>'
+out, _ = run("grep", "CDL-AD(2020)010", "Is there a council")
+check("a question under a new heading has no paragraph number", "NO PARAGRAPH NUMBER: after para. 8" in out and "Judicial Councils" in out)
+check("  and is marked in the paragraph above", "[UNDER A NEW HEADING, so perhaps no part of para. 8:]" in run("para", "CDL-AD(2020)010", "8")[0])
+check("another number on the first page", "THE FIRST PAGE HAS ANOTHER NUMBER: CDL-AD(2020)019" in out)
+check("footnotes in rm.coe.int's own form", "A note." not in run("para", "CDL-AD(2020)010", "9")[0])
 
 print("a server that fails is not an empty answer")
 
