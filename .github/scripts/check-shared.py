@@ -28,11 +28,12 @@ SHARED = {
         "scripts/norwegian_bill.py",
     ),
     "shared/source-text/source_text.py": (
-        ["coe-monitoring", "efta-court", "esa", "ets", "hudoc", "hudoc-exec", "icj", "icsid", "ilc", "itlos", "kildesjekk", "lovdata-api", "nem-vedtak", "pca", "regjeringen", "stortinget", "un-doc", "unriaa"],
+        ["coe-docs", "coe-monitoring", "efta-court", "esa", "ets", "hudoc", "hudoc-exec", "icj", "icsid", "ilc", "itlos", "kildesjekk", "lovdata-api", "nem-vedtak", "pca", "regjeringen", "stortinget", "un-doc", "unriaa"],
         "scripts/source_text.py",
     ),
-    "shared/pdf-text/pdf_text.py": (["coe-monitoring", "esa", "hudoc-exec", "icsid", "ilc", "itlos", "pca", "un-doc", "unriaa"], "scripts/pdf_text.py"),
-    "shared/coe-html/coe_html.py": (["coe-monitoring", "hudoc-exec"], "scripts/coe_html.py"),
+    "shared/pdf-text/pdf_text.py": (["coe-docs", "coe-monitoring", "esa", "hudoc-exec", "icsid", "ilc", "itlos", "pca", "un-doc", "unriaa"], "scripts/pdf_text.py"),
+    "shared/coe-html/coe_html.py": (["coe-docs", "coe-monitoring", "hudoc-exec"], "scripts/coe_html.py"),
+    "shared/coe-html/coe_reader.py": (["coe-docs", "coe-monitoring"], "scripts/coe_reader.py"),
     "shared/un-documents/reader.py": (["ilc", "un-doc"], "scripts/reader.py"),
     "shared/un-documents/columns.py": (["ilc", "un-doc"], "scripts/columns.py"),
     "shared/browser-paste/paste.py": (

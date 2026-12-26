@@ -1,0 +1,17 @@
+{
+  "name": "coe-docs",
+  "version": "0.1.0",
+  "description": "Council of Europe texts: the Venice Commission's opinions, reports and guidelines, and the Committee of Ministers' recommendations with their explanatory memoranda",
+  "author": {
+    "name": "Stian Øby Johansen",
+    "url": "https://github.com/StianOby"
+  },
+  "homepage": "https://github.com/StianOby/claude-legal-tools/tree/main/plugins/coe-docs",
+  "repository": "https://github.com/StianOby/claude-legal-tools",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "legal",
+    "law",
+    "research"
+  ]
+}

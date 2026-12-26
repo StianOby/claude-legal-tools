@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins" / "coe-monitoring"
 sys.path.insert(0, str(PLUGIN / "skills" / "coe-monitoring" / "scripts"))
 import coe_monitoring as c  # noqa: E402
+import coe_reader as reader  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 failures = 0
@@ -148,7 +149,7 @@ def fake(url, timeout=0, tries=0):
     return TEXTS[q.get("id") or u.path.rsplit("/", 1)[-1]]
 
 
-real_request, c.request = c.request, fake
+real_request, reader.request = reader.request, fake
 
 print("document numbers")
 for a, b in (("CPT/Inf (2019) 1", "CPT/Inf(2019)01"), ("CPT/Inf (93) 13", "CPT/Inf(1993)13"), ("Greco-Eval-IV-Rep-2013-10E-Final-X-PUBLIC", "GrecoEvalIVRep(2013)10"),
@@ -207,7 +208,7 @@ def half(url, *a, **k):
     return fake(url)
 
 
-c.request = half
+reader.request = half
 out, _ = run("reports", "--state", "Norway", "--body", "cpt", "--refresh")
 check("the general search", "COULD NOT CHECK the general search" in out and "Visit 2018" in out)
 
@@ -216,12 +217,12 @@ def gone(url, *a, **k):
     raise c.Unreachable("HTTP 502 for " + url)
 
 
-c.request = gone
+reader.request = gone
 out, _ = run("reports", "--state", "Norway", "--body", "cpt,ecri", "--refresh")
 check("the databases", "NOT CHECKED: CPT, ECRI" in out)
-c.request = lambda *a, **k: b"<html>hello</html>"
+reader.request = lambda *a, **k: b"<html>hello</html>"
 check("another form", "may have changed" in run("conclusions", "--state", "Sweden", "--refresh")[1])
-c.request = fake
+reader.request = fake
 
 print("Social Charter")
 out, _ = run("conclusions", "--state", "Norway", "--article", "7§1", "--refresh")
@@ -283,9 +284,9 @@ check("a section's link gives the document", "Norway: Visit 2018" in run("get", 
 
 spread = [f"{n}. Paragraph {n}. {' '.join(body)}" for n in range(1, 21)]
 sparse = [f"{k}. a short item;" for k in range(1, 7)]
-got, _ = c.paragraphs([sparse[0], *spread[:4], sparse[1], *spread[4:9], sparse[2], sparse[3], *spread[9:], sparse[4], sparse[5]])
+got, _ = reader.paragraphs([sparse[0], *spread[:4], sparse[1], *spread[4:9], sparse[2], sparse[3], *spread[9:], sparse[4], sparse[5]])
 check("a few scattered numbers do not beat the report's own", (min(got), max(got), len(got)), (1, 20, 20))
-got, _ = c.paragraphs([x for x in spread if not x.startswith(("8.", "9.", "10.", "11."))])
+got, _ = reader.paragraphs([x for x in spread if not x.startswith(("8.", "9.", "10.", "11."))])
 check("a gap of four does not end the series", max(got), 20)
 
 TEXTS["2023/def/NOR/7/1/EN"] = p("Article 7", *["The Committee concludes that the situation is not in conformity with the Charter on this ground. "] * 12)
@@ -311,8 +312,9 @@ def refuse(*_a, **_k):
     raise urllib.error.HTTPError("u", 403, "Forbidden", {}, None)
 
 
+importlib.reload(reader)
 importlib.reload(c)
-c.urllib.request.urlopen = refuse
+reader.urllib.request.urlopen = refuse
 check("BLOCKED", run("get", "CPT/Inf (2031) 1")[1].startswith("BLOCKED: HTTP 403"))
 
 version = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]

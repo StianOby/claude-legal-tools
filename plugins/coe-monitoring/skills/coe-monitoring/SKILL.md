@@ -142,5 +142,5 @@ user that the skill needs an update. Never fill the gap from memory or a web sea
 
 ## Not covered
 
-The Venice Commission, recommendations of the Committee of Ministers (other than those on the Language and Social Charters), MONEYVAL,
+The Venice Commission and recommendations of the Committee of Ministers (other than those on the Language and Social Charters): the `coe-docs` skill, if installed. MONEYVAL,
 the Commissioner for Human Rights, and the Lanzarote Committee: https://search.coe.int. There is no Zotero export yet.

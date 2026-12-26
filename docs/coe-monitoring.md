@@ -85,10 +85,4 @@ several short series (`NO SINGLE SERIES`).
 - Live only, no snapshot. Nothing is checked in: reports describe detained persons and victims. Test fixtures are invented.
 - Not built: Zotero items; a link from kildesjekk (a separate step, on the maintainer's request).
 
-## For the Venice Commission and Committee of Ministers skill
-
-- `CoEReference:"CDL-AD"` finds 2,253 papers, up to 18 December 2026. The Commission's own site gives the PDF at
-  `https://www.venice.coe.int/webforms/documents/default.aspx?pdffile=CDL-AD(2016)007-e` (200), but not the newest
-  (404 for CDL-AD(2026)044-e); the `?pdf=` form and the lists gave 502.
-- `CoEReference="CM/Rec(2010)5"` finds the recommendation in many languages. Old ones need more probing:
-  `R (87) 3` found only `Res(87)32`.
+The second skill is `coe-docs` (`docs/coe-docs.md`). The code that both use is in `shared/coe-html/coe_reader.py`.

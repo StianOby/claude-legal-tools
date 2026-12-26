@@ -185,7 +185,8 @@ Civil Law Convention on Corruption (174).
 The reports of the monitoring bodies are not here either (CPT, ECRI, GRECO, GRETA,
 GREVIO, minorities, languages, the European Committee of Social Rights): use the
 `coe-monitoring` skill, if installed, or say so. Give the convention (126 for
-the CPT) only if that is what the user wants.
+the CPT) only if that is what the user wants. The Venice Commission's opinions and
+the Committee of Ministers' recommendations are in the `coe-docs` skill.
 
 ## Cache layout
 

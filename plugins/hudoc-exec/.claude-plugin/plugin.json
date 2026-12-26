@@ -1,6 +1,6 @@
 {
   "name": "hudoc-exec",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "HUDOC-EXEC: how judgments of the European Court of Human Rights are executed (status, action plans, Committee of Ministers decisions)",
   "author": {
     "name": "Stian Øby Johansen",
