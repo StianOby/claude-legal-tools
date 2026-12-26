@@ -58,6 +58,8 @@ MARKERS = (
     (re.compile(r"=== (?:printed )?(.+?)(?: \(canvas .*)? ==="), "%s"),
 )
 PARAGRAPH = re.compile(r"(?:\((\d{1,4})\)|\[(\d{1,4})\]|(\d{1,4})\.) (?=.)")
+# "60.6.a Solitary confinement", "18.1. The ...": a rule, a treaty's or a decision's. Not "1.5 million"
+DOTTED = re.compile(r"(\d{1,3}[A-Z]?(?:\.\d{1,3}){1,3}(?:\.[a-z])?)\.? (?=[^\W\d_a-z]|[«“\"'‘(\[])")
 BARE = re.compile(r"(\d{1,4}) (?=[^\W\d_]|[«“\"'‘(\[])")   # "53 Therefore": the EFTA Court has no full stop
 A_RUN = 25   # so many bare numbers in order are paragraphs, not chapters
 
@@ -137,7 +139,10 @@ class Text:
         return self.marks[i][1] if i >= 0 else ""
 
     def paragraph(self, at):
-        """The nearest number that opens a line before `at`: a hint only."""
+        """The nearest number that opens a line before `at`: a hint only. When
+        the numbers begin again in between ("100." and then the heading "1. The
+        judiciary"), both: which of them counts, the reader must see."""
+        near = ""
         i = bisect.bisect_right(self.lines, at) - 1
         bare = self.bare()
         for k in range(i, max(-1, i - 80), -1):
@@ -145,10 +150,19 @@ class Text:
                 if self.lines[k] in bare:
                     return bare[self.lines[k]]
                 continue
+            m = DOTTED.match(self.plain, self.lines[k])
+            if m and not near:
+                return m.group(1)
             m = PARAGRAPH.match(self.plain, self.lines[k])
             if m and not (m.group(3) and self.plain[m.end()].islower()):   # "22. juli" is a date
-                return next(g for g in m.groups() if g)
-        return ""
+                n = next(g for g in m.groups() if g)
+                if not near:
+                    near = n
+                    if int(n) > 20:
+                        return n
+                elif int(n) > int(near) + 1 and int(n) > 20:
+                    return "%s, in a list or under a heading after %s" % (near, n)
+        return near
 
     def bare(self):
         """Where paragraphs numbered without a full stop begin: 1, 2, 3 ... in

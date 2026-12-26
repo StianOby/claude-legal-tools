@@ -125,6 +125,11 @@ quote_check.py was run on 613 passages of 10-60 words from 17 real texts of the 
 only, 18 of them in the 2016 Checklist, whose comments are in italics throughout; hence the rule about whole paragraphs. One failed at a running head
 ("Opinion No. 1294/2026"), and says so.
 
+**Live test (2026-12-26, 1.21.0):** a Markdown manuscript of 12 notes with nine planted errors. All nine were found with the right correction, and the three correct notes
+passed. Missed: a recommendation described as binding ("reguleres") in a row that already had another discrepancy. Changes in 1.21.1: a rule for rows with
+more than one fault, severities for wrong numbers and grades, the language of the descriptions (the user's), `coverage` for Markdown, and a paragraph hint that knows
+rules (60.6.a, not 59) and says when the numbers begin again ("1, in a list or under a heading after 100").
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA

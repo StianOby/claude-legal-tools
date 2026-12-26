@@ -294,9 +294,9 @@ In addition to the main worksheet, create a second worksheet named "Metadata" in
 - `Footnote references` | the count of references found in footnotes
 - `Main-text references` | the count of references found in the main text, bibliography entries included
 
-`worklist.py init` fills in the Metadata sheet. For a .docx, then compare the worklist with the manuscript:
+`worklist.py init` fills in the Metadata sheet. For a .docx or a Markdown file (`.md`), then compare the worklist with the manuscript (for other formats, count the notes and quotations yourself):
 ```bash
-python {SKILL_DIR}/scripts/worklist.py coverage "Kildesjekk_<documentname>.xlsx" "<manuscript.docx>"
+python {SKILL_DIR}/scripts/worklist.py coverage "Kildesjekk_<documentname>.xlsx" "<manuscript.docx or .md>"
 ```
 It lists the notes without a row and the quoted passages that no row has. Go through every one: add the missed references and quotations, and leave notes without a source, titles and terms as they are. Run it again before `finish`. Report the totals to the user, and then go through "Ask for everything at once" below before you start on §4.
 
@@ -366,6 +366,10 @@ Here are examples of such short descriptions of discrepancies (with contextual a
 	- the source does not appear to support the point made in the text (feel free to explain why you consider that the source does not sufficiently support the point)
 	- the reference is correct, but the source is outdated/superseded, e.g. by new statutes/regulations, new editions of books, etc. (feel free to include a reference/link to the updated source, and, if you have access to it, please check whether the updated source still contains the verbatim quotation or still supports the claim made in the text).
 	- if a source is unavailable, set out under "description" which tools you used to search for the source.
+
+Write the descriptions in the language the user writes to you in, whatever the manuscript's language. The labels, severities and other fixed values stay in English: the script checks them.
+
+**More than one thing wrong with a reference:** the row has one label, so use the one for the gravest, and describe them all. Finding one does not end the check of the row: go through the reference, the pinpoint, every claim in the sentence and its verbs, and whether the source is current.
 
 If you use page numbers when referring to the source, use the printed pagination (which generally does not correspond to the pagination in the PDF).
 

@@ -880,13 +880,63 @@ def _bare(text):
     return "".join(c for c in text.casefold() if c.isalnum())
 
 
+class _Markdown:
+    """A Markdown manuscript as `coverage` needs it: `notes`, numbered in the
+    order of their marks as the compiled document does, and `quotes()`."""
+
+    _QUOTE = re.compile("«[^«»]{2,1500}»|“[^“”]{2,1500}”|\"[^\"\n]{2,1500}\"")
+
+    class _Note:
+        def __init__(self, text):
+            self.text = text
+
+    def __init__(self, path):
+        try:
+            text = Path(path).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+        except (OSError, ValueError) as e:
+            raise UpdateRefused("cannot read %s: %s" % (path, e))
+        texts = {}
+
+        def note(m):
+            texts[m.group(1)] = " ".join(m.group(2).split())
+            return ""
+
+        body = re.sub(r"(?m)^\[\^([^\]\s]+)\]:[ \t]*(.*(?:\n(?:[ \t]+\S.*|[ \t]*(?=\n[ \t]+\S)))*)", note, text)
+        body = re.sub(r"(?s)^---\n.*?\n---\n|<!--.*?-->|(?m:^```.*?^```)", "", body)
+        self.notes, self.body, numbers = {}, "", {}
+
+        def mark(m):
+            inline = m.group(2)
+            key = m.group(1) if inline is None else "^%d" % m.start()
+            if key not in numbers:
+                numbers[key] = "fn %d" % (len(numbers) + 1)
+                self.notes[numbers[key]] = self._Note(texts.pop(key, "(the note's text is missing)") if inline is None else inline)
+            return "[%s]" % numbers[key]
+
+        self.body = re.sub(r"\[\^([^\]\s]+)\]|\^\[((?:[^\[\]]|\[[^\[\]]*\])*)\]", mark, body)
+        for key, t in texts.items():  # a note that no mark points to
+            self.notes["fn ^" + key] = self._Note(t)
+
+    def quotes(self):
+        section, out = "", []
+        for block in re.split(r"\n\s*\n", self.body):
+            if m := re.match(r"\s*#{1,6} (.+)", block):
+                section = m.group(1).strip()
+            for m in self._QUOTE.finditer(block):
+                after = re.search(r"\[(fn [^\]]+)\]", block[m.end():])
+                out.append((section, "text", "marks", m.group(), after.group(1) if after else "", ""))
+        for label, n in self.notes.items():
+            out += [(section, label, "marks", m.group(), label, "") for m in self._QUOTE.finditer(n.text)]
+        return out
+
+
 def coverage(path, manuscript):
     """(notes without a row, quoted passages in no row's quoted text). It
     reports, and does not judge: a note can be without a source, and words in
     quotation marks can be a title or a term."""
     import word_manuscript
     try:
-        ms = word_manuscript.Manuscript(manuscript)
+        ms = _Markdown(manuscript) if str(manuscript).lower().endswith((".md", ".markdown")) else word_manuscript.Manuscript(manuscript)
     except word_manuscript.ManuscriptError as e:
         raise UpdateRefused(str(e))
     _, sheet, cols, _ = open_rows(path)

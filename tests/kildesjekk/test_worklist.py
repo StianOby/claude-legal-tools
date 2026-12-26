@@ -337,6 +337,15 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a note without a row and a quotation in none", worklist.coverage(str(late), "x.docx"),
           ([("fn 12", "See B (2001).")], [("sec. Intro", "fn 12", "\xabtre\xbb")]))
     word_manuscript.Manuscript = real
+    md = Path(tmp) / "m.md"
+    md.write_text("---\ntitle: \"T one\"\n---\n# Intro\n\nIt says «en to».[^b] And “four five”.[^a] More.^[An inline note.]\n\n[^a]: See A (2000),\n    with «six seven».\n[^b]: See B (2001).\n",
+                  encoding="utf-8")
+    m = worklist._Markdown(md)
+    check("Markdown notes are numbered in order of appearance", {k: v.text for k, v in m.notes.items()},
+          {"fn 1": "See B (2001).", "fn 2": "See A (2000), with «six seven».", "fn 3": "An inline note."})
+    check("and quotations have their note", [(w, t, n) for _, w, _, t, n, _ in m.quotes()],
+          [("text", "«en to»", "fn 1"), ("text", "“four five”", "fn 2"), ("fn 2", "«six seven»", "fn 2")])
+    check("coverage reads it", worklist.coverage(str(late), str(md))[0], [("fn 2", "See A (2000), with «six seven»."), ("fn 3", "An inline note.")])
 
     print("a workbook that is not a worklist")
     other = Path(tmp) / "Notes.xlsx"

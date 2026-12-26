@@ -13,7 +13,7 @@ The conventions and their explanatory reports are treaties (§12). ECtHR judgmen
 
 The reference:
 	- Check the number, State, body, year and title against the document's first page. The search files some papers under a wrong number: `THE FIRST PAGE HAS ANOTHER NUMBER` is not an error in the manuscript. Compare the manuscript with the first page.
-	- A number that belongs to another document is "Citation format error" if the right one is plain from the text, else "Wrong source". "R (87) 3" and "Rec(87)3" are the same, and so are "CDL-AD(2016)007" and "CDL-AD(2016)7".
+	- A number that belongs to another document is "Citation format error", severity medium, if the right one is plain from the text, else "Wrong source", severity high. "R (87) 3" and "Rec(87)3" are the same, and so are "CDL-AD(2016)007" and "CDL-AD(2016)7".
 	- **The date:** a CPT report has three (visit, adoption, publication), often a year or more apart. A year that fits one of them is not an error unless the manuscript says that it is another. Never use "in the database from".
 	- **Report and reply:** a government's reply is a document of its own, sometimes with the report's number. See which of them the reference means.
 
@@ -27,10 +27,10 @@ The pinpoint:
 The claim:
 	- **Whose view:** reports retell what the authorities, NGOs and prisoners said, decisions on complaints give the parties' submissions first, and replies are the State's. A claim that the body found something, supported only by such a passage, is "Claim not supported", severity high. Read `Whose text` and the heading in `[under: …]`.
 	- **The body or the Committee of Ministers:** a resolution or recommendation that follows a report is the Committee of Ministers', and can be milder. One given as the other is "Wrong source", severity high.
-	- **Strength:** GREVIO "urges", "strongly encourages", "encourages", "invites"; the CPT "recommends", "comments", "requests information"; GRECO "implemented satisfactorily", "partly implemented", "not implemented". A claim that raises the grade is "Claim not supported".
-	- **Not binding:** reports, opinions, decisions on complaints and recommendations do not bind as a judgment or a treaty does. "Norway is obliged by the recommendation to …" is "Claim not supported".
+	- **Strength:** GREVIO "urges", "strongly encourages", "encourages", "invites"; the CPT "recommends", "comments", "requests information"; GRECO "implemented satisfactorily", "partly implemented", "not implemented". A claim that raises the grade is "Claim not supported", severity high; that holds also when the wrong word stands in quotation marks. Norwegian verbs count too: "pålegger" and "krever" are stronger than "recommends".
+	- **Not binding:** reports, opinions, decisions on complaints and recommendations do not bind as a judgment or a treaty does. "Norway is obliged by the recommendation to …" is "Claim not supported", severity medium. Look at the verb: "regulates", "requires", "pålegger", "forplikter". Say so also when the row has another discrepancy, such as a replaced recommendation.
 	- **Violation or non-conformity:** the Committee of Social Rights finds "non-conformity" in conclusions and "violation" in decisions. "Deferred" is neither. The labels in the lists are the database's: read the decision's conclusion. An article can be under both labels, for different points.
-	- **Venice Commission:** only CDL-AD is an adopted text. A claim about "the Commission" that rests on a CDL-REF (the law it was asked about), a CDL-PI compilation or a draft is "Wrong source". An opinion assesses the draft it was shown: a claim about the law in force needs the law itself.
+	- **Venice Commission:** only CDL-AD is an adopted text. A claim about "the Commission" that rests on a CDL-REF (the law it was asked about), a CDL-PI compilation or a draft is "Wrong source", severity high; look for the opinion itself (`list --state … --drafts`) and give it. An opinion assesses the draft it was shown: a claim about the law in force needs the law itself.
 	- **Explanatory memorandum:** a passage from it given as the recommendation's own is "Wrong page/section/paragraph", severity high.
 
 Is it still current?
