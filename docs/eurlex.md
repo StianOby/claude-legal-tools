@@ -125,6 +125,13 @@ Fixed in 2.6.0, all from here (closed), and used by the skill since 1.7.0:
   for C-131/12 is 148, as by SPARQL. It shows 20 works, and nothing for Opinions of
   the Court (its pattern is `6....[CTF]J`), so a short query for the literature stays.
 
+**Live test in Desktop** (2026-12-26, skill 1.7.0, five questions): all answered, no failed
+calls. Fixed after it (1.7.1): the literature query sorted as text (1, 10, 100), so the
+second page was not the end of the list. It now sorts by the list's own number: nine cases
+with 31 to 180 entries came out in order, without gaps. SKILL.md also says that national decisions
+come without their outcome, and that the `- ` lines among them are notes on the decision
+above (Bosman, Laval), not faulty entries.
+
 **Updates reach users by a restart.** `npx -y eurlex-mcp-server`, without a version, replaced
 a cached 2.5.4 with 2.6.0 at the next start (npm 11.17, tested 2026-12-26). So
 `@latest` is not needed in the config, and the skill asks for a restart when
