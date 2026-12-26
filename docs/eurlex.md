@@ -34,11 +34,16 @@ Found and reported 2026-12-25 on 2.5.4; retested on 2.6.0, all still there:
   them as `…_EXT`, which the server's CELEX pattern refuses.
 - **HTTP 300** ([#134](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/134)): `eurlex_fetch` fails when Cellar has two HTML renditions in one
   language (62011TJ0237; 62012TJ0003 in ENG).
+- **Opinions of the Court** ([#136](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/136),
+  reported 2026-12-26 on 2.6.0): `eurlex_metadata` leaves out `case_details` (62013CV0002),
+  though Cellar has the data. Suggested: let the pattern in `tools/metadata.ts` accept `CV` too;
+  tried in a scratch copy, it worked for 2/13, 1/17, 3/15 and 1/20.
 - **`eurlex_metadata`** gives the dates as adopted, also when they have been amended
   (32024R1689, by 32026R1744; 32024L1760): Cellar's data, so SKILL.md warns. Not reported.
 
 When these are fixed, look at what SKILL.md says about judgments without an outline,
-extracts and "ambiguous alternatives".
+extracts and "ambiguous alternatives". After #136, drop what it says about Opinions of
+the Court under "About a case"; the literature query stays, for lists of more than 20.
 
 Really without numbers in the grounds: Van Gend en Loos, 61962CJ0026 (only the
 summary points carry numbers).
