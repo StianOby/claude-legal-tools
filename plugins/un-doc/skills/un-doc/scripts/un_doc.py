@@ -27,7 +27,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 import symbols  # noqa: E402
 
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 MAX_SEARCHES = 20      # in an hour; no way past it
 MAX_PAGES = 10         # of ten hits each, in one search
 ODS = "https://documents.un.org/api/symbol/access"

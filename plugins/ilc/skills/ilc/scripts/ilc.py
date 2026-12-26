@@ -18,7 +18,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from reader import page, plain  # noqa: E402
 
-VERSION = "0.1.8"
+VERSION = "0.1.9"
 ILC = "https://legal.un.org/ilc/"
 ODS = "https://documents.un.org/api/symbol/access?s={}&l={}&t=pdf"  # the ILC's page links to docs.un.org for its reports since 2022
 LANGUAGES = ("en", "fr")

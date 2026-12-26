@@ -205,5 +205,29 @@ check("a reference at a line start is no paragraph", "probably a reference" in p
 TOC = "CONTENTS\n" + "\n".join(f"({n}) The Complaint of kind {w}   {90 + 5 * n}" for n, w in enumerate("abcdef", 1)) + "\n\f"
 check("a table of contents is no paragraph", pt.paragraphs(TOC + "".join(f"{n}. The Committee finds that the text is long enough.\n\n" for n in range(1, 21)) + "\f")[0][1] > len(TOC) - 2, True)
 
+# Footnotes that open as paragraphs do, with a series of their own beside the paragraphs' (GREVIO(2026)17; invented text)
+
+
+def report(notes_dotted: bool, paras_per_page: int = 3, notes_per_page: int = 3, pages: int = 12) -> str:
+    out, n, k = "", 0, 0
+    for _ in range(pages):
+        body, foot = "", ""
+        for i in range(paras_per_page):
+            n += 1
+            mark = ""
+            if i < notes_per_page:
+                k += 1
+                mark = str(k)
+                foot += f"{k}{'.' if notes_dotted else ''} See the report on the matter, page {k + 3}, and the plan of the Ministry.\n"
+            body += f"{n}. The authorities have taken measures of kind {n}, laid down in several policy documents.{mark} More is needed,\nand the experts ask for it.\n\n"
+        out += body + "\n" + foot + "\f"
+    return out
+
+
+for name, text in (("as many notes as paragraphs", report(True)), ("fewer notes", report(True, 4, 2)), ("notes without a full stop", report(False))):
+    got = pt.paragraphs(text)
+    check(f"footnotes beside the paragraphs: {name}", (len(got), all("The authorities" in text[at:at + 40] for _, at in got)), (text.count("The authorities"), True))
+check("a footnote is no heading", [h for _, h in pt.headings(report(True), 0, 10 ** 6, [])], [])
+
 print("FAILED" if failures else "all ok")
 sys.exit(1 if failures else 0)

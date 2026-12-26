@@ -121,6 +121,9 @@ def request(url: str, timeout: int = 90, tries: int = 3) -> bytes:
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
+            if e.code == 401 and url.startswith(FILES):  # it answers with its "documentAccessError" page
+                raise Unreachable(f"NOT PUBLIC: HTTP 401 for {url}\nThe Council of Europe's document store has the file but does not give it to the "
+                                  "public. Trying again does not help. Tell the user that this document was not read.")
             if e.code in (401, 403, 429):
                 raise Unreachable(f"BLOCKED: HTTP {e.code} for {url}\nThis is the site's protection against automated requests, not a "
                                   "missing document. Try once more in a few minutes; do not look for a way around it. If it is still "
@@ -363,6 +366,14 @@ _MAJOR = re.compile(r"(?:PART|CHAPTER|APPENDIX|ANNEX|Part|Chapter|Appendix|Annex
 _MIDDLE = re.compile(r"[A-Z]\s?[.–-]\s?\S")
 
 
+def _in_list(blocks: list[str], k: int) -> bool:
+    """A bibliography's "75. Norwegian Directorate of Health, Information", between 74 and 76, is no heading."""
+    if not (m := _NUMBERED.match(blocks[k])):
+        return False
+    n = int(m.group(1))
+    return any(0 <= j < len(blocks) and (x := _NUMBERED.match(blocks[j])) and int(x.group(1)) == n + j - k for j in (k - 1, k + 1))
+
+
 def place_of(blocks: list[str], i: int, paras: dict[int, int]) -> str:
     """The headings above a block: the part, the section, and the nearest one.
     The part can tell whose view it is ("SUBMISSIONS OF THE PARTIES")."""
@@ -372,6 +383,8 @@ def place_of(blocks: list[str], i: int, paras: dict[int, int]) -> str:
         if k in inside or not looks_like_heading(blocks[k]):
             continue
         s = _bare(blocks[k])
+        if re.search(r"\bF-67075\b|Strasbourg Cedex", s) or _in_list(blocks, k):
+            continue
         letters = re.sub(r"[\W\d_]", "", s)
         near = near or s
         if _MAJOR.match(s) or len(letters) > 5 and letters.isupper():
@@ -384,10 +397,13 @@ def place_of(blocks: list[str], i: int, paras: dict[int, int]) -> str:
         head = "FOOTNOTES: see where the note's number stands in the text"
     n = max((n for n, k in paras.items() if k <= i), default=0)
     last = max(paras, default=0)
+    if n and i != paras[n] and (m := _NUMBERED.match(blocks[i])):  # a recommendation in a list of its own is not para. n
+        return ", ".join(x for x in (f"[under: {head}]" if head else "", f"NOT A PARAGRAPH: no. {m.group(1)} of a list, after para. {n}") if x)
     where = "" if not n else f"para. {n}" if n < last or i == paras[n] else f"after the last numbered paragraph ({last})"
     return ", ".join(x for x in (f"[under: {head}]" if head else "", where) if x)
 
 
+NOT_PRINTED = f"NOT PRINTED, because it is longer than {SHORT:,} words: use `outline`, `para` or `grep`, or read the .txt."
 UNNUMBERED = "No numbered paragraphs: cite by heading{}, never as \"para.\""
 
 
@@ -440,6 +456,7 @@ def get_one(a: argparse.Namespace, ref: str | None) -> None:
     if "\f" in text:
         if not pt.is_scan(text):
             print(pt.numbering(text) if len(pt.paragraphs(text)) >= 5 else UNNUMBERED.format(" and page (`page`)") + ".")
+            print("\n" + text.replace("\f", "\n").strip() if len(text.split()) <= SHORT else NOT_PRINTED)
         return
     if d and pdf_url(d):
         print(f"PDF:  {pdf_url(d)}")
@@ -449,7 +466,7 @@ def get_one(a: argparse.Namespace, ref: str | None) -> None:
     if len(text.split()) <= SHORT:
         print("\n" + text.strip())
     else:
-        print("NOT PRINTED, because it is long: use `outline`, `para` or `grep`, or read the .txt.")
+        print(NOT_PRINTED)
 
 
 def cmd_outline(a: argparse.Namespace) -> None:

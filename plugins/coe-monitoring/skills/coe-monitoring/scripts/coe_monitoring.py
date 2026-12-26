@@ -32,6 +32,7 @@ USER_AGENT = reader.USER_AGENT = "coe-monitoring-skill/0.1.1 (+https://github.co
 CODES_TTL = 30 * 86400
 THIN = 150          # words; a Word conversion with fewer is checked against the PDF
 MAX_GENERAL = 200   # rows read from the general search for one body
+BATCH = 25          # reports named in one `grep` command: a call in the sandbox is stopped after some three minutes
 STALE = 270         # days without a new document worth telling
 
 # What each body is. `f` maps our names to the database's fields (without its
@@ -164,6 +165,8 @@ def human_ref(d: dict) -> str:
     if d.get("ref"):
         return d["ref"]
     k = ref_key(d["id"])
+    if d.get("general") and re.match(r"GRECO(?:EVAL|RC)|(?:CRI|GRETA|GREVIO)\(", t := ref_key(d["title"])):
+        k = t
     if k.startswith("PR("):  # our own form for press releases, not a number to cite
         return ""
     if m := re.fullmatch(r"GRECO(EVAL|RC)(\d+)(\(\d{4}\)\d+)", k):
@@ -185,7 +188,7 @@ def type_of(d: dict) -> tuple[str, str, str]:
 
 
 # The number series of the bodies' own papers, as ref_key writes them
-OWN = {"cpt": r"CPTINF\(", "ecri": r"CRI\(", "greco": r"GRECO(?:EVAL|RC)", "greta": r"GRETA\(", "grevio": r"GREVIO(?:INF)?\(", "fcnm": r"ACFCOP",
+OWN = {"cpt": r"CPTINF\(", "ecri": r"CRI\(", "greco": r"GRECO(?:EVAL|RC)", "greta": r"GRETA\(", "grevio": r"GREVIO(?:INF)?\(", "fcnm": r"ACFC(?:INF)?OP",
        "ecrml": r"MINLANG\(|CMRECCHL\(", "esc": r"CC\("}
 
 
@@ -215,6 +218,8 @@ def guess(d: dict) -> tuple[str, str, str]:
         return "Government response or comments", "comments", STATE_VIEW
     if re.search(r"summary|resume|key observations|key findings", t):
         return "Summary", "summary", "a summary, not the report"
+    if d["body"] == "fcnm" and not own and re.match(r"(?:\d(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh) (?:opinion|op)\b", t):
+        return "Opinion, by its title", "report", "THE ADVISORY COMMITTEE, by its title: its first page has the number (ACFC/OP/...)"
     if not own:
         return "Paper without a number of the body's own", "unnumbered", "UNCERTAIN: perhaps a State's or an NGO's; read its first page"
     if re.search(r"follow.?up|suivi|compliance|conformite|addendum", t):
@@ -280,6 +285,8 @@ def url_of(d: dict) -> str:
 
 def dates(d: dict) -> str:
     own, out = day(d.get("own", "")), day(d.get("date", ""))
+    if d.get("type") == "Conclusion":  # the whole 2023 cycle has 2023-01-27, a year before it was made public
+        return (f"published {out}" if out else "no usable date") + ". Cite the cycle, not a date"
     if d.get("general") or not (own or out):
         return (f"in the database from {d['when']}" if d["when"] else "no usable date") + ": take the date from the document"
     return ", ".join(x for x in (f"adopted {own}" if own else "", f"published {out}" if out else "") if x)
@@ -427,17 +434,21 @@ def gather(body: str, a: argparse.Namespace, words: list[str]) -> tuple[list[dic
     lo, hi = bounds(a)
     tell: list[str] = []
     clauses = common_clauses(body, a)
-    if clauses is None:
+    if clauses is None and (a.round or a.type not in ("report", "comments", "follow-up", "decision", "standards")):
         return [], [], [f"{BODIES[body]['name']} has no documents of that type or round."]
+    if missing := clauses is None:  # the CPT's database lacks the States' responses: the general search has them
+        tell.append(f"HUDOC-{BODIES[body]['name']} has no documents of that type: these are from the general search, which lacks many of them"
+                    + (" (it has none of Norway's). The CPT's own site has them: https://www.coe.int/en/web/cpt." if body == "cpt" else "."))
+        clauses = []
     if body == "esc" and a.cmd == "reports":
         clauses.append("NOT escrawdctype=Conclusion")
     if lo and body != "fcnm":  # half of the FCNM documents lack a publication date
         clauses.append(f'({field(body, "date")}>="{first_day(lo)}" OR {field(body, "own")}>="{first_day(lo)}")')
-    rows, total = hudoc(body, clauses + words, sort=f"{field(body, 'date')} Descending")
+    rows, total = hudoc(body, clauses + words, sort=f"{field(body, 'date')} Descending") if not missing else ([], 0)
     if total > len(rows):
         tell.append(f"INCOMPLETE: only the newest {len(rows)} of {total} hits in HUDOC-{BODIES[body]['name']} were read. Narrow it with --state, --type or --since.")
     docs = [d for d in paired(documents(rows), a.lang) if within(d, lo, hi)]
-    if a.state and not words:  # some documents have no State in the database
+    if a.state and not words and not missing:  # some documents have no State in the database
         code = state_code(a.state)
         extra, _ = hudoc(body, [f"{field(body, 'id')}:{quoted(state_name(code))}"], most=PAGE)
         lost = [d for d in documents(extra) if not d["state"]]
@@ -559,13 +570,13 @@ def cmd_search(a: argparse.Namespace) -> None:
             if len(more) > limit:
                 print(f"  ... {len(more) - limit} more: --limit {len(more)}")
         if unread:
-            print(f"NOT SEARCHED TO THE END: {len(unread)} newer report{'s' if len(unread) > 1 else ''}, not in the database. The general search reads only the first third or so of a "
+            print(f"NOT SEARCHED TO THE END: {len(unread)} report{'s' if len(unread) > 1 else ''} that the database lacks. The general search reads only the first third or so of a "
                   "long report. The words may be there:")
             for d in unread[:limit]:
                 print(doc_line(d))
             if len(unread) > limit:
                 print(f"  ... {len(unread) - limit} more: --limit {len(unread)}, or --state")
-            print(f"  To read them: grep \"{','.join(doc_ref(d) for d in unread[:limit])}\" \"{a.words[0].rstrip('*')}\"" + (f", and the same for {', '.join(a.words[1:])}" if len(a.words) > 1 else ""))
+            print(f"  To read them{f' (the first {BATCH})' if len(unread) > BATCH else ''}: grep \"{','.join(doc_ref(d) for d in unread[:BATCH])}\" \"{a.words[0].rstrip('*')}\"" + (f", and the same for {', '.join(a.words[1:])}" if len(a.words) > 1 else ""))
         for t in tell:
             note(t)
     print()
@@ -626,7 +637,7 @@ def cmd_conclusions(a: argparse.Namespace) -> None:
     limit = a.limit or 60
     print(f"{total} conclusions." if total else "No conclusions for this in the database.")
     for r in rows[:limit]:
-        print(f"- {day(r['own']) or 'no date'} | Conclusions {r['round']} | {state_name(r['state'])} | {article_names(r['article'])} | "
+        print(f"- Conclusions {r['round']} | {state_name(r['state'])} | {article_names(r['article'])} | "
               f"{RESULTS.get(r['result'], 'no result recorded')} | {'1961 Charter' if '/035' in r['id'] or not re.match(r'(?:19|20)', r['round']) else 'revised Charter'}"
               f"\n    doc \"{r['id']}\"")
     if total > limit:
@@ -738,7 +749,7 @@ def resolve(ref: str, lang: str = "") -> dict:
     docs = [d for d in paired(docs, lang)]
     if not docs:
         head = re.split(r"\(?" + (y if y in s else y[2:]) + r"\)?", s)[0]
-        full = dict.fromkeys(f"{head}({t}){sp}{m}" for t in (y, y[2:]) for sp in ("", " ") for m in (n, f"{int(n):02d}", f"{int(n):03d}"))
+        full = dict.fromkeys(f"{h}({t}){sp}{m}" for h in (head, head.replace("/", "-")) for t in (y, y[2:]) for sp in ("", " ") for m in (n, f"{int(n):02d}", f"{int(n):03d}"))
         author = [f"CoECorporateAuthorId={BODIES[b]['corp']}" for b, r in OWN.items() if re.match(r, key)]
         found, total = general(author + ["(" + " OR ".join(f"CoEReference:{quoted(f)} OR Title:{quoted(f)}" for f in full) + ")"])
         found = [d for d in found if key in (ref_key(d["ref"]), ref_key(d["title"]))]

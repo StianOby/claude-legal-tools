@@ -56,7 +56,7 @@ Run everything as `python3 {SKILL_DIR}/scripts/coe_docs.py <command>` in `Bash` 
 - **`search <words>`** with the same options: full text, best match first (`--newest` for newest). Each argument is a word
   or a quoted phrase, and all must be there.
 - **`get <doc> [<doc> ...]`**: the text as a `.txt`, link, date, whose text it is, and its numbers. For a recommendation also
-  whether a later one replaces it, which later ones cite it, and its explanatory memorandum. Short texts are printed.
+  whether a later one replaces it, which later ones cite it, and its explanatory memorandum. Texts of up to 1,500 words are printed.
 - **`outline <doc>`**, **`para <doc> <3 | 3-5 | 18.1 | 60.6.a>`**, **`grep <doc>[,<doc>...] <phrase>`** (one phrase),
   **`page <doc> <4-6>`** (PDFs only). `cache`: where the files are. `--refresh` asks the site again.
 
@@ -108,7 +108,7 @@ For the Venice Commission there is no such check: `list --title` with the subjec
 - All recommendations since 1979 are there. A few CDL-AD numbers are not (among them (2015)021, (2016)014, (2021)013, (2022)007): the number
   may never have been used. Say that you could not find it, not that it does not exist.
 
-`BLOCKED`: the site refused an automated request. Try once more after a few minutes. If it still fails, tell the user, give the link, and offer to
+`NOT PUBLIC`: that one document is closed to the public. Do not try again; tell the user. `BLOCKED`: the site refused an automated request. Try once more after a few minutes. If it still fails, tell the user, give the link, and offer to
 read the PDF they download (`--file`). If a command says that the site may have changed, tell the user that the skill needs an update.
 Never fill the gap from memory or a web search without saying so.
 

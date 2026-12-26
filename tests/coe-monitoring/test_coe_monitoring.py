@@ -195,7 +195,7 @@ check("a type the general search cannot give", "newer ones may exist" in run("re
 print("search")
 out, _ = run("search", "isolation", "--state", "Norway", "--body", "cpt")
 check("the sections with the words, in order", re.findall(r"in: (.*)", out), ["I. INTRODUCTION", "II. FACTS / B. Prisons"])
-check("a newer report not searched to the end is named", "NOT SEARCHED TO THE END: 1 newer report," in out and 'grep "rm:0912594880000001" "isolation"' in out)
+check("a newer report not searched to the end is named", "NOT SEARCHED TO THE END: 1 report that" in out and 'grep "rm:0912594880000001" "isolation"' in out)
 out, _ = run("search", "nothing", "--state", "Norway", "--body", "cpt")
 check("nothing found: the report is still named", "0 documents in the database" in out and "NOT SEARCHED TO THE END" in out)
 
@@ -294,6 +294,7 @@ out, _ = run("get", "2023/def/NOR/7/1/EN")
 check("a short text is printed, without paragraphs", "No numbered paragraphs" in out and "not in conformity" in out)
 TEXTS["0912594880000001"] = p("Report", "1. One word.") + b"<script src='/cdn-cgi/challenge-platform/x.js'></script>"
 out, msg = run("get", "CPT/Inf (2025) 03")
+check("  and a paper's number in another form", c.ref_key("GREVIO-Inf(2026)16"), c.ref_key("GREVIO/Inf(2026)16"))
 check("a number found only in the general search", "https://rm.coe.int/0912594880000001" in out and "Whose text: CPT" in out)
 check("Cloudflare's script on a page is no challenge", (msg, "One word." in out), ("", True))
 TEXTS["0912594880000003"] = b"<html><title>Just a moment...</title><div>x</div></html>"
@@ -305,6 +306,21 @@ check("a complaint's number", "`complaint" in run("get", "10/2020")[1])
 _, msg = run("get", "CPT/Inf (2030) 1")
 check("not found is not 'does not exist'", "does not mean that it does not exist" in " ".join(msg.split()))
 
+out, _ = run("reports", "--state", "Norway", "--body", "cpt", "--type", "comments")
+check("the CPT's database has no responses: the general search is asked", "CPT/Inf (2025) 16" in out and "https://www.coe.int/en/web/cpt" in out)
+d = {"general": True, "body": "greco", "id": "0912594880000099", "ref": "", "title": "GrecoRC5(2025)4-Final-eng-Norway-PUBLIC"}
+check("a number that only the title has", c.human_ref(d), "GrecoRC5(2025)4")
+d = {"general": True, "body": "fcnm", "id": "0912594880000098", "ref": "", "title": "6th Opinion Atlantis_EN"}
+check("an opinion of the Advisory Committee without a number", (c.type_of(d)[1], c.type_of(d)[2][:22]), ("report", "THE ADVISORY COMMITTEE"))
+check("the date of a conclusion is not to be trusted", "Cite the cycle" in run("get", "2023/def/NOR/7/1/EN")[0])
+blocks = ["<x>", "Strasbourg Cedex F-67075", "EXECUTIVE SUMMARY", "1. One is a paragraph of the summary.", "2. Two is as well.", "Priority recommendations", "1. The Committee urges them.",
+          "2. The Committee urges them again.", "3. Three goes on."]
+where = reader.place_of(blocks, 7, {1: 3, 2: 4, 3: 8})
+check("a list's item is not the paragraph before it", "NOT A PARAGRAPH: no. 2 of a list, after para. 2" in where and "Priority" in where)
+check("an address is no heading", "Cedex" not in reader.place_of(blocks, 3, {1: 3, 2: 4, 3: 8}))
+books = ["LIST OF WORKS", "74. Author, A work.", "75. Directorate of Health, Information in Languages", "76. Author, Another work on isolation."]
+check("nor is a line of a bibliography", reader.place_of(books, 3, {}), "[under: LIST OF WORKS]")
+
 print("refused")
 
 
@@ -314,6 +330,18 @@ def refuse(*_a, **_k):
 
 importlib.reload(reader)
 importlib.reload(c)
+reader.urllib.request.urlopen = refuse
+def closed(*_a, **_k):
+    raise urllib.error.HTTPError("u", 401, "Unauthorized", {}, None)
+
+
+reader.urllib.request.urlopen = closed
+try:
+    reader.request(reader.FILES + "/0912594880000001")
+    got = ""
+except SystemExit as e:
+    got = str(e)
+check("a file closed to the public is not a block", got.startswith("NOT PUBLIC"))
 reader.urllib.request.urlopen = refuse
 check("BLOCKED", run("get", "CPT/Inf (2031) 1")[1].startswith("BLOCKED: HTTP 403"))
 

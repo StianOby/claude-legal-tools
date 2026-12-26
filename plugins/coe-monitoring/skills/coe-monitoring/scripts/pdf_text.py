@@ -405,11 +405,12 @@ def headings(text: str, start: int, end: int, paras: list[tuple[int, int]]) -> l
     """[(offset, heading)], guessed from the layout: a short line, capitalised
     as a title, with a letter or number of its own or all in capitals."""
     own, running = {p for _, p in paras}, _running(text)
+    notes = _note_lines(text, _candidates(text, 0, None)[0])
     out: list[tuple[int, str]] = []
     before = -9
     for m in re.finditer(r"[^\n\f]+", text[start:end]):
         line, at = m.group(0).strip(), start + m.start() + len(m.group(0)) - len(m.group(0).lstrip())
-        if not 5 <= len(line) <= 110 or at in own or ";" in line or re.search(r"[.,;:]\W*$", line) or re.search(r"\D\d+$", line) and not re.search(r"(?i)\bno\. ?\d+$", line):
+        if not 5 <= len(line) <= 110 or at in own or at in notes or ";" in line or re.search(r"[.,;:]\W*$", line) or re.search(r"\D\d+$", line) and not re.search(r"(?i)\bno\. ?\d+$", line):
             continue
         capitals, numbered = line.upper() == line, _HEADING.match(line)
         if _core(line) in running:
@@ -606,14 +607,59 @@ def _rivals(text: str, start: int, end: Optional[int], runs: list[list[tuple[int
     a = runs[k - 1][-1][1] + 1 if k else start
     b = runs[k + 1][0][1] if k + 1 < len(runs) else end
     own = set(runs[k])
-    return [f"[UNCERTAIN: a line numbered {n} stands on PDF page {text.count(chr(12), 0, o) + 1} too: \"{' '.join(text[o:o + 70].split())} ...\". "
-            "One of the two is probably a quoted clause or a list: see which is the document's own]"
-            for n, at, o in _settled(text, _candidates(text, a, b)[0], a)[1] if n in wanted and (n, at) in own][:4]
+    out = [(n, f"[UNCERTAIN: a line numbered {n} stands on PDF page {text.count(chr(12), 0, o) + 1} too: \"{' '.join(text[o:o + 70].split())} ...\". "
+            "One of the two is probably a quoted clause or a list: see which is the document's own]")
+           for n, at, o in _chosen(text, _candidates(text, a, b)[0], a)[1] if n in wanted and (n, at) in own]
+    return [x for _, x in out[:4]] + ([f"[UNCERTAIN in the same way: {', '.join(str(n) for n, _ in out[4:])}. Ask for one at a time to see the other line]"] if out[4:] else [])
+
+
+@lru_cache(maxsize=4)
+def _pages(text: str) -> list[int]:
+    return [0] + [m.end() for m in re.finditer("\f", text)]
+
+
+def _note_lines(text: str, cand: list[tuple[int, int]]) -> set[int]:
+    """The places of footnotes that open as a paragraph does ("24. See ..."):
+    the last numbers on their page, in sequence, each a mark in the text above
+    them ("documents.24"), and together a series through the document."""
+    starts, by_page = _pages(text), {}
+    for n, at in cand:
+        by_page.setdefault(bisect_right(starts, at) - 1, []).append((n, at))
+    notes: list[tuple[int, int]] = []
+    for pg, here in sorted(by_page.items()):
+        tail: list[tuple[int, int]] = []
+        for n, at in reversed(here):
+            if tail and n != tail[-1][0] - 1:
+                if n < tail[-1][0]:
+                    break
+                continue  # a number inside a note's text
+            if re.search(rf"[^\W\d_][.,;:)\]\"'\u201d\u2019\u00bb]*{n}(?![\d%])(?![.,]\d)", text[starts[pg]:at]):
+                tail.append((n, at))
+            elif tail:
+                break
+        notes += tail[::-1]
+    steps = sum(0 < b[0] - a[0] <= 3 for a, b in zip(notes, notes[1:]))
+    return {at for _, at in notes} if len(notes) >= 8 and steps >= 0.8 * (len(notes) - 1) else set()
+
+
+def _chosen(text: str, sure: list[tuple[int, int]], start: int) -> tuple[list[tuple[int, int]], list[tuple[int, int, int]]]:
+    """_settled(), without the footnotes. They run beside the paragraphs with
+    numbers of their own, and a run that changes from one to the other is as
+    long as the right one (GREVIO(2026)17: 16 of the first 39 were notes)."""
+    out = _settled(text, sure, start)
+    if mixed := sum(at in notes for _, at in out[0]) if (notes := _note_lines(text, sure)) else 0:
+        without = _settled(text, [x for x in sure if x[1] not in notes], start)
+        # With notes in the run, the paragraphs of the same numbers stand elsewhere. If they do not, the "notes" are
+        # the paragraphs (a report whose footnotes have no full stop: ECRI on Liechtenstein, 2024). One or two can be
+        # lost: a paragraph that is not found is better than a footnote in its place.
+        if len(out[0]) - len(without[0]) <= max(2, mixed / 4):
+            return without
+    return out
 
 
 def _chains(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[int, int]], bool]:
     sure, bare = _candidates(text, start, end)
-    a = _settled(text, sure, start)[0]
+    a = _chosen(text, sure, start)[0]
     if len(a) < 40 and len(b := _best_run(bare, start_cost=10 ** 9)) > 3 * max(len(a), 5):
         # not a transcript's line numbers (1-25 on every page) ...
         if len(bare) <= 3 * len(b):

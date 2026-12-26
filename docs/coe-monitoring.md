@@ -77,6 +77,21 @@ scattered numbers can span everything). Checked on 128 random documents (2026-12
 opinions, lack a few numbers that the text does not have as paragraphs of their own, which `get` reports; one, an admissibility decision, has
 several short series (`NO SINGLE SERIES`).
 
+## Live test in Cowork (2026-12-26, version 0.1.0)
+
+All seven test questions were answered from the cloud sandbox; about 230 documents came through without a challenge. Faults found, fixed in 0.1.1:
+
+- **Footnotes given as paragraphs in PDFs** (GREVIO(2026)17: 16 of the first 39). The notes open like paragraphs ("24. See ...") and have a complete series of
+  their own, so a run that jumps between the two is as long as the right one. `_note_lines` in `shared/pdf-text/pdf_text.py` knows notes by their
+  place (last on the page, in sequence) and their mark in the text above, and `_chosen` leaves them out only if the numbers are found elsewhere. That
+  guard matters: ECRI's 2024 report on Liechtenstein has notes *without* a full stop, and there the first version removed real paragraphs. Compared on some
+  300 PDFs from ten skills' sources: seven changed, all for the better (in one French GRETA report all 160 "paragraphs" had been footnotes).
+- HTTP 401 from rm.coe.int is a file closed to the public (GRETA(2026)16 on Belgium), not a block: `NOT PUBLIC`.
+- Items of a list got the number of the paragraph above; addresses and bibliography lines were taken for headings.
+- HUDOC-CPT has no government responses. The general search has some, but none of Norway's; www.coe.int has them and is challenged.
+- `escdatedec` of the 2023 conclusions is a year too early, so no date of adoption is shown for conclusions.
+- Word forms: the databases match nearly as written (ECRI: "sterilisation" 105, "sterilised" 15, `sterilis*` 126).
+
 ## Decisions
 
 - Two skills rather than one (maintainer, 2026-12-26): this one, and later one for the Venice Commission and the Committee of
