@@ -196,7 +196,11 @@ decisions and the literature on the judgment.
 
 - **`case_details: null`** means that the lookup failed: retry.
 - **National courts:** `*A9*` is the decision that referred the case, `*P1*`,
-  `*P2*` … are later national decisions, normally the one applying the ruling.
+  `*P2*` … are later national decisions, normally the one applying the ruling; other
+  letters (`*I1*`) are other decisions in the case. A line that starts with `- ` is no
+  decision: it says where the one above it is published or commented on.
+  **Only the reference is given, not what the court decided:** say so, and do not fill in
+  the outcome from memory as if it were looked up.
   Later decisions are recorded for a minority of cases: if there is none, say
   that none is recorded, not that the case was not followed up.
 - **Literature** is the Court's own list of case notes and articles, in many
@@ -204,9 +208,9 @@ decisions and the literature on the judgment.
   list is empty, and it is never complete: offer it as a starting point. The number in
   front is the list's own, not part of the reference. You have not read these
   works: do not say what they argue.
-- **Only the first 20 works are shown.** `literature_total` is the full number: give it
-  to the user. For the rest, and for an Opinion of the Court (1/17), which has no
-  `case_details`, use `eurlex_sparql`. **100 rows** means there are more: repeat
+- **Only the first 20 entries are shown.** `literature_total` is the full number: give it
+  to the user, as entries (a work can be listed twice). For the rest, and for an Opinion of the Court (1/17), for which
+  `case_details` is left out, use `eurlex_sparql`. **100 rows** means there are more: repeat
   with `OFFSET 100` after `LIMIT 100`.
 
   ```sparql
@@ -214,7 +218,7 @@ decisions and the literature on the judgment.
   PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
   SELECT DISTINCT ?value WHERE {
     ?w cdm:resource_legal_id_celex "62012CJ0131"^^xsd:string ; cdm:case-law_article_journal_related ?value .
-  } ORDER BY ?value LIMIT 100
+  } ORDER BY xsd:integer(STRBEFORE(STR(?value), ".")) LIMIT 100
   ```
 
 - Leave out what the user did not ask for.
@@ -222,14 +226,15 @@ decisions and the literature on the judgment.
 ## Preparatory works of an act
 
 `eurlex_preparatory` with the act's CELEX and `limit: 100` lists its preparatory
-documents. Fetch them with `eurlex_fetch`.
+documents, without titles. Fetch them with `eurlex_fetch`.
 
 - **What the codes mean:** `PC` Commission proposal (also amended proposals,
   and its opinions on the other institutions' positions), `SC` staff working
   document (`IMPACT_ASSESS` the impact assessment, `_SUM` its summary), `AP`
   Parliament's position, `AG` the Council's (common) position, with its statement
   of reasons, `AE`/`AC` Economic and Social Committee, `AR`/`IR` Committee of the
-  Regions, `AB` ECB, `XX` often the EDPS.
+  Regions, `AB` ECB, `XX` often the EDPS
+  (check the title with `eurlex_metadata`).
 - **The explanatory memorandum** is the start of the proposal's own text, before
   the recitals. The outline from `eurlex_structure` begins at the articles, so
   read the memorandum with `eurlex_fetch` from offset 0. It often comments on
