@@ -77,11 +77,13 @@ Ministers), `press`, `activity`, `case-law` (GRETA); for the Social Charter `dec
 
 ## All bodies at once
 
-1. `search 'sterilis*' roma --since 2015`, without `--body` and `--state`: ten to thirty seconds.
-2. The databases match words nearly as written: "sterilisation", "sterilised" and "sterilization" give different hits. Use `*` at the end
-   of the stem (in single quotes), and search both spellings (`sterilis*`, `steriliz*`). `grep` finds the beginnings of words, without a `*`.
+1. `search 'sterili*' roma --since 2015 --limit 100`, without `--body` and `--state`: ten to thirty seconds. Without `--limit` the lists show
+   five documents for each body.
+2. The databases match words nearly as written: "sterilisation", "sterilised" and "sterilization" give different hits. Use one stem
+   that covers all forms and both spellings, with `*` at the end and in single quotes (`'sterili*'`). `grep` finds the beginnings of words, without a `*`.
 3. A hit only means that the words stand in the same section. `grep "<doc>,<doc>,..." <phrase>` over the documents found tells which deal with it. Take
-   some 25 at a time: a document takes one to two seconds.
+   some 25 at a time: a document takes one to two seconds. Count a body as having dealt with the subject when its own text (not a State's, an NGO's or a
+   footnote's) has both terms in the same passage, and tell the user that this was the test.
 4. Then the same `grep` for the reports `NOT SEARCHED TO THE END`. If you leave some out because there are many, tell the user which bodies that concerns.
 
 ## Two sources: say which you checked
@@ -136,13 +138,17 @@ the CPT "recommends", "comments", "requests information". Quote it.
    and warns when a number occurs twice. `[UNCERTAIN: a line numbered 24 stands on ... too]` (PDFs): two lines could be para. 24, for example a footnote. Read
    both before you quote. `grep` and `outline` go by the same numbers without this warning, so check a pinpoint with `para` before you cite it.
    `NOT A PARAGRAPH: no. 10 of a list`: cite it with the list's heading. `NO SINGLE SERIES`: cite with the heading.
-4. **Dates.** `get` shows when a report was adopted and published. A CPT report describes the visit, often a year
+   `NO PARAGRAPH NUMBER` and `IN A FOOTNOTE`: do not give the paragraph above as the place.
+4. **The number.** The general search files some papers under a wrong number. For everything from there, run `get` before you cite:
+   `THE FIRST PAGE HAS ANOTHER NUMBER` gives the right one. When two papers share a number (`Several documents have that number`), read both, and if one is `NOT PUBLIC`, use the
+   other. A HUDOC copy (`doc` without `rm:`) is better than the general search's.
+5. **Dates.** `get` shows when a report was adopted and published. A CPT report describes the visit, often a year
    before publication: give the date of the visit. For papers from the general search, take the date from the document.
-5. `*…*` is italics, `**…**` bold (recommendations are often in bold), `[fn N]` a footnote, ` | ` divides a table's cells.
+6. `*…*` is italics, `**…**` bold (recommendations are often in bold), `[fn N]` a footnote, ` | ` divides a table's cells.
    Text from a PDF has no italics and keeps the PDF's lines: join them, and drop a hyphen that only divides a word.
-6. Many reports exist in Norwegian or another national language (`also NOR`, `get <doc> --lang nor`). These are translations: quote
+7. Many reports exist in Norwegian or another national language (`also NOR`, `get <doc> --lang nor`). These are translations: quote
    the English or French text when the wording matters.
-7. `SCAN WITHOUT TEXT` or `PAGES WITHOUT TEXT`: render those pages (`pdftoppm`) and read them as images, or give the user
+8. `SCAN WITHOUT TEXT` or `PAGES WITHOUT TEXT`: render those pages (`pdftoppm`) and read them as images, or give the user
    the link.
 
 Reports can describe detained persons, victims and children. Keep to what the question needs.

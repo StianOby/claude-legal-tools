@@ -57,7 +57,7 @@ Run everything as `python3 {SKILL_DIR}/scripts/coe_docs.py <command>` in `Bash` 
   or a quoted phrase, and all must be there.
 - **`get <doc> [<doc> ...]`**: the text as a `.txt`, link, date, whose text it is, and its numbers. For a recommendation also
   whether a later one replaces it, which later ones cite it, and its explanatory memorandum. Texts of up to 1,500 words are printed.
-- **`outline <doc>`**, **`para <doc> <3 | 3-5 | 18.1 | 60.6.a>`**, **`grep <doc>[,<doc>...] <phrase>`** (one phrase),
+- **`outline <doc>`** (headings; PDF page and the paragraph that follows), **`para <doc> <3 | 3-5 | 18.1 | 60.6.a | 53A>`**, **`grep <doc>[,<doc>...] <phrase>`** (one phrase),
   **`page <doc> <4-6>`** (PDFs only). `cache`: where the files are. `--refresh` asks the site again.
 
 `<doc>` is a number in any usual form, a link, or what the lists print after `doc`. Types: `opinion`, `amicus`, `report`,
@@ -75,6 +75,7 @@ Run everything as `python3 {SKILL_DIR}/scripts/coe_docs.py <command>` in `Bash` 
   the European Court of Human Rights uses both to interpret the Convention.
 - A State can have **reserved its position** on a recommendation: look for a footnote with "reserved the right" (`grep`).
 - The **explanatory memorandum** is by the committee of experts, not the Committee of Ministers. `(DRAFT)` means not the final version.
+  `SO IT EXPLAINS AN EARLIER VERSION`: the recommendation was revised later. Do not use the memorandum for a rule that was changed.
 
 ## Is it still current?
 
@@ -87,18 +88,24 @@ For the Venice Commission there is no such check: `list --title` with the subjec
 
 1. Quote only from `para`, `page`, `grep` or the `.txt`, never from memory or a title.
 2. Venice Commission: Venice Commission, *Rule of Law Checklist*, CDL-AD(2016)007, para. 44. Take the date of adoption from the title or the
-   first page, not the date "in the database".
+   first page, not the date "in the database". The PDF that `get` links to is the Commission's own file, and its wording can differ from the text read here
+   (the 2025 Checklist: at least six places). For an exact quotation that matters, compare the two and say which one you quote.
 3. Recommendations: Recommendation CM/Rec(2010)5, Appendix, para. 18; European Prison Rules, Rec(2006)2-rev, rule 60.6.a. Before 2001 the
    official form is "Recommendation No. R (87) 3"; the site writes Rec(87)3, and both work here.
 4. **A recommendation has several series of numbers**: the points that recommend, then an appendix that can begin again under each
    heading. `para` shows every match with its place (`OCCURS 3 TIMES`). Pick by the place, and give the place in the citation.
    Some have no numbers, only principles with letters: cite "Principle 3 (b)".
-5. In a Venice Commission text, `ANOTHER SERIES` is a list or table of contents: cite the paragraph numbers `para` gives.
+   Rules put in later have a letter: 16A and 53A are rules of their own, not points of rule 16 or 53.
+5. **Checklists** have questions without paragraph numbers between numbered comments (`NO PARAGRAPH NUMBER`): cite the section and the question's own
+   number (benchmark II.F.1.iii), never the paragraph above. `[UNDER A NEW HEADING ...]` in `para` marks where they begin.
+   In a Venice Commission text, `ANOTHER SERIES` is a list or table of contents: cite the paragraph numbers `para` gives.
 6. `*…*` is italics, `**…**` bold, `[fn N]` a footnote, ` | ` divides a table's cells. Text from a PDF has no italics and keeps the PDF's
    lines: join them, and drop a hyphen that only divides a word.
 7. English and French are the authentic languages. Many recommendations exist in Norwegian or other languages (`--lang nor`): usually
    unofficial translations.
 8. `SCAN WITHOUT TEXT` (some older recommendations): render the pages (`pdftoppm`) and read them as images, or give the user the link.
+
+`THE FIRST PAGE HAS ANOTHER NUMBER`: the search has filed the paper under a wrong number. Look at the first page and use the number there.
 
 ## "Not found"
 

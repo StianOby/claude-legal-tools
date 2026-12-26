@@ -313,6 +313,10 @@ check("a number that only the title has", c.human_ref(d), "GrecoRC5(2025)4")
 d = {"general": True, "body": "fcnm", "id": "0912594880000098", "ref": "", "title": "6th Opinion Atlantis_EN"}
 check("an opinion of the Advisory Committee without a number", (c.type_of(d)[1], c.type_of(d)[2][:22]), ("report", "THE ADVISORY COMMITTEE"))
 check("the date of a conclusion is not to be trusted", "Cite the cycle" in run("get", "2023/def/NOR/7/1/EN")[0])
+TEXTS["0912594880000001"] = p("CPT/Inf (2025) 04", "Report", "1. One word.")
+check("a paper filed under a wrong number", "THE FIRST PAGE HAS ANOTHER NUMBER: CPT/Inf (2025) 04, not CPT/Inf (2025) 03" in run("get", "CPT/Inf (2025) 03", "--refresh")[0])
+d = {"general": True, "body": "greta", "id": "0912594880000097", "ref": "GREVIO/Inf(2025)3", "title": "GREVIO report on Atlantis"}
+check("a paper filed under another body", (c.type_of(d)[1], "GREVIO, by its number" in c.type_of(d)[2]), ("other", True))
 blocks = ["<x>", "Strasbourg Cedex F-67075", "EXECUTIVE SUMMARY", "1. One is a paragraph of the summary.", "2. Two is as well.", "Priority recommendations", "1. The Committee urges them.",
           "2. The Committee urges them again.", "3. Three goes on."]
 where = reader.place_of(blocks, 7, {1: 3, 2: 4, 3: 8})

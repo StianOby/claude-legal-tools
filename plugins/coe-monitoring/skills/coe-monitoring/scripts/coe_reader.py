@@ -4,8 +4,8 @@ the paragraph numbers of texts made from Word files, and the commands that read
 one document (get, outline, para, page, grep).
 
 Canonical copy in shared/coe-html/; coe-monitoring and coe-docs carry copies
-(.github/scripts/check-shared.py). Needs coe_html.py, pdf_text.py and
-source_text.py beside it. A skill's script sets NAME and USER_AGENT, and puts its
+(.github/scripts/check-shared.py). Needs coe_html.py, columns.py, pdf_text.py
+and source_text.py beside it. A skill's script sets NAME and USER_AGENT, and puts its
 own open_doc and pdf_url here.
 """
 
@@ -18,6 +18,7 @@ import http.client
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -26,13 +27,16 @@ import urllib.request
 from pathlib import Path
 from typing import Callable
 
+import columns
 import pdf_text as pt
 from pdf_text import norm
 
 NAME = ""           # the skill's: names the cache
 USER_AGENT = ""
+PDF_NOTE = ""       # what to tell with the link to the site's PDF
 GENERAL = "https://search.coe.int"
 FILES = "https://rm.coe.int"
+DOCS = "docs-2"      # the folder for documents: a new name when texts are read in a new way
 QUERY_TTL = 6 * 3600
 GAP = 0.3           # seconds between requests
 PAGE = 500          # rows asked for at a time
@@ -242,10 +246,39 @@ def text_clause(words: list[str]) -> list[str]:
 # One document
 
 
+def read_pdf(pdf: Path) -> str:
+    """The pages' text. `pdftotext -layout` mixes the columns of a page that has
+    two; columns.py reads them one by one, but loses a few numbers in ordinary
+    reports, so it is used only where it finds more of the paragraphs, or
+    where nearly the whole paper is in columns."""
+    text = pt.extract(pdf)
+    r = subprocess.run(["pdftotext", "-bbox-layout", "-enc", "UTF-8", str(pdf), "-"], capture_output=True)
+    if r.returncode or pt.is_scan(text):
+        return text
+    data = r.stdout.decode("utf-8", errors="replace")
+    share = columns.share_in_columns(data)
+    if share < 0.15:
+        return text
+
+    def found(t: str) -> int:
+        return len(p) - len(pt.missing(p)) if (p := pt.paragraphs(t)) else 0
+
+    other = columns.from_bbox(data)
+    return other if found(other) > found(text) or share >= 0.6 and found(other) == found(text) else text
+
+
 def pdf_text(pdf: Path, txt: Path) -> str:
     if not (txt.is_file() and txt.stat().st_size):
-        _write(txt, pt.extract(pdf).encode("utf-8"))
+        _write(txt, read_pdf(pdf).encode("utf-8"))
     return txt.read_bytes().decode("utf-8", "replace")
+
+
+def other_number(text: str, own: Callable[[str], str], filed: str) -> str:
+    """The number on the first page, if it is not the one that the document is
+    filed under. own(s): one form for a number of the series in question, or ""."""
+    top = " ".join((text.split("\f")[0] if "\f" in text else text)[:2500].split())
+    seen = [(k, m.group().strip()) for m in re.finditer(r"[A-Za-z][\w/.-]*(?: ?/ ?\w+)*(?: No\.? ?R)? ?\(\d{2,4}\) ?\d{1,4}", top) if (k := own(m.group()))]
+    return "" if not seen or any(k == filed for k, _ in seen) else seen[0][1]
 
 
 def open_file(a: argparse.Namespace) -> tuple[dict, Path, str]:
@@ -255,7 +288,7 @@ def open_file(a: argparse.Namespace) -> tuple[dict, Path, str]:
         raise SystemExit(f"No such file: {path}")
     st = path.stat()
     key = hashlib.sha1(f"{path.resolve()}{st.st_size}{st.st_mtime}".encode()).hexdigest()[:10]
-    text = pdf_text(path, cache_dir() / "docs" / f"file-{key}.txt")
+    text = pdf_text(path, cache_dir() / DOCS / f"file-{key}.txt")
     print(f"The user's file: {path}")
     return {}, path, text
 
@@ -395,10 +428,14 @@ def place_of(blocks: list[str], i: int, paras: dict[int, int]) -> str:
     head = " > ".join(dict.fromkeys(x for x in (major, middle, near) if x))
     if any(b.strip() == "FOOTNOTES" for b in blocks[:i + 1]):
         head = "FOOTNOTES: see where the note's number stands in the text"
+        return f"[under: {head}]"
     n = max((n for n, k in paras.items() if k <= i), default=0)
     last = max(paras, default=0)
     if n and i != paras[n] and (m := _NUMBERED.match(blocks[i])):  # a recommendation in a list of its own is not para. n
         return ", ".join(x for x in (f"[under: {head}]" if head else "", f"NOT A PARAGRAPH: no. {m.group(1)} of a list, after para. {n}") if x)
+    if n and i > paras[n] and near and any(looks_like_heading(blocks[j]) and not _in_list(blocks, j) for j in range(paras[n] + 1, i + 1)):
+        # a question in a checklist stands under a heading of its own, after the paragraphs of the one before
+        return f"[under: {head}], NO PARAGRAPH NUMBER: after para. {n}, under a new heading. Cite the heading"
     where = "" if not n else f"para. {n}" if n < last or i == paras[n] else f"after the last numbered paragraph ({last})"
     return ", ".join(x for x in (f"[under: {head}]" if head else "", where) if x)
 
@@ -448,7 +485,7 @@ def cmd_get(a: argparse.Namespace) -> None:
 
 def get_one(a: argparse.Namespace, ref: str | None) -> None:
     d, path, text = open_doc(a, ref)
-    out = path.with_suffix(".txt") if not a.file else cache_dir() / "docs" / (path.stem + ".txt")
+    out = path.with_suffix(".txt") if not a.file else cache_dir() / DOCS / (path.stem + ".txt")
     if a.file:
         _write(out, text.encode("utf-8"))
     pages = f"{text.count(chr(12))} pages, " if "\f" in text else ""
@@ -459,7 +496,7 @@ def get_one(a: argparse.Namespace, ref: str | None) -> None:
             print("\n" + text.replace("\f", "\n").strip() if len(text.split()) <= SHORT else NOT_PRINTED)
         return
     if d and pdf_url(d):
-        print(f"PDF:  {pdf_url(d)}")
+        print(f"PDF:  {pdf_url(d)}{PDF_NOTE}")
     blocks = blocks_of(text)
     paras, others = paragraphs(blocks)
     print(describe_numbers(blocks, paras, others))
@@ -476,7 +513,8 @@ def cmd_outline(a: argparse.Namespace) -> None:
         paras = pt.paragraphs(text)
         heads = pt.headings(text, 0, len(text), paras)
         for at, h in heads[:a.limit or 120]:
-            print(f"  PDF page {text.count(chr(12), 0, at) + 1}: {h}")
+            after = next((n for n, p in paras if p > at), 0)
+            print(f"  PDF page {text.count(chr(12), 0, at) + 1}{f', from para. {after}' if after else ''}: {h}")
         left = len(heads) - (a.limit or 120)
     else:
         blocks = blocks_of(text)
@@ -514,7 +552,7 @@ def cmd_para(a: argparse.Namespace) -> None:
         if len(pt.paragraphs(text)) < 5:
             raise SystemExit(UNNUMBERED.format(" and page (`page`)") + ".")
         for i, (lo, hi) in enumerate(wanted):
-            print("\n" + pt.para_text(text, lo, hi, part=a.part, note=not i))
+            print("\n" + pt.para_text(text, lo, hi, part=a.part, note=not i, tidy=True))
         return
     blocks = blocks_of(text)
     paras, others = paragraphs(blocks)
@@ -535,6 +573,8 @@ def cmd_para(a: argparse.Namespace) -> None:
             while len(body) > 1 and looks_like_heading(body[-1]) and after:
                 body.pop()  # the headings of what comes next
             head = place_of(blocks, paras[n], {})
+            if new := next((j for j in range(1, len(body)) if looks_like_heading(body[j])), 0):
+                body.insert(new, f"[UNDER A NEW HEADING, so perhaps no part of para. {n}:]")
             print(f"\n[para. {n}]" + (f" {head}" if head else "") + "\n" + "\n\n".join(body[:40]))
             if len(body) > 40:
                 print(f"[{len(body) - 40} more blocks follow: read them in the .txt]")
@@ -597,7 +637,7 @@ def grep_one(a: argparse.Namespace, ref: str | None, phrase: str, limit: int) ->
     if "\f" in text:
         if pt.is_scan(text):
             raise SystemExit("A scan without text cannot be searched.")
-        n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True)
+        n, found = pt.excerpts(text, phrase, 10 ** 6, heads=True, notes=True)
     else:
         blocks, pat = blocks_of(text), re.compile(r"(?<!\w)" + re.escape(norm(phrase)))
         paras, _ = paragraphs(blocks)
@@ -614,7 +654,7 @@ def grep_one(a: argparse.Namespace, ref: str | None, phrase: str, limit: int) ->
 
 
 def cmd_cache(a: argparse.Namespace) -> None:
-    docs = [p for p in (cache_dir() / "docs").glob("*") if p.suffix in (".pdf", ".html")]
+    docs = [p for p in (cache_dir() / DOCS).glob("*") if p.suffix in (".pdf", ".html")]
     print(f"{USER_AGENT}\nCache: {cache_dir()}\n{len(docs)} documents, {sum(p.stat().st_size for p in docs) / 1e6:.0f} MB; answers of "
           f"the sites are kept {QUERY_TTL // 3600} hours (--refresh asks again)")
 

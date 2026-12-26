@@ -129,7 +129,7 @@ Rules:
   beside it (coe-monitoring, coe-docs) has the fetching, paragraph numbers and reading commands.
   `shared/un-documents/` (un-doc, ilc) holds `reader.py` (fetching with its
   limits, cache, the reading commands) and `columns.py` (two-column PDFs, with
-  footnotes told by their print; `docs/ilc.md`).
+  footnotes told by their print; `docs/ilc.md`; also in coe-monitoring and coe-docs).
   `shared/source-text/source_text.js` is embedded *inside* the browser
   helpers that use it (between its marker comments): after editing it, run
   `node .github/scripts/embed-source-text.js` and bump those helpers'

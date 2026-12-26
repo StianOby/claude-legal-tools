@@ -273,7 +273,7 @@ def html_to_text(html: str) -> str:
                     note = None
             else:
                 divs += 1
-                m_note = re.fullmatch(r"_(ftn|edn)(\d+)", _attr(attrs, "id") or "", re.A)
+                m_note = re.fullmatch(r"_?(ftn|edn)(\d+)", _attr(attrs, "id") or "", re.A)
                 if m_note:
                     note, note_depth = m_note.group(1) + m_note.group(2), divs
         elif tag in ("ol", "ul"):

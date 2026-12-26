@@ -23,7 +23,7 @@ from coe_reader import (  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 reader.NAME = "coe-docs"
-USER_AGENT = reader.USER_AGENT = "coe-docs-skill/0.1.0 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = reader.USER_AGENT = "coe-docs-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
 MOST = 3000        # rows read for one list
 LONG = 13000       # words; the general search can stop reading a paper about here
 VENICE, MINISTERS = "CORP00062", "CORP00010"
@@ -394,7 +394,7 @@ def resolve(ref: str, lang: str = "") -> dict:
 
 
 def fetch(d: dict) -> tuple[Path, str]:
-    base = cache_dir() / "docs" / re.sub(r"[^\w()-]+", "_", (d["ref"] or "paper") + "_" + d["id"])[:120]
+    base = cache_dir() / reader.DOCS / re.sub(r"[^\w()-]+", "_", (d["ref"] or "paper") + "_" + d["id"])[:120]
     page, pdf, txt = (Path(f"{base}{x}") for x in (".html", ".pdf", ".txt"))
     if not (_fresh(page, 86400 * 7) or _fresh(pdf, 86400 * 7)):
         data = reader.request(url_of(d), timeout=180)
@@ -439,6 +439,13 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[dict, Path, str]:
         introduce(d)
         path, text = fetch(d)
     tell_scan(path, text)
+    if (k := ref_key(d.get("ref", ""))) and (k[0].startswith("CDL") or is_rec(d)):
+        def own(s: str) -> str:
+            x = ref_key(s)
+            return str(x[:3]) if x and x[0][:3] == k[0][:3] else ""
+
+        if number := reader.other_number(text, own, str(k[:3])):
+            print(f"THE FIRST PAGE HAS ANOTHER NUMBER: {number}, not {d['ref']}. See which is this document's own before you cite it.")
     return d, path, text
 
 
@@ -447,6 +454,7 @@ def pdf_url(d: dict) -> str:
 
 
 reader.open_doc, reader.pdf_url = open_doc, pdf_url
+reader.PDF_NOTE = "  (the Commission's own file: its wording and date can differ from this text)"
 
 
 _REPLACES = r"(?:replac|supersed|repeal|revok|remplac)\w*"
@@ -528,7 +536,8 @@ def memorandum(d: dict) -> None:
     mine = [x for x in mine if "final" in x["ref"].lower() or x["ref"].startswith("Exp")] or mine
     eng = [x for x in mine if "ENG" in x["langs"]] or mine
     if eng:
-        print("Explanatory memorandum: " + "; ".join(f"doc \"rm:{x['id']}\" ({x['ref']}, {x['lang']}{'' if 'DRAFT' not in what_is(x)[0] else ', A DRAFT'})" for x in eng[:3]))
+        print("Explanatory memorandum: " + "; ".join(f"doc \"rm:{x['id']}\" ({x['ref']}, {x['lang']}{'' if 'DRAFT' not in what_is(x)[0] else ', A DRAFT'}"
+                                                      + (f"; OF {x['when'][:4]}, SO IT EXPLAINS AN EARLIER VERSION: see what was changed in {d['when'][:4]}" if x["when"] and d["when"][:4] > x["when"][:4] else "") + ")" for x in eng[:3]))
     else:
         print(f"Explanatory memorandum: none found under this number. `search \"{n}\" --type memorandum` looks wider.")
 
@@ -539,21 +548,28 @@ def memorandum(d: dict) -> None:
 # again under each heading, or have no numbers. So a number can occur many times
 # and every one is shown with its place, instead of picking one series.
 
-_LABEL = re.compile(r"[\s*_]{0,8}(?:(?P<kind>Principle|Rule|Guideline|Article|Principe|Règle|Ligne directrice)\s+)?(?P<n>\d{1,3}(?:\.\d{1,3}){0,3}(?:(?<=\.\d)\.[a-z]|(?<=\.\d\d)\.[a-z])?)(?P<end>[*_]{0,4}[.)]|(?=[\s*]))[*_]{0,4}(?=\s|$|[^\W\d])")
+_LABEL = re.compile(r"[\s*_]{0,8}(?:(?P<kind>Principle|Rule|Guideline|Article|Principe|Règle|Ligne directrice)\s+)?(?P<n>\d{1,3}(?:[A-Z](?=[.\s]))?(?:\.\d{1,3}){0,3}(?:(?<=\.\d)\.[a-z]|(?<=\.\d\d)\.[a-z])?)(?P<end>[*_]{0,4}[.)]|(?=[\s*]))[*_]{0,4}(?=\s|$|[^\W\d])")
 _PART = re.compile(r"(?i)[\s*_#]*(?:(?P<app>(?:appendix|annex|annexe)\b(?!\s+(?:to|of) this)(?:[^.;]|\bNo\.){0,90})|(?P<exp>explanatory (?:memorandum|report)|commentary|exposé des motifs))[\s*_]*$")
 _FURNITURE = re.compile(r"\s*(?:(?:\d+\s+)?(?:CM/)?Rec\(\d+\)\d+(?:-rev)?(?:\s+\d+)?|[-–\s]*\d{1,3}[-–\s]*|Website: www\.coe\.int/cm|(?:\d+\s+)?Recommendation No\. R \(\d+\) \d+(?:\s+\d+)?)\s*")
+
+
+FOOT = "[footnotes on this page] "
 
 
 def rec_lines(text: str) -> list[str]:
     """The text's lines, or a Word text's paragraphs, without page headers and numbers."""
     if "\f" not in text:
         return blocks_of(text)
-    out = []
-    for page in text.split("\f"):
-        lines = page.split("\n")
+    out, own = [], frozenset()
+    for lo, cut, end in pt._bodies(text, own):
+        if not re.match(r"\s*(?:\d{1,2}\s+[^\W\d_]|\d{1,2}\.?\s*\n|[*]|\[fn)", text[cut:end + 1]):
+            cut = end  # "3. Restrictions ..." is a rule: these papers' footnotes have no full stop, or stand under their number
+        lines = text[lo:cut].split("\n")
         full = [i for i, x in enumerate(lines) if x.strip()]
         edge = set(full[:2] + full[-3:])
         out += [x for i, x in enumerate(lines) if not (i in edge and _FURNITURE.fullmatch(x))]
+        if note := " ".join(text[cut:end].split()):
+            out += ["", FOOT + note, ""]
     return out
 
 
@@ -574,6 +590,8 @@ def points(lines: list[str]) -> list[dict]:
         s = x.strip()
         if s == "FOOTNOTES":
             break
+        if s.startswith(FOOT.strip()) or (s == "1." or re.match(r"1\.? +When", s)) and re.search(r"(?i)when (?:this|the)(?: revised)? recommendation was adopted|when adopting this", " ".join(lines[i:i + 4])):
+            continue  # a State's reservation, printed as a footnote
         if (m := _PART.match(s)) and len(s) < 130:
             name = " ".join(re.sub(r"[*_#]", "", s).split())
             if norm(name) != norm(part):  # else a header repeated on each page
@@ -582,10 +600,14 @@ def points(lines: list[str]) -> list[dict]:
             continue
         m = _LABEL.match(x)
         ok = False
-        if m and (m["kind"] or m["end"] or "." in m["n"] or len(s) <= len(m["n"]) + 2):
-            nums = [int(v) if v.isdigit() else ord(v) - 96 for v in m["n"].split(".")]  # 60.6.a
+        if m and not re.match(r"\s*(?:of|to) the\b", x[m.end():]) and (m["kind"] or m["end"] or "." in m["n"] or m["n"][-1].isupper() or len(s) <= len(m["n"]) + 2):
+            # 60.6.a; and 16A, a rule put in after 16
+            letter = re.sub(r"[^A-Z]", "", m["n"])
+            nums = [int(v) if v.isdigit() else ord(v) - 96 for v in m["n"].replace(letter, "").split(".")]
             if m["kind"]:
                 ok = nums[0] <= top + 3 or nums[0] == 1
+            elif letter:
+                ok = nums[0] in (top, top + 1)
             elif len(nums) == 1:
                 # "15. of the Statute" at a line's start, or a year, does not continue any series. A heading's own list starts again from 1
                 ok = nums[0] == 1 or top < nums[0] <= top + 4
@@ -598,7 +620,7 @@ def points(lines: list[str]) -> list[dict]:
             if nums == [1] and top > 1:
                 seen = set()
             top = nums[0]
-            seen.add(tuple(nums))
+            seen.add(tuple(nums) if not letter else m["n"])
             out.append({"at": i, "label": m["n"], "part": part, "head": head, "name": (m["kind"] or "") and f"{m['kind']} {m['n']}"})
             alone = not paged or i + 1 == len(lines) or not lines[i + 1].strip()
             if m["kind"] or len(nums) == 1 and alone and heading_like(x) and len(s) < 100:
@@ -731,13 +753,15 @@ def cmd_para(a: argparse.Namespace) -> None:
         raise SystemExit("NO NUMBERED POINTS in this text. `outline` shows the headings, `grep` finds a passage.")
     wanted: list[str] = []
     for x in re.split(r"[,;]\s*", spec.strip()):
+        if re.fullmatch(r"\d{1,3}[a-z](?:\..*)?", x.strip()) and any(p["label"] == (up := re.sub("[a-z]", lambda m: m.group().upper(), x.strip(), count=1)) or p["label"].startswith(up + ".") for p in pts):
+            x = up  # rule 53a is 53A
         x = re.sub(r"(?i)^(?:para(?:graph)?s?|points?|rules?|principles?|articles?)\.?\s*", "", x.strip()).rstrip(".")
         if m := re.fullmatch(r"(\d{1,3})\s*[-–]\s*(\d{1,3})", x):
             lo, hi = int(m.group(1)), int(m.group(2))
             if hi < lo or hi - lo > 40:
                 raise SystemExit("At most 40 points at a time.")
             wanted += [str(n) for n in range(lo, hi + 1)]
-        elif re.fullmatch(r"\d{1,3}(?:\.\d{1,3})*(?:\.?[a-z])?", x):
+        elif re.fullmatch(r"\d{1,3}[A-Z]?(?:\.\d{1,3})*(?:\.?[a-z])?", x):
             wanted.append(x if not re.search(r"\d[a-z]$", x) else x[:-1] + "." + x[-1])
         else:
             raise SystemExit(f"{x!r}: give numbers, as 5, 3-6 or 18.1. For a heading or a lettered principle use `grep`.")

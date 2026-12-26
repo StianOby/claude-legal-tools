@@ -317,6 +317,13 @@ def extract(pdf: Path) -> str:
     return from_bbox(r.stdout.decode("utf-8", errors="replace"))
 
 
+def share_in_columns(data: str) -> float:
+    """The share of the full pages that have an empty strip down the middle, as
+    two columns have, and some tables."""
+    pages = [(lines, float(m.group(1))) for m in _PAGE.finditer(data) if len(lines := _joined(_lines(m.group(3)))) >= 20]
+    return sum(_gutter(lines, width) is not None for lines, width in pages) / len(pages) if pages else 0.0
+
+
 def from_bbox(data: str) -> str:
     out, unfinished = [], False
     for m in _PAGE.finditer(data):
