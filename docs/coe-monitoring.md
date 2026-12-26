@@ -102,6 +102,10 @@ Second round, same day (0.1.1 and coe-docs 0.1.0), fixed in 0.1.2:
   30 of 522 cuts were read: all footnotes.
 - rm.coe.int's notes are `<div id="ftn5">`, without the underscore.
 
+Third round, same day (fixed in 0.1.3): the first line of a page in two columns was taken for a running head (`_head` in columns.py); the ACFC number stands on the page after
+the cover; `CPT/Inf (2026) 13` gave its Serbian summary ("- Deo"). Left as they are: where a page has two separate blocks of columns, a paragraph can come out of order and
+is then reported as not recognised (paras 10 and 11 of ACFC/OP/V(2022)8; the HUDOC copy is right).
+
 ## Decisions
 
 - Two skills rather than one (maintainer, 2026-12-26): this one, and later one for the Venice Commission and the Committee of

@@ -274,9 +274,12 @@ def pdf_text(pdf: Path, txt: Path) -> str:
 
 
 def other_number(text: str, own: Callable[[str], str], filed: str) -> str:
-    """The number on the first page, if it is not the one that the document is
+    """The number on the first page (or the second, after a cover), if it is not the one that the document is
     filed under. own(s): one form for a number of the series in question, or ""."""
-    top = " ".join((text.split("\f")[0] if "\f" in text else text)[:2500].split())
+    pages = text.split("\f") if "\f" in text else [text]
+    if len(pages) > 1 and len(pages[0].split()) < 120 and not any(own(m) for m in re.findall(r"[A-Za-z][\w/.-]* ?\(\d{2,4}\) ?\d{1,4}", pages[0])):
+        pages[0] += " " + pages[1]  # a cover without a number
+    top = " ".join(pages[0][:2500].split())
     seen = [(k, m.group().strip()) for m in re.finditer(r"[A-Za-z][\w/.-]*(?: ?/ ?\w+)*(?: No\.? ?R)? ?\(\d{2,4}\) ?\d{1,4}", top) if (k := own(m.group()))]
     return "" if not seen or any(k == filed for k, _ in seen) else seen[0][1]
 

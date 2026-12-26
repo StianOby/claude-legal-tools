@@ -223,6 +223,12 @@ check("  and is marked in the paragraph above", "[UNDER A NEW HEADING, so perhap
 check("another number on the first page", "THE FIRST PAGE HAS ANOTHER NUMBER: CDL-AD(2020)019" in out)
 check("footnotes in rm.coe.int's own form", "A note." not in run("para", "CDL-AD(2020)010", "9")[0])
 
+FILES["0912594880000012"] = p("Recommends that they act.", "When this recommendation was adopted, the Representative of Atlantis reserved the right of the government to comply or not with Rule 3A "
+                              "and Rule 1, paragraph 2.", "Appendix to Recommendation Rec(2006)2-rev", "1.1 One.", "1.2 Two.", "2. At admission.", "3. Three.", "3A The following applies.")
+check("a reservation to the rule asked for", "A STATE HAS RESERVED ITS POSITION on 3A" in run("para", "Rec(2006)2-rev", "3A", "--refresh")[0])
+check("  also when it is written out", "RESERVED ITS POSITION on 1.2" in run("para", "Rec(2006)2-rev", "1.2")[0])
+check("  and to other rules", "on parts of this recommendation" in run("para", "Rec(2006)2-rev", "2")[0])
+
 print("a server that fails is not an empty answer")
 
 
