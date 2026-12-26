@@ -35,7 +35,7 @@ from coe_html import html_to_text  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 SITE = "https://hudoc.exec.coe.int"
-USER_AGENT = "hudoc-exec-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "hudoc-exec-skill/0.1.5 (+https://github.com/StianOby/claude-legal-tools)"
 RANKING = "44444444-b0a6-44c9-bb6b-5886b928f985"
 # What the site itself searches: its own records, and the Committee's
 # resolutions, which are kept in HUDOC

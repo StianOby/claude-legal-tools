@@ -50,6 +50,8 @@ Run everything as `python3 {SKILL_DIR}/scripts/coe_monitoring.py <command>` in `
 | "Which provisions did Norway breach in the last cycle?" | `conclusions --state Norway --result nc` (add `--cycle`) |
 | "The SMB Norge case" | `complaint "SMB Norge"`, then `complaint 198/2021` |
 | "ECRI's general policy recommendation on hate speech" | `search "hate speech" --body ecri --type standards` |
+| "What did the Government answer the CPT?" | `reports --state Denmark --body cpt --type comments`. The sources lack many responses, among them Norway's: give the user https://www.coe.int/en/web/cpt |
+| "Which bodies have dealt with forced sterilisation?" | see "All bodies at once" below |
 | The user has the PDF | `get --file report.pdf`, `para --file report.pdf 12` |
 
 ## Commands
@@ -62,8 +64,8 @@ Run everything as `python3 {SKILL_DIR}/scripts/coe_monitoring.py <command>` in `
 - **`complaint <number | words>`**: a collective complaint's decisions, follow-up and other papers.
 - **`conclusions`** `[--state S] [--article 7-1] [--cycle 2023] [--result c|nc|d]`: conformity,
   non-conformity or deferred, article by article.
-- **`get <doc> [<doc> ...]`**: the text as a `.txt`, its link, dates and paragraph numbers. Short texts
-  are printed. `<doc>` is what the lists print after `doc`, a number, or a link.
+- **`get <doc> [<doc> ...]`**: the text as a `.txt`, its link, dates and paragraph numbers. Texts of up to
+  1,500 words are printed. `<doc>` is what the lists print after `doc`, a number, or a link.
 - **`outline <doc>`**: headings with paragraph numbers. **`para <doc> <3 | 3-5 | 3,5>`**,
   **`grep <doc>[,<doc>...] <phrase>`** (one phrase), **`page <doc> <4-6>`** (PDFs only).
 - `bodies`: the eight, their document types, how current each database is. `--refresh` asks the sites
@@ -72,6 +74,15 @@ Run everything as `python3 {SKILL_DIR}/scripts/coe_monitoring.py <command>` in `
 Types: `report`, `follow-up`, `comments` (the State's), `standards`, `statement`, `ministers` (Committee of
 Ministers), `press`, `activity`, `case-law` (GRETA); for the Social Charter `decision`, `opinion`, `country`.
 `bodies` shows which body has which.
+
+## All bodies at once
+
+1. `search 'sterilis*' roma --since 2015`, without `--body` and `--state`: ten to thirty seconds.
+2. The databases match words nearly as written: "sterilisation", "sterilised" and "sterilization" give different hits. Use `*` at the end
+   of the stem (in single quotes), and search both spellings (`sterilis*`, `steriliz*`). `grep` finds the beginnings of words, without a `*`.
+3. A hit only means that the words stand in the same section. `grep "<doc>,<doc>,..." <phrase>` over the documents found tells which deal with it. Take
+   some 25 at a time: a document takes one to two seconds.
+4. Then the same `grep` for the reports `NOT SEARCHED TO THE END`. If you leave some out because there are many, tell the user which bodies that concerns.
 
 ## Two sources: say which you checked
 
@@ -122,7 +133,9 @@ the CPT "recommends", "comments", "requests information". Quote it.
    GrecoEval5Rep(2019)4, para. 12; ACFC/OP/V(2021)7, para. 20. Complaints: *SMB Norge v. Norway*, Complaint No. 198/2021,
    decision on the merits, 13 September 2023, para. 75. Conclusions 2023, Norway, Article 7§1 have no paragraph numbers.
 3. `ANOTHER SERIES`: a list of recommendations or a bibliography has numbers of its own. `para` uses the report's
-   and warns when a number occurs twice. `NO SINGLE SERIES`: cite with the heading.
+   and warns when a number occurs twice. `[UNCERTAIN: a line numbered 24 stands on ... too]` (PDFs): two lines could be para. 24, for example a footnote. Read
+   both before you quote. `grep` and `outline` go by the same numbers without this warning, so check a pinpoint with `para` before you cite it.
+   `NOT A PARAGRAPH: no. 10 of a list`: cite it with the list's heading. `NO SINGLE SERIES`: cite with the heading.
 4. **Dates.** `get` shows when a report was adopted and published. A CPT report describes the visit, often a year
    before publication: give the date of the visit. For papers from the general search, take the date from the document.
 5. `*…*` is italics, `**…**` bold (recommendations are often in bold), `[fn N]` a footnote, ` | ` divides a table's cells.
@@ -136,11 +149,11 @@ Reports can describe detained persons, victims and children. Keep to what the qu
 
 ## When it does not work
 
-`BLOCKED`: the site refused an automated request. Try once more after a few minutes. If it still fails, tell the user, give
+`NOT PUBLIC`: that one document is closed to the public. Do not try again; tell the user. `BLOCKED`: the site refused an automated request. Try once more after a few minutes. If it still fails, tell the user, give
 the link, and offer to read the PDF they download (`--file`). If a command says that the site may have changed, tell the
 user that the skill needs an update. Never fill the gap from memory or a web search without saying so.
 
 ## Not covered
 
-The Venice Commission, recommendations of the Committee of Ministers (other than those on the Language and Social Charters), MONEYVAL,
+The Venice Commission and recommendations of the Committee of Ministers (other than those on the Language and Social Charters): the `coe-docs` skill, if installed. MONEYVAL,
 the Commissioner for Human Rights, and the Lanzarote Committee: https://search.coe.int. There is no Zotero export yet.

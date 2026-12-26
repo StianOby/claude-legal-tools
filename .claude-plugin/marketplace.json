@@ -7,6 +7,13 @@
   "description": "Skills for retrieving and verifying legal sources: Lovdata, Stortinget, regjeringen.no, NEM, Nasjonalbiblioteket, Norges traktater, EUR-Lex, Consilium, EEA-Lex, EFTA Court, ESA, HUDOC, HUDOC-EXEC, Council of Europe treaties, UN treaties and documents, the ILC, ICJ, ITLOS, PCA, ICSID and UNRIAA.",
   "plugins": [
     {
+      "name": "coe-docs",
+      "source": "./plugins/coe-docs",
+      "description": "Venice Commission opinions and Committee of Ministers recommendations, by paragraph or rule",
+      "category": "legal-research",
+      "keywords": ["council-of-europe", "venice-commission", "recommendations", "rule-of-law"]
+    },
+    {
       "name": "coe-monitoring",
       "source": "./plugins/coe-monitoring",
       "description": "Reports of the Council of Europe's monitoring bodies: CPT, ECRI, GRECO, GRETA, GREVIO, minorities, languages, Social Charter",

@@ -14,7 +14,7 @@ from typing import Optional
 
 from source_text import EM, EM_END, STRONG, STRONG_END, finish, superscript
 
-_HTML_TOKEN = re.compile(r"<!--[\s\S]*?-->|<(/?)([A-Za-z][\w:.-]*)([^>]*?)(/?)>|([^<]+)", re.A)
+_HTML_TOKEN = re.compile(r"<!--[\s\S]*?-->|<![^>]*>|<(/?)([A-Za-z][\w:.-]*)([^>]*?)(/?)>|([^<]+)", re.A)
 _HTML_BLOCK = {"p", "div", "li", "tr", "td", "th", "table", "hr", "ol", "ul",
                "h1", "h2", "h3", "h4", "h5", "h6"}
 _HTML_NAMED = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'", "nbsp": chr(0xA0)}
@@ -222,7 +222,7 @@ def html_to_text(html: str) -> str:
         if tag is None:
             continue  # comment
         tag = tag.lower()
-        if tag in ("style", "script"):
+        if tag in ("style", "script", "title"):  # what the page does not show
             skip += -1 if closing else 1
             continue
         if closing:
@@ -241,10 +241,10 @@ def html_to_text(html: str) -> str:
                 ref = None
                 continue
             href = _attr(attrs, "href") or ""
-            m_ref = re.fullmatch(r"#_ftn(?:ref)?(\d+)", href, re.A)
+            m_ref = re.fullmatch(r"#_((?:ftn|edn)(?:ref)?)(\d+)", href, re.A)
             if m_ref:
-                ref, ref_text = m_ref.group(1), []
-                if not href.startswith("#_ftnref"):
+                ref, ref_text = m_ref.group(1)[:3] + m_ref.group(2), []  # rm.coe.int has endnotes too
+                if not m_ref.group(1).endswith("ref"):
                     # Placeholder for the body marker; the label is only
                     # final once every footnote has been seen.
                     parts.append(f" {chr(0)}{ref}{chr(1)}")
@@ -273,9 +273,9 @@ def html_to_text(html: str) -> str:
                     note = None
             else:
                 divs += 1
-                m_note = re.fullmatch(r"_ftn(\d+)", _attr(attrs, "id") or "", re.A)
+                m_note = re.fullmatch(r"_(ftn|edn)(\d+)", _attr(attrs, "id") or "", re.A)
                 if m_note:
-                    note, note_depth = m_note.group(1), divs
+                    note, note_depth = m_note.group(1) + m_note.group(2), divs
         elif tag in ("ol", "ul"):
             if closing:
                 if lists:
@@ -294,11 +294,11 @@ def html_to_text(html: str) -> str:
 
     # The printed label; Word's footnote id only if none was printed.
     def label(fid: str) -> str:
-        return printed.get(fid) or fid
+        return printed.get(fid) or fid[3:]
 
     out = list(blocks)
     if notes:
         out.append("FOOTNOTES")
         out.extend(f"[fn {label(fid)}] {' '.join(texts)}" for fid, texts in notes.items())
     text = "\n\n".join(out) + "\n"
-    return re.sub(chr(0) + "([0-9]+)" + chr(1), lambda m: f"[fn {label(m.group(1))}]", text)
+    return re.sub(chr(0) + "([a-z]+[0-9]+)" + chr(1), lambda m: f"[fn {label(m.group(1))}]", text)

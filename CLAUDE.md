@@ -120,12 +120,13 @@ Rules:
   outside its own folder. Edit only the canonical copy, then run
   `.github/scripts/check-shared.py --fix` and bump every plugin whose copy
   changed. The mapping lives in that script; CI fails if a copy differs.
-  `shared/pdf-text/pdf_text.py` (icsid, pca, unriaa, itlos, un-doc, ilc, esa, hudoc-exec, coe-monitoring) extracts a PDF's text and
+  `shared/pdf-text/pdf_text.py` (icsid, pca, unriaa, itlos, un-doc, ilc, esa, hudoc-exec, coe-monitoring, coe-docs) extracts a PDF's text and
   finds its numbered paragraphs (part by part: an annexed decision or a dissent
   starts again from 1), headings and printed pages; itlos keeps its own version,
   tuned to its scanned volumes.
-  `shared/coe-html/coe_html.py` (hudoc-exec, coe-monitoring) turns the HTML of the
-  Council of Europe's HUDOC sites into text; hudoc keeps its own version.
+  `shared/coe-html/coe_html.py` (hudoc-exec, coe-monitoring, coe-docs) turns the HTML of the
+  Council of Europe's HUDOC sites into text; hudoc keeps its own version. `coe_reader.py`
+  beside it (coe-monitoring, coe-docs) has the fetching, paragraph numbers and reading commands.
   `shared/un-documents/` (un-doc, ilc) holds `reader.py` (fetching with its
   limits, cache, the reading commands) and `columns.py` (two-column PDFs, with
   footnotes told by their print; `docs/ilc.md`).
