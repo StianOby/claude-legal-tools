@@ -81,7 +81,7 @@ API_BASE = "https://conventions-ws.coe.int/WS_LFRConventions/"
 API_TOKEN = "hfghhgp2q5vgwg1hbn532kw71zgtww7e"
 
 USER_AGENT = (
-    "ets-skill/1.2.17 (+https://github.com/StianOby/claude-legal-tools) "
+    "ets-skill/1.2.18 (+https://github.com/StianOby/claude-legal-tools) "
     "Python-urllib treaty research tool"
 )
 

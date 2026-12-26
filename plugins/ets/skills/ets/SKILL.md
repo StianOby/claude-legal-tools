@@ -16,7 +16,7 @@ description: |
   Zotero (RDF or Zoteus). Do NOT
   trigger for: ECtHR case law (hudoc) or its execution (hudoc-exec); EU law/GDPR/
   directives (use eurlex); UN-deposited treaties (ICCPR, CEDAW, Rome
-  Statute, UNCLOS — use untc); Norwegian law (lovdata-api); WIPO/WTO; UN resolutions (un-doc); reports of monitoring bodies (CPT, GRECO, ECRI).
+  Statute, UNCLOS — use untc); Norwegian law (lovdata-api); WIPO/WTO; UN resolutions (un-doc); reports of monitoring bodies (coe-monitoring).
 ---
 
 # Council of Europe Treaty Office (ETS / CETS) skill
@@ -182,9 +182,10 @@ The skill can fetch the conventions GRECO monitors: the Criminal Law
 Convention on Corruption (173), its Additional Protocol (191) and the
 Civil Law Convention on Corruption (174).
 
-The reports of the monitoring bodies are not here either: the CPT, ECRI, GRETA
-and the European Committee of Social Rights. Say so, and give the convention
-(126 for the CPT) only if that is what the user wants.
+The reports of the monitoring bodies are not here either (CPT, ECRI, GRECO, GRETA,
+GREVIO, minorities, languages, the European Committee of Social Rights): use the
+`coe-monitoring` skill, if installed, or say so. Give the convention (126 for
+the CPT) only if that is what the user wants.
 
 ## Cache layout
 
