@@ -434,6 +434,15 @@ class OldPrints(unittest.TestCase):
         self.assertLess(out.index("l19"), out.index("r0"))
         self.assertLess(out.index("r19"), out.index("one line"))
 
+    def test_a_heading_between_two_blocks_of_columns(self):
+        def block(y, left, right):
+            return [w for x, name in ((LEFT, left), (RIGHT, right)) for w in (words(x, y + 11.5 * i, f"{name} {i} of the text goes here") for i in range(12))]
+
+        page = [*block(100, "seven", "eight"), words(LEFT, 262, "RECOMMENDATIONS", 9.2), *block(290, "ten", "twelve")]
+        out = columns.from_bbox(bbox(page))
+        order = [out.index(x) for x in ("seven 11", "eight 11", "RECOMMENDATIONS", "ten 0", "twelve 0")]
+        self.assertEqual(order, sorted(order))
+
     def test_two_columns_that_begin_with_a_number_at_the_top(self):
         def column(x, n):  # the number is a piece of its own, as in ACFC/OP/V(2022)8
             text = "the authorities are urged to act here"

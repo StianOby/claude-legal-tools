@@ -28,7 +28,7 @@ from coe_reader import (  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 reader.NAME = "coe-monitoring"
-USER_AGENT = reader.USER_AGENT = "coe-monitoring-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = reader.USER_AGENT = "coe-monitoring-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
 CODES_TTL = 30 * 86400
 THIN = 150          # words; a Word conversion with fewer is checked against the PDF
 MAX_GENERAL = 200   # rows read from the general search for one body
@@ -846,6 +846,8 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[dict, Path, str]:
         if number := reader.other_number(text, own, filed):
             print(f"THE FIRST PAGE HAS ANOTHER NUMBER: {number}" + (f", not {human_ref(d) or filed}. Cite the first page's, and check it there."
                                                                     if filed else " (the search has none). Cite that."))
+        if (k := own(number) or filed) and not filed.startswith("CC(") and not re.search(r"\d[A-Z]+$", k) and k in known_keys(d["body"]):
+            note(f"HUDOC-{BODIES[d['body']]['name']} has a document with this number too, read from the Word file: rather use `{number or human_ref(d) or k}` as <doc>.")
     return d, path, text
 
 

@@ -248,6 +248,22 @@ def _unfinished(notes: list[Line]) -> bool:
     return bool(notes) and not re.search(r"[.!?)\]”\"][”\"')\]]*$", notes[-1].text)
 
 
+def _between(lines: list[Line], x: float) -> list[Line]:
+    """Headings that part a page into two blocks of columns, one below the
+    other, though they stand over the left column only: alone in a strip that
+    is empty across the page (ACFC/OP/V(2022)8, p. 5, "RECOMMENDATIONS")."""
+    out = []
+    for ln in lines:
+        others = [o for o in lines if o is not ln]
+        above, below = [o for o in others if o.middle < ln.middle], [o for o in others if o.middle > ln.middle]
+        if len(ln.text) > 60 or ln.x0 > x or not all(sum(o.x1 <= x + 4 for o in part) >= 3 and sum(o.x0 >= x - 4 for o in part) >= 3 for part in (above, below)):
+            continue
+        up, down = ln.y0 - max(o.y1 for o in above), min(o.y0 for o in below) - ln.y1
+        if up >= ln.size and down >= 0.9 * ln.size:
+            out.append(ln)
+    return out
+
+
 def _head(lines: list[Line], bottom: float) -> list[Line]:
     """The running head: what stands above `bottom`. Not the text's first
     line, where a page has no head (resolution 827 (1993)): the text goes on
@@ -287,7 +303,9 @@ def _page(body: str, width: float, height: float, unfinished: bool) -> tuple[str
         bands = [[_joined(lines)]]
     else:
         inside = _unjoined([part for ln in lines if ln not in outside for part in _parted(ln, x)], x, body_size)
-        lines = inside + outside
+        outside = outside + [ln for ln in _between(inside, x) if ln not in outside]
+        lines = inside + [ln for ln in outside if ln not in inside]
+        inside = [ln for ln in inside if ln not in outside]
         across = sorted([ln for ln in inside if ln.x0 < x - 4 and ln.x1 > x + 4] + outside, key=lambda ln: ln.y0)
         rest = [ln for ln in lines if ln not in across]
         bands, top = [], float("-inf")

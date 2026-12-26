@@ -319,6 +319,9 @@ d = {"general": True, "body": "greta", "id": "0912594880000097", "ref": "GREVIO/
 check("a paper filed under another body", (c.type_of(d)[1], "GREVIO, by its number" in c.type_of(d)[2]), ("other", True))
 own = lambda s: k if (k := c.ref_key(s)).startswith("ACFCOP") else ""  # noqa: E731
 check("the number is on the second page, after a cover", reader.other_number("FIFTH OPINION\n\nX\fACFC/OP/V(2022)8\n\nPublished\fTEXT", own, ""), "ACFC/OP/V(2022)8")
+GENERAL.append(paper("0912594880000021", "CORP00061", "CRI(2025)30", "Seventh report on Norway, a copy", "2025-12-02"))
+TEXTS["0912594880000021"] = p("CRI(2025)29", "Report")
+check("a copy points to HUDOC's own", "rather use `CRI(2025)29`" in run("get", "rm:0912594880000021")[0])
 check("a part in Serbian is a part", c.ref_key("CPT/Inf (2026) 13 - Deo") != c.ref_key("CPT/Inf (2026) 13"))
 GENERAL.append(paper("0912594880000020", "CORP00065", "CPT/Inf (2026) 77 - Part", "Summary of the report on Norway", "2025-12-01"))
 check("a summary is not given for the report", "Only a part or summary" in run("get", "CPT/Inf (2026) 77")[1])
