@@ -23,7 +23,7 @@ from coe_reader import (  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 reader.NAME = "coe-docs"
-USER_AGENT = reader.USER_AGENT = "coe-docs-skill/0.1.1 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = reader.USER_AGENT = "coe-docs-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
 MOST = 3000        # rows read for one list
 LONG = 13000       # words; the general search can stop reading a paper about here
 VENICE, MINISTERS = "CORP00062", "CORP00010"
@@ -782,12 +782,28 @@ def cmd_para(a: argparse.Namespace) -> None:
             note(f"letter ({letter.group(1)}) is in the text above.")
         if len(hits) > 25:
             print(f"[{len(hits) - 25} more: read the .txt]")
+    reserved(text, wanted)
     if marks := dict.fromkeys(re.findall(r"\[fn ([^\]]+)\]", "\n".join(own_text(lines, pts, i) for i, p in enumerate(pts) if p["label"] in wanted))):
         print("\nFootnotes:")
         for m in marks:
             for x in lines:
                 if x.startswith(f"[fn {m}] "):
                     print("  " + x)
+
+
+def reserved(text: str, wanted: list[str]) -> None:
+    """Tell of States' reservations, which stand in a footnote on the first page."""
+    flat = " ".join(text.split())
+    at = [m.start() for m in re.finditer(r"(?i)reserv\w+ (?:the|his|her|their|its) (?:right|position)|the right of (?:his|her|their|its) government to comply", flat)]
+    if not at:
+        return
+    near = " ".join(flat[max(0, i - 200):i + 500] for i in at)
+    plain = re.sub(r"(?i)(\brules? \w+), paragraphs? \w+", r"\1", near)  # "Rule 43, paragraph 2" is 43.2, not 2
+    named = [w for w in wanted if re.search(rf"(?i)\b(?:rules?|paragraphs?|principles?|points?|articles?|and|,) ?{re.escape(w)}(?![\d\w])", plain) or "." in w and re.search(
+        rf"(?i)\brules? {re.escape(w.split('.')[0])}, paragraphs? {re.escape(w.split('.')[1])}\b", near)]
+    print()
+    note((f"A STATE HAS RESERVED ITS POSITION on {', '.join(named)}, it seems" if named else "one or more States have reserved their position on parts of this recommendation")
+         + ": `grep <doc> reserve` shows the footnote. Mention it if the State's position matters.")
 
 
 def cmd_grep(a: argparse.Namespace) -> None:

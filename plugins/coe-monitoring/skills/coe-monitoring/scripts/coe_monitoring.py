@@ -28,7 +28,7 @@ from coe_reader import (  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 reader.NAME = "coe-monitoring"
-USER_AGENT = reader.USER_AGENT = "coe-monitoring-skill/0.1.2 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = reader.USER_AGENT = "coe-monitoring-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
 CODES_TTL = 30 * 86400
 THIN = 150          # words; a Word conversion with fewer is checked against the PDF
 MAX_GENERAL = 200   # rows read from the general search for one body
@@ -153,7 +153,7 @@ def ref_key(s: str) -> str:
     if m := re.search(r"(?:(?<![A-Z])CC[-_\s]*|\bN[O°º]S?\.?;? ?|^)0*(\d{1,3})[-/_](19\d\d|20\d\d)(?!\d)", u):
         return f"CC({m.group(2)}){m.group(1)}"
     if m := re.search(r"([A-Z][A-Z/ .-]*?)[\s_]*\((\d{4}|\d\d)[)_]\s*0*(\d+)[A-Z]?(?!\d)(.*)", u):
-        tail = re.search(r"\b(PART|ADD|REV|COR|SUM)|(?<= [A-Z]{3} )(REP)$", re.sub(r"[_\d]", " ", m.group(4)[:14]))
+        tail = re.search(r"\b(PART|DEO|ADD|REV|COR|SUM)|(?<= [A-Z]{3} )(REP)$", re.sub(r"[_\d]", " ", m.group(4)[:14]))
         return re.sub(r"[^A-Z]", "", m.group(1)) + f"({_year(m.group(2))}){m.group(3)}" + (tail.group(1) or tail.group(2) if tail else "")
     return ""
 
@@ -502,7 +502,8 @@ def cmd_reports(a: argparse.Namespace) -> None:
         new.sort(key=lambda d: not is_own(d))
         old = [d for d in more if d["id"] not in {x["id"] for x in new}]
         if new:
-            print(f"\nONLY IN THE GENERAL SEARCH ({len(new)}), not in HUDOC-{BODIES[body]['name']}:")
+            print(f"\nONLY IN THE GENERAL SEARCH ({len(new)}), not in HUDOC-{BODIES[body]['name']} (numbers as filed, NOT CHECKED: a few are wrong, and `get` compares them "
+                  "with the first page):")
             for d in new[:limit]:
                 print(doc_line(d))
             if len(new) > limit:
@@ -568,7 +569,7 @@ def cmd_search(a: argparse.Namespace) -> None:
         if len(docs) > limit:
             print(f"  ... {len(docs) - limit} more, older: --limit {len(docs)}")
         if more:
-            print("ONLY IN THE GENERAL SEARCH:")
+            print("ONLY IN THE GENERAL SEARCH (numbers as filed, NOT CHECKED: `get` compares them with the first page):")
             for d in more[:limit]:
                 print(doc_line(d))
             if len(more) > limit:
@@ -756,7 +757,11 @@ def resolve(ref: str, lang: str = "") -> dict:
         full = dict.fromkeys(f"{h}({t}){sp}{m}" for h in (head, head.replace("/", "-")) for t in (y, y[2:]) for sp in ("", " ") for m in (n, f"{int(n):02d}", f"{int(n):03d}"))
         author = [f"CoECorporateAuthorId={BODIES[b]['corp']}" for b, r in OWN.items() if re.match(r, key)]
         found, total = general(author + ["(" + " OR ".join(f"CoEReference:{quoted(f)} OR Title:{quoted(f)}" for f in full) + ")"])
+        close = [d for d in found if any(k.startswith(key) and not k[len(key):][:1].isdigit() for k in (ref_key(d["ref"]), ref_key(d["title"])))]
         found = [d for d in found if key in (ref_key(d["ref"]), ref_key(d["title"]))]
+        if not found and close:
+            raise SystemExit(f"Only a part or summary is filed as {ref!r}. The document itself may be filed under a wrong number: look for it with `reports --state ...`, "
+                             "and `get` compares the number with its first page.\n" + "\n".join(doc_line(d) for d in close[:5]))
         docs = [d for d in found if d["lang"] == (lang or "ENG")] or found
         if not docs and total > MAX_GENERAL:
             raise SystemExit(f"COULD NOT CHECK: {total} papers in the general search resemble {ref!r}, too many to read. List the State's documents with `reports --state ...`.")

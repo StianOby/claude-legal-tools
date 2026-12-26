@@ -317,6 +317,11 @@ TEXTS["0912594880000001"] = p("CPT/Inf (2025) 04", "Report", "1. One word.")
 check("a paper filed under a wrong number", "THE FIRST PAGE HAS ANOTHER NUMBER: CPT/Inf (2025) 04, not CPT/Inf (2025) 03" in run("get", "CPT/Inf (2025) 03", "--refresh")[0])
 d = {"general": True, "body": "greta", "id": "0912594880000097", "ref": "GREVIO/Inf(2025)3", "title": "GREVIO report on Atlantis"}
 check("a paper filed under another body", (c.type_of(d)[1], "GREVIO, by its number" in c.type_of(d)[2]), ("other", True))
+own = lambda s: k if (k := c.ref_key(s)).startswith("ACFCOP") else ""  # noqa: E731
+check("the number is on the second page, after a cover", reader.other_number("FIFTH OPINION\n\nX\fACFC/OP/V(2022)8\n\nPublished\fTEXT", own, ""), "ACFC/OP/V(2022)8")
+check("a part in Serbian is a part", c.ref_key("CPT/Inf (2026) 13 - Deo") != c.ref_key("CPT/Inf (2026) 13"))
+GENERAL.append(paper("0912594880000020", "CORP00065", "CPT/Inf (2026) 77 - Part", "Summary of the report on Norway", "2025-12-01"))
+check("a summary is not given for the report", "Only a part or summary" in run("get", "CPT/Inf (2026) 77")[1])
 blocks = ["<x>", "Strasbourg Cedex F-67075", "EXECUTIVE SUMMARY", "1. One is a paragraph of the summary.", "2. Two is as well.", "Priority recommendations", "1. The Committee urges them.",
           "2. The Committee urges them again.", "3. Three goes on."]
 where = reader.place_of(blocks, 7, {1: 3, 2: 4, 3: 8})

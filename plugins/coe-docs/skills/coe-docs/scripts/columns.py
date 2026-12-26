@@ -257,6 +257,14 @@ def _head(lines: list[Line], bottom: float) -> list[Line]:
         if any(o not in head and 0.5 * ln.size < o.y0 - ln.y0 < 1.6 * ln.size and abs(o.size - ln.size) < 0.2 * ln.size
                and abs(o.x0 - ln.x0) < 30 and ln.x1 - ln.x0 > 20 * ln.size for o in lines):
             head.remove(ln)
+    # Two columns that begin at the top of the page: a line is narrower, and its number ("13.") a piece of its own.
+    # It is text when the next two lines of its column follow at the usual distance.
+    usual = _step(sorted(lines, key=lambda o: (o.x0 > sum(p.x0 for p in lines) / len(lines), o.y0))) if head else 0
+    for ln in [o for o in head if o.x1 - o.x0 > 12 * o.size]:
+        below = [sum(abs(o.y0 - ln.y0 - k * usual) < 0.12 * usual and abs(o.size - ln.size) < 0.1 * ln.size and ln.x0 - 40 < o.x0 < ln.x0 + 15
+                     and o.x1 - o.x0 > 12 * o.size for o in lines) for k in (1, 2)]
+        if all(below) and sum(abs(o.y0 - ln.y0) < 1 for o in lines) > 1:
+            head = [o for o in head if abs(o.y0 - ln.y0) >= 1]  # the whole row
     return head
 
 

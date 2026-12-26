@@ -434,6 +434,15 @@ class OldPrints(unittest.TestCase):
         self.assertLess(out.index("l19"), out.index("r0"))
         self.assertLess(out.index("r19"), out.index("one line"))
 
+    def test_two_columns_that_begin_with_a_number_at_the_top(self):
+        def column(x, n):  # the number is a piece of its own, as in ACFC/OP/V(2022)8
+            text = "the authorities are urged to act here"
+            return [words(x, 48, f"{n}."), words(x + 28, 48, text), *(words(x, 48 + 11.5 * i, text + " again") for i in range(1, 30))]
+
+        out = columns.from_bbox(bbox([*column(LEFT, 13), *column(RIGHT, 21)]))
+        self.assertTrue(out.startswith("13. the authorities"), out[:90])
+        self.assertIn("\n21. the authorities are urged to act here\nthe authorities", out)
+
     def test_the_first_line_is_not_a_running_head(self):
         page = [words(x, 60 + 10 * i, f"{name}{i} aaaa bbbb cccc dddd eeee ffff gggg hhhh i", 8) for x, name in ((LEFT, "l"), (RIGHT, "r")) for i in range(12)]
         out = columns.from_bbox(bbox(page))
