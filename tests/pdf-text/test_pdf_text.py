@@ -239,6 +239,10 @@ check("a passage in a footnote is not in a paragraph", "IN A FOOTNOTE" in pt.exc
 RULES = "".join(f"{n}. States shall follow Rec(2006)2 and act on point 1.{n}.\n\n" for n in range(1, 8)) + "\f"
 check("numbered rules are no footnotes", [cut == end for _, cut, end in pt._bodies(RULES, frozenset())][0], True)
 check("a small roman number opens a heading", [h for _, h in pt.headings("Text above.\n\nii. Children and young people\n\n47. The vulnerability of children is high.\n\f", 0, 200, [(47, 43)])], ["ii. Children and young people"])
+HEADS = "".join(f"Article {30 + n}\n{n}. It is welcome that a confirmation is necessary within {'34' if n == 4 else 'some'}\nhours and not only within three days.\n\n" for n in range(1, 8)) + "\f"
+check("headings and lines that end in numbers do not make a page a table of contents", [n for n, _ in pt.paragraphs(HEADS)], list(range(1, 8)))
+GONE = "".join(f"{n}. The Committee finds that the text of this one is long enough.\n\n" for n in range(1, 21) if n != 9) + "\f"
+check("a missing paragraph is not said to stand where it does not", "may stand at the end" in pt.para_text(GONE, 9, 9), True)
 check("a footnote is no heading", [h for _, h in pt.headings(report(True), 0, 10 ** 6, [])], [])
 
 print("FAILED" if failures else "all ok")

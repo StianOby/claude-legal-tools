@@ -656,9 +656,13 @@ def _candidates(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[i
     sure, bare = [], []
     end = len(text) if end is None else end
     contents = [(m.start(), m.end()) for m in re.finditer(r"[^\f]+", text[:min(end, start + 60000)]) if _is_contents(m.group(0))]
+    # "26. ... is necessary within 24", with "hours" on the next line, is a paragraph even on a page with many
+    # headings that end in a number ("Article 34")
+    goes_on = re.compile(r"[^\n]*[^\W\d_]{2} \d{1,3}[^\S\n]*\n[^\S\n]*[a-z]")
     for m in _PARA.finditer(text, start, end):
         n = int(m.group(1))
-        if 0 < n < 4000 and not (any(a <= m.start(1) < b for a, b in contents) and _ENTRY.match(text, text.rfind("\n", 0, m.start(1)) + 1)):
+        if 0 < n < 4000 and not (any(a <= m.start(1) < b for a, b in contents) and _ENTRY.match(text, text.rfind("\n", 0, m.start(1)) + 1)
+                                 and not goes_on.match(text, m.start(1))):
             at = m.start(1) - (text[m.start():m.start(1)][-1:] in ("(", "["))
             (sure if text[m.end(1):m.end(1) + 1] in (".", ")", "]") else bare).append((n, at))
     return sure, bare
@@ -958,8 +962,11 @@ def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = 
     found = dict(ps)
     lost = [n for n in range(lo, min(hi, ps[-1][0]) + 1) if n not in found]
     if lost:
-        out.append(f"[number not recognised: {', '.join(map(str, lost))}. The text stands at the end of the paragraph before; "
-                   "check the PDF]")
+        for n in lost:
+            at = [m.start() for m in re.finditer(rf"(?m)(?:^|(?<=\f))[^\S\n]*[\[(]?{n}[.)\]]\s+[A-Z\u201c\"]", text[start:end])]
+            where = ", ".join(str(text.count("\f", 0, start + x) + 1) for x in at[:4])
+            out.append(f"[number {n} not recognised as a paragraph. " + (f"A line begins with {n}. on PDF page {where}: look there (`page`)]" if at else
+                                                                        "Its text may stand at the end of the paragraph before: check the PDF]"))
     # an unrecognised number's text runs on from the paragraph before it
     at = max((i for i, (n, _) in enumerate(ps) if n <= lo), default=-1)
     if at < 0:

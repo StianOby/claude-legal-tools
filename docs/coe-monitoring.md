@@ -103,8 +103,11 @@ Second round, same day (0.1.1 and coe-docs 0.1.0), fixed in 0.1.2:
 - rm.coe.int's notes are `<div id="ftn5">`, without the underscore.
 
 Third round, same day (fixed in 0.1.3): the first line of a page in two columns was taken for a running head (`_head` in columns.py); the ACFC number stands on the page after
-the cover; `CPT/Inf (2026) 13` gave its Serbian summary ("- Deo"). Left as they are: where a page has two separate blocks of columns, a paragraph can come out of order and
-is then reported as not recognised (paras 10 and 11 of ACFC/OP/V(2022)8; the HUDOC copy is right).
+the cover; `CPT/Inf (2026) 13` gave its Serbian summary ("- Deo").
+
+Fourth round (fixed in 0.1.4): a page with two blocks of columns, divided by a heading over the left one only, was read straight down, so that paras 10 and 11 of ACFC/OP/V(2022)8
+stood in para. 7 without a warning (`_between` in columns.py). A page with five headings that end in a number ("Article 34") was taken for a table of contents, and
+a paragraph whose first line ended in a number was lost (CDL-AD(2009)024, para. 26). For a copy of a document that HUDOC has, `get` points to HUDOC's.
 
 ## Decisions
 
