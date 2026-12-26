@@ -118,7 +118,8 @@ Decided by `execcontentstoretype`:
   nothing is checked in, and the test fixtures are invented.
 - **`coe_html.py`** is `hudoc.py`'s HTML converter plus table rows. `hudoc` keeps
   its own, since its browser helper must give the same text. The other HUDOC
-  databases (#82) use the same Word converter, so they can reuse this one.
+  databases use the same Word converter, so `coe-monitoring` shares this one
+  (canonical copy: `shared/coe-html/`).
 - **Paragraph numbers** are offered for decisions, for memoranda and information
   documents with five or more, and for PDFs where the numbers are dense enough
   and cover enough of the text (`dense`). Case records and Notes quote numbered

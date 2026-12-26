@@ -1,0 +1,17 @@
+{
+  "name": "coe-monitoring",
+  "version": "0.1.0",
+  "description": "Council of Europe monitoring bodies: reports and opinions of CPT, ECRI, GRECO, GRETA, GREVIO, FCNM, ECRML and the European Committee of Social Rights",
+  "author": {
+    "name": "Stian Øby Johansen",
+    "url": "https://github.com/StianOby"
+  },
+  "homepage": "https://github.com/StianOby/claude-legal-tools/tree/main/plugins/coe-monitoring",
+  "repository": "https://github.com/StianOby/claude-legal-tools",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "legal",
+    "law",
+    "research"
+  ]
+}

@@ -1,0 +1,94 @@
+# coe-monitoring: probe findings (issue #82)
+
+Built 2026-12-26 (0.1.0). All probes ran from a home connection with the honest User-Agent; none of the
+hosts below was challenged. **Not yet tested from the Cowork cloud sandbox.**
+
+## The databases
+
+Eight bodies have a database on the HUDOC platform (`hudoc.<body>.coe.int`): cpt, ecri, greco, greta, grevio,
+fcnm, ecrml, esc. They share one index: any of the hosts answers for all, told apart by `contentsitename`.
+
+- Search: `/app/query/results?query=&select=&sort=&start=&length=`. **No `rankingModelId`**: with the one
+  hudoc and hudoc-exec send, every query gives 0 rows. `select` must not be empty (400).
+- Distinct values with counts: `/app/query/refiners?query=&refiners=<field>`. Not capped (2,522 ECRI ids in one
+  answer), so one request lists every document number in a database (`known_keys`).
+- Code lists: `/app/odata/resources?endpoint=Taxonomy`, as in hudoc-exec.
+- Text: `/app/conversion/docx/html/body?library=<BODY>&id=<document id>` gives the whole document;
+  `/docx/section/html/body?...&sectionnumber=N` one section; `/pdf/?library=&id=` the PDF.
+
+| Body | Rows | Documents | A row is | Newest (2026-12-26) |
+|---|---|---|---|---|
+| cpt | 16,982 | 559 | a section | **2024-07-18** |
+| ecri | 2,522 | 2,522 | a document | 2026-10-30 |
+| greco | 4,261 | 1,090 | a section | **2024-04-18** |
+| greta | 8,063 | 428 | a section | 2026-02-06 |
+| grevio | 5,681 | 183 | a section | 2026-12-02 |
+| fcnm | 7,041 | 1,177 | a section | 2026-12-03 |
+| ecrml | 3,502 | 701 | a section | 2026-12-09 |
+| esc | 57,754 | 57,754 | a document (54,404 conclusions) | 2026-03-16 |
+
+English and French count separately.
+
+## The general search fills the gaps
+
+`search.coe.int` has the same interface (`contentsitename:COE_SEARCH_OTHERS`). `CoECorporateAuthorId` gives the
+body: CORP00065 CPT, 61 ECRI, 79 GRECO, 78 GRETA, 508 GREVIO, 365 FCNM, 129 ECRML, 133 Social Rights. Files:
+`https://rm.coe.int/<CoEObjectId>` (PDF, or HTML for old ones). The newest papers have no `0900…` id
+(`CoEIdentifier` ends in zeros), but the object id works.
+
+Missing from HUDOC on 2026-12-26, for Norway alone: CPT/Inf (2025) 03 (the 2024 visit), GrecoRC5(2025)4,
+GRETA(2026)12, GREVIO(2026)17; older ones too (GrecoRC4(2019)1, the first two GRECO rounds). So every list and
+search asks both, and compares document numbers (`ref_key`).
+
+- **It indexes only the start of long papers**: phrases were found up to some 13,000-15,000 words, 35-40 % into
+  three reports of 36,000-39,000 words, and rarely after that. HUDOC indexes whole reports (five tested).
+  Hence `NOT SEARCHED TO THE END` (`half_searched`).
+- **The author field is not the author.** NGOs' shadow reports, ombudsmen's input and States' replies are filed under
+  the body. `guess` calls a paper the body's own only if it has a number in the body's own series (`OWN`).
+- Some papers lack a number, a State, or both: ECRI's seventh report on Norway has neither there. Then the date is
+  compared.
+- It is not complete either: CPT/Inf (2019) 1 is there as "CPT/Inf(2019)1", and an exact search for
+  the spaced form finds nothing.
+
+## Traps in the data
+
+- **Dates that cannot be right**: 0001-01-01 (none), 1011-03-30, 2204-06-25, 3023-03-22. `day` drops them; without
+  that, a sort by date puts them first. Half the FCNM documents have no publication date: the date of adoption
+  or receipt is used.
+- **Document numbers have many forms**: `Greco-Eval-IV-Rep-2013-10E-…`, `GrecoRC5-2022-2-…`,
+  `GRETA(2022_07)_…`, `NOR-CbC-VII-2026-29-ENG` (= CRI(2026)29), `NOR-8th-CM-RecChL-2022-3`. `ref_key` makes one form.
+  A report and the State's comments on it can share a number (ECRI, GRETA).
+- **Some documents have no State** (6 GRECO reports, 2 GRETA). `reports --state` also looks for the State's name in the id.
+- **ECRML**: the national authorities' comments are a section of the report itself.
+- **ESC**: `escarticleviolated` and `escarticlenotviolated` can hold the same article. Conclusions have a result in
+  `escdecisiontype` (C, NC, D). `escdatedec` is not reliable for conclusions (2023-01-27 for the whole 2023 cycle, published in
+  January 2024): cite the cycle.
+- **Cloudflare adds a `challenge-platform` script to ordinary pages.** Only the title "Just a moment" is a challenge.
+- `www.coe.int` pages are challenged (403); the skill does not use them.
+
+## Paragraph numbers
+
+Reports number their paragraphs straight through, but the text also has numbered headings, lists inside
+paragraphs, recommendations in an appendix, quoted statutes, and bibliographies. In ECRI's Norwegian report the
+bibliography is numbered 1-107 and the report 1-104, so "the longest series" gave the wrong text for para. 104.
+`series` therefore links each number to the next, with a cost for passing another number of the same value and more
+weight to long texts, and `paragraphs` takes the series whose own blocks hold most words (not the one that spans most text: a few
+scattered numbers can span everything). Checked on 128 random documents (2026-12-26): 119 complete; eight, mostly FCNM
+opinions, lack a few numbers that the text does not have as paragraphs of their own, which `get` reports; one, an admissibility decision, has
+several short series (`NO SINGLE SERIES`).
+
+## Decisions
+
+- Two skills rather than one (maintainer, 2026-12-26): this one, and later one for the Venice Commission and the Committee of
+  Ministers' recommendations. All eight bodies from the start. MONEYVAL, the Commissioner for Human Rights and the
+  Lanzarote Committee wait: they are only in the general search.
+- Live only, no snapshot. Nothing is checked in: reports describe detained persons and victims. Test fixtures are invented.
+- Not built: Zotero items; a link from kildesjekk (a separate step, on the maintainer's request).
+
+## For the Venice Commission and Committee of Ministers skill
+
+- `CoEReference:"CDL-AD"` finds 2,253 papers, up to 18 December 2026. The Commission's own site gives the PDF at
+  `https://www.venice.coe.int/webforms/documents/default.aspx?pdffile=CDL-AD(2016)007-e` (200), but not the newest
+  (404 for CDL-AD(2026)044-e); the `?pdf=` form and the lists gave 502.
+- `CoEReference="CM/Rec(2010)5"` finds the recommendation in many languages. Old ones need more probing:
+  `R (87) 3` found only `Res(87)32`.

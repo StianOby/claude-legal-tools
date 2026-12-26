@@ -632,6 +632,8 @@ right now and to try again in a few minutes.
   and reports, the Committee of Ministers' decisions and communications from
   NGOs are in the `hudoc-exec` skill, if installed. This skill has only the
   Committee's resolutions.
+- **Reports the Court relies on** (CPT, ECRI, GRECO, GRETA, GREVIO, the European
+  Committee of Social Rights) are in the `coe-monitoring` skill, if installed.
 - **Admissibility decision vs. later Grand Chamber judgment (same appno)** —
   When an application number has both an early admissibility decision *and* a
   later Grand Chamber judgment (e.g. 36813/97: decision 2003, GC judgment

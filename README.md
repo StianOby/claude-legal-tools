@@ -7,6 +7,7 @@ These skills each connect Claude to a single legal database. Install the ones yo
 
 | Skill | What it does |
 |---|---|
+| [`coe-monitoring`](plugins/coe-monitoring/skills/coe-monitoring/README.md) | What the Council of Europe's monitoring bodies say about a State or a subject: reports, opinions, follow-up and government replies from CPT, ECRI, GRECO, GRETA, GREVIO, the minorities and languages committees, and the European Committee of Social Rights |
 | [`eea-lex`](plugins/eea-lex/skills/eea-lex/README.md) | EEA status of EU acts (EEA-Lex), EEA Joint Committee Decisions including those not yet in the OJ, and the current EEA Agreement annexes and protocols, from EFTA |
 | [`efta-court`](plugins/efta-court/skills/efta-court/README.md) | EFTA Court judgments |
 | [`esa`](plugins/esa/skills/esa/README.md) | The EFTA Surveillance Authority (ESA): College decisions, formal notices, reasoned opinions, state aid and competition cases, and how far Norway, Iceland and Liechtenstein have implemented an EEA act |
