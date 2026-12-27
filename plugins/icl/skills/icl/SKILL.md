@@ -5,16 +5,17 @@ description: |
   the ICC, ICTY, ICTR, their Residual Mechanism (IRMCT, MICT), the Special
   Court for Sierra Leone (SCSL), the Special Tribunal for Lebanon (STL), the
   Cambodian ECCC, the Kosovo Specialist Chambers (KSC), and the Nuremberg
-  (IMT) and Tokyo (IMTFE) tribunals; Den internasjonale straffedomstolen.
+  (IMT, and the 12 NMT trials: Krupp, Einsatzgruppen) and Tokyo (IMTFE)
+  tribunals; Den internasjonale straffedomstolen.
   Judgments, decisions, separate opinions, indictments, filings. Triggers:
-  Tadić, Akayesu, Lubanga, Al-Bashir, Karadžić, Taylor, Duch, Thaçi,
-  Nürnbergdommen; "ICC-01/04-01/06-2842", "IT-94-1-A", "ICTR-96-4-T",
+  Tadić, Akayesu, Lubanga, Al-Bashir, Karadžić, Taylor, Thaçi,
+  Nürnbergdommen; "ICC-01/04-01/06-2842", "IT-94-1-A",
   legal-tools.org links; "overall control", joint criminal enterprise,
   command responsibility, head of state immunity before the ICC, elements of
   genocide or crimes against humanity in case law. Paragraph and page
   pinpoints. Prefer it over recall. Do NOT use for: the Rome Statute's
   parties or text (untc); ICJ (icj); ECtHR (hudoc); UN resolutions (un-doc);
-  ILC (ilc); national courts' war crimes cases; Norwegian law (lovdata-api).
+  ILC (ilc); other national courts; Norwegian law (lovdata-api).
 ---
 
 # International criminal courts and tribunals
@@ -48,6 +49,7 @@ first one on a long judgment more. Give each 180 seconds. Do not work around it.
 | "Which ICC decisions discuss co-perpetration?" | `search --court icc co-perpetration`, and `findings` |
 | "Separate opinions in ..." | `number <document number>` (ICC), or `search --court ... --case ... --title "opinion"` |
 | "Nuremberg judgment, p. 223" | `page f21343 223 --printed` |
+| "The Einsatzgruppen judgment on ..." | `search --court nmt --case Einsatzgruppen` gives volume, code and page; then `grep` and `page ... --printed` |
 | "Tokyo judgment, transcript p. 49,769" | `page 8bef6f 49,769 --printed` |
 | The user has the PDF | `para --file x.pdf 12`, `grep --file x.pdf words` |
 
@@ -58,7 +60,7 @@ A document is a code from a list (`0c5307`), a document number
 (those at ucr.irmct.org need a login: find that document with `search`).
 
 - **`search --court C [words] [--case NAME|NUMBER]`**: one court at a time: `icc`,
-  `icty`, `ictr`, `irmct`, `scsl`, `stl`, `eccc`, `ksc`, `nuremberg`, `tokyo`.
+  `icty`, `ictr`, `irmct`, `scsl`, `stl`, `eccc`, `ksc`, `nuremberg`, `nmt`, `tokyo`.
   `--title`, `--since`, `--until`, `--sort newest|oldest`, `--page N`. English
   judgments and decisions unless you say otherwise: `--type order`, `indictment`,
   `submission`, `transcript`, `any`; `--lang fr`, `any`.
@@ -113,13 +115,20 @@ A document is a code from a list (`0c5307`), a document number
 
 ## Nuremberg and Tokyo
 
-Neither judgment has numbered paragraphs.
+These judgments have no numbered paragraphs: cite the printed page.
 
 - **Nuremberg:** `f21343` is the judgment in the official edition (*Trial of the Major War
   Criminals*, vol. I, pp. 171-367), cited by printed page. `388b07` is the whole of
   vol. I's official documents, with the Charter and the indictment. The proceedings and
-  evidence: `search --court nuremberg --title "Volume XXII"`. The trials that
-  followed before American tribunals (Krupp, the Medical Case) are not covered.
+  evidence: `search --court nuremberg --title "Volume XXII"`.
+- **The twelve American trials that followed** (Medical, Milch, Justice, Pohl, Flick, IG Farben,
+  Hostages, RuSHA, Einsatzgruppen, Krupp, Ministries, High Command), under Control Council Law No.
+  10: `search --court nmt` lists each judgment with its volume and pages in the official
+  *Trials of War Criminals before the Nuernberg Military Tribunals* (cited as TWC, vol. IV, p. 411).
+  The volumes have 900-1,600 pages and hold indictments, evidence and pleadings as well as the
+  judgment: `grep` keeps the two apart. Never quote a hit from `ELSEWHERE IN THE VOLUME` as the
+  tribunal's words. Separate opinions follow the judgment. Give the first call on a volume 300 seconds. They were American tribunals, not international ones: say so when it matters.
+  Other trials after the war (Dachau, British and Australian ones) are not covered.
 - **Tokyo:** `8bef6f` is the majority judgment, retyped, with the transcript's page numbers in
   braces. Opinions: Pal `38eba7`, Röling `fb16ff`, Bernard `d1ac54`, Webb `1db870`,
   Jaranilla `67f7b0`. The rest is mostly transcripts: `search --court tokyo`.
