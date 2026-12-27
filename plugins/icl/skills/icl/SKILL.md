@@ -89,18 +89,22 @@ A document is a code from a list (`0c5307`), a document number
   own; language and date are sometimes wrong: check them in the document.
 - **A list of cases can hold namesakes** (Duško and Miroslav Tadić): look at the
   case numbers, and give `--case` the number.
+- **KSC:** the newest cases are entered as "To be determined" instead of by name. With
+  `--case` the script lists those too, under `ALSO LOOK HERE`: open the first page to see whom
+  a judgment is against before you call another one the newest.
 - **ECCC:** `--case 001` (Duch) or `--case 002` (Nuon Chea and Khieu Samphan); names
   are often missing.
 
 ## Using what you find
 
 - **Which version?** For an ICC number the script takes the corrected one and says
-  so: name it in the citation (`-Corr`, `-Red`). A document marked `REPLACED` is not to be quoted.
+  so, and `get` gives the dates on the first page: name it in the citation (`-Corr`, `-Red`). A document marked `REPLACED` is not to be quoted.
   Corrections can reverse a sentence and keep the old date.
 - **Trial or appeal?** Before you give a holding from a trial judgment, look for the
   appeal judgment in the same case (`--sort newest`), and say if it was reversed.
 - **Judgment or opinion?** Opinions can stand in the same PDF with numbers of their
-  own (`SEVERAL NUMBERED PARTS`). Say whose words you quote.
+  own (`SEVERAL NUMBERED PARTS`; `get` names them where it can). `number` does not show those. Say
+  whose words you quote.
 - **`findings` extracts are the editors' selection.** Read the paragraph in the document
   before you quote, and cite the document, not the extract.
 - **Indictments and submissions are one party's claims**, never what the court held.
@@ -119,8 +123,14 @@ These judgments have no numbered paragraphs: cite the printed page.
 
 - **Nuremberg:** `f21343` is the judgment in the official edition (*Trial of the Major War
   Criminals*, vol. I, pp. 171-367), cited by printed page. `388b07` is the whole of
-  vol. I's official documents, with the Charter and the indictment. The proceedings and
-  evidence: `search --court nuremberg --title "Volume XXII"`.
+  vol. I's official documents, with the Charter and the indictment. The proceedings are
+  vols. II-XXII, the documents XXV-XLII: `search --court nuremberg --title "Volume VI"`.
+  Cite volume and printed page (`page ... --printed`, for vols. I-XXIV), and the day of the
+  hearing, which stands at the top of the page: the date in the list is only that of the judgment.
+  For vols. XXV-XLII the script has no printed numbers and says so.
+- **"Did X testify at Nuremberg?"** `grep 96735f <surname>`: the index of names in vol. XXIV gives volume
+  and pages ("VI-278-288"). Then `page 18bdcd 278-288 --printed`. Try other spellings, and look at
+  the page image: a scan can lack lines.
 - **The twelve American trials that followed** (Medical, Milch, Justice, Pohl, Flick, IG Farben,
   Hostages, RuSHA, Einsatzgruppen, Krupp, Ministries, High Command), under Control Council Law No.
   10: `search --court nmt` lists each judgment with its volume and pages in the official

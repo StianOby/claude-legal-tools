@@ -82,6 +82,28 @@ class Search(Offline):
             with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
                 self.run_cli("search", "--court", "icc", f"w{len(odd)}")
 
+    def test_pages_have_a_fixed_order(self):
+        """Without a last sort key, four of the 44 Nuremberg volumes came twice and four never."""
+        self.site = lambda *a: answer([])
+        for extra in (["word"], ["--title", "x"], ["--sort", "oldest"]):
+            self.run_cli("search", "--court", "icc", *extra)
+            self.assertEqual(list(self.asked[-1][1]["sort"])[-1], "slug.keyword")
+
+    def test_the_same_title_twice(self):
+        long = "Interlocutory Decision on the Applicable Law: Widgets"
+        self.site = lambda *a: answer([hit("aaaaa1", long), hit("aaaaa2", long), hit("aaaaa3"), hit("aaaaa4")])
+        self.assertIn("Same title: aaaaa1 and aaaaa2. Copies", self.run_cli("search", "--court", "stl"))
+
+    def test_kosovo_cases_without_a_name(self):
+        def site(u, f, t):
+            if t.startswith("caseName"):
+                return answer([], total=2, names={"P. v. Thaçi": 2}, numbers={"KSC-1": 2})
+            return answer([hit("bbbbb1" if f["where"].get("caseName_en") == ["To be determined"] else "aaaaa1")])
+        self.site = site
+        out = self.run_cli("search", "--court", "ksc", "--case", "Thaçi")
+        self.assertIn("[bbbbb1]", out.split("ALSO LOOK HERE")[1])
+        self.assertNotIn("caseNumber", self.asked[-1][1]["where"])
+
     def test_every_court_and_its_types(self):
         self.site = lambda *a: answer([])
         for court, (_, field, names) in icl.COURTS.items():
@@ -226,6 +248,39 @@ class Reading(Offline):
         self.doc("1. One.\n2. Two.\f", num=N, newVersionAvailable=True)
         self.assertIn(f'number "{N}"', self.run_cli("get", "aaaaa1"))
 
+    def test_a_paragraph_with_its_own_notes(self):
+        """Lubanga paras. 45-46: notes that look like a running foot, a note that goes on on the next page."""
+        pages = []
+        for p in range(1, 9):
+            k = 3 * p
+            pages.append(f"\n{k - 2}. The defence argues point {k - 2}.[fn {k - 2}]\n{k - 1}. It argues point {k - 1}.[fn {k - 1}]\n{k}. It ends on\n\n"
+                         f"[fn {k - 2}] ICC-1-Red-tENG, para. {k}.\n2019 [a line with a year].\n[fn {k - 1}] ICC-1-Red-tENG, para. {k + 1}.\n\nNo. ICC-1 {p}/8 14 March 2012")
+        self.doc("\f".join(pages) + "\f")
+        out = self.run_cli("para", "aaaaa1", "7")
+        self.assertIn("[fn 7] ICC-1-Red-tENG, para. 9. 2019 [a line with a year].", out)
+        self.assertNotIn("[fn 8] ICC", out)
+        self.assertNotIn("14 March", out.split("[para. 7")[1])
+        self.assertIn("[fn 8] ICC-1-Red-tENG, para. 10.", self.run_cli("para", "aaaaa1", "8"))
+
+    def test_a_missing_note_is_told(self):
+        self.doc("".join(f"{n}. The Chamber finds point {n}.[fn {n}]\n\n" for n in range(1, 9)) + "\n[fn 1] A note.\f")
+        self.assertIn("[fn 3] was not recognised", self.run_cli("para", "aaaaa1", "3"))
+
+    def test_dates_on_the_first_page(self):
+        self.doc("16 February 2011\nCorrected 1 March 2011\n1. One.\f")
+        self.assertIn("CHECK THE DATE: the database says 2001-02-03", self.run_cli("get", "aaaaa1"))
+        self.doc("3 February 2001\n1. One.\f")
+        self.assertNotIn("Dates on", self.run_cli("get", "aaaaa1"))
+        self.doc("ICC-01/02-Corr 17-05-2019 1/98\n3 February 2001\f")
+        out = self.run_cli("get", "aaaaa1")
+        self.assertIn("2019-05-17 (stamped); 2001-02-03.", out)
+        self.assertNotIn("CHECK THE DATE", out)
+
+    def test_opinions_are_named(self):
+        run = lambda: "".join(f"{n}. The point numbered {n} is made here.\n\n" for n in range(1, 21))  # noqa: E731
+        self.doc(run() + "\fSEPARATE AND DISSENTING OPINION OF JUDGE A. EXAMPLE\n\n" + run() + "\f")
+        self.assertIn("part 2: SEPARATE AND DISSENTING OPINION OF JUDGE A. EXAMPLE", self.run_cli("get", "aaaaa1"))
+
     def test_nuremberg_pages(self):
         self.doc("first page\fof the Tribunal\f", "f21343")
         out = self.run_cli("page", "f21343", "172", "--printed")
@@ -239,6 +294,27 @@ class Reading(Offline):
             self.assertIn(f"words of page {pdf}\n", self.run_cli("page", "595f3c", str(printed), "--printed") + "\n")
         self.assertNotIn("printed page", self.run_cli("page", "595f3c", "365").split("[PDF")[1])
 
+    def test_printed_pages_of_the_proceedings(self):
+        """Printed and PDF pages as seen in the page images (live test and check of 2026-12-28)."""
+        text = "".join(f"words of page {i}.\f" for i in range(1, 785))
+        for code, pairs in {"18bdcd": [(279, 286)], "96735f": [(287, 294), (291, 297), (761, 767), (765, 769)], "762f5a": [(60, 70), (81, 90)],
+                            "3c08b1": [(75, 80), (76, 84), (77, 81), (80, 85)], "7bf83b": [(658, 664), (660, 665)], "35e520": [(312, 317), (314, 321)],
+                            "388b07": [(301, 311), (302, 314)], "3a5479": [(18, 24), (19, 26)]}.items():
+            self.doc(text, code)
+            for printed, pdf in pairs:
+                out = self.run_cli("page", code, str(printed), "--printed")
+                self.assertIn(f"[PDF page {pdf}, printed page {printed}]\nwords of page {pdf}.", out)
+        self.doc(text, "3c08b1")
+        self.assertIn("words of page 84.", self.run_cli("page", "3c08b1", "75-77", "--printed"))
+        self.doc(text, "7bf83b")
+        self.assertIn("[printed page 659 is not in this scan]", self.run_cli("page", "7bf83b", "658-660", "--printed"))
+
+    def test_a_volume_nobody_has_checked(self):
+        self.doc("words\f", "ea3f33", title="Trial of the Major War Criminals before the International Criminal Tribunal Volume XLI")
+        self.assertIn("NO PRINTED PAGE NUMBERS", self.run_cli("page", "ea3f33", "1"))
+        with self.assertRaisesRegex(SystemExit, "cannot be used here"):
+            self.run_cli("page", "ea3f33", "1", "--printed")
+
     def test_no_paragraphs_in_the_green_series(self):
         self.doc("1. Exhibit one.\n2. Exhibit two.\f", "kde38j", title="Trials of War Criminals before the Nuernberg Military Tribunals, Volume IX")
         with self.assertRaisesRegex(SystemExit, "NO PARAGRAPH NUMBERS"):
@@ -251,6 +327,9 @@ class Reading(Offline):
         out = self.run_cli("page", "aaaaa1", "48,410", "--printed")
         self.assertIn("words of page 10 here", out)
         self.assertNotIn("page 11", out)
+        self.doc(text.replace("words of page 9 here", "words that go on").replace("words of page 8 here\n", "words of page 8 here\f"))
+        out = self.run_cli("page", "aaaaa1", "48,408", "--printed")
+        self.assertNotIn("\f", out)
         self.assertIn("transcript p. 48,412", self.run_cli("grep", "aaaaa1", "page 12 here"))
         with self.assertRaisesRegex(SystemExit, "No transcript page"):
             self.run_cli("page", "aaaaa1", "47,000", "--printed")
@@ -262,6 +341,8 @@ class Reading(Offline):
         out = self.run_cli("grep", "aaaaa1", "Trial Chamber found terror", "--limit", "1")
         self.assertIn("BROKEN WORDS", out)
         self.assertIn("40 occurrences", out)
+        self.doc("T he T rial C ham b er f ound t error. " * 60 + "\f" * 8 + "C app el en w as h eard.\f", "18bdcd")
+        self.assertIn("PDF page 9, printed page 2: ", self.run_cli("grep", "18bdcd", "Cappelen"))
 
     def test_only_these_sites(self):
         self.site = lambda *a: answer([])
@@ -287,6 +368,13 @@ class Findings(Offline):
         self.assertIn("https://cld.irmct.org/assets/filings/a%20b.pdf", out)
         self.assertIn("1-20 of 21", out)
         self.assertNotIn("WARNING", out)
+
+    def test_quotation_marks_and_order(self):
+        row = ROW.format("a.pdf")
+        self.site = lambda *a: "<p>Showing 2 results (20 per page)</p>" + row.replace("Widgets", "Other").replace("sine qua non", "widgets of no control") + row.replace("> | <", ">  <")
+        out = self.run_cli("findings", "--court", "icty", '"widgets control"')
+        self.assertIn("keyword=widgets+control&", self.asked[0][0])
+        self.assertLess(out.index("Topics: Widgets"), out.index("Topics: Other"))
 
     def test_unread_rows_are_told(self):
         self.site = lambda *a: "<p>Showing 2 results (20 per page)</p>" + ROW.format("a.pdf")
