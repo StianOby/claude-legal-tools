@@ -10,7 +10,7 @@ User-Agent and the same results. PDF text tested with poppler 24.02.
   ai-train=no, use=reference`, with no value for `ai-input` ("neither grants nor restricts"), and a list of training crawlers shut out, `ClaudeBot`
   among them. The skill is not on it: it fetches single documents at a user's request. CILRAP has not been asked.
 - National courts (19,712 entries, 616 judgments, a very uneven selection) come as a second step, best as a skill of their own (`icl-national`), since
-  a missing case proves nothing there. `scripts/legal_tools.py` is kept free of court names so that it can move to `shared/`.
+  a missing case proves nothing there. Built as `icl-national` (`docs/icl-national.md`); the interface to the database is `shared/legal-tools/legal_tools.py`.
 - Left out: the Rome Statute's drafting history (9,092 papers; too niche), the UN War Crimes Commission's archive, human rights courts, the ICJ, publications.
 - Not linked from kildesjekk, and no Zotero export.
 

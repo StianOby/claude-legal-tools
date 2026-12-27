@@ -35,8 +35,8 @@ python3 scripts/icl.py para 8efc3a 120
 - Its [terms of use](https://www.legal-tools.org/footer/terms-of-use) allow
   non-commercial use, and ask you to give the permanent link of the documents you cite. The
   skill fetches at most 40 documents an hour.
-- Not covered: national courts, other trials after the Second World War, and the drafting
-  history of the Rome Statute.
+- National courts' cases, and other trials after the Second World War, are in the skill `icl-national`.
+  The drafting history of the Rome Statute is not covered.
 - Zotero export is not covered yet.
 
 ## Requirements
