@@ -145,6 +145,41 @@ class Cases(Offline):
         self.assertEqual(sorted(self.asked[-1][1]["where"]["caseNumber"]), ["002/02", "002/19-09-2007-ECCC/TC", "2"])
 
 
+class TwelveTrials(Offline):
+    def test_by_name_and_number(self):
+        for case, n in (("Krupp", 10), ("Einsatzgruppen", 9), ("Ohlendorf", 9), ("9", 9), ("Case No. 12", 12), ("Altst\u00f6tter", 3), ("Weizs\u00e4cker", 11),
+                        ("Hostages", 7), ("the High Command case", 12), ("IG Farben", 6)):
+            self.assertEqual([t[0] for t in icl.trials(case)], [n], case)
+        self.assertEqual([t[0] for t in icl.trials("")], list(range(1, 13)))
+
+    def test_search(self):
+        self.site = lambda *a: answer([hit()])
+        out = self.run_cli("search", "--court", "nmt", "--case", "Krupp")
+        self.assertIn("[kde38j] Case 10, Krupp Case, Alfried Krupp, 1948 | TWC vol. IX, judgment with separate opinions pp. 1327-1484 | page kde38j 1327 --printed", out)
+        self.assertNotIn("Flick", out)
+        self.assertEqual(self.asked[-1][1]["where"]["caseNumber"], ["Case No. 10"])
+        self.assertIn("Case 12", self.run_cli("search", "--court", "nmt"))
+        with self.assertRaisesRegex(SystemExit, "NO TRIAL"):
+            self.run_cli("search", "--court", "nmt", "--case", "Dachau")
+
+    def test_the_table(self):
+        for n, _, _, _, code, pages, spans in icl.TRIALS:
+            printed = [tuple(map(int, x.split("-"))) for x in pages.replace(" supplemental judgment of 1948", "").split(",") for x in [x.strip()]]
+            self.assertEqual([hi - lo for lo, hi in printed], [hi - lo for lo, hi in spans], n)
+
+    def test_judgment_and_the_rest_apart(self):
+        self.site = lambda *a: answer([hit("0e7313", title="Trials of War Criminals before the Nuernberg Military Tribunals, Volume IV")])
+        text = "".join(f"On page {i} we speak of {'superior orders' if i in (20, 500, 700) else 'nothing'}.\n\n{i - 25}\f" for i in range(1, 800))
+        with mock.patch.object(reader, "fetch", lambda *a: (Path(self.dir.name, "x.pdf"), text)), mock.patch.object(pt, "is_ocr", lambda *a: False):
+            out = self.run_cli("grep", "0e7313", "superior orders")
+        own, rest = out.split("ELSEWHERE IN THE VOLUME")
+        self.assertIn("PDF page 500, printed page 475", own)
+        self.assertNotIn("PDF page 20", own)
+        self.assertIn("PDF page 700", rest)
+        self.assertNotIn("PDF page 500", rest)
+        self.assertEqual(icl._fixed, [])
+
+
 N = "ICC-01/02-03/04-5"
 
 
@@ -185,7 +220,7 @@ class Reading(Offline):
         for p in (mock.patch.object(reader, "fetch", lambda *a: (pdf, text)), mock.patch.object(pt, "is_ocr", lambda *a: ocr)):
             p.start()
             self.addCleanup(p.stop)
-        self.addCleanup(setattr, icl, "_offset", 0)
+        self.addCleanup(setattr, icl, "_pages", [])
 
     def test_replaced(self):
         self.doc("1. One.\n2. Two.\f", num=N, newVersionAvailable=True)
@@ -196,6 +231,19 @@ class Reading(Offline):
         out = self.run_cli("page", "f21343", "172", "--printed")
         self.assertIn("PDF page 2, printed page 172", out)
         self.assertIn("of the Tribunal", out)
+
+    def test_photographs_shift_the_pages(self):
+        """TWC vol. II: four pages without a number after p. 358."""
+        self.doc("".join(f"words of page {i}\f" for i in range(1, 400)), "595f3c")
+        for printed, pdf in ((171, 176), (357, 362), (359, 368), (360, 369)):
+            self.assertIn(f"words of page {pdf}\n", self.run_cli("page", "595f3c", str(printed), "--printed") + "\n")
+        self.assertNotIn("printed page", self.run_cli("page", "595f3c", "365").split("[PDF")[1])
+
+    def test_no_paragraphs_in_the_green_series(self):
+        self.doc("1. Exhibit one.\n2. Exhibit two.\f", "kde38j", title="Trials of War Criminals before the Nuernberg Military Tribunals, Volume IX")
+        with self.assertRaisesRegex(SystemExit, "NO PARAGRAPH NUMBERS"):
+            self.run_cli("para", "kde38j", "2")
+        self.assertIn("cite the page", self.run_cli("get", "kde38j"))
 
     def test_transcript_pages(self):
         text = "".join(f"{{48,{400 + i}}}\nwords of page {i} here{chr(12) if i % 3 == 0 else chr(10)}" for i in range(60)) + "\f"

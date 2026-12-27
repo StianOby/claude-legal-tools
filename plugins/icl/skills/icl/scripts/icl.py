@@ -25,7 +25,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from source_text import clean_controls, finish, mark_emphasis, mark_superscripts  # noqa: E402
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 CLD = "https://cld.irmct.org/"
 PDFS = (CLD + "assets/", "https://unictr.irmct.org/sites/")  # where the findings' links lead, besides the closed ucr.irmct.org
 
@@ -43,22 +43,50 @@ COURTS = {
              ["Extraordinary Chambers in the Courts of Cambodia (ECCC)", "Extraordinary Chambers in the Courts of Cambodia"]),
     "ksc": ("Kosovo Specialist Chambers", "organisation", ["Kosovo Specialist Chambers (KSC)"]),
     "nuremberg": ("International Military Tribunal, Nuremberg", "organisation", ["International Military Tribunal (IMT)"]),
+    "nmt": ("US Military Tribunals, Nuremberg (the twelve trials after the IMT)", "organisation",
+            ["Nuernberg Military Tribunals", "US Military Government for Germany", "Military Government for Germany"]),
     "tokyo": ("International Military Tribunal for the Far East", "source", ["International Military Tribunal for the Far East (IMTFE)"]),
 }
-MODERN = [c for c in COURTS if c not in ("nuremberg", "tokyo")]
-SHORT = {v: k.upper() if k in MODERN else k.capitalize() for k, (_, _, vs) in COURTS.items() for v in vs}
+MODERN = [c for c in COURTS if c not in ("nuremberg", "nmt", "tokyo")]
+SHORT = {v: k.upper() if k in MODERN or k == "nmt" else k.capitalize() for k, (_, _, vs) in COURTS.items() for v in vs}
 
-# A scan whose printed page numbers are not in its text: printed page = PDF page + this.
-# Read off the page images 1, 53, 120 and 199 (171, 223, 290 and 367).
-PAGES_FROM = {"f21343": 170}
-_offset = 0
+# The judgments of the twelve trials in the official "Trials of War Criminals before the Nuernberg Military
+# Tribunals" (TWC, the "Green Series"): number, names, year, volume, its code, the judgment's printed pages and
+# its PDF pages, separate opinions included. Found in the volumes and checked against them, 2026-12-28 (docs/icl.md).
+TRIALS = [
+    (1, "Medical Case, Karl Brandt", 1947, "II", "595f3c", "171-300", [(176, 305)]),
+    (2, "Milch Case, Erhard Milch", 1947, "II", "595f3c", "773-878", [(782, 887)]),
+    (3, "Justice Case, Josef Altstoetter", 1947, "III", "a7608a", "954-1201", [(985, 1232)]),
+    (4, "Pohl Case, WVHA, Oswald Pohl", 1947, "V", "5h31fl", "958-1163, supplemental judgment of 1948 1168-1253", [(968, 1173), (1178, 1263)]),
+    (5, "Flick Case, Friedrich Flick", 1947, "VI", "ukgl0s", "1187-1223", [(1222, 1258)]),
+    (6, "I.G. Farben Case, Carl Krauch", 1948, "VIII", "mt81kt", "1081-1325", [(1090, 1334)]),
+    (7, "Hostage Case, Hostages, Wilhelm List", 1948, "XI", "5vfac7", "1230-1319", [(1240, 1329)]),
+    (8, "RuSHA Case, Ulrich Greifelt", 1948, "V", "5h31fl", "88-169", [(94, 175)]),
+    (9, "Einsatzgruppen Case, Otto Ohlendorf", 1948, "IV", "0e7313", "411-589", [(436, 614)]),
+    (10, "Krupp Case, Alfried Krupp", 1948, "IX", "kde38j", "1327-1484", [(1338, 1495)]),
+    (11, "Ministries Case, Ernst von Weizsaecker", 1949, "XIV", "sccj9d", "308-942", [(313, 947)]),
+    (12, "High Command Case, Wilhelm von Leeb", 1948, "XI", "5vfac7", "462-697", [(468, 703)]),
+]
+
+# Scans whose printed page numbers are not in their text: from this PDF page on, printed page = PDF page + the
+# number. Read off page images: f21343 at 1, 53, 120, 199; a7608a at eight places from 20 to 1260; 595f3c at
+# some 30, among them 362 (357) and 368 (359), with four pages of photographs between.
+PAGES_FROM = {"f21343": [(1, 170)], "a7608a": [(1, -31)], "595f3c": [(1, -5), (364, None), (368, -9)]}
+_pages: list = []
+_fixed: list = []  # the page numbers of the whole volume, while only a part of it is searched
 _read_pages = pt.printed_pages
 
 
 def _printed_pages(text: str):
-    if _offset:
-        return [i + 1 + _offset for i in range(text.count("\f"))] + [None]
-    return _read_pages(text)
+    if _fixed:
+        return _fixed
+    if not _pages:
+        return _read_pages(text)
+    out = []
+    for n in range(1, text.count("\f") + 1):
+        plus = [p for start, p in _pages if start <= n][-1]
+        out.append(n + plus if plus is not None and n + plus > 0 else None)
+    return out + [None]
 
 
 pt.printed_pages = _printed_pages
@@ -94,7 +122,7 @@ def line(hit: dict, listed: bool = True) -> str:
     case = " ".join(str(hit.get("caseName") or hit.get("caseName_en") or "").split())
     num = " ".join(str(hit.get("caseNumber") or "").split())
     bits = [lt.day(hit), court_of(hit) or hit.get("organisation") or "", case + (f" ({num})" if num else ""), " ".join(str(hit.get("title")).split()),
-            lt.number(hit), typ + (f", {hit['source']}" if hit.get("source") and hit["source"] not in SHORT else ""),
+            lt.number(hit), ", ".join(x for x in (typ, hit.get("source") if hit.get("source") not in SHORT else "") if x),
             f"{hit['numberOfPages']} p." if hit.get("numberOfPages") else ""]
     lang = lt.languages(hit)
     bits.append("" if lang == ["English"] else "/".join(lang) or "language not recorded")
@@ -166,13 +194,40 @@ def find_case(where: dict, case: str, court: str) -> dict:
     return {**where, field: keys}
 
 
+def trials(case: str) -> list[tuple]:
+    """The rows of TRIALS for a number (9, "Case No. 9") or a name; all without one."""
+    if m := re.search(r"\d+", case):
+        return [t for t in TRIALS if t[0] == int(m.group())]
+    case = lt.fold(case.casefold().replace("ö", "oe").replace("ä", "ae").replace(".", ""))
+    words = [w for w in re.findall(r"\w+", case) if w not in ("case", "the", "v", "von", "trial")]
+    return [t for t in TRIALS if all(w in t[1].casefold().replace(".", "") for w in words)]
+
+
+def show_trials(rows: list[tuple]) -> None:
+    print("Judgments in the official Trials of War Criminals before the Nuernberg Military Tribunals (TWC), which is how they are cited:")
+    for n, name, year, volume, code, pages, _ in rows:
+        print(f"[{code}] Case {n}, {name}, {year} | TWC vol. {volume}, judgment with separate opinions pp. {pages} | page {code} {pages.split('-')[0]} --printed")
+
+
 def cmd_search(a) -> None:
+    if a.court == "nmt":
+        rows = trials(a.case or "")
+        if rows:
+            show_trials(rows)
+        if a.case:
+            if not rows:
+                raise SystemExit(f"NO TRIAL like {a.case!r} among the twelve. `search --court nmt` lists them.")
+            # The database has the number for some documents and nothing for others, so the filter is the number.
+            a.case = f"Case No. {rows[0][0]}" if len(rows) == 1 else None
+            print("\nIn the database, documents with this case number entered (many have none, and the High Command Case has none):")
     _, field, names = COURTS[a.court]
     where: dict = {field: names}
     if a.since is not None or a.until is not None:
         where["dateCreated"] = {"type": "range", "gte": a.since if a.since is not None else day("1900"),
                                 "lte": a.until if a.until is not None else day("2100")}
-    if a.case:
+    if a.case and a.court == "nmt":
+        where["caseNumber"] = [a.case]
+    elif a.case:
         where = find_case(where, a.case, a.court)
     types = a.type or (["judgment", "decision"] if a.court in MODERN else [])
     if types and "any" not in types:
@@ -203,6 +258,7 @@ def cmd_search(a) -> None:
 # One document
 
 
+GREEN = re.compile(r"Trials of War Criminals before the Nuernberg Military Tribunals")
 CODE = re.compile(r"[0-9a-z]{6}(?:[0-9a-z]{2})?(?:-\d)?")
 
 
@@ -276,8 +332,8 @@ def broken(text: str) -> bool:
 
 def open_doc(a) -> str:
     """Fetch and introduce a document (or the user's own PDF); its text."""
-    global _offset
-    hit = None
+    global _pages
+    hit, a.code = None, ""
     if a.file:
         a.pdf, a.text_file, text = reader.user_file(a.file)
         print(f"The user's file: {a.pdf}")
@@ -292,6 +348,7 @@ def open_doc(a) -> str:
         else:
             hit = find_document(target, a.lang)
             name, url = hit["slug"], lt.purl(hit["slug"]) + "pdf/"
+            a.code = hit["slug"]
             print(line(hit, listed=False))
             print(f"Cite with its permanent link: {lt.purl(hit['slug'])}")
         got = lt.paced(reader.fetch, name, url) if hit else reader.fetch(name, url)
@@ -304,9 +361,12 @@ def open_doc(a) -> str:
               f"Find it before you quote: number \"{re.sub(r'(?i)-(corr|red).*', '', lt.number(hit)) or '...'}\"")
     if hit and (re.search(r"(?i)\bpart \d+$", str(hit.get("title")).strip()) or "#" in str(hit.get("externalId"))):
         print("ONE PART of a longer document. The case's list can have it whole (more pages): look before you read part by part.")
-    _offset = PAGES_FROM.get(hit["slug"], 0) if hit else 0
-    if _offset:
-        print(f"Printed page = PDF page + {_offset} (checked against the page images; the numbers are not in the text).")
+    _pages = PAGES_FROM.get(hit["slug"], []) if hit else []
+    if _pages:
+        print("The printed page numbers are not in the text. Those given here follow from the page images: `page ... --printed` finds them.")
+    a.unnumbered = bool(_pages) or bool(hit and GREEN.match(str(hit.get("title"))))
+    if a.unnumbered and a.cmd == "para":
+        raise SystemExit("NO PARAGRAPH NUMBERS in this document: numbers in it belong to lists and quoted papers. Use `grep` and `page`, and cite the printed page.")
     a.transcript = [(m.start(), m.group(1)) for m in re.finditer(r"\{(\d{2},\d{3})\}", text)]
     if len(a.transcript) > 50:
         print(f"Numbers in braces, {{{a.transcript[0][1]}}} to {{{a.transcript[-1][1]}}}, are the pages of the official transcript, which is how this judgment is cited.")
@@ -325,7 +385,7 @@ def open_doc(a) -> str:
 def cmd_get(a) -> None:
     text = open_doc(a)
     print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
-    if a.transcript or _offset:
+    if len(a.transcript) > 50 or a.unnumbered:
         print("No numbered paragraphs: read it with `grep` and `page`, and cite the page.")
     else:
         print(pt.numbering(text))
@@ -348,10 +408,32 @@ def cmd_page(a) -> None:
     reader.cmd_page(a)
 
 
+def grep_volume(a, text: str, words: list[str], spans: list) -> None:
+    """The phrase in the judgments first, then in the rest of the volume: most of
+    it is indictments, evidence and pleadings, which are not the tribunal's words."""
+    global _fixed
+    _fixed = pt.printed_pages(text)
+    blank = lambda s: re.sub(r"[^\f\n]", " ", s)  # noqa: E731
+    pages, rest = text.split("\f"), set()
+    try:
+        for n in sorted({n for n, _ in spans}):
+            own = {i for m, (lo, hi) in spans if m == n for i in range(lo - 1, hi)}
+            rest |= own
+            print(f"\n== IN THE JUDGMENT, Case {n} (separate opinions included: see whose words they are)")
+            reader.grep_in("\f".join(p if i in own else blank(p) for i, p in enumerate(pages)), words, a.limit)
+        print("\n== ELSEWHERE IN THE VOLUME: indictments, evidence, the parties' statements and other papers, NOT the judgment")
+        reader.grep_in("\f".join(blank(p) if i in rest else p for i, p in enumerate(pages)), words, min(a.limit, 5))
+    finally:
+        _fixed = []
+
+
 def cmd_grep(a) -> None:
     words = a.target if a.file else a.target[1:]
     a.target = a.target[:1]
     text = open_doc(a)
+    if spans := [(n, s) for n, _, _, _, code, _, ss in TRIALS if code == a.code for s in ss]:
+        grep_volume(a, text, words, spans)
+        return
     if not a.broken:
         reader.grep_in(text, words, a.limit, getattr(a, "where", None))
         return
@@ -460,7 +542,7 @@ def main(argv=None) -> None:
     s.add_argument("--court", required=True, choices=COURTS)
     s.add_argument("--case", help="an accused's name, or the case number (IT-94-1)")
     s.add_argument("--title", help="words that stand together in the title")
-    s.add_argument("--type", action="append", choices=[*lt.TYPES, "any"], help="default: judgments and decisions; all for nuremberg and tokyo")
+    s.add_argument("--type", action="append", choices=[*lt.TYPES, "any"], help="default: judgments and decisions; all for nuremberg, nmt and tokyo")
     s.add_argument("--since", type=day, help="a year or YYYY-MM-DD")
     s.add_argument("--until", type=lambda x: day(x, True))
     s.add_argument("--lang", choices=[*lt.LANGUAGES, "any"], default="en")

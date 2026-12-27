@@ -51,4 +51,9 @@ Filter: `from`, `limit`, `where` (exact values, a list means any of them), `matc
   in a line with wide ones, and the repair joined 13,664 words. The other eleven documents tried gained nothing from it.
 - **Taylor** has 6,994 paragraphs: `pdf_text.py` stopped at 4,000 until then. `8075e7` is whole; 51 "parts" of the revised judgment are bad scans with broken words.
 - **Nuremberg** `f21343`: printed page = PDF page + 170, checked on images of pages 1, 53, 120 and 199. The OCR lacks the numbers.
+- **The twelve American trials** (`nmt`, 0.2.0, maintainer's decision 2026-12-27: here, not in `icl-national`). Three organisation names hold 54 documents, all
+  15 volumes of the Green Series among them; other files on the same trials are entered under other names or none, and High Command has no judgment
+  there but reports of it. So the way in is `TRIALS` in `icl.py`: the volume and pages of each judgment with its separate opinions, found by the headings in the volume's
+  text (the next one is the confirmation of sentences) and the printed numbers. `grep` searches the judgment apart from the rest, which is mostly the parties' papers. Printed numbers are in the text of seven volumes; `595f3c` (II) and `a7608a` (III) lack them, so `PAGES_FROM` has offsets read from
+  page images. In vol. II the offset goes from 5 to 9 at four pages of photographs.
 - **Tokyo** `8bef6f`: retyped, with the transcript's pages in braces, {48,413} to {49,858}.

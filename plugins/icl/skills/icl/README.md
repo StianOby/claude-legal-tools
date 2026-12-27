@@ -6,7 +6,8 @@ courts and tribunals:
 - the ICC, the ICTY, the ICTR and their Residual Mechanism (IRMCT),
 - the Special Court for Sierra Leone, the Special Tribunal for Lebanon, the
   Extraordinary Chambers in the Courts of Cambodia and the Kosovo Specialist Chambers,
-- the Nuremberg and Tokyo tribunals.
+- the Nuremberg and Tokyo tribunals, and the twelve American trials at Nuremberg that
+  followed (Krupp, Einsatzgruppen, the Medical Case and the others).
 
 It reads judgments, decisions, separate opinions, indictments and other public
 filings by paragraph or page, and finds what the ICC and the Appeals Chambers of the
@@ -34,7 +35,7 @@ python3 scripts/icl.py para 8efc3a 120
 - Its [terms of use](https://www.legal-tools.org/footer/terms-of-use) allow
   non-commercial use, and ask you to give the permanent link of the documents you cite. The
   skill fetches at most 40 documents an hour.
-- Not covered: national courts, the American trials at Nuremberg after 1946, and the drafting
+- Not covered: national courts, other trials after the Second World War, and the drafting
   history of the Rome Statute.
 - Zotero export is not covered yet.
 
