@@ -12,10 +12,10 @@ description: |
   Nürnbergdommen; "ICC-01/04-01/06-2842", "IT-94-1-A",
   legal-tools.org links; "overall control", joint criminal enterprise,
   command responsibility, head of state immunity before the ICC, elements of
-  genocide or crimes against humanity in case law. Paragraph and page
+  genocide or crimes against humanity. Paragraph and page
   pinpoints. Prefer it over recall. Do NOT use for: the Rome Statute's
   parties or text (untc); ICJ (icj); ECtHR (hudoc); UN resolutions (un-doc);
-  ILC (ilc); other national courts; Norwegian law (lovdata-api).
+  ILC (ilc); national courts (icl-national); Norwegian law (lovdata-api).
 ---
 
 # International criminal courts and tribunals
@@ -138,7 +138,7 @@ These judgments have no numbered paragraphs: cite the printed page.
   The volumes have 900-1,600 pages and hold indictments, evidence and pleadings as well as the
   judgment: `grep` keeps the two apart. Never quote a hit from `ELSEWHERE IN THE VOLUME` as the
   tribunal's words. Separate opinions follow the judgment. Give the first call on a volume 300 seconds. They were American tribunals, not international ones: say so when it matters.
-  Other trials after the war (Dachau, British and Australian ones) are not covered.
+  Other trials after the war (Dachau, British and Australian ones), and national courts' cases, are in `icl-national`.
 - **Tokyo:** `8bef6f` is the majority judgment, retyped, with the transcript's page numbers in
   braces. Opinions: Pal `38eba7`, Röling `fb16ff`, Bernard `d1ac54`, Webb `1db870`,
   Jaranilla `67f7b0`. The rest is mostly transcripts: `search --court tokyo`.

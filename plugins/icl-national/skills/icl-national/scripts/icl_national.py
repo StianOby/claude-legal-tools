@@ -1,0 +1,694 @@
+#!/usr/bin/env python3
+"""icl_national.py - national and mixed national/international courts' cases on
+international crimes, read live from the ICC Legal Tools Database
+(legal-tools.org). Stdlib only, and `pdftotext` (poppler). For research lookups,
+never crawling: ten seconds between requests, as the site's robots.txt asks, and
+at most 40 documents an hour, with no option to go past either.
+Measurements and decisions: docs/icl-national.md in the repo.
+
+Cache: docs/<name>.pdf|.txt, pages/<hash>.html (a day), downloads.log
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import columns  # noqa: E402
+import legal_tools as lt  # noqa: E402
+import pdf_text as pt  # noqa: E402
+import reader  # noqa: E402
+
+VERSION = "0.1.0"
+KINDS = ["judicial_document", "judicial_summary"]
+MOST = 100  # what the site is asked for at a time
+
+# ---------------------------------------------------------------------------
+# Countries. The database has no field for them, only `organisation`: a country in several spellings, or a court.
+# The values are read live and sorted here, so that a new spelling or court is found, or told when it cannot be placed.
+
+# Looked at first: courts whose names would else be taken for an international organisation or another country.
+FIRST = [
+    (r"UNMIK|Mitrovica|Kosovo(?!.*Specialist)", ["Kosovo"]),
+    (r"Dili|East Timor|Timor-Leste", ["East Timor"]),
+    (r"International Crimes Tribunal|Bangladesh", ["Bangladesh"]),
+    (r"Extraordinary African Chambers|S[ée]n[ée]gal|Dakar", ["Senegal"]),
+    (r"Iraq", ["Iraq"]),
+    (r"Central African|\(RCA\)|^Chambre d'appel$", ["Central African Republic"]),
+    (r"Berkeley War Crimes Studies", ["United Kingdom", "United States"]),  # the trials in Singapore, Manila and others
+]
+# For the skill `icl`: the twelve American trials at Nuremberg, and the international courts.
+NMT_VALUES = r"Military Government for Germany|Nuernberg|US Military Tribunal"
+NOT_NATIONAL = re.compile(NMT_VALUES + r"|International (?!Crimes Tribunal)|ECCC|Extraordinary Chambers|Specialist Chambers|Special Tribunal for Lebanon|Special Court (?:for|of) S[iI]erra|Residual|"
+                          r"(?i:united nations?\b)|UNWCC|\(SCAP\)|European|europ[ée]enne|ECtHR|Council of Europe|Inter-American|Inter-Governmental|African Union|Union Africaine|"
+                          r"African Court|American States|ECOWAS|Eurojust|Genocide Network|World Trade|Cour p[ée]nale Internationale|Human Rights Watch|Amnesty|"
+                          r"Avocats Sans|Women|LIPADHOJ|Kuala Lumpur|Institute of Military Justice|^State\b|^Other$|^Judicial Body$|^Annex|^D\d+/")
+ALIASES = {
+    "Australia": "Australia", "Belgium": "Belgi|Brussels", "Benin": "B[ée]nin", "Bosnia and Herzegovina": "Bosni|Srpska|Brcko|^Cantonal Court|Banja Luka|Bijeljina",
+    "Canada": "Canad|British Columbia", "Caribbean Court of Justice": "Carr?ibb?ean", "Chad": "Chad|Tchad", "Croatia": "Croatia|Zagreb|Osijek", "Czechia": "Czech",
+    "Democratic Republic of the Congo": "Democratic Republic of the Congo", "El Salvador": "El Salvador|^Trial Chamber$", "France": "France|^Cour de Cassation$",
+    "Germany": "German|Bundesgerichtshof", "Hungary": "Hungar|^Journal$", "India": r"\bIndia\b|Judicature at Madras", "Ivory Coast": "C[ôo]te d.Ivoire|Ivory",
+    "Netherlands": "Netherlands|The Hague", "New Zealand": "New Zealand", "Philippines": "Phill?ippines", "Poland": "Poland|National Remembrance",
+    "Serbia": "Serbia|Belgrade", "Slovakia": "Slovak", "South Africa": "South Africa", "Spain": "Spain|Madrid",
+    "Switzerland": "Switz|p[ée]nal f[ée]d[ée]ral|^Bundesgericht$|^Military Tribunal$|^Trial$", "Turkey": "Turkey|T[üu]rkiye",
+    "United Kingdom": "United Kingdom|England|Scotland|House of Lords|King's Bench|^Supreme Court of Judicature$",
+    "United States": r"United States|\bUSA\b|^Ohio$|^Military Commission$",
+}
+PLAIN = """Afghanistan, Albania, Algeria, Angola, Argentina, Armenia, Austria, Azerbaijan, Bahamas, Bahrain, Barbados, Belarus, Belize, Bolivia, Botswana, Brazil,
+Bulgaria, Burkina Faso, Burundi, Cambodia, Cameroon, Chile, China, Colombia, Comoros, Costa Rica, Cuba, Cyprus, Denmark, Dominican Republic, Ecuador, Egypt, Eritrea,
+Estonia, Eswatini, Ethiopia, Fiji, Finland, Gabon, Gambia, Georgia, Ghana, Greece, Guatemala, Guinea, Guyana, Haiti, Honduras, Iceland, Indonesia, Iran, Ireland,
+Israel, Italy, Jamaica, Japan, Jordan, Kazakhstan, Kenya, Korea, Kuwait, Kyrgyzstan, Laos, Latvia, Lebanon, Lesotho, Liberia, Libya, Liechtenstein, Lithuania,
+Luxembourg, Macedonia, Madagascar, Malawi, Malaysia, Maldives, Mali, Malta, Marshall Islands, Mauritania, Mauritius, Mexico, Moldova, Monaco, Mongolia, Montenegro,
+Morocco, Mozambique, Myanmar, Namibia, Nepal, Nicaragua, Niger, Nigeria, Norway, Oman, Pakistan, Palestine, Panama, Papua New Guinea, Paraguay, Peru, Portugal, Qatar,
+Romania, Russia, Rwanda, Saint Vincent, Saudi Arabia, Sierra Leone, Singapore, Slovenia, Somalia, South Sudan, Sri Lanka, Sudan, Suriname, Sweden, Syria, Tajikistan,
+Tanzania, Thailand, Togo, Trinidad and Tobago, Tunisia, Uganda, Ukraine, Uruguay, Uzbekistan, Vanuatu, Venezuela, Vietnam, Yemen, Yugoslavia, Zambia, Zimbabwe"""
+COUNTRIES = ALIASES | {n: rf"\b{n}\b" for n in " ".join(PLAIN.split()).split(", ")}
+ALL_COUNTRIES = sorted({*COUNTRIES, *(c for _, cs in FIRST for c in cs)})
+OTHER_NAMES = {"usa": "United States", "us": "United States", "uk": "United Kingdom", "great britain": "United Kingdom", "england": "United Kingdom",
+               "bih": "Bosnia and Herzegovina", "bosnia": "Bosnia and Herzegovina", "drc": "Democratic Republic of the Congo", "congo": "Democratic Republic of the Congo",
+               "car": "Central African Republic", "timor-leste": "East Timor", "the netherlands": "Netherlands", "holland": "Netherlands", "czech republic": "Czechia"}
+# Courts set up or staffed partly by the UN or other States, or national courts that such judges sat in.
+MIXED = {"Kosovo", "East Timor", "Iraq", "Central African Republic", "Senegal", "Bosnia and Herzegovina", "Bangladesh", "Cambodia", "Sierra Leone"}
+MIXED_VALUE = re.compile(r"Dili|High Tribunal|\(RCA\)|^Chambre d'appel$|African Chambers|Chambres Africaines|UNMIK")
+
+LANGUAGES = {"en": "English", "fr": "French", "de": "German", "es": "Spanish", "nl": "Dutch", "no": "Norwegian", "sv": "Swedish", "da": "Danish", "fi": "Finnish",
+             "is": "Icelandic", "it": "Italian", "pt": "Portuguese", "pl": "Polish", "hu": "Hungarian", "ro": "Romanian", "lv": "Latvian", "ru": "Russian",
+             "ar": "Arabic", "he": "Hebrew", "zh": "Chinese (Traditional)", "ja": "Japanese", "id": "Indonesian", "rw": "Kinyarwanda", "bcs": "Bosnian/Croatian/Serbian"}
+# The languages the courts write in. Where a country is missing, the database's own mark for a translation is all there is.
+_BY_LANGUAGE = {
+    "English": "Australia, Bangladesh, Canada, India, Ireland, Kenya, New Zealand, Nigeria, South Africa, Uganda, United Kingdom, United States",
+    "French": "Belgium, Canada, France, Luxembourg, Senegal, Central African Republic, Democratic Republic of the Congo, Switzerland, Rwanda",
+    "German": "Austria, Germany, Switzerland, Belgium, Luxembourg", "Dutch": "Netherlands, Belgium", "Italian": "Italy, Switzerland",
+    "Spanish": "Argentina, Bolivia, Chile, Colombia, Cuba, Ecuador, El Salvador, Guatemala, Honduras, Mexico, Nicaragua, Panama, Paraguay, Peru, Spain, Uruguay, Venezuela",
+    "Portuguese": "Brazil, Portugal", "Norwegian": "Norway", "Swedish": "Sweden, Finland", "Danish": "Denmark", "Finnish": "Finland", "Icelandic": "Iceland",
+    "Bosnian/Croatian/Serbian": "Bosnia and Herzegovina, Croatia, Serbia, Montenegro", "Serbian": "Serbia", "Croatian": "Croatia", "Hebrew": "Israel", "Arabic": "Iraq, Israel",
+    "Polish": "Poland", "Hungarian": "Hungary", "Romanian": "Romania", "Latvian": "Latvia", "Russian": "Russia", "Indonesian": "Indonesia", "Japanese": "Japan",
+    "Chinese (Traditional)": "China", "Chinese": "China", "Chinese (Simplified)": "China", "Bengali": "Bangladesh", "Kinyarwanda": "Rwanda"}
+COURT_LANGUAGES: dict[str, list[str]] = {}
+for _language, _countries in _BY_LANGUAGE.items():
+    for _c in _countries.split(", "):
+        COURT_LANGUAGES.setdefault(_c, []).append(_language)
+
+
+def countries_of(value: str) -> list[str] | None:
+    """The countries behind a value of `organisation`; [] when it is an
+    international court or no court; None when it cannot be placed."""
+    for rx, names in FIRST:
+        if re.search(rx, value):
+            return names
+    if NOT_NATIONAL.search(value) or not value.strip():
+        return []
+    return [n for n, rx in COUNTRIES.items() if re.search(rx, value)] or None
+
+
+def live_values() -> tuple[dict[str, list[str]], list[str]]:
+    """({country: its values in the database today}, the values that could not be placed)."""
+    got = lt.documents({"contentType": KINDS}, limit=1)
+    found: dict[str, list[str]] = {}
+    unknown = []
+    values = lt.counts(got["facets"], "organisation")
+    if not values:
+        raise SystemExit("COULD NOT CHECK: the database did not list its courts. This does not mean that there is nothing. Try once more later.")
+    for v in values:
+        names = countries_of(v)
+        if names is None:
+            unknown.append(f"{v} ({values[v]})")
+        for n in names or []:
+            found.setdefault(n, []).append(v)
+    return found, unknown
+
+
+def country(text: str) -> str:
+    name = OTHER_NAMES.get(text.strip().casefold(), text.strip())
+    got = [c for c in ALL_COUNTRIES if lt.fold(c) == lt.fold(name)] or [c for c in ALL_COUNTRIES if lt.fold(name) in lt.fold(c)]
+    if len(got) != 1:
+        raise argparse.ArgumentTypeError(f"{text}: " + (f"which of {', '.join(got)}?" if got else "no such country here; give its English name, or see `countries`"))
+    return got[0]
+
+
+# ---------------------------------------------------------------------------
+# What does not belong here, though it is entered under a country
+
+_AMERICAN = re.compile(r"United States|\bU\.? ?S\.?(?:A\.?)?\b|\bUSA\b")
+_TWELVE = re.compile(r"Karl Brandt|Medical Case|Erhard Milch|Milch case|Altst(?:oe|ö)tter|Oswald Pohl|v\.? Pohl|Friedrich Flick|Carl Krauch|Farben|Wilhelm List|"
+                     r"Hostages? Case|(?:Greif|Grief)elt|Ohlendorf|Einsatzgruppen|Krupp|Weizs(?:ae|ä)cker|Von Leeb|High Command", re.I)
+_OTHER_COURT = re.compile(r"State filings before international|International Court of Justice|^ICJ\b|European (?:Court|Commission)|International Criminal|Amicus Curiae|People.s Tribunal")
+_THEIR_NUMBER = re.compile(r"^\W*ICC-|ECCC|^\W*Application no|^(?:IT|ICTR|SCSL|MICT|STL|KSC)-\d")
+_THEIR_COLLECTION = ("Human Rights Law Decisions and Documents", "International Criminal Court Documents", "Other Court Documents")
+
+
+def one_of_the_twelve(hit: dict) -> bool:
+    names = f"{hit.get('caseName') or ''} {hit.get('caseName_en') or ''} {hit.get('title') or ''}"
+    source = str(hit.get("source") or "")
+    if re.search(r"Trials of War Criminals before the Nuernberg", names) or source == "Nuremberg Tribunal" or re.search(NMT_VALUES, str(hit.get("organisation") or "")):
+        return True
+    when = lt.day(hit)[:4]
+    return bool(_TWELVE.search(names) and (_AMERICAN.search(names) or re.match(r"Military Tribunal [IVX]+", source) or _AMERICAN.search(str(hit.get("organisation") or "")))
+                and (when == "no d" or "1945" <= when <= "1952"))
+
+
+def of_another_court(hit: dict) -> bool:
+    return bool(_OTHER_COURT.search(str(hit.get("source") or "")) or _THEIR_NUMBER.search(str(hit.get("caseNumber") or ""))
+                or hit.get("collection") in _THEIR_COLLECTION and hit.get("courtType") not in ("ordinary_jurisdiction", "military_jurisdiction"))
+
+
+def sift(hits: list[dict]) -> tuple[list[dict], str]:
+    """(the hits that belong here, a line about the others)."""
+    twelve = [h for h in hits if one_of_the_twelve(h)]
+    others = [h for h in hits if h not in twelve and of_another_court(h)]
+    said = []
+    if twelve:
+        said.append(f"[note] {len(twelve)} left out: the twelve American trials at Nuremberg after 1946 are in the skill `icl` (search --court nmt).")
+    if others:
+        said.append(f"[note] {len(others)} left out: papers from international courts or private \"people's tribunals\". For the courts use `icl`, `icj` or `hudoc`.")
+    return [h for h in hits if h not in twelve and h not in others], "\n".join(said)
+
+
+# ---------------------------------------------------------------------------
+# Reading the documents: this skill's own settings of the shared files
+
+# Many national judgments print paragraph numbers in the margin, without a full stop. Beside what pdf_text.py takes, a
+# number also opens a paragraph before "3. During", "d) Die", an opening bracket or a letter such as Ä; alone on its line
+# (but not first or last on the page, where it is the page's own number); and where columns.py has put it at the end of the
+# running head: "(4)", or a bare one after the page's own ("- 17 -   45"). Measured in docs/icl-national.md.
+_ALONE = r"(?:(?<=[^\f]\n\d)|(?<=[^\f]\n\d\d)|(?<=[^\f]\n\d\d\d)|(?<=[^\f]\n\d\d\d\d))(?=[^\S\n]*\n+[^\s\f])"
+_IN_HEAD = r"(?<=   )(?=\(\d{1,4}\)$)|(?<=\d -   )(?=\d{1,4}$)"
+pt._PARA = re.compile(rf"(?:^|(?<=\f)|{_IN_HEAD})[^\S\n]*[\[(]?(\d{{1,4}})(?:[.)\]](?!\d)|"
+                      rf"(?=[^\S\n]+(?:[A-ZÀ-ÖØ-Þ\"“„«»(\[]|\d{{1,2}}\.[^\S\n]|[a-z]{{1,2}}\)[^\S\n]))|{_ALONE}|(?<=\d -   \d\d)(?=$)|(?<=\d -   \d)(?=$)|(?<=\d -   \d\d\d)(?=$))", re.M)
+reader.units = lambda text: []  # for the UN treaty bodies' "9.11"
+columns._mended = lambda words: words  # joins words in Arabic, and gained nothing in 28 judgments (docs/icl-national.md)
+_in_columns = columns.extract
+_CONTROLS = dict.fromkeys([0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)])
+_RTL = re.compile("[" + chr(0x590) + "-" + chr(0x6FF) + chr(0xFB1D) + "-" + chr(0xFDFF) + chr(0xFE70) + "-" + chr(0xFEFC) + "]")
+PURL_LINE = re.compile(r"(?m)^.*legal-?tools\.org/doc/\w+.*$")
+
+
+def extract(pdf: Path) -> str:
+    """columns.py goes by the words' places, left to right, which turns Arabic
+    and Hebrew round; pdftotext itself puts them in reading order."""
+    text = _in_columns(pdf)
+    if len(_RTL.findall(text)) > 0.3 * max(1, len(re.findall(r"[^\W\d_]", text))):
+        return pt.extract(pdf).translate(_CONTROLS)
+    return text
+
+
+columns.extract = extract
+
+# Footnotes by the marks that columns.py sets, as in icl.py (docs/icl.md, "Live test"); keep the two alike.
+_NOTE_LINE = re.compile(r"(?m)^\[fn (\d+|continued)\][^\S\n]?")
+
+
+def _own_notes(text: str, a: int, b: int, own) -> tuple[str, list[str], bool]:
+    """Replaces pt._tidy(): (text[a:b] without its pages' heads, feet and footnotes, the footnotes that it refers
+    to, whether anything was left out). By the marks that columns.py sets: they pair up in nearly every
+    document here, while _tidy() must guess, and lost Lubanga's note 109. Where a page's notes have no
+    marks (scans), the page is shown as it is."""
+    body, notes, out, at = [], [], False, text.rfind("\f", 0, a) + 1
+    pages = text[at:].split("\f")
+    for k, page in enumerate(pages):
+        if at >= b:
+            break
+        lines = page.split("\n")
+        lo, hi = 0, len(lines)
+        while lo < min(6, hi) and (not lines[lo].strip() or not lines[lo].startswith("[fn ") and pt._furniture(lines[lo], text)):
+            lo += 1
+        while hi > max(lo, len(lines) - 6) and (not lines[hi - 1].strip() or not lines[hi - 1].startswith("[fn ")
+                                                and pt._furniture(lines[hi - 1], text)):  # Lubanga's notes look like a running foot
+            hi -= 1
+        top, end = sum(len(x) + 1 for x in lines[:lo]), sum(len(x) + 1 for x in lines[:hi]) - 1
+        if a > at and a - at < top:  # the paragraph's own line is no running head
+            top = a - at
+        first = next((m for m in _NOTE_LINE.finditer(page, top, end) if m.start() == top or page[m.start() - 2:m.start()] == "\n\n"), None)
+        foot = first.start() if first else end
+        x = page[max(a - at, top):min(b - at, foot)] if max(a - at, top) < min(b - at, foot) else ""
+        body.append(x.rstrip("\n"))
+        out |= bool(first) or k > 0
+        marks = list(_NOTE_LINE.finditer(page, foot, end)) if first else []
+        found = {m.group(1): " ".join(page[m.start():(marks[i + 1].start() if i + 1 < len(marks) else end)].split()) for i, m in enumerate(marks)}
+        for n in dict.fromkeys(re.findall(r"(?<=\S)\[fn (\d+)\]", x)):
+            note = found.get(n)
+            if note and marks[-1].group(1) == n and k + 1 < len(pages) and (go := re.search(r"(?ms)^\[fn continued\](.*?)(?=^\[fn \d|\Z)", pages[k + 1])):
+                note += " [next page:] " + " ".join(go.group(1).split())
+            notes.append(note or f"[fn {n}] was not recognised at the foot of PDF page {text.count(chr(12), 0, at) + 1}: read it with `page`")
+        at += len(page) + 1
+    return "\f".join(body), notes, out
+
+
+pt._tidy = _own_notes
+
+
+def broken(text: str) -> bool:
+    """Whether the machine reading split many words ("The Trial C hambe r").
+    Only for scans; words of one letter (Bosnian u, i, s, k; Spanish y, e) are no sign of it."""
+    words = re.findall(r"[^\W\d_]+", text[:400_000].casefold())
+    return len(words) > 300 and sum(len(w) == 1 and w not in "aioyuåàèéeskzvwí" for w in words) > 0.05 * len(words)
+
+
+_MONTHS = [set(x.split()) for x in ("january jan januar janvier januari enero janeiro gennaio", "february februar février fevrier februari febrero fevereiro febbraio",
+                                    "march märz mars maart marzo março", "april avril abril aprile", "may mai mei maj mayo maio maggio",
+                                    "june juni juin junio junho giugno", "july juli juillet julio julho luglio", "august août aout augustus augusti agosto",
+                                    "september septembre septiembre setembro settembre", "october oktober octobre octubre outubro ottobre",
+                                    "november novembre noviembre novembro", "december dezember décembre decembre desember diciembre dezembro dicembre")]
+_NAMES = "|".join(sorted({x for m in _MONTHS for x in m}, key=len, reverse=True))
+_DATE = re.compile(rf"(?i)(?<![\d.])(\d{{1,2}})(?:st|nd|rd|th|er|\.)? (?:de |of )?({_NAMES})\b\.?,?(?: de)? (\d{{4}})\b|\b({_NAMES}) (\d{{1,2}}),? (\d{{4}})\b"
+                   r"|(?<![\d./-])(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)")
+
+
+def show_dates(hit: dict, text: str) -> None:
+    """The dates on the first page with text, when the database's own is not
+    among them: some there are wrong, or only a year ("2004-12-31")."""
+    first = next((p for p in text.split("\f") if len(p.split()) > 20), "")
+    seen = []
+    for m in _DATE.finditer(first):
+        if m[1] or m[4]:
+            d, name, y = (m[1], m[2], m[3]) if m[1] else (m[5], m[4], m[6])
+            month = next(i for i, names in enumerate(_MONTHS, 1) if name.lower() in names)
+        else:
+            d, month, y = m[7], int(m[8]), m[9]
+        if month <= 12 and 1 <= int(d) <= 31:
+            seen.append(f"{y}-{month:02}-{int(d):02}")
+    if seen and lt.day(hit) not in seen:
+        print(f"CHECK THE DATE: the database says {lt.day(hit)}, but the first page has {', '.join(dict.fromkeys(seen[:6]))}. Some of these can be the dates of other things.")
+
+
+# ---------------------------------------------------------------------------
+# Showing hits
+
+
+def day(text: str, last: bool = False) -> int:
+    """A year or YYYY-MM-DD as the database counts: milliseconds since 1970."""
+    if re.fullmatch(r"\d{4}", text):
+        text += "-12-31" if last else "-01-01"
+    try:
+        d = date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text}: give a year or YYYY-MM-DD")
+    return int(datetime(d.year, d.month, d.day, 23 if last else 0, tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def tidy(value) -> str:
+    text = " ".join(str(value or "").split())
+    return "" if re.fullmatch(r"(?i)not (?:applicable|available)|n/a.*|none|null|to be (?:completed|added)", text) else text
+
+
+def stage(hit: dict) -> str:
+    names = [p.get("title") for p in hit.get("phaseOfCases") or [] if p.get("title") in ("Trial", "Appeal", "Pre-Trial", "Review", "Interlocutory appeal")]
+    return "/".join(names).lower()
+
+
+def translated(hit: dict) -> str:
+    """"translation", "entered as a translation" where that is uncertain, or "". The database's own mark alone will not do: it has the French judgments in
+    Barbie and Touvier as translations, and English ones from Sarajevo not."""
+    if re.search(r"(?i)unofficial|translation", str(hit.get("title"))):
+        return "translation"
+    marked = hit.get("isOriginalLanguage") is False
+    own = {x for c in countries_of(str(hit.get("organisation") or "")) or [] for x in COURT_LANGUAGES.get(c, [])}
+    here = set(lt.languages(hit))
+    if own and here and not here & own:
+        return "translation"
+    return "entered as a translation" if marked and (len(own) != 1 or not here) else ""
+
+
+def line(hit: dict, listed: bool = True) -> str:
+    typ = {v: k for k, v in lt.TYPES.items()}.get(hit.get("judicialDocumentType") or "", "")
+    org, court, case, num, title = (tidy(hit.get(k)) for k in ("organisation", "source", "caseName", "caseNumber", "title"))
+    case = case or tidy(hit.get("caseName_en"))
+    where = org or "no country entered"
+    if MIXED_VALUE.search(org) or MIXED_VALUE.search(court) or hit.get("courtType") == "international_ised_jurisdiction" and set(countries_of(org) or []) & MIXED:
+        where += " (internationalised court)"
+    number = tidy(lt.number(hit))
+    bits = [lt.day(hit), where, court if court != org and not re.match(r"Other\b", court) else "", ((case if case != title else "") + (f" ({num})" if num else "")).strip(), title,
+            number if number not in (num, title) else "", ", ".join(x for x in (typ, stage(hit)) if x), f"{hit['numberOfPages']} p." if hit.get("numberOfPages") else ""]
+    bits.append(("/".join(lt.languages(hit)) or "language not recorded") + (f", {t}" if (t := translated(hit)) else ""))
+    if listed and hit.get("pdf_proccessed") is False:  # the site's spelling
+        bits.append("text not searchable on the site")
+    return f"[{hit['slug']}] " + " | ".join(b for b in bits if b.strip(" ,"))
+
+
+def in_order(hits: list[dict], sort: str) -> list[dict]:
+    if sort == "relevance":
+        return hits
+    return sorted(hits, key=lambda h: (lt.day(h) != "no date", lt.day(h)) if sort == "newest" else (lt.day(h) == "no date", lt.day(h)), reverse=sort == "newest")
+
+
+# ---------------------------------------------------------------------------
+# search
+
+
+def blank(hit: dict) -> bool:
+    return not str(hit.get("organisation") or "").strip()
+
+
+def without_country(where: dict, phrase: dict | None, term: str) -> tuple[list[dict], bool]:
+    """(hits that have no country entered, whether there can be more). Some 700
+    documents, Demjanjuk and Calley among them: the site cannot filter on an
+    empty field, so they are picked out of the collection for national courts."""
+    where = {k: v for k, v in where.items() if k != "organisation"} | {"collection": ["National Criminal Jurisdictions"]}
+    got = lt.documents(where, phrase, term, 0, MOST, "", True)
+    return [h for h in got["hits"] if blank(h)], got["total"] > len(got["hits"])
+
+
+def quoted(text: str) -> str:
+    return '"' + " ".join(re.sub(r'["+|()\[\]{}~^\\*?!]', " ", text).split()) + '"'
+
+
+def find_case(where: dict, case: str) -> tuple[list[dict], list[dict], list[str]]:
+    """(entries of the case, entries that only mention it, warnings). A case can
+    stand in the title, the case name, the case number or the document number:
+    192 of 616 judgments have no case name, 272 no number."""
+    got, said = {}, []
+    ways: list[tuple[dict | None, str]] = [({"title": case}, "")]
+    if re.search(r"\d", case):
+        ways += [({"caseNumber": case}, ""), ({"externalId.search": case}, "")]
+    for phrase, term in ways:
+        r = lt.documents(where, phrase, term, 0, MOST, "desc", True)
+        got |= {h["slug"]: h for h in r["hits"]}
+        if r["total"] > len(r["hits"]):
+            said.append(f"[WARNING] INCOMPLETE: {r['total']} entries have this in their {next(iter(phrase or {'': 0}))}, and only {len(r['hits'])} were read. Add --country, --since or --until.")
+    if not re.search(r"\d", case):
+        for query in lt.name_queries(case)[:2]:  # past accents: "Tadic", "Tadić"
+            r = lt.documents(where, None, query, 0, MOST, "desc", True)
+            words = [lt.fold(w) for w in re.findall(r"[^\W\d_]+", case)]
+            own = {h["slug"]: h for h in r["hits"] if all(w in lt.fold(f"{h.get('caseName')} {h.get('caseName_en')}") for w in words)}
+            got |= own
+            if own:
+                if r["total"] > len(r["hits"]):
+                    said.append(f"[WARNING] INCOMPLETE: only {len(r['hits'])} of {r['total']} similar case names were looked through. Add --country, --since or --until.")
+                break
+    r = lt.documents(where, None, quoted(case), 0, 20, "", True)
+    mention = [h for h in r["hits"] if h["slug"] not in got]
+    none, more = without_country(where, None, quoted(case))
+    for h in none:
+        own = lt.fold(case) in lt.fold(f"{h.get('title')} {h.get('caseName')} {h.get('caseName_en')} {h.get('caseNumber')}")
+        if own:
+            got[h["slug"]] = h
+        elif h["slug"] not in got:
+            mention.append(h)
+    if more:
+        said.append("[WARNING] INCOMPLETE for entries without a country: only the best 100 matches were looked through.")
+    # A number written in the entry's own title without its first part ("1 StE 9/19,") is found by the general search only.
+    for h in list(mention):
+        if lt.fold(case) in lt.fold(f"{h.get('title')} {h.get('caseName')} {h.get('caseName_en')} {h.get('caseNumber')}"):
+            got[h["slug"]] = h
+            mention.remove(h)
+    return list(got.values()), mention, said
+
+
+SELECTION = ("[note] AN UNEVEN SELECTION, not a register: some countries have hundreds of documents and most have few or none. A case that is not here may well "
+             "exist: say \"not in this database\", never \"no such case\". Some entries are not about international crimes at all: check the subject before you use one.")
+REVERSED = "[note] A judgment here can have been reversed or changed on appeal, and the database seldom says so: look for later judgments in the case, here and elsewhere."
+
+
+def print_hits(hits: list[dict]) -> None:
+    for h in hits:
+        print(line(h))
+
+
+def cmd_search(a) -> None:
+    if sum(map(bool, (a.case, a.title, a.court))) > 1 or a.case and a.words:
+        raise SystemExit("One at a time: --case, --title or --court. Words go with --title or --court, not with --case. For one document's text use `grep`.")
+    if a.case and len(re.findall(r"\w", a.case)) < 3:
+        raise SystemExit("Give more of the name or number.")
+    found, unknown = live_values()
+    if a.country and a.country not in found:
+        print(f"NOTHING FROM {a.country} in the database today. That says nothing about whether there are cases there.\n{SELECTION}")
+        return
+    values = found[a.country] if a.country else sorted({v for vs in found.values() for v in vs})
+    where: dict = {"contentType": KINDS, "organisation": values}
+    if a.since is not None or a.until is not None:
+        where["dateCreated"] = {"type": "range", "gte": a.since if a.since is not None else day("1800"), "lte": a.until if a.until is not None else day("2100")}
+    types = [t for t in a.type or [] if t != "any"]
+    if types:
+        where["judicialDocumentType"] = [lt.TYPES[t] for t in types]
+    if a.lang != "any":
+        where["languages.name"] = [LANGUAGES[a.lang]]
+    scope = f"{a.country or 'all countries'} | types: {', '.join(types) or 'all'} | language: {a.lang}"
+    if a.case:
+        by_case(a, where, scope)
+    else:
+        by_words(a, where, scope)
+    if types:
+        print("[note] Many real judgments have no type entered (Eichmann, Barbie): without --type you see them too.")
+    if unknown and not a.country:
+        print("[WARNING] Values that could not be placed in a country and were not searched: " + "; ".join(unknown[:15]) + (" ..." if len(unknown) > 15 else ""))
+    print(SELECTION + "\n" + REVERSED)
+    if a.country == "Norway":
+        print("[note] For Norwegian judgments the source is Lovdata: use the skill `lovdata-pro` for the authentic text and later decisions. This database is of use for its "
+              "English translations.")
+
+
+def by_case(a, where: dict, scope: str) -> None:
+    own, mention, said = find_case(where, a.case)
+    kept, left = sift(own + mention)
+    own, mention = in_order([h for h in own if h in kept], a.sort or "newest"), [h for h in mention if h in kept]
+    start = (a.page - 1) * a.limit
+    print(f"{len(own)} entr{'y' if len(own) == 1 else 'ies'} for the case {a.case!r} | {scope}")
+    print_hits(own[start:start + a.limit])
+    if start + a.limit < len(own):
+        print(f"[note] {start + 1}-{start + a.limit} of {len(own)}: go on with --page.")
+    if mention and a.page == 1:
+        most = 4 if own else 8
+        print(f"\nThese only mention {a.case!r}, or have it in fields that are not shown (the best {min(most, len(mention))}):")
+        print_hits(mention[:most])
+    for x in dict.fromkeys(s for s in (left, *said) if s):
+        print(x)
+    if not own:
+        print("NOT IN THE DATABASE UNDER THIS NAME OR NUMBER. German, Dutch and Norwegian judgments hide the names (Raslan stands as \"1 StE 9/19\", Repak as \"P. v. A\"), and "
+              "accents count (Habré, not Habre). Try the case number, another spelling, or --country with --court and --since.")
+
+
+def by_words(a, where: dict, scope: str) -> None:
+    term, start = lt.words_query(a.words), (a.page - 1) * a.limit
+    if a.words and not term:
+        raise SystemExit("Nothing to search for in these words.")
+    phrase = {"title": a.title} if a.title else {"source": a.court} if a.court else None
+    sort = a.sort or ("relevance" if term else "newest")
+    got = lt.documents(where, phrase, term, start, a.limit, {"relevance": "", "newest": "desc", "oldest": "asc"}[sort], True)
+    print(f"{got['total']} documents" + (f", words: {term}" if term else "") + (f", title: {a.title}" if a.title else "") + (f", court: {a.court}" if a.court else "") + f" | {scope}")
+    hits, left = sift(got["hits"])
+    print_hits(hits)
+    end = start + len(got["hits"])
+    if got["left_out"]:
+        print(f"[WARNING] The site counted {got['left_out']} more on this page than it gave. INCOMPLETE LIST: do not say that something is missing.")
+    if end < got["total"]:
+        print(f"[note] {start + 1}-{end} of {got['total']}. Narrow the search, or go on with --page.")
+    if left:
+        print(left)
+    if (term or phrase) and a.page == 1:
+        none, more = without_country(where, phrase, term)
+        none, _ = sift(none)
+        if none:
+            print(f"\nWith no country entered ({len(none)}{' or more' if more else ''}" + (f", the first {a.limit}" if len(none) > a.limit else "") + "):")
+            print_hits(none[:a.limit])
+    elif not term and not phrase:
+        print("[note] Some 700 documents have no country entered (Demjanjuk, Calley, much of Spain) and are not in this list: look for them with --case, --title or words.")
+    if term:
+        if len(term.split('" ')) > 1 or (" " in term and not term.startswith('"')):
+            print("[note] The site finds documents with ANY of the words, the best matches first. Put words that must stand together in quotation marks; for all of several "
+                  "words, search for the rarest and use `grep` in the hits.")
+        print("[note] The text of most judgments here cannot be searched on the site (74 % of those in its collection for national courts), and foreign ones need words in their own "
+              "language. An empty or thin result proves nothing: go by --country, --court, --title, --case and dates instead.")
+    if not hits:
+        print("NOTHING FOUND with these limits. Before you say so, try without --type and --lang, fewer words, or --country alone.")
+
+
+def cmd_countries(a) -> None:
+    found, unknown = live_values()
+    got = lt.documents({"contentType": KINDS}, limit=1)
+    n = lt.counts(got["facets"], "organisation")
+    rows = sorted(((sum(n[v] for v in vs), c, vs) for c, vs in found.items()), reverse=True)
+    print("Judicial documents of every kind by country, as entered today (some are papers before international courts, which `search` leaves out):")
+    for total, c, vs in rows:
+        print(f"{c}: {total}" + (f"  [{'; '.join(v.strip() for v in vs[:6])}{'; ...' if len(vs) > 6 else ''}]" if vs != [c] else ""))
+    if unknown:
+        print("Not placed: " + "; ".join(unknown))
+    print(SELECTION)
+
+
+# ---------------------------------------------------------------------------
+# One document
+
+CODE = re.compile(r"[0-9a-z]{6}(?:[0-9a-z]{2})?(?:-\d)?")
+
+
+def find_document(target: str) -> dict:
+    m = re.search(r"legal-tools\.org/(?:en/)?doc/([0-9a-z-]+)", target.strip())
+    code = m.group(1) if m else target.strip()
+    if not CODE.fullmatch(code):
+        raise SystemExit(f"{target!r} is not a document here. Give a code from `search` (such as 1f99ef) or a link to legal-tools.org; look a case up with `search --case`.")
+    got = lt.documents({"slug": [code]}, limit=2, phase=True)
+    if not got["hits"]:
+        raise SystemExit(f"NOT FOUND: no document {code!r} in the database. Codes come from `search`; never guess one.")
+    return got["hits"][0]
+
+
+def about(hit: dict, whole: bool) -> None:
+    """What the reader must know before using this document; the whole of it for `get`."""
+    if one_of_the_twelve(hit) or countries_of(str(hit.get("organisation") or "")) == [] and not blank(hit) or of_another_court(hit):
+        print("NOT A NATIONAL CASE, or one of the twelve American trials at Nuremberg: the skill `icl` covers those (`hudoc` and `icj` their own courts).")
+    if t := translated(hit):
+        print(f"{'TRANSLATION' if t == 'translation' else 'TRANSLATION, according to the database, which is not always right on this'}: often unofficial. Say so when you quote it, and name the original if the case has one here (search --case).")
+    if whole and (s := tidy(hit.get("abstract"))) and len(s) > 40:
+        print(f"The database's own summary, not the court's words: {s[:500]}{'...' if len(s) > 500 else ''}")
+    if hit.get("judicialDocumentType") in ("submission", "arrest_warrant_indictment"):
+        print("ONE PARTY'S PAPER, not a decision: say so, above all about a person who was acquitted or never tried.")
+    elif whole:
+        print(("On appeal" if "appeal" in stage(hit) else "At first instance" if "trial" in stage(hit) else "Stage not entered")
+              + ": before you give this as the law or the outcome, look for a later judgment in the case, here (search --case) and elsewhere.")
+
+
+def open_doc(a) -> str:
+    """Fetch and introduce a document (or the user's own PDF); its text."""
+    if a.file:
+        a.pdf, a.text_file, text = reader.user_file(a.file)
+        print(f"The user's file: {a.pdf}")
+    else:
+        hit = find_document(a.target.pop(0) if a.target else "")
+        print(line(hit, listed=False))
+        print(f"Cite with its permanent link: {lt.purl(hit['slug'])}")
+        url = lt.purl(hit["slug"]) + "pdf/"
+        got = lt.paced(reader.fetch, hit["slug"], url)
+        if not got:
+            raise SystemExit(f"NO PDF for this entry, though the database lists it: some have none. Look for another copy (search --case), or give the user {lt.purl(hit['slug'])}")
+        a.pdf, text = got
+        a.text_file = reader.text_file(a.pdf)
+        about(hit, a.cmd == "get")
+        if a.cmd == "get":
+            show_dates(hit, text)
+    a.scan = pt.is_scan(text)
+    a.ocr = not a.scan and pt.is_ocr(a.pdf, text)
+    a.broken = a.ocr and broken(text)
+    reader.warn_scan(a.pdf, text, False)
+    if not a.scan:
+        if a.ocr:
+            print(f"SCANNED PAGES: the text is machine-read and can have errors, and whole lines can be missing: a `grep` without hits proves nothing. "
+                  f"Check a quotation against the page image (pdftoppm -r 110 -png -f N -l N {a.pdf}).")
+        if a.broken:
+            print("BROKEN WORDS: the machine reading has put spaces inside words. `grep` looks past them; quote only from the page image.")
+        empty = [i + 1 for i, p in enumerate(text.split("\f")[:-1]) if len(re.findall(r"\w", PURL_LINE.sub("", p))) < 15]
+        if empty:
+            print(f"PAGES WITHOUT TEXT: {', '.join(map(str, empty[:20]))}{' ...' if len(empty) > 20 else ''} of {text.count(chr(12))}. `grep` cannot see them: look at them as images.")
+        if len(_RTL.findall(text)) > 1000:
+            print("ARABIC OR HEBREW: the PDF's text can use look-alike letters and place marks oddly. Check a quotation against the page image.")
+    return text
+
+
+def few(text: str) -> bool:
+    """Whether the numbers found are too few to be the document's paragraphs."""
+    runs, pages = pt.parts(text), text.count("\f")
+    return bool(runs) and pages >= 4 and max(map(len, runs)) < 1.5 * pages and max(map(len, runs)) < 40
+
+
+def cmd_get(a) -> None:
+    text = open_doc(a)
+    print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
+    if a.scan:
+        print("There is nothing to search in this text: no `para` and no `grep`.")
+        return
+    print(pt.numbering(text))
+    if few(text):
+        print("FEW NUMBERS for a document of this length: they are probably a list, or its chapters. Look before you cite them as paragraphs; else cite the page.")
+    if not pt.parts(text):
+        print("Read it with `grep` and `page`, and cite the page" + (" (a short document: read it whole)." if text.count("\f") < 4 else "."))
+
+
+def cmd_para(a) -> None:
+    """As reader.cmd_para, with the footnotes that a paragraph refers to."""
+    spec = a.target.pop()
+    text = open_doc(a)
+    for i, (lo, hi) in enumerate(pt.ranges(spec)):
+        out = pt.para_text(text, lo, hi, part=a.part, note=not i, tidy=True)
+        if len(out) > reader.MOST:
+            out = out[:reader.MOST].rsplit("\n", 1)[0] + "\n[CUT HERE: ask for fewer paragraphs at a time, or go on with `page`.]"
+        print("\n" + out)
+    if few(text):
+        print("\n[FEW NUMBERS in this document: they are probably a list, or its chapters, not its paragraphs. Look at the page before you cite one.]")
+
+
+def grep_broken(text: str, words: list[str], limit: int) -> None:
+    phrase = re.sub(r"\W", "", lt.fold(" ".join(words)))
+    if len(phrase) < 4:
+        raise SystemExit("Give a longer phrase: this text has broken words, so it is searched without its spaces.")
+    printed = pt.printed_pages(text)
+    at = [i for i, c in enumerate(text) if c.isalnum()]
+    flat = "".join(lt.fold(text[i])[:1] or " " for i in at)
+    hits = [m.start() for m in re.finditer(re.escape(phrase), flat)]
+    print(f"\n{pt.times(len(hits))}, looking past the broken words" + (f"; the first {limit} (--limit N):" if len(hits) > limit else ":"))
+    for h in hits[:limit]:
+        cut = re.sub(r"\s+", " ", text[at[max(h - 80, 0)]:at[min(h + len(phrase) + 80, len(at) - 1)]])
+        n = text.count("\f", 0, at[h])
+        print(f"  - PDF page {n + 1}{f', printed page {printed[n]}' if printed[n] else ''}: ...{cut}...")
+
+
+def cmd_grep(a) -> None:
+    words = a.target if a.file else a.target[1:]
+    a.target = a.target[:1]
+    text = open_doc(a)
+    if a.scan:
+        raise SystemExit("NOT SEARCHED: this scan has no text. Read its pages as images.")
+    if a.broken:
+        grep_broken(text, words, a.limit)
+        return
+    if text.count(chr(0x6CC)) > text.count(chr(0x64A)):  # the font's Persian forms of the Arabic yeh, heh and kaf
+        words = [w.translate({0x64A: 0x6CC, 0x647: 0x6BE, 0x643: 0x6A9} if text.count(chr(0x6A9)) > text.count(chr(0x643)) else {0x64A: 0x6CC, 0x647: 0x6BE}) for w in words]
+    reader.grep_in(text, words, a.limit)
+    if a.ocr and len(re.sub(r"\W", "", " ".join(words))) > 5:  # shorter ones turn up across the ends of other words
+        print("\nMachine-read text, so the same without regard to spaces (\"popu latio n\"):", end="")
+        grep_broken(text, words, a.limit)
+
+
+# ---------------------------------------------------------------------------
+
+
+def positive(text: str) -> int:
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("give 1 or more")
+    return n
+
+
+def main(argv=None) -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(prog="icl_national.py", description="National courts' cases on international crimes")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("search", help="documents by country, case, court, title, date and words")
+    s.add_argument("words", nargs="*", help='words in the text or the entry; "a phrase" in quotation marks')
+    s.add_argument("--country", type=country, help="English name")
+    s.add_argument("--case", help="a name or number, wherever it is entered")
+    s.add_argument("--court", help="words that stand together in the court's name (Koblenz)")
+    s.add_argument("--title", help="words that stand together in the title")
+    s.add_argument("--type", action="append", choices=[*lt.TYPES, "any"], help="default: all, since many judgments have none entered")
+    s.add_argument("--since", type=day, help="a year or YYYY-MM-DD")
+    s.add_argument("--until", type=lambda x: day(x, True))
+    s.add_argument("--lang", choices=[*LANGUAGES, "any"], default="any")
+    s.add_argument("--sort", choices=("relevance", "newest", "oldest"))
+    s.add_argument("--limit", type=positive, default=20)
+    s.add_argument("--page", type=positive, default=1)
+    s.set_defaults(run=cmd_search)
+    sub.add_parser("countries", help="which countries the database has, and how much").set_defaults(run=cmd_countries)
+    g = sub.add_parser("get", help="fetch a document by its code or link")
+    g.add_argument("target", nargs="*")
+    reader.document_options(g, ())
+    g.set_defaults(run=cmd_get)
+    reader.add_commands(sub, (), cmd_grep)
+    sub.choices["para"].set_defaults(run=cmd_para)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
+        a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])
+        a.cmd = argv[0]
+    else:
+        a = p.parse_args(argv)
+    if a.cmd == "search" and a.limit > MOST:
+        raise SystemExit("At most 100 at a time: go on with --page.")
+    a.run(a)
+
+
+# One document is one file in one language here: no --lang for the reading commands.
+reader.document_options = lambda d, languages: d.add_argument("--file", help="a PDF the user has, instead of the document")
+reader.configure("icl-national", VERSION, open_doc)
+
+if __name__ == "__main__":
+    main()

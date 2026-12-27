@@ -1,17 +1,20 @@
 """The ICC Legal Tools Database (legal-tools.org), through the interface its own
 page uses: one JSON search, and one PDF per document. Measurements and traps:
-docs/icl.md in the repo. Needs reader.py beside it.
+docs/icl.md in the repo. Needs reader.py beside it. Canonical copy in
+shared/legal-tools/; icl and icl-national carry copies (.github/scripts/check-shared.py).
 
 The site's robots.txt asks for ten seconds between requests; paced() keeps to
-that across runs of the script as well.
+that across runs of the script, and across the skills, as well.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 import unicodedata
 import urllib.parse
+from pathlib import Path
 
 import reader
 
@@ -23,10 +26,20 @@ TYPES = {"judgment": "judgement", "decision": "decision", "order": "direction_an
          "submission": "submission", "transcript": "transcripts", "other": "other_court_documents"}
 
 
+def stamp_file() -> Path:
+    """Where the time of the last request is kept: one place for all the skills
+    that ask this site, beside their caches. A cache folder of the user's own
+    choice keeps its own."""
+    own = reader.cache_dir()
+    if os.environ.get(reader.NAME.upper().replace("-", "_") + "_CACHE_DIR"):
+        return own / "last-request"
+    return own.parent / "legal-tools-last-request"
+
+
 def paced(ask, *args):
     """ask(*args), with the site's ten seconds since the last request, also when
-    that was made by an earlier run."""
-    stamp = reader.cache_dir() / "last-request"
+    that was made by an earlier run or another skill."""
+    stamp = stamp_file()
     try:
         before = min(float(stamp.read_text()), time.time())
     except (OSError, ValueError):
@@ -59,7 +72,8 @@ def ask(what: str, query: dict, term: str = "") -> dict:
 
 
 def documents(where: dict | None = None, phrase: dict | None = None, term: str = "", start: int = 0, limit: int = 20,
-              order: str = "") -> dict:
+              order: str = "", phase: bool = False) -> dict:
+    """phase: with each document's stage (trial, appeal), in "phaseOfCases"."""
     query = {
         "from": start, "limit": limit,
         # Highlights in the title only: in the full text the server gives up on documents of over a million
@@ -67,6 +81,8 @@ def documents(where: dict | None = None, phrase: dict | None = None, term: str =
         "highlight": {"fields": {"title": {}}},
         "include": [{"relation": "languages", "scope": {"fields": ["id", "name"]}}],
     }
+    if phase:
+        query["include"].append({"relation": "phaseOfCases", "scope": {"fields": ["id", "title"]}})
     if where:
         query["where"] = where
     if phrase:

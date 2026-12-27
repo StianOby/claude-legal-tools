@@ -159,6 +159,18 @@
       ]
     },
     {
+      "name": "icl-national",
+      "source": "./plugins/icl-national",
+      "description": "National and mixed courts' cases on international crimes: universal jurisdiction, war crimes trials, post-war military courts",
+      "category": "legal-research",
+      "keywords": [
+        "icl-national",
+        "international-criminal-law",
+        "universal-jurisdiction",
+        "war-crimes"
+      ]
+    },
+    {
       "name": "icsid",
       "source": "./plugins/icsid",
       "description": "ICSID: investment arbitration cases, awards and decisions from icsid.worldbank.org",
