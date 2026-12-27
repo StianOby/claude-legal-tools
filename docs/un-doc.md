@@ -106,6 +106,14 @@ Not built: sorting, regions, sessions, exact phrase.
 - Text comes from `columns.py` (see `docs/ilc.md`), which marks footnotes; numbered
   paragraphs from the shared `pdf_text.py`. General Comment 36: 70 of 70
   paragraphs; S/RES/1973: 29 of 29; views by chapter (9.11).
+- **Split words** (0.1.11): poppler splits a word at a gap of 0.1 of the type size ("Securi t y Council"). In PDFs
+  made by Word the false gaps are 0.09-0.13, real spaces 0.16 or more, so `_mended` in `columns.py` puts words together under
+  0.14. Tightly set lines (the ILC's commentaries of 2001) and scans (S/RES/687, S/RES/827, Yearbook 1966 II) have real
+  spaces that narrow, hence the limit relative to the line and the exception for `is_ocr()`. Poppler invents these
+  spaces, so removing them does not alter the source's text. A `grep` blind to spaces was rejected: "States" would match "State solution".
+  Checked on the modern PDFs in the local caches (one general comment, 21 Council of Europe documents): no words wrongly joined in the text the
+  skills show. **It fails on a Kosovo Specialist Chambers PDF** (`docs/icl.md`), so `icl` turns it off. If joined words turn up
+  here ("inthe"), that is the first place to look. coe-docs and coe-monitoring carry the file but do not use the repair.
 - **Old resolutions** (0.1.5): the PDF is some pages of a bound volume. `own_part` in
   `symbols.py` cuts it to the resolution, from its heading to the next; the opening
   words tell the contents list and the French column from the text. Without a

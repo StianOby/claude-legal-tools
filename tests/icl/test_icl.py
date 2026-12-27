@@ -1,0 +1,298 @@
+"""Offline tests of the icl skill. The database's answers are invented, in the
+form that legal-tools.org and cld.irmct.org gave on 2026-12-27."""
+import io
+import json
+import sys
+import tempfile
+import time
+import unittest
+import urllib.parse
+from contextlib import redirect_stdout
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "icl" / "skills" / "icl" / "scripts"))
+import icl  # noqa: E402
+import legal_tools as lt  # noqa: E402
+import pdf_text as pt  # noqa: E402
+import reader  # noqa: E402
+
+
+def hit(slug="aaaaa1", title="Judgement", num=None, **more):
+    return {"slug": slug, "title": title, "externalId": num, "dateCreated": "2001-02-03T00:00:00.000Z", "caseNumber": "IT-01-1",
+            "organisation": "International Criminal Tribunal for the former Yugoslavia (ICTY)", "judicialDocumentType": "judgement",
+            "source": "Trial Chamber", "numberOfPages": 9, "languages": [{"name": "English"}], "caseName": "The Prosecutor v. A", **more}
+
+
+def answer(hits=(), total=None, names=(), numbers=()):
+    facet = lambda d: [{"key": k, "doc_count": n} for k, n in dict(d).items()]  # noqa: E731
+    return json.dumps({"total": len(hits) if total is None else total, "results": [{"hit": h} for h in hits],
+                       "facets": {"caseName_en": facet(names), "caseNumber": facet(numbers)}})
+
+
+class Offline(unittest.TestCase):
+    """Every request goes to self.site(url, filter, term)."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.asked = []
+        for p in (mock.patch.dict("os.environ", {"ICL_CACHE_DIR": self.dir.name}), mock.patch.object(reader, "request", self.request),
+                  mock.patch.object(reader, "_last", 0.0), mock.patch.object(reader, "GAP", 0.0)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def request(self, url):
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        f = json.loads(q["filter"][0]) if "filter" in q else {}
+        self.asked.append((url, f, q.get("term", [""])[0]))
+        got = self.site(url, f, q.get("term", [""])[0])
+        return got.encode() if isinstance(got, str) else got
+
+    def run_cli(self, *argv):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(sys.stdout, "reconfigure", create=True):
+            icl.main(list(argv))
+        return out.getvalue()
+
+
+class Search(Offline):
+    def test_titles_only_are_highlighted(self):
+        """Otherwise the site leaves the longest judgments out."""
+        self.site = lambda *a: answer([hit()])
+        self.run_cli("search", "--court", "icty", "two words")
+        self.assertEqual(self.asked[0][1]["highlight"], {"fields": {"title": {}}})
+        self.assertEqual(self.asked[0][2], '"two words"')
+
+    def test_left_out_documents_are_told(self):
+        self.site = lambda *a: answer([hit()], total=2)
+        self.assertIn("WARNING", self.run_cli("search", "--court", "icty", "x-ray"))
+
+    def test_more_than_shown(self):
+        self.site = lambda u, f, t: answer([hit(f"aaaaa{i}") for i in range(f["limit"])], total=9)
+        out = self.run_cli("search", "--court", "icty", "--limit", "3", "--page", "2")
+        self.assertIn("4-6 of 9", out)
+        self.assertNotIn("WARNING", out)
+
+    def test_an_odd_answer_is_not_nothing(self):
+        for odd in ("<html>Under Maintenance</html>", "{}", '{"error": {"statusCode": 500}}'):
+            self.site = lambda *a: odd
+            reader.cache_dir()
+            with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
+                self.run_cli("search", "--court", "icc", f"w{len(odd)}")
+
+    def test_every_court_and_its_types(self):
+        self.site = lambda *a: answer([])
+        for court, (_, field, names) in icl.COURTS.items():
+            self.run_cli("search", "--court", court)
+            where = self.asked[-1][1]["where"]
+            self.assertEqual(where[field], names)
+            self.assertEqual("judicialDocumentType" in where, court in icl.MODERN)
+
+    def test_words(self):
+        self.assertEqual(lt.words_query(["effective control", "AND", "+genocide", "a|b"]), '"effective control" genocide "a b"')
+        self.site = lambda *a: answer([hit()])
+        self.assertIn("ANY of the words", self.run_cli("search", "--court", "icc", "superior", "causation"))
+        self.assertNotIn("ANY of the words", self.run_cli("search", "--court", "icc", "superior causation"))
+
+
+class Cases(Offline):
+    def test_queries_for_a_name(self):
+        q = [x.split(":")[1] for x in lt.name_queries("Goran Đorđević")]
+        self.assertEqual(q[0], "?or?evi?")
+        self.assertIn("Nga?ssona", [x.split(":")[1] for x in lt.name_queries("Ngaissona")])
+        self.assertEqual(lt.fold("Tha\N{CYRILLIC SMALL LETTER ES WITH DESCENDER}i"), "thaci")
+
+    def case(self, names, numbers, total, name="Tadic"):
+        self.site = lambda u, f, t: answer([], total=total, names=names, numbers=numbers) if t.startswith("caseName") else answer([hit()])
+        out = self.run_cli("search", "--court", "icty", "--case", name)
+        return out, self.asked[-1][1]["where"]
+
+    def test_both_spellings_by_number(self):
+        out, where = self.case({"P. v. Dusko Tadic": 2, "The Prosecutor v. Duško Tadić": 5}, {"IT-94-1": 5, "IT-94-1-A": 2}, 7)
+        self.assertEqual(where["caseNumber"], ["IT-94-1", "IT-94-1-A"])
+        self.assertNotIn("Several case numbers", out)
+        out, _ = self.case({"P. v. Tadic": 3}, {"MICT-13-55-R90.2": 1, "MICT-13-55": 1, "MICT-13-055-A": 1}, 3)
+        self.assertNotIn("Several case numbers", out)
+
+    def test_namesakes_are_told(self):
+        out, _ = self.case({"P. v. Dusko Tadic": 2, "P. v. Miroslav Tadic": 1}, {"IT-94-1": 2, "IT-95-9": 1}, 3)
+        self.assertIn("Several case numbers", out)
+
+    def test_other_names_are_left_out_and_named(self):
+        out, where = self.case({"P. v. Tadic": 2, "P. v. Tabic": 4}, {"IT-94-1": 2, "IT-99-9": 4}, 6)
+        self.assertEqual(where["caseName_en"], ["P. v. Tadic"])
+        self.assertIn("P. v. Tabic", out)
+
+    def test_a_full_list_of_names_loses_nothing(self):
+        """The site lists ten names at most: "Tadic" lost 213 documents to it."""
+        names = {"P. v. Tadic": 1} | {f"P. v. Tabic {i}": 1 for i in range(9)}
+        out, where = self.case(names, {"IT-94-1": 30}, 30)
+        self.assertEqual(where["caseNumber"], ["IT-94-1"])
+        self.assertIn("does not list all the names", out)
+
+    def test_no_such_case(self):
+        with self.assertRaisesRegex(SystemExit, "NO CASE NAME"):
+            self.case({}, {}, 0, "Nobody")
+
+    def test_numbers(self):
+        self.site = lambda u, f, t: answer([], total=9, numbers={"IT-95-14": 1, "IT-95-14-A": 1, "IT-95-14/2": 1, "IT-95-141": 1, "IT-95-14&14/2": 1})
+        self.run_cli("search", "--court", "icty", "--case", "IT-95-14")
+        self.assertEqual(sorted(self.asked[-1][1]["where"]["caseNumber"]), ["IT-95-14", "IT-95-14-A"])
+        self.site = lambda u, f, t: answer([], total=9, numbers={"002/02": 1, "2": 1, "002/19-09-2007-ECCC/TC": 1, "001/18-07-2007": 1, "PTC02(1)": 1})
+        self.run_cli("search", "--court", "eccc", "--case", "002")
+        self.assertEqual(sorted(self.asked[-1][1]["where"]["caseNumber"]), ["002/02", "002/19-09-2007-ECCC/TC", "2"])
+
+
+N = "ICC-01/02-03/04-5"
+
+
+class Versions(Offline):
+    def pick(self, *hits):
+        self.site = lambda *a: answer(list(hits))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            got = icl.find_document(N, "en")
+        return got["slug"], out.getvalue()
+
+    def test_the_corrected_one(self):
+        slug, out = self.pick(hit("aaaaa1", num=N, newVersionAvailable=True), hit("aaaaa2", num=N + "-Corr"), hit("aaaaa3", num=N + "-Anx1"),
+                              hit("aaaaa4", num=N + "-tFRA", languages=[{"name": "French"}]), hit("aaaaa5", num=N + "6"))
+        self.assertEqual(slug, "aaaaa2")
+        self.assertIn("VERSION", out)
+
+    def test_two_under_one_number_are_listed(self):
+        with self.assertRaisesRegex(SystemExit, "SEVERAL DOCUMENTS"):
+            self.pick(hit("aaaaa1", num=N), hit("aaaaa2", "Separate Opinion", num=N))
+
+    def test_an_annex_is_never_the_judgment(self):
+        with self.assertRaisesRegex(SystemExit, "NO CURRENT VERSION"):
+            self.pick(hit("aaaaa3", num=N + "-Anx1"))
+
+    def test_suffix(self):
+        self.assertEqual(lt.suffix("ICC-1-Red", "icc-1"), "-Red")
+        self.assertIsNone(lt.suffix("ICC-12", "ICC-1"))
+
+    def test_internal_numbers_are_not_shown(self):
+        self.assertEqual([lt.number({"externalId": x}) for x in ("Not applicable", "43358", "UNWCC2.csv:9", None, "E465")], ["", "", "", "", "E465"])
+
+
+class Reading(Offline):
+    def doc(self, text, code="aaaaa1", ocr=False, **more):
+        self.site = lambda *a: answer([hit(code, **more)])
+        pdf = Path(self.dir.name, "x.pdf")
+        for p in (mock.patch.object(reader, "fetch", lambda *a: (pdf, text)), mock.patch.object(pt, "is_ocr", lambda *a: ocr)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(setattr, icl, "_offset", 0)
+
+    def test_replaced(self):
+        self.doc("1. One.\n2. Two.\f", num=N, newVersionAvailable=True)
+        self.assertIn(f'number "{N}"', self.run_cli("get", "aaaaa1"))
+
+    def test_nuremberg_pages(self):
+        self.doc("first page\fof the Tribunal\f", "f21343")
+        out = self.run_cli("page", "f21343", "172", "--printed")
+        self.assertIn("PDF page 2, printed page 172", out)
+        self.assertIn("of the Tribunal", out)
+
+    def test_transcript_pages(self):
+        text = "".join(f"{{48,{400 + i}}}\nwords of page {i} here{chr(12) if i % 3 == 0 else chr(10)}" for i in range(60)) + "\f"
+        self.doc(text)
+        out = self.run_cli("page", "aaaaa1", "48,410", "--printed")
+        self.assertIn("words of page 10 here", out)
+        self.assertNotIn("page 11", out)
+        self.assertIn("transcript p. 48,412", self.run_cli("grep", "aaaaa1", "page 12 here"))
+        with self.assertRaisesRegex(SystemExit, "No transcript page"):
+            self.run_cli("page", "aaaaa1", "47,000", "--printed")
+
+    def test_broken_words(self):
+        good = "The Trial Chamber has found this proved beyond reasonable doubt. "
+        self.assertFalse(icl.broken(good * 60))
+        self.doc("2 189. T he T rial C ham b er f ound t error p roved. " * 40 + "\f")
+        out = self.run_cli("grep", "aaaaa1", "Trial Chamber found terror", "--limit", "1")
+        self.assertIn("BROKEN WORDS", out)
+        self.assertIn("40 occurrences", out)
+
+    def test_only_these_sites(self):
+        self.site = lambda *a: answer([])
+        with self.assertRaisesRegex(SystemExit, "need"):
+            self.run_cli("get", "https://ucr.irmct.org/x.pdf")
+        with self.assertRaisesRegex(SystemExit, "NOT FOUND"):
+            self.run_cli("get", "zzzzz9")
+
+
+ROW = """<table><tr><th>Notion(s)</th></tr><tr><td class="cell cell-one"><ul class="extract-notions"><li class="notion-tag"><a href="n/1">Widgets</a> | </li>
+ <li class="notion-tag"><a href="n/2">Control</a> </li></ul></td><td class="cell cell-two"><span class="extract-info"><a href="{}" target="_blank">Appeal Judgement - 01.02.2003</a></span></td>
+ <td class="cell cell-tree"><a href="c" target="_blank"> A &amp; B <br/>(IT-01-1-A) </a></td></tr><tr><td colspan="2" class="nrb"><div class="highlight-area"><p class="Quotes">12. A <i>sine qua non</i>&nbsp;here.[1]</p>
+ <span class="toggle-footnotes"><a href="#">show footnotes <span class="glyphicon"></span></a></span><p>[1] A note.</p></div> <a class='action btn' href='x'>Download</a></td></tr></table>"""
+
+
+class Findings(Offline):
+    def test_tribunals(self):
+        self.site = lambda *a: "<p>Showing 21 results (20 per page)</p>" + ROW.format("assets/filings/a b.pdf") * 20
+        out = self.run_cli("findings", "--court", "icty", "widgets", "control")
+        self.assertIn("tribunal=1", self.asked[0][0])
+        self.assertIn("A & B (IT-01-1-A) | Appeal Judgement - 01.02.2003", out)
+        self.assertIn("12. A *sine qua non* here.[1]\n[1] A note.", out)
+        self.assertIn("https://cld.irmct.org/assets/filings/a%20b.pdf", out)
+        self.assertIn("1-20 of 21", out)
+        self.assertNotIn("WARNING", out)
+
+    def test_unread_rows_are_told(self):
+        self.site = lambda *a: "<p>Showing 2 results (20 per page)</p>" + ROW.format("a.pdf")
+        self.assertIn("INCOMPLETE", self.run_cli("findings", "--court", "ictr", "widgets"))
+
+    def test_an_unknown_page(self):
+        self.site = lambda *a: "<h1>Under Maintenance</h1>"
+        with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
+            self.run_cli("findings", "--court", "irmct", "widgets")
+
+    def test_icc(self):
+        self.site = lambda *a: answer([{"Document Number": N, "Title": "Decision", "Para(s)_": "0008; 0454", "Keyword": ["immunities ; -ID001"],
+                                        "legalFinding": "<p>- It is <em>so</em>. (para. 8).</p>"}], total=3)
+        out = self.run_cli("findings", "--court", "icc", "immunity", "--limit", "1")
+        self.assertIn("para. 8; 454", out)
+        self.assertIn("Keywords: immunities\n- It is *so*. (para. 8).", out)
+        self.assertIn("1-1 of 3", out)
+
+
+class Pace(unittest.TestCase):
+    def test_the_pause_outlives_the_run(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict("os.environ", {"ICL_CACHE_DIR": d}), mock.patch.object(reader, "GAP", 1.0):
+            Path(d, "last-request").write_text(str(time.time() - 4))
+            with mock.patch.object(reader, "_last", 0.0):
+                seen = lt.paced(lambda: (reader.GAP, time.time() - reader._last))
+            self.assertEqual(seen[0], 10.0)
+            self.assertAlmostEqual(seen[1], 4, delta=1)
+
+
+class NarrowSpaces(unittest.TestCase):
+    def test_words_are_not_joined(self):
+        """A Kosovo judgment has narrow and wide spaces in one line."""
+        x, words = 100.0, []
+        for gap, w in ((0, "found"), (.3, "that"), (.3, "in"), (.1, "the"), (.3, "case"), (.3, "of"), (.3, "Mr")):
+            x += 12 * gap
+            words.append(f'<word xMin="{x:.2f}" yMin="300" xMax="{x + 5 * len(w):.2f}" yMax="312">{w}</word>')
+            x += 5 * len(w)
+        data = '<page width="612" height="792">\n<line xMin="0" yMin="0" xMax="0" yMax="0">' + "\n".join(words) + "</line>\n</page>"
+        self.assertIn("in the case", icl.columns.from_bbox(data, mend=True))
+
+
+class SharedReader(unittest.TestCase):
+    """Two faults of shared/pdf-text that these judgments showed."""
+
+    def test_past_paragraph_4000(self):
+        text = "".join(f"{n}. The Chamber finds that point {n} is proved.\n\n" + ("\f" if n % 5 == 0 else "") for n in range(3900, 4101)) + "\f"
+        self.assertIn("point 4100", pt.para_text(text, 4100, 4100))
+
+    def test_contents_do_not_make_an_opinion(self):
+        text = "XI. Separate Opinion of Judge X.......................... 150\n\n\f1. The first paragraph.\n"
+        self.assertEqual(pt._whose(text, text.index("1. The first")), "")
+        text = "SEPARATE OPINION OF JUDGE X\n\n1. The first paragraph.\n"
+        self.assertIn("opinion", pt._whose(text, text.index("1. The first")))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -563,5 +563,44 @@ class Citations(unittest.TestCase):
             un_doc.find_document("CCPR General Comment 99", "en")
 
 
+class SplitWords(unittest.TestCase):
+    """Poppler splits words in PDFs made by Word: boxes as in S/RES/2663 (2022), paras. 3-4."""
+
+    @staticmethod
+    def page(*parts, size=12.0):
+        """parts: (gap before it, as a share of the type size; the word)"""
+        x, out = 100.0, []
+        for gap, text in parts:
+            x += gap * size
+            out.append(f'<word xMin="{x:.3f}" yMin="300" xMax="{x + 5 * len(text):.3f}" yMax="{300 + size}">{text}</word>')
+            x += 5 * len(text)
+        return ('<page width="612" height="792">\n<line xMin="0" yMin="0" xMax="0" yMax="0">' + "\n".join(out) + "</line>\n</page>")
+
+    SPLIT = ((0, "submit"), (.32, "to"), (.32, "the"), (.33, "Securi"), (.1, "t"), (.1, "y"), (.32, "Council"), (.34, "resolution"),
+             (.32, "1540"), (.33, "(200"), (.1, "4"), (.1, ")"))
+
+    def test_split_word_is_put_together(self):
+        self.assertEqual(columns.from_bbox(self.page(*self.SPLIT), mend=True), "submit to the Security Council resolution 1540 (2004)\f")
+
+    def test_not_in_a_scan(self):
+        self.assertIn("Securi t y", columns.from_bbox(self.page(*self.SPLIT)))
+
+    def test_tightly_set_line_keeps_its_spaces(self):
+        # ILC commentaries of 2001: every space of the line is this narrow
+        tight = ((0, "delegated"), (.12, "to"), (.13, "them"), (.12, "certain"), (.13, "powers"))
+        self.assertEqual(columns.from_bbox(self.page(*tight), mend=True), "delegated to them certain powers\f")
+
+    def test_label_keeps_its_space(self):
+        self.assertEqual(columns.from_bbox(self.page((0, "xviii."), (.1, "Designation"), (.3, "of"), (.3, "States")), mend=True),
+                         "xviii. Designation of States\f")
+
+    def test_grep_finds_the_phrase(self):
+        text = columns.from_bbox(self.page(*self.SPLIT), mend=True)
+        for phrase in ("submit to the Security Council", "resolution 1540 (2004)"):
+            with redirect_stdout(io.StringIO()) as out:
+                reader.grep_in(text, phrase.split(), 5)
+            self.assertIn("1 occurrence", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
