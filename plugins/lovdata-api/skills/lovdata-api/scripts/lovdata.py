@@ -57,7 +57,7 @@ from source_text import SPACES, finish, fold, list_label, mark_emphasis, ol_kind
 
 # --- Konfigurasjon -----------------------------------------------------------
 
-VERSION = "1.2.20"  # plugin-versjonen (plugin.json)
+VERSION = "1.2.21"  # plugin-versjonen (plugin.json)
 USER_AGENT = f"lovdata-api-skill/{VERSION} (+https://github.com/StianOby/claude-legal-tools)"
 MAX_RESULTS = 15  # treff som `search` viser
 

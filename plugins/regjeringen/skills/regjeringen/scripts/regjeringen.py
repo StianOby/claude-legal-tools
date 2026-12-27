@@ -55,8 +55,8 @@ from source_text import (clean_controls, EM, EM_END, SPACES, STRONG, STRONG_END,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.3.14"
-UA = "regjeringen-skill/0.3.14 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.3.15"
+UA = "regjeringen-skill/0.3.15 (+https://github.com/StianOby/claude-legal-tools)"
 BASE = "https://www.regjeringen.no"
 SCRIPTS = Path(__file__).resolve().parent
 CONSTRAINTS = SCRIPTS / "requirements.txt"
