@@ -18,6 +18,7 @@ These skills each connect Claude to a single legal database. Install the ones yo
 | [`hudoc`](plugins/hudoc/skills/hudoc/README.md) | European Court of Human Rights judgments from HUDOC |
 | [`hudoc-exec`](plugins/hudoc-exec/skills/hudoc-exec/README.md) | What happens after a judgment of the European Court of Human Rights (HUDOC-EXEC): status, action plans and reports, NGO communications, and the Committee of Ministers' decisions |
 | [`icj`](plugins/icj/skills/icj/README.md) | ICJ and PCIJ case law, jurisdiction data, and Article 36(2) declarations |
+| [`icl`](plugins/icl/skills/icl/README.md) | International criminal courts (ICC, ICTY, ICTR and their Residual Mechanism, Sierra Leone, Lebanon, Cambodia, Kosovo, Nuremberg, Tokyo): judgments, decisions and opinions, findings by topic, with paragraph and page pinpoints |
 | [`icsid`](plugins/icsid/skills/icsid/README.md) | Investment arbitration at ICSID: every case with its data, and the awards, decisions, orders and pleadings that ICSID publishes, with paragraph pinpoints |
 | [`ilc`](plugins/ilc/skills/ilc/README.md) | The International Law Commission: articles with commentaries, annual reports, documents and Yearbooks, with paragraph and page pinpoints |
 | [`itlos`](plugins/itlos/skills/itlos/README.md) | Case law of the International Tribunal for the Law of the Sea (ITLOS): decisions, opinions, pleadings, full-text search, the Digest by topic, whether one State could sue another |

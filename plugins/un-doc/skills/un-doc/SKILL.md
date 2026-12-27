@@ -129,6 +129,11 @@ the case page's address, from `--links`) for the symbol, articles and subjects.
   symbol and paragraph: *Teitiota v. New Zealand*, Human Rights Committee,
   communication No. 2728/2016, views of 24 October 2019,
   CCPR/C/127/D/2728/2016, para. 9.11.
+- **A resolution with a time-limited mandate or a committee:** look for later resolutions
+  that extend or change it, and say so if you have not looked. The committee of 1540
+  (2004), para. 4, was extended by among others 2663 (2022).
+- **Definitions can stand in a starred footnote on page 1,** which `para` does not
+  show (1540 (2004)): read page 1 as well.
 - Link the user to `https://docs.un.org/en/<symbol>`.
 - Old resolutions are scans, often with English and French side by side: check a
   quotation against the page image before you give it as exact.

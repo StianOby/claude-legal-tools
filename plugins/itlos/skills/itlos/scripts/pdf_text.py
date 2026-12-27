@@ -613,7 +613,8 @@ _OPINION = re.compile(r"(?i)\b(?:dissenting|separate|concurring|individual) opin
 
 
 def _whose(text: str, at: int) -> str:
-    return ", which reads like an opinion, not the decision" if _OPINION.search(text[max(at - 300, 0):at + 300]) else ""
+    near = _ENTRY.sub("", text[max(at - 300, 0):at + 300])  # a table of contents names the opinions too
+    return ", which reads like an opinion, not the decision" if _OPINION.search(near) else ""
 
 
 def _thin(text: str, start: int, end: Optional[int], run: list[tuple[int, int]]) -> list[str]:
@@ -661,7 +662,7 @@ def _candidates(text: str, start: int, end: Optional[int]) -> tuple[list[tuple[i
     goes_on = re.compile(r"[^\n]*[^\W\d_]{2} \d{1,3}[^\S\n]*\n[^\S\n]*[a-z]")
     for m in _PARA.finditer(text, start, end):
         n = int(m.group(1))
-        if 0 < n < 4000 and not (any(a <= m.start(1) < b for a, b in contents) and _ENTRY.match(text, text.rfind("\n", 0, m.start(1)) + 1)
+        if 0 < n < 10_000 and not (any(a <= m.start(1) < b for a, b in contents) and _ENTRY.match(text, text.rfind("\n", 0, m.start(1)) + 1)
                                  and not goes_on.match(text, m.start(1))):
             at = m.start(1) - (text[m.start():m.start(1)][-1:] in ("(", "["))
             (sure if text[m.end(1):m.end(1) + 1] in (".", ")", "]") else bare).append((n, at))

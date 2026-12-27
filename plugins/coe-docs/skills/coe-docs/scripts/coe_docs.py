@@ -23,7 +23,7 @@ from coe_reader import (  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 reader.NAME = "coe-docs"
-USER_AGENT = reader.USER_AGENT = "coe-docs-skill/0.1.3 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = reader.USER_AGENT = "coe-docs-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
 MOST = 3000        # rows read for one list
 LONG = 13000       # words; the general search can stop reading a paper about here
 VENICE, MINISTERS = "CORP00062", "CORP00010"

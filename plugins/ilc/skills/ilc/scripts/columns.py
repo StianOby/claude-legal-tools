@@ -14,6 +14,8 @@ from pathlib import Path
 from statistics import median, median_high
 from typing import NamedTuple
 
+import pdf_text as pt
+
 _NUM = r'="(-?[\d.]+)"'
 _PAGE = re.compile(rf'<page width{_NUM} height{_NUM}>(.*?)</page>', re.S)
 _LINE = re.compile(r"<line [^>]*>(.*?)</line>", re.S)
@@ -23,7 +25,7 @@ _WORD = re.compile(rf"<word xMin{_NUM} yMin{_NUM} xMax{_NUM} yMax{_NUM}>(.*?)</w
 _SPACES = dict.fromkeys((0x07, 0xA0, 0x202F), " ")
 # Raise it whenever this file changes what it writes: the text files in the
 # cache carry it in their names, so that an update is not hidden by an old one.
-LAYOUT = 3
+LAYOUT = 4
 _MARK = re.compile(r"\d{1,4}|\*{1,3}|†|‡")
 
 
@@ -78,13 +80,33 @@ class Line:
         return out
 
 
-def _lines(body: str) -> list[Line]:
+def _mended(words: list[Word]) -> list[Word]:
+    """The line's words, with those put together that poppler split. It takes a
+    gap of 0.1 of the type size for a space, and letter spacing in PDFs made by
+    Word reaches that ("Securi t y Council"). Measured: such gaps are 0.09-0.13,
+    spaces 0.16 or more. A tightly set line has narrower spaces, so the gap
+    must also be under half of the line's own usual space."""
+    words = sorted(words)
+    gaps = sorted(b.x0 - a.x1 for a, b in zip(words, words[1:]))
+    out = words[:1]
+    for w in words[1:]:
+        a = out[-1]
+        size = min(a.y1 - a.y0, w.y1 - w.y0)
+        if re.search(r"[\w(-]$", a.text) and abs(a.y0 - w.y0) < 0.5 and abs(a.y1 - w.y1) < 0.5 \
+                and -0.05 * size < w.x0 - a.x1 < min(0.14 * size, 0.5 * gaps[3 * len(gaps) // 4]):
+            out[-1] = Word(a.x0, a.y0, w.x1, a.y1, a.text + w.text)
+        else:
+            out.append(w)
+    return out
+
+
+def _lines(body: str, mend: bool = False) -> list[Line]:
     out = []
     for m in _LINE.finditer(body):
         words = [Word(*map(float, w.groups()[:4]), unescape(w.group(5)).translate(_SPACES).strip()) for w in _WORD.finditer(m.group(1))]
         words = [w for w in words if w.text.strip()]
         if words:
-            out.append(Line(words))
+            out.append(Line(_mended(words) if mend else words))
     return out
 
 
@@ -284,9 +306,9 @@ def _head(lines: list[Line], bottom: float) -> list[Line]:
     return head
 
 
-def _page(body: str, width: float, height: float, unfinished: bool) -> tuple[str, bool]:
+def _page(body: str, width: float, height: float, unfinished: bool, mend: bool = False) -> tuple[str, bool]:
     """The page's text, and whether its last footnote goes on on the next."""
-    lines = _lines(body)
+    lines = _lines(body, mend)
     if not lines:
         return "", False
     head = _head(lines, 0.085 * height)
@@ -340,7 +362,10 @@ def extract(pdf: Path) -> str:
     r = subprocess.run(["pdftotext", "-bbox-layout", "-enc", "UTF-8", str(pdf), "-"], capture_output=True)
     if r.returncode:
         raise SystemExit(f"pdftotext failed on {pdf.name}: {r.stderr.decode(errors='replace')[:300]}")
-    return from_bbox(r.stdout.decode("utf-8", errors="replace"))
+    data = r.stdout.decode("utf-8", errors="replace")
+    # Not in a scan: there the boxes are guesses, and "of the" can stand as close as a split word
+    rough = "".join(re.sub(r"<[^>]+>", "", m.group(3)) + "\f" for m in _PAGE.finditer(data))
+    return from_bbox(data, mend=not pt.is_ocr(pdf, rough))
 
 
 def share_in_columns(data: str) -> float:
@@ -350,9 +375,10 @@ def share_in_columns(data: str) -> float:
     return sum(_gutter(lines, width) is not None for lines, width in pages) / len(pages) if pages else 0.0
 
 
-def from_bbox(data: str) -> str:
+def from_bbox(data: str, mend: bool = False) -> str:
+    """mend: put together the words that poppler split (not for a scan)."""
     out, unfinished = [], False
     for m in _PAGE.finditer(data):
-        text, unfinished = _page(m.group(3), float(m.group(1)), float(m.group(2)), unfinished)
+        text, unfinished = _page(m.group(3), float(m.group(1)), float(m.group(2)), unfinished, mend)
         out.append(text + "\f")
     return "".join(out)

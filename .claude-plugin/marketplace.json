@@ -147,6 +147,18 @@
       ]
     },
     {
+      "name": "icl",
+      "source": "./plugins/icl",
+      "description": "International criminal courts: ICC, ICTY, ICTR, IRMCT, Sierra Leone, Lebanon, Cambodia, Kosovo, Nuremberg, Tokyo",
+      "category": "legal-research",
+      "keywords": [
+        "icl",
+        "international-criminal-law",
+        "icc",
+        "icty"
+      ]
+    },
+    {
       "name": "icsid",
       "source": "./plugins/icsid",
       "description": "ICSID: investment arbitration cases, awards and decisions from icsid.worldbank.org",

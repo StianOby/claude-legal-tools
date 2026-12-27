@@ -28,7 +28,7 @@ from coe_reader import (  # noqa: E402
 from pdf_text import norm  # noqa: E402
 
 reader.NAME = "coe-monitoring"
-USER_AGENT = reader.USER_AGENT = "coe-monitoring-skill/0.1.4 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = reader.USER_AGENT = "coe-monitoring-skill/0.1.5 (+https://github.com/StianOby/claude-legal-tools)"
 CODES_TTL = 30 * 86400
 THIN = 150          # words; a Word conversion with fewer is checked against the PDF
 MAX_GENERAL = 200   # rows read from the general search for one body
