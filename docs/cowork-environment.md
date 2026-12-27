@@ -11,7 +11,7 @@ shell is in `shared/local-route/local-route.md`.
 |---|---|---|---|---|
 | Cloud sandbox | `Bash` | Anthropic's | yes, under `/root/.claude/plugins/` | hostname `vm`; `/mnt/user-data/{outputs,uploads,working}` |
 | Browser pane | `mcp__remote-devices__Claude_Browser__*` | the user's | n/a | persistent profile with the user's logins |
-| Local shell | `mcp__remote-devices__device_bash` | the user's, no logins | no | Ubuntu 22.04 VM (Hyper-V and bubblewrap, unprivileged); needs a connected folder, seen at `$HOME/mnt/<folder>/` |
+| Local shell | `mcp__remote-devices__device_bash` | the user's, no logins | no | Ubuntu 22.04 VM (Hyper-V and bubblewrap, unprivileged; a user's computer has also reported `platform: linux`, 2026-12-26); can answer "Workspace still downloading" for some minutes, also mid-session; needs a connected folder, seen at `$HOME/mnt/<folder>/` |
 
 - `$CLAUDE_SKILL_DIR` and `$CLAUDE_PLUGIN_ROOT` are empty in `Bash`: hence the
   "Skill directory" snippet.

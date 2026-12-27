@@ -152,6 +152,11 @@ The reading view has no printed page numbers, so quote from the reading
 view (`text`) when you can and take the page from `pages`: the PDF text has
 the printed line breaks, hyphenation at line ends and no italics. Check
 that the passage is on that page (`[s. N]` markers).
+**When the answer will need a page, fetch text and pages in the same
+`device_bash` call**, since the local shell can become unavailable later in
+the conversation: `rg text "<ref>" --all; rg pages "<ref>" 1-999` gives both
+(`1-999` = every page; text too long to print goes to `<dir>/out/`). Then
+`grep` the passage in the pages file.
 
 **Only `[s. N]` is a printed page.** For documents from about 1995–2002 the
 site's PDF is usually a web edition, set anew with other page numbers;

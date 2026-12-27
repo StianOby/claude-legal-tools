@@ -12,11 +12,16 @@ import json
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[2] / "plugins" / "stortinget" / "skills" / "stortinget"
 sys.path.insert(0, str(SKILL / "scripts"))
 import stortinget as st  # noqa: E402
+
+# The transcript count is kept between runs: never in the real file here.
+_TMP = tempfile.TemporaryDirectory()
+st.LEDGER = Path(_TMP.name) / "transcripts.json"
 
 errors = 0
 total = 0
@@ -549,6 +554,150 @@ for page, want in (("101", ["2025-05-20"]), ("101-102", ["2025-05-20", "2025-05-
         st.main(["stid", "--session", "2024-2025", "--page", page])
     check(f"stid {page}: the right meetings", [d for d in ("2025-05-20", "2025-05-21") if d in _o.getvalue()], want)
 st._meetings, st.fetch, st.pdf_pages, st.printed_numbers = _keep
+
+# ---------------------------------------------------------------- search (0.4.0)
+
+W = "https://www.stortinget.no"
+check("clean_link: tracking and highlighting go", st.clean_link(
+    W + "/no/X/dok21-202324/?all=true&_t_tags=language%3ano&_t_hit.id=A/_b_no&_t_hit.pos=2&s=Person%20A#match_1"),
+    W + "/no/X/dok21-202324/")
+check("clean_link: the page's own parameters stay",
+      st.clean_link("/no/Horing/horingsinnspill/?dnid=1&h=2&_t_id=x&_t_q=y"), W + "/no/Horing/horingsinnspill/?dnid=1&h=2")
+check("clean_link: regjeringen.no", st.clean_link(
+    'https://www.regjeringen.no/no/dokumenter/prop/id1/?_t_tags=a,b:c&_t_hit.pos=1&q="Person+A"'),
+    "https://www.regjeringen.no/no/dokumenter/prop/id1/")
+
+
+def out_of(argv, fetch=None):
+    """(stdout, exit code or message) of a command, with fetch replaced."""
+    keep, o, e = st.fetch, io.StringIO(), io.StringIO()
+    st.fetch = fetch or st.fetch
+    try:
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
+            code = st.main(argv)
+    except SystemExit as x:
+        code = x.code
+    finally:
+        st.fetch = keep
+    return o.getvalue() + e.getvalue(), code
+
+
+def search_page(hits, total):
+    props = {"numberOfHitsLabel": "", "filters": {}, "pagination": {"currentPage": 1, "totalPages": 1, "totalItems": total},
+             "hits": hits}
+    return "<script>x(" + json.dumps({"child": props}, ensure_ascii=False) + ")</script>"
+
+
+HITS = [
+    {"cardHeaderProps": {"title": {"href": "https://www.regjeringen.no/no/id1/?_t_q=a", "text": "Prop. 1 L"},
+                         "hitTypeLabel": "Proposisjon"},
+     "cardRelatedLinks": {"linkLists": [{"label": "Sak", "metadataLinks": [{"linkHref": W + "/Sak/?p=77"}]}]}},
+    {"cardHeaderProps": {"title": {"href": "/no/Horing/?dnid=1&_t_q=a", "text": "Skriftlig innspill"},
+                         "hitTypeLabel": "Skriftlig innspill"},
+     "cardTextProps": {"text": "av <em>Person &#216;</em> i dag"}}]
+urls = []
+o, code = out_of(["search", '"Person A"', "--type", "referater", "--from-session", "2020-21", "--to-date", "2021-05-01"],
+                 lambda u, binary=False: urls.append(u) or search_page(HITS, 2))
+check("search: the query sent", dict(st.urllib.parse.parse_qsl(urls[0].split("?")[1])),
+      {"query": '"Person A"', "publikasjonerstortinget": "referatfrastortinget", "page": "1",
+       "frasesjon": "2020-2021", "tildato": "2021-05-01"})
+check("search: output", [x in o for x in ("hits: 2", W + "/no/Horing/?dnid=1\n", "sak: 77", "regjeringen skill",
+                                          "av Person Ø i dag", "_t_")], [True] * 5 + [False])
+out_of(["search", "x"], lambda u, binary=False: urls.append(u) or search_page([], 0))
+check("search: no filter by default", "spoersmaal" in urls[-1] or "publikasjoner" in urls[-1], False)
+o, code = out_of(["search", "x"], lambda u, binary=False: search_page([], 0))
+check("search: 0 hits is no proof", "does not prove" in o, True)
+o, code = out_of(["search", "x"], lambda u, binary=False: "<html>feil</html>")
+check("search: an unreadable page is not 'no hits'", ("Nothing can be concluded" in str(code), "hits: 0" in o), (True, False))
+o, code = out_of(["search", "x", "--from-session", "2025-2026", "--to-session", "2020-2021"], lambda u, binary=False: search_page([], 0))
+check("search: from after to is refused", "turn them round" in str(code), True)
+o, code = out_of(["search", "x", "--from-date", "1.2.2025"], lambda u, binary=False: search_page([], 0))
+check("search: bad date", "a date like" in str(code), True)
+out_of(["sporsmal", "x"], lambda u, binary=False: urls.append(u) or search_page([], 0))
+check("sporsmal: still the question filter", "spoersmaal=skriftligespoersmaal" in urls[-1], True)
+
+# Links that search prints, read back by get
+P = W + "/no/Saker-og-publikasjoner/"
+for u, want in ((P + "Publikasjoner/Referater/Horinger/2020-2021/refh-202021-11-27/?all=true#match_1", "refh-202021-11-27"),
+                (P + "Publikasjoner/Referater/Europautvalget/2025-2026/refe-202526-11-27/", "refe-202526-11-27"),
+                (P + "Publikasjoner/Referater/Odelstinget/1998-1999/981022/?lvl=0", "o981022"),
+                (P + "Publikasjoner/Referater/Stortinget/2004-2005/050604/", "s050604")):
+    check("URL " + want, (st.parse_ref(u) or {}).get("id"), want)
+check("refh round trip", st.web_url(st.parse_ref("refh-202021-11-27")),
+      P + "Publikasjoner/Referater/Horinger/2020-2021/refh-202021-11-27/")
+for path in ("Interpellasjoner/Interpellasjon/?qnid=33629", "Sporretimesporsmal/et-sporretimesporsmal/?qnid=33629"):
+    check("question URL " + path, (st.parse_question(P + "Sporsmal/" + path) or {}).get("nid"), "33629")
+
+OTHER = ('<title>EU/E&#216;S-nytt - stortinget.no</title><main id="m"><div class="action-bar-react"><nav><ul><li>Forsiden</li></ul></nav>'
+         '</div><h1>Nytt</h1><p>Artikkel av Person &#216;by, <em>Tidsskrift</em>.</p></main><footer>Bunn</footer>')
+o, code = out_of(["get", W + "/no/Hva-skjer/nytt/?_t_q=a"], lambda u, binary=False: OTHER)
+check("get URL: another page's text", ("# Nytt\n\nArtikkel av Person Øby, *Tidsskrift*." in o, "Forsiden" in o, "Bunn" in o),
+      (True, False, False))
+o, code = out_of(["get", W + "/no/Hva-skjer/nytt/", "--find", "øby, tidsskrift"], lambda u, binary=False: OTHER)
+check("get URL --find", (code, "found: 1 time in the web text" in o, "# Nytt" in o), (0, True, True))
+
+# --find
+SHY = chr(0xAD)
+for name, text, needle, n in (
+        ("line end", "de fort-\nsatte sakene", "fortsatte saker", 0), ("line end 2", "de fort -\nsatte sakene", "fortsatte sakene", 1),
+        ("hyphenated word at a line end", "etter EØS-\navtalen", "EØS-avtalen", 1),
+        ("soft hyphen", f"handels{SHY}departementet", "handelsdepartementet", 1),
+        ("letter-spaced", "D i s s e  m e d l e m m e r viser", "Disse medlemmer", 1),
+        ("no letter-spacing when there is a plain hit", "komiteen og k o m i t e e n", "komiteen", 1),
+        ("dash and quotes", "1814–2020, «Tittel»", '1814-2020, "Tittel"', 1),
+        ("emphasis and footnote", "**Komiteen**[fn 3] *mener* det", "komiteen mener det", 1),
+        ("regex characters", "a.b (c)", "a.b (c)", 1), ("not across letters", "handsak", "DSA", 1)):
+    check("find: " + name, len(st.find_in(text, needle)), n)
+
+DOC = {"id": "dok21-202324", "kind": "dok", "session": "202324"}
+PDF = "https://x/dok21-202324.pdf"
+keep = st.fetch, st.pdf_pages, st.doc_text
+st.fetch = lambda u, binary=False: b""
+st.pdf_pages = lambda d: ["Dokument 21", "", "Innhold"] + [
+    f"{n} Dokument 21 – 2023–2024\nTekst {'av Person A her' if n in (2, 4) else 'uten'}" for n in range(1, 7)]
+st.doc_text = lambda *a: ("# Kap\n\nEn setning som går over to sider.", False)
+
+
+def found(needle, meta=None):
+    o = io.StringIO()
+    with contextlib.redirect_stdout(o):
+        code = st.find_passage(DOC, "https://x/", "", meta or {"pdfs": [PDF, "https://x/annet.pdf"]}, needle)
+    return code, o.getvalue()
+
+
+code, o = found("Person A")
+check("find: printed page and PDF page", (code, f"s. 2 = {PDF}#page=5" in o, f"s. 4 = {PDF}#page=7" in o), (0, True, True))
+check("find: a PDF left out is named", "not searched: https://x/annet.pdf" in o, True)
+code, o = found("over to sider")
+check("find: only in the web text", (code, "found: 1 time in the web text" in o, "page break" in o, "# Kap" in o), (0, True, True, True))
+code, o = found("finnes ikke")
+check("find: nothing", (code, "not found" in o, "1 of 9 PDF pages have no text" in o), (2, True, True))
+st.fetch, st.pdf_pages, st.doc_text = keep
+
+# The transcript cap, over runs
+st.LEDGER.unlink(missing_ok=True)
+for k in range(st.MAX_TRANSCRIPTS):
+    st.count_transcript(f"refs-{k}")
+st.count_transcript("refs-0")  # the same one again is free
+o, code = out_of(["get", "refs-202526-11-27"], lambda u, binary=False: check("cap: nothing fetched", u, None))
+check("cap: the next transcript stops", (code, "STOPPED" in o, "search" in o), (4, True, True))
+o, code = out_of(["debate", "refs-202526-11-27"], lambda u, binary=False: check("cap: nothing fetched", u, None))
+check("cap: debate too", code, 4)
+st.LEDGER.write_text(json.dumps({f"refs-{k}": 0 for k in range(50)}), encoding="utf-8")
+st.count_transcript("refs-new")
+check("cap: an hour old no longer counts", list(json.loads(st.LEDGER.read_text(encoding="utf-8"))), ["refs-new"])
+st.LEDGER.write_text("not json", encoding="utf-8")
+st.count_transcript("refs-new")
+check("cap: a broken file does not stop a lookup", list(json.loads(st.LEDGER.read_text(encoding="utf-8"))), ["refs-new"])
+
+# list: what is left out, and the other end
+_api = st.api_list
+st.api_list = lambda t, s: [{"id": f"r{d}", "title": "Møte", "date": f"2026-0{d}-01", "pdfs": [], "formats": []} for d in (3, 1, 2)]
+o, _ = out_of(["list", "referat", "--session", "2025-2026", "--limit", "1"])
+check("list: oldest first, the rest named", ("r1 " in o, "2 more, the later ones: --limit 3" in o), (True, True))
+o, _ = out_of(["list", "referat", "--session", "2025-2026", "--limit", "1", "--newest"])
+check("list --newest", ("r3 " in o, "the earlier ones" in o), (True, True))
+st.api_list = _api
 
 print(f"{total - errors}/{total} passed")
 sys.exit(1 if errors else 0)

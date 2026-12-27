@@ -674,3 +674,40 @@ quotation still comes from stortinget's text.
   "-vedlegg.pdf" files, sometimes first: they are sorted last.
 - "LS" citations; brackets left out; "Innstilling 106 L"; a page after the
   citation; hints to `stid`, `vedtak` and stortinget-historisk.
+
+### 0.4.0 (2026-12-27): site-wide search
+
+From a session on 2026-12-26 ("find all mentions of …") in which Claude wrote
+throwaway scripts around `SEARCH`, then began to download all 114 of the
+year's transcripts to grep them (about 50 fetched before the user stopped it).
+
+- **`search`** sends `/no/sok/` without the question facet; `sporsmal` shares
+  the code. The page's filter menu (its React props) gives the facets, in
+  `TYPES`: query keys `publikasjonerstortinget`, `publikasjonerregjeringen`,
+  `hoeringer`, `sakstype`, `spoersmaal`, `omstortinget` (also `tema`, not
+  used). Each value was tried live. Two keys together give 0 hits (AND); the
+  same key twice is OR.
+- `frasesjon`/`tilsesjon` leave out editorial pages (EU/EØS-nytt, news);
+  `fradato`/`tildato` (ISO) keep them. From > to gives 0 hits silently, so the
+  script refuses it.
+- Unquoted words are stemmed and all required ("korttidsutleien" =
+  "korttidsutleie", 198 hits each); a quoted phrase is exact ("Monica Mæland"
+  1,486, "Monica Mælands" 6).
+- Long transcripts are searched to the end: three of 515,000-545,000
+  characters, a rare word near the start and the end of each, 6 of 6 found
+  (2026-12-26).
+- Links: `_t_*`, `s`, `q`, `all` and `#match_1` stripped, relative ones made
+  absolute.
+- **`get` reads every page `search` finds:** `refh-`/`refe-` transcripts (same
+  reading view; hearing PDFs print pages `1*`, `2*` …), older hearing and
+  European Committee pages (one page per item, as older meetings), older
+  meetings' URLs, `…/Interpellasjon/?qnid=`, case links (handed to `sak`), and
+  any other page through its `<main>`, without breadcrumbs and share buttons.
+- **`get --find`:** the printed page of a passage. A passage that runs over a
+  PDF page break has the running head in between; then the web text is
+  searched, and the answer says so.
+- **Transcript cap:** 20 different ones an hour, over all runs, kept in the
+  temp folder (`LEDGER`); exit 4. A cap per run would not have stopped the
+  incident, as each `get` was its own process. `stid`'s PDFs are not counted.
+- **`list`** sorts dated types by date (the API gives referater by id, so the
+  hidden rows were arbitrary) and has `--newest`.
