@@ -71,8 +71,8 @@ def documents(where: dict | None = None, phrase: dict | None = None, term: str =
         query["where"] = where
     if phrase:
         query["match_phrase"] = phrase
-    if order:
-        query["sort"] = {"dateCreated": {"order": order}, "slug.keyword": {"order": "asc"}}
+    # Always a last sort key: without one, hits of equal rank change places between pages, and some never come.
+    query["sort"] = {"dateCreated" if order else "_score": {"order": order or "desc"}, "slug.keyword": {"order": "asc"}}
     return ask("ltddocs", query, term)
 
 

@@ -43,6 +43,21 @@ Filter: `from`, `limit`, `where` (exact values, a list means any of them), `matc
 - `fields` makes the answer smaller, but then `languages` comes empty and `caseName` is missing.
 - Dates and languages can be wrong: `4c16e9` (STL, terrorism) is dated 2010 for 2011; `46c84d` is French, entered as English.
 
+## Live test in Cowork (2026-12-27, 0.1.0)
+
+All 13 questions were answered. Fixed in 0.2.1:
+
+- **Paging lost documents** in relevance order (4 of 44 Nuremberg volumes came twice, 4 never): every search now ends its sort with `slug.keyword`.
+- **KSC:** 2,842 documents have the case name "To be determined", among them the newest judgments; `--case` now lists those too.
+- **Footnotes:** `para` gives those the paragraph refers to, by the marks of `columns.py` (`_own_notes`; the shared `_tidy` lost Lubanga's note 109, whose
+  page of similar notes looked like a running foot). Every seventh paragraph of seven documents: 1,142 of 1,165 notes found, and the output says when one is not.
+- **`findings`** at cld.irmct.org: quotation marks gave next to nothing ("material ability" 0 of 49) and are taken out; extracts with the words together come first.
+- **Nuremberg volumes:** `--printed` works for vols. I-XXIV (second report).
+- `get` gives the dates on the first page (a wrong date in the database, a corrected version) and the names of opinions bound in; page breaks are shown on
+  transcript pages; the warning for scans says that whole lines can be missing (Akayesu appeal, PDF p. 137).
+
+Not fixed: a KSC case has no name until the database enters it; `findings` misses leading cases that it only cites (Čelebići).
+
 ## Documents
 
 - 14 documents were read with `shared/un-documents/columns.py`. Of the 11 with numbered paragraphs, every number was found in nine (Lubanga 1-1364 with both opinions apart,
@@ -51,6 +66,10 @@ Filter: `from`, `limit`, `where` (exact values, a list means any of them), `matc
   in a line with wide ones, and the repair joined 13,664 words. The other eleven documents tried gained nothing from it.
 - **Taylor** has 6,994 paragraphs: `pdf_text.py` stopped at 4,000 until then. `8075e7` is whole; 51 "parts" of the revised judgment are bad scans with broken words.
 - **Nuremberg** `f21343`: printed page = PDF page + 170, checked on images of pages 1, 53, 120 and 199. The OCR lacks the numbers.
+- **The other Nuremberg volumes** (0.2.1, second report of the live test): all 42 lack page numbers in their text. In vols. I-XXIV the number was read on every page: cropped
+  from the image below the text and given to Windows' OCR with the word "page" in front, which it needs. A number counted when it agreed with its neighbours, and 91 % of
+  all pages did. Every change of offset was looked at. Sampling would have missed that p. 76 of vol. II stands after p. 79, that vol. XVII lacks
+  p. 659, and that vols. I and III have two pages twice. Vols. XXV-XLII (documents) are not done, and the script says so.
 - **The twelve American trials** (`nmt`, 0.2.0, maintainer's decision 2026-12-27: here, not in `icl-national`). Three organisation names hold 54 documents, all
   15 volumes of the Green Series among them; other files on the same trials are entered under other names or none, and High Command has no judgment
   there but reports of it. So the way in is `TRIALS` in `icl.py`: the volume and pages of each judgment with its separate opinions, found by the headings in the volume's
