@@ -25,7 +25,7 @@ import notes  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 KINDS = ["judicial_document", "judicial_summary"]
 MOST = 100  # what the site is asked for at a time
 
@@ -199,7 +199,7 @@ def extract(pdf: Path) -> str:
 
 
 columns.extract = extract
-reader.TEXT = f".{columns.LAYOUT}n2.txt"  # raise the last number when this skill's own reading changes: the cache keeps texts by this name
+reader.TEXT = f".{columns.LAYOUT}n3.txt"  # raise the last number when this skill's own reading changes: the cache keeps texts by this name
 _gutter, _from_bbox = columns._gutter, columns.from_bbox
 
 
@@ -216,6 +216,7 @@ def _true_columns(lines, width):
 def from_bbox(data: str, mend: bool = False) -> str:
     """Words printed up the margin ("2014 QCCA 906 (CanLII)") cut into the lines beside them, and "906" became a footnote.
     They come last on their page instead. Not for scans (mend is False), where the boxes are guesses."""
+    data = notes.unstamped(data)
     if not mend:
         return _from_bbox(data, mend)
     stamps = []
@@ -519,9 +520,8 @@ def by_words(a, where: dict, scope: str) -> None:
     elif not term and not phrase:
         print("[note] Some 700 documents have no country entered (Demjanjuk, Calley, much of Spain) and are not in this list: look for them with --case, --title or words.")
     if term:
-        if len(term.split('" ')) > 1 or (" " in term and not term.startswith('"')):
-            print("[note] The site finds documents with ANY of the words, the best matches first. Put words that must stand together in quotation marks; for all of several "
-                  "words, search for the rarest and use `grep` in the hits.")
+        if how := lt.how_combined(term):
+            print(f"[note] {how}")
         print("[note] The site cannot search the text of most judgments here, so important ones can be missing, an appeal above all. Look also with --country alone (every page), "
               "--court and --case, and with words in the courts' own language.")
     if not hits:
@@ -655,6 +655,8 @@ def cmd_para(a) -> None:
     text = open_doc(a)
     for i, (lo, hi) in enumerate(pt.ranges(spec)):
         out = pt.para_text(text, lo, hi, part=a.part, note=not i, tidy=True)
+        if notes.both_languages(out):
+            print("\n" + notes.MIXED)
         if len(out) > reader.MOST:
             out = out[:reader.MOST].rsplit("\n", 1)[0] + "\n[CUT HERE: ask for fewer paragraphs at a time, or go on with `page`.]"
         print("\n" + out)

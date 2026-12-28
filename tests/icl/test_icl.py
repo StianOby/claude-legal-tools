@@ -116,7 +116,9 @@ class Search(Offline):
     def test_questions_for_another_skill(self):
         self.site = lambda *a: answer([])
         self.assertIn("`icl-national`", self.run_cli("search", "--court", "nmt", "Peleus"))
-        self.assertIn("`untc`", self.run_cli("search", "--court", "icc", "States Parties"))
+        for words in (["States Parties"], ["parties", "to", "the", "Rome", "Statute"], ["ratification"]):
+            self.assertIn("`untc`", self.run_cli("search", "--court", "icc", *words))
+        self.assertIn("`icl-national`", self.run_cli("search", "--court", "nuremberg", "Belsen"))
 
     def test_the_same_title_twice(self):
         long = "Interlocutory Decision on the Applicable Law: Widgets"
@@ -147,6 +149,10 @@ class Search(Offline):
         self.assertEqual(lt.words_query(["effective control", "AND", "+genocide", "a|b"]), '"effective control" genocide "a b"')
         self.site = lambda *a: answer([hit()])
         self.assertIn("ANY of the words", self.run_cli("search", "--court", "icc", "superior", "causation"))
+        out = self.run_cli("search", "--court", "icc", '"command responsibility" Afghanistan')
+        self.assertNotIn("ANY of", out)
+        self.assertIn("SHORTER list", out)
+        self.assertNotIn("SHORTER", self.run_cli("search", "--court", "icc", '"command responsibility"'))
         self.assertNotIn("ANY of the words", self.run_cli("search", "--court", "icc", "superior causation"))
 
 
@@ -184,6 +190,12 @@ class Cases(Offline):
         out, where = self.case(names, {"IT-94-1": 30}, 30)
         self.assertEqual(where["caseNumber"], ["IT-94-1"])
         self.assertIn("does not list all the names", out)
+
+    def test_a_name_the_database_lacks(self):
+        self.site = lambda u, f, t: answer([], total=9, numbers={"IT-96-21": 1, "IT-96-21-A": 1})
+        out = self.run_cli("search", "--court", "icty", "--case", "Čelebići")
+        self.assertIn("Čelebići is case IT-96-21", out)
+        self.assertEqual(self.asked[-1][1]["where"]["caseNumber"], ["IT-96-21", "IT-96-21-A"])
 
     def test_no_such_case(self):
         with self.assertRaisesRegex(SystemExit, "NO CASE NAME"):
@@ -322,9 +334,36 @@ class Reading(Offline):
         out = self.run_cli("para", "aaaaa1", "5")  # its page has the end of the note before, which is no part of it
         self.assertNotIn("or justice", out)
 
+    def test_a_note_goes_on_on_a_page_without_notes(self):
+        """Tadic, note 167: the next page has its end and no mark, only the mark on the running foot."""
+        pages = []
+        for n in range(1, 13):
+            w = WORDS[n]
+            foot = (f"[fn {n}] See the {w} meetings of June 1960, paras. 12-13.\n\nCase No.: 1 July 1999" if n != 6 else
+                    "In many of these cases the need for instructions can be inferred.\n\n[fn continued] Case No.: 1 July 1999")
+            text = f"{n}. The Chamber speaks of {w}" + (f".[fn {n}] It is so" if n != 6 else " and of States, where the State is attempting to")
+            pages.append((f"go on with {WORDS[n - 1]}.\n\n" if n > 1 else "") + f"{text}\n\n{foot}")
+        self.doc("\f".join(pages) + "\f")
+        out = self.run_cli("para", "aaaaa1", "5")
+        self.assertIn("paras. 12-13. [next page:] In many of these cases the need for instructions can be inferred.", out)
+        self.assertNotIn("inferred", self.run_cli("para", "aaaaa1", "6"))
+        self.assertNotIn("next page", self.run_cli("para", "aaaaa1", "4"))
+
+    def test_the_databases_stamp_is_not_a_note(self):
+        line = lambda s: f'<line xMin="1" yMin="2" xMax="3" yMax="4">\n<word xMin="1" yMin="2" xMax="3" yMax="4">{s}</word>\n</line>'  # noqa: E731
+        data = line("text") + line("PURL: https://www.legal-tools.org/doc/8efc3a/") + line("more")
+        self.assertEqual(icl.notes.unstamped(data), line("text") + line("more"))
+        self.assertTrue(icl.columns._MARK.fullmatch("15506"))
+
+    def test_two_languages_on_a_line(self):
+        rows = ["The Contracting Parties confirm Les Parties contractantes", "in time of war, is a crime under paix ou en temps de guerre, est",
+                "international law which they un crime du droit des gens", "undertake to prevent and to qu'elles s'engagent dans la loi", "part, a national group by the un groupe national, par la loi"]
+        self.assertTrue(icl.notes.both_languages("\n".join(rows)))
+        self.assertFalse(icl.notes.both_languages("The law of the land and the sea.\n" * 9))
+
     def test_a_note_keeps_its_last_number(self):
         self.doc(self.notes_doc())
-        self.assertIn("[fn 17] ICC-02/05-01/09- 302.", self.run_cli("para", "aaaaa1", "8"))
+        self.assertIn("[fn 17] ICC-02/05-01/09-302.", self.run_cli("para", "aaaaa1", "8"))
 
     def test_a_paragraph_keeps_its_last_number(self):
         """Repak, para. 83: "side / 315." at the foot of the page. Without _ends_text() this fails."""
@@ -355,8 +394,8 @@ class Reading(Offline):
         self.assertNotIn("CHECK THE DATE", out)
 
     def test_dates_in_figures_and_dates_before(self):
-        self.doc("Date of original: 17/11/2026\nDate of correction: 21/12/2026\f")
-        self.assertIn("2026-11-17 (stamped or in figures); 2026-12-21", self.run_cli("get", "aaaaa1"))
+        self.doc("17/11/2026 09:00 PUBLIC\nDate original: 17/11/2026 09:00:00\nDate corrected version: 4/12/2026 18:07:00\nDate public redacted version: 11/12/2026\f")
+        self.assertIn("2026-11-17 (original); 2026-12-04 (corrected version); 2026-12-11 (public redacted version)", self.run_cli("get", "aaaaa1"))
         self.doc("On 8 August 1945 the Charter was signed.\f")  # Nuremberg: no error
         self.assertNotIn("CHECK THE DATE", self.run_cli("get", "aaaaa1"))
 
@@ -400,6 +439,19 @@ class Reading(Offline):
             self.assertIn(f"[PDF page {pdf}, printed page {printed}]", self.run_cli("page", "f21343", str(printed), "--printed"))
         self.assertIn("369 is not in this scan", self.run_cli("page", "f21343", "369", "--printed"))
 
+    def test_whom_the_nuremberg_judgment_is_about(self):
+        """The scan reads SAUCETEL for Sauckel, and Keitel's heading was not seen at all."""
+        heads = {118: "Conclusion\nHe is guilty.\nKElTEL\n", 152: "SAUCETEL\n", 154: "Conclusion\nHe is guilty.\nJODL\n"}
+        self.doc("".join(heads.get(i, "") + f"His defense on page {i} is superior orders.\f" for i in range(1, 200)), "f21343")
+        out = self.run_cli("grep", "f21343", "superior orders", "--limit", "40")
+        for name, pdf in (("Göring", 109), ("Keitel", 118), ("Sauckel", 152), ("Jodl", 154)):
+            self.assertRegex(out, rf"- on {name}, PDF page {pdf} ")
+        self.assertIn("- general part of the judgment, PDF page 1 ", out)
+
+    def test_page_count(self):
+        self.doc("One.\f" * 50, numberOfPages=2539)
+        self.assertIn("the database says 2539 pages, but this PDF has 50", self.run_cli("get", "aaaaa1"))
+
     def test_a_page_missing_from_a_volume_with_numbers(self):
         """TWC IV, pp. 330-331."""
         self.doc("".join(f"words of page {n}\n\n{n}\f" for n in [*range(300, 330), *range(332, 360)]))
@@ -410,12 +462,17 @@ class Reading(Offline):
     def test_wrong_letters_are_told(self):
         self.doc("1. ^elebi}i and Muci}'s case. " * 9 + "\f")
         self.assertIn("WRONG LETTERS", self.run_cli("get", "aaaaa1"))
+        self.doc("".join(f"war{{49,{i}}}\n" for i in range(700, 760)) + "\f")  # Tokyo's page numbers
+        self.assertNotIn("WRONG LETTERS", self.run_cli("get", "aaaaa1"))
 
     def test_index_of_names(self):
-        page = lambda *names: "INDEX\n\n" + "\n".join(f"{n}, (person). Mentioned here.\nTestimony of witness ... VII-{100 + i}" for i, n in enumerate(names)) + "\nTestimony about Paulus and Dupont.\n\f"  # noqa: E731
+        running = "QUISLING\n'Night and Fog' Decree, or. ev. ... XIII-559\n"
+        page = lambda *names: running + "INDEX\n\n" + "\n".join(f"{n}, (person). Mentioned here.\nTestimony of witness ... VII-{100 + i}" for i, n in enumerate(names)) + "\nTestimony about Paulus and Dupont.\n\f"  # noqa: E731
         self.doc("\f" * 296 + page("ABEL, A", "CAPPELEN, HANS") + page("NELTE, O", "PAWEUS, F") + page("RAEDER, E"), "96735f")
         out = self.run_cli("grep", "96735f", "Cappelen")
         self.assertIn("printed page 291: CAPPELEN, HANS, (person). Mentioned here. Testimony of witness ... VII-101", out)
+        self.assertIn("=> WITNESS", out)
+        self.assertNotIn("Fog", self.run_cli("grep", "96735f", "Quisling").split("Other places")[0])
         out = self.run_cli("grep", "96735f", "Paulus")
         self.assertIn("DO NOT ANSWER NO", out)
         self.assertIn("about printed page 292", out)

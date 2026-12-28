@@ -157,6 +157,18 @@ def words_query(words: list[str]) -> str:
     return " ".join(out)
 
 
+def how_combined(term: str) -> str:
+    """How the site puts the parts of a search together. Counted 2026-12-28: "command responsibility" 216, Afghanistan 8, both 6;
+    sovereignty 92, sovereignty Afghanistan 97."""
+    if '"' in term and re.sub(r'"[^"]*"', "", term, count=1).strip():
+        return ("With a phrase in quotation marks and more words, the site gives a SHORTER list than for the phrase alone, it seems only documents with all the "
+                "parts. To see everything on the phrase, search for it alone.")
+    if " " in term and '"' not in term:
+        return ("The site finds documents with ANY of the words, the best matches first. For words that must stand together, put them in quotation marks; for all of "
+                "several words, search for the rarest and use `grep` in the hits.")
+    return ""
+
+
 def languages(hit: dict) -> list[str]:
     return [x["name"] for x in hit.get("languages") or [] if x.get("name")]
 
