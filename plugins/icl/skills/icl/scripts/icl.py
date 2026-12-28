@@ -28,7 +28,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from source_text import clean_controls, finish, mark_emphasis, mark_superscripts  # noqa: E402
 
-VERSION = "0.2.5"
+VERSION = "0.2.6"
 CLD = "https://cld.irmct.org/"
 PDFS = (CLD + "assets/", "https://unictr.irmct.org/sites/")  # where the findings' links lead, besides the closed ucr.irmct.org
 
@@ -524,6 +524,8 @@ def open_doc(a) -> str:
               "(\"^elebi}i\" is Čelebići). ? and g around a word can be square brackets (\"?woreg\" is \"[wore]\"). Correct them when you quote, and say so.")
     if len(re.findall("[\u2015\u2016]", text)) > 5:
         print("WRONG QUOTATION MARKS: \u2015 and \u2016 in this text are quotation marks on the page.")
+    if warning := notes.twice(text):
+        print(warning)
     if a.broken:
         print("BROKEN WORDS: the machine reading has put spaces inside words and numbers. `grep` looks past them; quote only from the page image.")
         text = re.sub(r"(?m)^(\d) (\d{3}\.)", r"\1\2", text)  # "2 189. The": so that `para` finds the number

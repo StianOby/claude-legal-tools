@@ -103,6 +103,9 @@ since neither has been seen in a document of these courts.
 - **Notes without marks** in several blocks (Adam v. The Queen) are labelled, and a paragraph above them says that the page has some.
 - Every page with a hit in the Nuremberg judgment is shown; the Kosovo court's label when the time stands between; `|` in `icl-national` is explained.
 
+From kildesjekk's live test (2026-12-28), fixed in 0.2.6 (icl-national 0.1.7): the last page of the Bemba trial judgment (`edb0cf`), with the verdict, has two texts on top of
+each other, so words come twice. `notes.twice` names such pages (`TEXT TWICE`); it marks that one and no other among 23,406 pages in 31 documents. The text is not repaired.
+
 Lesson: a script that reads a scan must never print a verdict that something is not there.
 
 ## Documents

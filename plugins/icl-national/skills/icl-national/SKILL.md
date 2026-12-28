@@ -141,5 +141,6 @@ others 10-40 seconds. Give each call 180 seconds. Do not work around it.
 
 - **`NO PDF`:** the database lists it without a file, page count or not (common for Chile and Spain). Try another copy, or give the user the link.
 - **`SCAN WITHOUT TEXT`, `PAGES WITHOUT TEXT`:** make images with the command shown, and read those.
+- **`TEXT TWICE`:** two texts lie on top of each other on that page. Read it as an image.
 - **`UNREADABLE TEXT`:** the letters are scrambled in the file, and nothing can be searched. Read the pages as images.
 - Ask the user for the PDF if they have it, and read it with `--file`. The script stops at 40 documents an hour.

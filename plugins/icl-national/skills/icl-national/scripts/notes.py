@@ -190,3 +190,27 @@ def own_notes(text: str, a: int, b: int, own) -> tuple[str, list[str], bool]:
             notes.append(note or f"[fn {n}] was not recognised at the foot of PDF page {k + 1}: read it with `page`, there or on the next page")
         out |= left and (k > first or at + len(page) < b) or bool(set(found) - set(refers))
     return "\f".join(body), notes, out
+
+
+def _overlaid(page: str) -> bool:
+    """Two texts on top of each other: a signature page of the ICC can have both the
+    typed text and a machine reading of the scan. The columns then come out with
+    words twice ("pursuant / pursuant to", "GUILTY, / GUILTY, under"). Of 23,406
+    pages in 31 documents, only such a one has more than 24 % of lines like that."""
+    lines = [[w for w in line.split() if re.search(r"\w", w)] for line in re.split(r"\n\s*\[fn ", page)[0].split("\n")]
+    lines = [line for line in lines if line]
+    n = 0
+    for a, b in zip(lines, lines[1:]):
+        short, long = sorted((a, b), key=len)
+        inside = len(short) < len(long) and short in (long[:len(short)], long[-len(short):])
+        n += inside or a != b and a[-1] == b[0] and len(b[0]) > 3
+    return n >= 6 and n / len(lines) >= 0.28
+
+
+def twice(text: str) -> str:
+    """The warning that names such pages, or nothing."""
+    pages = [i + 1 for i, page in enumerate(text.split("\f")) if _overlaid(page)]
+    if not pages:
+        return ""
+    return (f"TEXT TWICE on PDF page {', '.join(map(str, pages))}: two texts lie on top of each other there, so words come twice, and out of order. "
+            "Read the page as an image before you quote. It is often the page with the verdict and the signatures.")
