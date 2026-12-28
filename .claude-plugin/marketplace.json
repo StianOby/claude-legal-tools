@@ -347,6 +347,18 @@
       ]
     },
     {
+      "name": "wto",
+      "source": "./plugins/wto",
+      "description": "WTO: panel and Appellate Body reports, arbitrations, case data, GATT 1947 reports and the WTO agreements",
+      "category": "legal-research",
+      "keywords": [
+        "wto",
+        "gatt",
+        "trade-law",
+        "dispute-settlement"
+      ]
+    },
+    {
       "name": "kildesjekk",
       "source": "./plugins/kildesjekk",
       "description": "Source-check an academic legal text against all retrieval skills; produces an .xlsx worklist",

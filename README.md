@@ -34,6 +34,7 @@ These skills each connect Claude to a single legal database. Install the ones yo
 | [`un-doc`](plugins/un-doc/skills/un-doc/README.md) | UN documents by symbol or citation: resolutions, general comments, views; search of the human rights treaty bodies' decisions on complaints |
 | [`unriaa`](plugins/unriaa/skills/unriaa/README.md) | The UN's Reports of International Arbitral Awards (RIAA): awards by title, party or citation, with page and paragraph pinpoints |
 | [`untc`](plugins/untc/skills/untc/README.md) | UN Treaty Collection — treaty texts and ratification status |
+| [`wto`](plugins/wto/skills/wto/README.md) | WTO dispute settlement: panel and Appellate Body reports, arbitral awards, case data and GATT 1947 reports, with paragraph pinpoints and the WTO's own citations; the WTO agreements by article |
 
 ## Niche retrieval skills
 

@@ -1,0 +1,738 @@
+WT/DS512/R   - 2 -
+
+TABLE OF CONTENTS
+
+1 INTRODUCTION ........................................................................................... 19
+1.1 Complaint by Ukraine.................................................................................... 19
+1.2 Panel establishment and composition.............................................................. 19
+1.3 Panel proceedings......................................................................................... 19
+1.3.1 General .................................................................................................... 19
+1.3.2 Additional Working Procedures for the Protection of Business Confidential
+Information......................................................................................................... 20
+1.3.3 Request for enhanced third party rights by certain third parties....................... 20
+1.3.4 Russia's request for a preliminary ruling ....................................................... 20
+1.3.5 Russia's complaint of alleged breaches of confidentiality by a third party .......... 20
+1.3.6 Other procedural complaints ....................................................................... 21
+2 FACTUAL ASPECTS........................................................................................ 21
+3 PARTIES' REQUESTS FOR FINDINGS AND RECOMMENDATIONS ................... 21
+4 ARGUMENTS OF THE PARTIES ...................................................................... 22
+5 ARGUMENTS OF THE THIRD PARTIES........................................................... 22
+6 INTERIM REVIEW......................................................................................... 22
+7 FINDINGS .................................................................................................... 22
+7.1 Overview of Ukraine's complaints ................................................................... 22
+7.2 Russia's response ......................................................................................... 24
+7.3 Factual background....................................................................................... 24
+7.4 Order of analysis .......................................................................................... 29
+7.5 Russia's invocation of Article XXI(b)(iii) of the GATT 1994 ................................. 30
+7.5.1 Main arguments of the parties..................................................................... 30
+7.5.2 Main arguments of the third parties ............................................................. 33
+7.5.3 Whether the Panel has jurisdiction to review Russia's invocation of
+Article XXI(b)(iii) of the GATT 1994........................................................................ 38
+7.5.3.1 Meaning of Article XXI(b)(iii) of the GATT 1994........................................... 39
+7.5.3.1.1 Whether the clause in the chapeau of Article XXI(b) qualifies the
+determination of the matters in the enumerated subparagraphs of that provision ........ 40
+7.5.3.1.2 Negotiating history of Article XXI of the GATT 1947 .................................. 43
+7.5.3.1.3 Conclusion on whether the clause "which it considers" in the chapeau of
+Article XXI(b) qualifies the determination of the matters in the enumerated
+subparagraphs of that provision............................................................................. 50
+7.5.3.2 Conclusion on whether the Panel has jurisdiction to review Russia's invocation of
+Article XXI(b)(iii) of the GATT 1994........................................................................ 50
+7.5.4 The measures at issue and their existence .................................................... 51
+7.5.5 Whether the measures were "taken in time of war or other emergency in
+international relations" within the meaning of subparagraph (iii) of Article XXI(b) ........ 52
+7.5.5.1 Conclusion ............................................................................................. 55
+7.5.6 Whether the conditions of the chapeau of Article XXI(b) of the GATT 1994 are
+satisfied.............................................................................................................. 55WT/DS512/R   - 25 -
+
+Association Agreement provides for a Deep and Comprehensive Free Trade Area (DCFTA) between
+the European Union and Ukraine.[fn 27] This part of the EU-Ukraine Association Agreement was signed
+on 27 June 2014.
+
+7.8. In March 2014, Ukraine, along with certain other countries, introduced a resolution in the
+General Assembly of the United Nations (UN General Assembly), which welcomed the continued
+efforts by the UN Secretary-General and the Organization for Security and Cooperation in Europe,
+as well as other international and regional organizations, to support "de-escalation of the situation
+with respect to Ukraine".[fn 28] The UN General Assembly recalled "the obligations of all States under
+Article 2 of the Charter to refrain in their international relations from the threat or use of force
+against the territorial integrity or political independence of any State, and to settle their international
+disputes by peaceful means".[fn 29] A subsequent UN General Assembly Resolution in December 2016
+condemned the "temporary occupation of part of the territory of Ukraine", i.e. the "Autonomous
+Republic of Crimea and the city of Sevastopol" by the Russian Federation, and reaffirmed the
+non-recognition of its "annexation".[fn 30] This resolution makes explicit reference to the
+Geneva Conventions of 1949, which apply in cases of declared war or other armed conflict between
+High Contracting Parties.[fn 31]
+
+7.9. The events in Ukraine in 2014 were followed by the imposition of economic sanctions against
+Russian entities and persons by certain countries.
+
+7.10. On 7 August 2014, Russia imposed import bans on specified agricultural products, raw
+materials and food originating from countries that had imposed sanctions against it (initially, the
+United States, European Union Member States, Canada, Australia and Norway).[fn 32] Russia also
+imposed certain restrictions in connection with the transit of goods subject to these import bans,
+prohibiting their transit through Belarus, and permitting their transit across Russia only through
+
+[fn 27] The DCFTA is contained in Title IV of the EU-Ukraine Association Agreement. (EU-Ukraine Association
+Agreement, (Exhibit UKR-111), pp. 13-137.) This part of the EU-Ukraine Association Agreement provides for
+the progressive formation of a free trade area covering goods and services. (Ibid. Article 25, p. 13.) In its
+opening statement at the second meeting of the Panel, Ukraine explains that the "economic part" of the EU-
+Ukraine Association Agreement contains a "free trade agreement establishing the Deep and Comprehensive
+Free Trade Area (DCFTA)". (Ukraine's opening statement at the second meeting of the Panel, para. 60.) The
+Panel refers to the DCFTA unless it specifically means the economic part of the EU-Ukraine Association
+Agreement.
+[fn 28] UN General Assembly Resolution No. 68/262 "Territorial Integrity of Ukraine", 27 March 2014,
+A/RES/68/262, (UN General Assembly Resolution No. 68/262, 27 March 2014), (Exhibit UKR-89), p. 2. This
+Resolution—introduced by Ukraine, Germany, Poland, Lithuania, Canada and Costa Rica—was supported by
+100 UN Member States, with 11 voting against (including Russia), 58 abstentions and 24 absent. (UN General
+Assembly Official Records, A/68/PV.80, 80th meeting, 27 March 2014, p. 17.)
+[fn 29] UN General Assembly Resolution No. 68/262, 27 March 2014, (Exhibit UKR-89), p. 1.
+[fn 30] UN General Assembly Resolution No. 71/205 "Situation of Human Rights in the Autonomous Republic
+of Crimea and the city of Sevastopol (Ukraine)", 19 December 2016, A/RES/71/205, (UN General Assembly
+Resolution No. 71/205, 19 December 2016), (Exhibit UKR-91). This Resolution received 70 votes in favour,
+26 against (including Russia) and 77 abstentions. (UN General Assembly Official Records, A/71/PV.65,
+19 December 2016, pp. 40-41.)
+[fn 31] Ibid. p. 2. The specific reference is to the prohibitions on the occupying Power compelling protected
+persons to serve in its armed or auxiliary forces. (See Article 130 of the Convention relative to the Treatment
+of Prisoners of War, done at Geneva, 12 August 1949, UN Treaty Series, Vol. 75, p. 135; and Article 147 of the
+Convention relative to the Protection of Civilian Persons in Time of War, done at Geneva, 12 August 1949, UN
+Treaty Series, Vol. 75, p. 287.)
+[fn 32] These import bans are imposed by Resolution No. 778, (Exhibits UKR-10, RUS-7). The import bans
+had been authorized by the President of the Russian Federation the previous day through Decree of the
+President of the Russian Federation No. 560, "On the application of certain special economic measures to
+ensure the security of the Russian Federation", dated 6 August 2014, (Decree No. 560), (Exhibits UKR-9,
+RUS-3). Decree No. 560 established the original parameters for the Russian Government to impose import
+bans on certain agricultural products, raw materials and foodstuffs originating in the countries that had decided
+to impose economic sanctions against Russian legal entities or individuals, or joined in such a decision.
+Decree No. 560 was subsequently extended by Decree No. 320 of 24 June 2015, Decree No. 305 of
+[fn 29] June 2016 and Decree No. 293 of 30 June 2017. Decree No. 560 was in force until 31 December 2018.
+(Decree of the President of the Russian Federation No. 293, "On extending certain special economic measures
+in the interest of ensuring the security of the Russian Federation", dated 30 June 2017, (Decree No. 293),
+(Exhibit UKR-71).) Both parties advised in the interim review stage that Decree No. 560 has since been further
+extended until 31 December 2019 by Decree No. 420, which was adopted by the President of the
+Russian Federation on 12 July 2018.WT/DS512/R   - 26 -
+
+designated checkpoints on the Russian side of the external border of the EaEU. These 2014 transit
+restrictions are among those challenged by Ukraine in this dispute.[fn 33]
+
+7.11. In September 2014, following discussions with Russia, both the European Union and Ukraine
+agreed to postpone the application of the economic part of the EU-Ukraine Association Agreement
+until 31 December 2015.[fn 34] Also in September 2014, the Russian Government adopted
+Resolution No. 959, which provided that Ukrainian goods would be subject to tariffs at the EaEU
+rates as of 10 days from the date on which the Russian Government was notified of action by Ukraine
+to implement the economic part of the EU-Ukraine Association Agreement.[fn 35]
+
+7.12. On 13 August 2015, the Russian Government adopted Resolution No. 842 which, among other
+things, amended Resolution No. 778 to add further countries to the list of countries whose exports
+are subject to the Resolution No. 778 import bans, including Ukraine. However, with respect to
+Ukraine, Resolution No. 842 provided that the import bans would be applied from the effective date
+of Resolution No. 959 (referred to above), but no later than 1 January 2016.[fn 36] Subsequent
+negotiations between the European Commission, Ukraine and Russia, aimed at achieving solutions
+to Russia's concerns about the DCFTA, had failed by December 2015.[fn 37] On 21 December 2015, the
+Russian Government adopted Resolution No. 1397, which provided that the import bans in respect
+of the goods listed in Resolution No. 778 would apply to goods of Ukrainian origin as of
+1 January 2016.[fn 38] The European Union and Ukraine have provisionally applied the DCFTA as of
+1 January 2016.[fn 39]
+
+7.13. In response to the provisional application by the European Union and Ukraine of the economic
+part of the EU-Ukraine Association Agreement, the Russian State Duma passed a law on
+22 December 2015, effective as of 1 January 2016, purporting to suspend the CIS-FTA with respect
+to Ukraine.[fn 40] The Russian State Legal Department stated that Russia's suspension of the CIS-FTA
+with respect to Ukraine was due to the entry into force of the economic part of the
+EU-Ukraine Association Agreement "without reaching a legally binding agreement that would meet
+
+[fn 33] See para. 7.1.d above.
+[fn 34] RBK, "Putin suspended the free trade agreement with Ukraine", dated 16 December 2015, available
+at: http://www.rbc.ru/politics/16/12/2015/567178fe9a7947944e73b0a4, (RBK article), (Exhibit UKR-80); and
+Press Release, "The trade part of the EU-Ukraine Association Agreement becomes operational on
+1 January 2016", dated 31 December 2015, European Commission, available at: http://europa.eu/rapid/press-
+release_IP-15-6398_en.htm (European Commission Press Release), (Exhibit UKR-53). As stated above in fn
+27, the "economic part" of the EU-Ukraine Association Agreement contains a free trade agreement establishing
+the DCFTA. (See Ukraine's opening statement at the second meeting of the Panel, para. 60.) The EU-Ukraine
+Association Agreement entered into force on 1 September 2017, following the deposit of the last instrument of
+ratification or approval. (See Official Journal of the European Union L 193/1, 25 July 2017.) In October 2015,
+the Russian Prime Minister was reported as stating that Russia's position was that Ukraine could not
+simultaneously participate in free trade areas with both Russia and the European Union. Russia considered that
+this situation would pose a threat of re-export of European goods in the guise of Ukrainian goods. (RBK article,
+(Exhibit UKR-80).)
+[fn 35] Resolution No. 959, (Exhibit RUS-24), p. 2. A Ukrainian news agency report in December 2015 also
+referred to statements by the Russian Prime Minister that, if Ukraine chose to belong to a trade zone different
+from the CIS-FTA, it would lose the zero-tariff benefits of the FTA with Russia and that, as of 1 January 2016,
+tariffs on imports into Russia of Ukrainian goods would be 6% on average. (UNIAN Information Agency, "Putin
+signed and amended the law on the suspension of the FTA with Ukraine", dated 30 December 2015, available
+at: https://economics.unian.net/finance/1226612-putin-podpisal-zakon-o-priostanovlenii-zst-s-ukrainoy.html,
+(UNIAN Information Agency Article), (Exhibit UKR-78).)
+[fn 36] Resolution No. 842, (Exhibit UKR-13).
+[fn 37] RBK article, (Exhibit UKR-80); and UNIAN Information Agency Article, (Exhibit UKR-78).
+[fn 38] Resolution No. 1397, (Exhibit UKR-15).
+[fn 39] Ukraine's first written submission, para. 25. Ukraine refers to the European Commission Press
+Release, (Exhibit UKR-53). The political part of the EU-Ukraine Association Agreement, which was signed on
+21 March 2014, has been provisionally applied since 1 November 2014. (Notice concerning the provisional
+application of the Association Agreement between the European Union and the European Atomic Energy
+Community and their Member States, of the one part, and Ukraine, of the other part, Official Journal of the
+European Union, L 311/1, 31 October 2014, (Exhibit UKR-112).)
+[fn 40] Federal Law No. 410-FZ of the Russian Federation, "On Suspending by the Russian Federation of the
+Treaty on a Free Trade Area with respect to Ukraine", dated 30 December 2015, (Exhibit UKR-47); and
+Decree of the President of the Russian Federation No. 628, "About suspension of validity by the
+Russian Federation of the free trade area concerning Ukraine", dated 16 December 2015, (Exhibit UKR-76).
+See also UNIAN Information Agency Article, (Exhibit UKR-78).WT/DS512/R   - 27 -
+
+the interests of Russia" and the fact that "such an act constitutes a fundamental change of
+circumstances, which were essential for Russia at the conclusion of the [CIS-FTA]."[fn 41]
+
+7.14. Russia is also alleged by Ukraine to have banned imports of various Ukrainian goods since
+2013, according to a request for consultations filed by Ukraine in October 2017[fn 42] , in connection with
+the following alleged Russian measures:
+
+a. a general ban on the importation of Ukrainian juice products, including baby food (since
+July 2014);
+
+b. a ban on the importation of alcoholic beverages, beer and beer beverages produced by
+three Ukrainian producers (since August 2014);
+
+c. a ban on the importation of confectionary products produced by a specific confectionary
+producer (since July 2013) as well as a more general ban on imports of all
+Ukrainian confectionary products (since September 2014); and
+
+d. a ban on the importation of wallpaper and wall coverings produced by four
+Ukrainian producers (since April 2015).[fn 43]
+
+7.15. In the same request for consultations, Ukraine also challenges what it refers to as transit bans
+on Ukrainian juice products and confectionary products, which are said to apply as a result of the
+import bans, "separately and in addition to" the transit bans at issue in this dispute, which also affect
+the same products.[fn 44]
+
+7.16. Also, as of 1 January 2016, Russia:
+
+a. imposed customs duties at the EaEU rates on imports of goods from Ukraine[fn 45] ;
+
+b. included goods of Ukrainian origin within the import bans on agricultural products,
+raw materials and food that it had imposed since August 2014 under Resolution No. 778
+in response to countries that had imposed sanctions against it[fn 46] ; and
+
+c. imposed certain restrictions and bans on transit, namely: (i) restrictions on transit by road
+and rail from Ukraine, destined for Kazakhstan (and subsequently, for the
+Kyrgyz Republic), requiring that such transit from Ukraine across Russia may occur only
+from Belarus and subject to additional conditions related to identification seals and
+registration cards, both on entering and on leaving Russian territory, at specified control
+points on the Belarus-Russia border and the Russia-Kazakhstan border, respectively[fn 47] ;
+and (ii) "temporary" bans on transit by road and rail from Ukraine of:
+
+i. goods which are subject to non-zero import duties according to the
+Common Customs Tariff of the EaEU; and
+
+[fn 41] Print-screen of the website of the President of the Russian Federation, "The law on suspension of the
+FTA Agreement with Ukraine is signed", dated 30 December 2015, available at: kremlin.ru/acts/news/51091,
+(Exhibit UKR-84). See also fn 34 above.
+[fn 42] WT/DS532/1, dated 19 October 2017. The Panel refers to Ukraine's request for consultations in
+WT/DS532/1 solely as factual background but does not link it to Ukraine's complaint in the present dispute.
+(See Article 3.10 of the DSU).
+[fn 43] See WT/DS532/1, dated 19 October 2017, paras. 1, 13, 16, 23, 34, 48 and 55. The alleged
+WTO-inconsistencies include Articles I:1, V, X and XI:1 of the GATT 1994, various provisions of the
+Agreement on Technical Barriers to Trade (TBT Agreement), provisions of Russia's Accession Protocol, and the
+Agreement on Trade Facilitation. (Ibid. paras. 13, 15, 22, 31, 33, 43, 45, 47, 54, 65 and 67.)
+[fn 44] WT/DS532/1, dated 19 October 2017, paras. 17 and 49.
+[fn 45] Resolution No. 959, (Exhibit RUS-24).
+[fn 46] Resolution No. 1397, (Exhibit UKR-15).
+[fn 47] See para. 7.1.a above.WT/DS512/R   - 28 -
+
+ii. goods which fall within the scope of the import bans on agricultural products,
+raw materials and food imposed pursuant to Resolution No. 778, which are destined
+for Kazakhstan or the Kyrgyz Republic.
+
+7.17. The 2016 transit restrictions and bans in item (c) above are among the measures that are
+challenged by Ukraine in this dispute.[fn 48]
+
+7.18. Russia, for its part, has separately alleged that Ukraine has imposed economic sanctions
+against Russia since 2015, as is evident from the following:
+
+a. A request for consultations filed by Russia in May 2017[fn 49] , which alleges that Ukraine has
+imposed import bans on Russian food products, spirits and beer, cigarettes, railway and
+tram track equipment, diesel-electric locomotives, chemicals and certain plant products,
+which were allegedly adopted by Ukraine on 30 December 2015.[fn 50] The consultations
+request also covers a number of other measures allegedly adopted by Ukraine in 2016,
+including: (i) restrictions on the importation or distribution of printed materials,
+motion pictures, TV programs and other video products originating from Russia[fn 51] ;
+(ii) the exclusion of Russian-used vehicles from an excise duty reduction on used
+vehicles[fn 52] ; (iii) a number of personal, economic, and other sanctions in respect of Russian
+persons (e.g. preventing movement of capital from Ukraine in respect of legal entities with
+Russian shareholding, blocking of assets, bans on doing business)[fn 53] ; and
+
+[fn 48] See para. 7.1.b above.
+[fn 49] WT/DS525/1, dated 1 June 2017. The alleged WTO-inconsistencies include Articles I:1, III:4, X and
+XI:1 of the GATT 1994; Articles II, III, XI, XVI and XVII of the General Agreement on Trade in Services
+(GATS); and various provisions of the Agreement on Import Licensing Procedures (Import Licensing
+Agreement), the Agreement on the Application of Sanitary and Phytosanitary Measures (SPS Agreement) and
+the TBT Agreement as well as aspects of Ukraine's WTO Accession Protocol. (Ibid. paras. 2 and 4-8.) The Panel
+refers to Russia's request for consultations in WT/DS525/1 solely as factual background but does not link it to
+Ukraine's complaint in the present dispute. (See Article 3.10 of the DSU.)
+[fn 50] WT/DS525/1, p. 1. Russia refers in its consultations request to Resolution of the Cabinet of Ministers
+of Ukraine No. 1147, "On the prohibition of importation of products originating in the Russian Federation into
+the customs territory of Ukraine", dated 30 December 2015, (Exhibit RUS-19), as amended; and Resolution
+No. 28 of 20 January 2016 "On Amendments to the List of Goods Originating in the Russian Federation and
+Prohibited for Imports into Ukraine", which has not been submitted as an exhibit in this dispute. (Ibid. p. 1.)
+[fn 51] Ibid. pp. 2 and 7. Russia's consultations request refers to Law No. 1780-VII of 8 December 2016,
+"On Amendments to Certain Laws of Ukraine in relation to Restricting Access to Foreign Printed Materials with
+Anti-Ukrainian Content to the Ukrainian Market" and Law No. 159-VIII of Ukraine, dated 5 February 2015 and
+Law No. 1046-VIII of Ukraine, dated 29 March 2016 "On Amendments to Article 15-1 of Law of Ukraine
+"On Cinematography"". (Ibid.)
+[fn 52] Ibid. pp. 3-4. Russia's consultations request refers to Law No. 1389-VIII of 31 May 2016,
+"On Amendments to Subsection 5 of Section XX "Transitional Provisions" of the Tax Code of Ukraine regarding
+the Promotion of Development of the Used Vehicles Market". (Ibid. p. 3.)
+[fn 53] Ibid. pp. 4-7. Russia's consultations request refers to (a) Resolution No. 829-R of the Cabinet of
+Ministers of Ukraine, dated 11 September 2014, "On Proposals for application of Personal Special and Other
+Restrictive Measures"; (b) Law No. 1005-VIII of 16 February 2016 "On Enactment of Certain Laws of Ukraine
+Aimed at the Improvement of the Privatization Process"; (c) Decree No. 756 of the Ministry of Economic
+Development and Trade of Ukraine, dated 28 April 2016, "On Application of Special Economic Sanctions –
+Temporary Suspension of Foreign Economic Activity within the Territory of Ukraine – In Respect of Foreign
+Economic Entities"; (d) Decree No. 63/2017 of the President of Ukraine, dated 16 March 2017, "On Decision of
+the National Security and Defence Council of Ukraine of 15 March 2017 'On Application of Personal Special
+Economic and other Restrictive Measures (Sanctions)'"; (e) Resolution No. 12 of the Board of the National Bank
+of Ukraine, dated 21 February 2017, "On Amendments to Certain Regulations of the National Bank of Ukraine";
+(f) Resolution No. 25 of the National Bank of Ukraine, dated 21 March 2017, "On Amendments to Resolution of
+the National Bank of Ukraine of 1 October 2015 No. 654"; and (g) Resolution No. 399 of the National Bank of
+Ukraine, dated 1 November 2016, "On Amendments to Resolution [of] the National Bank of Ukraine of 1
+October 2015 No. 654". Russia's consultations request also refers to Decree No. 133/2017 of the President of
+Ukraine, dated 15 May 2017, "On Decision of the National Security and Defence Council of Ukraine of 28 April
+2017 "On Application of Personal Special Economic and Other Restrictive Measures (Sanctions)"".
+(WT/DS525/1, pp. 4-7.) In its second written submission in this dispute, Russia refers to Decree of the
+President of Ukraine No. 133/2017, "On the Decision of the National Security and Defense Council of Ukraine
+'On application of personal special economic and other restrictive measures (sanctions)'", dated 28 April 2017,
+(Exhibit RUS-20). Russia states that this Decree contains a consolidated list of special economic measures
+(i.e. sanctions) applied by Ukraine in respect of Russian legal and natural persons. (Russia's second written
+submission, para. 28.)WT/DS512/R   - 29 -
+
+(iv) the suspension of accreditation of journalists and representatives of certain Russian
+mass media.[fn 54]
+
+b. Russia's contentions that Ukraine has restricted transit of banned Russian goods through
+designated checkpoints at the Russia-Belarus border.[fn 55]
+
+c. Russia's contentions that sanctions imposed by Ukraine in respect of Russia have
+expanded in 2018, with Ukraine allegedly banning the exportation of certain Ukrainian civil
+aviation products, among other things.[fn 56]
+
+7.19. Russia also asserts that Ukraine suspended traffic through certain railway corridors on the
+Ukraine-Russia border in June 2014, and suspended traffic through certain checkpoints on the
+Ukraine-Russia border in May and July of 2014 and then in February 2015.[fn 57]
+
+7.4 Order of analysis
+
+7.20. This is the first dispute in which a WTO dispute settlement panel is asked to interpret
+Article XXI of the GATT 1994 (or the equivalent provisions in the General Agreement on Trade in
+Services (GATS) and the Agreement on Trade-Related Aspects of Intellectual Property Rights
+(TRIPS Agreement)).[fn 58]
+
+7.21. Ukraine presents its case as an ordinary trade dispute in which Russia has imposed measures
+that are inconsistent with certain of its obligations under the GATT 1994 and commitments in
+Russia's Accession Protocol.
+
+7.22. Russia, on the other hand, considers that the dispute involves obvious and serious national
+security matters that Members have acknowledged should be kept out of the WTO, an organization
+which is not designed or equipped to handle such matters. Russia cautions that involving the WTO
+in political and security matters will upset the very delicate balance of rights and obligations under
+the WTO Agreements and endanger the multilateral trading system.
+
+7.23. Consistent with this position, Russia does not present arguments or evidence to rebut
+Ukraine's specific claims of inconsistency with Articles V and X of the GATT 1994, or commitments
+in Russia's Accession Protocol. Russia's case is confined to arguments that certain measures and
+claims are outside the Panel's terms of reference, and its overarching argument that the Panel lacks
+
+[fn 54] WT/DS525/1, dated 1 June 2017, p. 7. Russia's consultations request refers to
+Resolution No. 185-VIII of the Verhovna Rada, "On the Temporary Accreditation Suspension of Journalists and
+Representatives of Certain Russian Mass Media by Public Authorities", dated 12 February 2015. (Ibid.)
+[fn 55] Russia's second written submission, para. 27 (referring to Resolution of the Cabinet of Ministers of
+Ukraine No. 20, "On approval of the list of checkpoints through the state border of Ukraine, through which the
+goods are imported in transit mode", dated 20 January 2016, (Exhibit RUS-16).)
+[fn 56] Ibid. para. 29 (referring to Decree of the President of Ukraine No. 58/2018, "On the decision of the
+Ukrainian National Security and Defense Council 'Urgent measures on security of the national interests of the
+state in the sphere of aircraft engine building'", dated 1 March 2018, (Exhibit RUS-22); and Decree of the
+President of Ukraine No. 57/2018, "On entry into force of the Decision of the Council on National Security and
+Defense of Ukraine of 1 March 2018 'On application of personal special economic and other restrictive
+measures (sanctions)'", dated 6 March 2018, (Exhibit RUS-23)).
+[fn 57] Ibid. para. 25. Ukraine suspended traffic through railway corridor 8 "Chervona Mohyla" (or
+"Krasnaya Mogila") by way of a telegram from the Ukrainian railway company Ukrzaliznytsia, in which the
+latter invoked Article 29 of the Railway Code of Ukraine, on the basis of "force majeure circumstances".
+(Ibid. (referring to "Telegram of "Ukrzaliznytsia" (Ukrainian Railways) No. CZM-14/946", dated 6 June 2014,
+(Exhibit RUS-14).) Ukraine suspended traffic through the Izvaryne checkpoint by the Ministry of Revenue and
+Duties of Ukraine. (Ibid. (referring to "Print-screen of the website of the State Border Guard Service of
+Ukraine", retrieved from: https://dpsu.gov.ua/ua/news/na-lyganshhini-stvorjujutsja-zagoni-prikordonnoi-
+samooboroni/, (Exhibit RUS-15).) Ukraine suspended traffic through the checkpoint Uspenskaya-Kvashino in
+accordance with the telegram of Ukrzaliznytsia, also on the basis of "force majeure circumstances". (Ibid.
+(referring to "Telegram of 'Ukrzaliznytsia' (Ukrainian Railways) No. CZM-14/1134", dated 8 July 2014,
+(Exhibit RUS-18).) Finally, the Cabinet of Ministers of Ukraine suspended traffic through 23 checkpoints on the
+Ukraine-Russia border. (Ibid. (referring to Regulation of the Cabinet of Ministers of Ukraine No. 106-r, "On the
+closure of checkpoints across the state border", dated 18 February 2015, (Exhibit RUS-17).)
+[fn 58] See Article XIVbis of the GATS and Article 73 of the TRIPS Agreement.WT/DS512/R   - 38 -
+
+by which the issue of a Member's consideration of its essential security interests can be judged.[fn 141]
+The United States bases its position on its interpretation of the text of Article XXI, specifically, the
+"self-judging" language of the chapeau in Article XXI(b) "which it considers necessary for the
+protection of its essential security interests".[fn 142] For the United States, the "self-judging" nature of
+Article XXI(b)(iii) establishes that its invocation by a Member is "non-justiciable", and "is therefore
+not capable of findings by a panel", obviating the possibility of making recommendations under
+Article 19.1 of the DSU in this dispute.[fn 143]
+
+7.5.3 Whether the Panel has jurisdiction to review Russia's invocation of
+Article XXI(b)(iii) of the GATT 1994
+
+7.53. The Panel recalls that international adjudicative tribunals, including WTO dispute settlement
+panels, possess inherent jurisdiction which derives from the exercise of their adjudicative function.[fn 144]
+One aspect of this inherent jurisdiction is the power to determine all matters arising in relation to
+the exercise of their own substantive jurisdiction.[fn 145]
+
+7.54. Article 1.1 of the DSU provides that the rules and procedures of the DSU shall apply to
+disputes brought pursuant to the consultation and dispute settlement provisions of the agreements
+listed in Appendix 1 (the covered agreements). The covered agreements include, inter alia, the
+Multilateral Agreements on Trade in Goods, including the GATT 1994, more particularly Articles XXII
+and XXIII, as elaborated and applied by the DSU. Article 1.2 of the DSU provides that the rules and
+procedures of the DSU shall apply subject to such special or additional rules on dispute settlement
+contained in the covered agreements as are identified in Appendix 2 to the DSU. Appendix 2 of the
+DSU does not refer to any special or additional rules of procedure applying to disputes in which
+Article XXI of the GATT 1994 is invoked.
+
+7.55. The Panel recalls that Ukraine requested the DSB to establish a panel pursuant to the
+provisions of the DSU and Article XXIII of the GATT 1994. On 21 March 2017, the DSB established
+the Panel in accordance with Article 6 of the DSU, with standard terms of reference as provided in
+Article 7.1 of the DSU. Article 7.2 of the DSU requires that the Panel address the relevant provisions
+in any covered agreements cited by the parties to the dispute.[fn 146]
+
+7.56. Given the absence in the DSU of any special or additional rules of procedure applying to
+disputes involving Article XXI of the GATT 1994, Russia's invocation of Article XXI(b)(iii) is within
+the Panel's terms of reference for the purposes of the DSU.
+
+7.57. Russia argues, however, that the Panel lacks jurisdiction to review Russia's invocation of
+Article XXI(b)(iii). For Russia, the invocation of Article XXI(b)(iii) by a Member renders its actions
+immune from scrutiny by a WTO dispute settlement panel. Russia's argument is based on its
+
+[fn continued] as whether a matter is capable of being adjudicated, or suitable for adjudication. (United States' third-party
+statement, para. 3; and response to Panel question No. 1, paras. 16-19.)
+[fn 141] United States' response to Panel question No. 1, paras. 18 and 22.
+[fn 142] United States' third-party statement, paras. 5, 11-12 and 34-36. (emphasis original) Additionally, in
+response to a question from the Panel, the United States argues that Members agreed to remove the
+invocation of the essential security exception from multilateral judgment when they agreed to the
+"self-judging" text included in Article XXI. (United States' response to Panel question No. 1, para. 22; and
+General US Answer to questions from the Panel and the Russian Federation, paras. 1-15.)
+[fn 143] United States' response to Panel question No. 1, para. 17. See also United States' third-party
+statement, paras. 2-3, 5 and 7.
+[fn 144] See International Court of Justice, Questions of Jurisdiction and/or Admissibility, Nuclear Tests Case
+(Australia v. France) (1974) ICJ Reports, pp. 259-260; and International Court of Justice,
+Preliminary Objections, Case Concerning the Northern Cameroons (Cameroon v. United Kingdom) (1963)
+ICJ Reports, pp. 29-31. The Appellate Body has stated that WTO panels have certain powers that are inherent
+in their adjudicative function. (See Appellate Body Report, Mexico – Taxes on Soft Drinks, para. 45.)
+[fn 145] This is known as the principle of Kompetenz-Kompetenz in German, or compétence de la compétence
+in French. The Appellate Body has held that panels have the power to determine the extent of their jurisdiction.
+(See Appellate Body Reports, US – 1916 Act, fn 30 to para. 54; and Mexico – Corn Syrup (Article 21.5 – US),
+para. 36.)
+[fn 146] See also Appellate Body Report, Mexico – Taxes on Soft Drinks, para. 49. The Appellate Body has
+also stated that, as a matter of due process and the proper exercise of the judicial function, panels are
+required to address issues that are put before them by the parties to a dispute. (Appellate Body Report,
+Mexico – Corn Syrup (Article 21.5 – US), para. 36.)WT/DS512/R   - 39 -
+
+interpretation of Article XXI(b)(iii) as "self-judging".[fn 147] According to this argument, Article XXI(b)(iii)
+carves out from a panel's jurisdiction ratione materiae actions that a Member considers necessary
+for the protection of its essential security interests taken in time of war or other emergency in
+international relations. Russia's jurisdictional plea is that, based on its interpretation of
+Article XXI(b)(iii), it has met the conditions for invoking the provision.
+
+7.58. As previously noted, the Panel's evaluation of Russia's jurisdictional plea requires it, in the
+first place, to interpret Article XXI(b)(iii) of the GATT 1994 in order to determine whether, by virtue
+of the language of this provision, the power to decide whether the requirements for the application
+of the provision are met is vested exclusively in the Member invoking the provision, or whether the
+Panel retains the power to review such a decision concerning any of these requirements.
+
+7.5.3.1 Meaning of Article XXI(b)(iii) of the GATT 1994
+
+7.59. The Panel begins by recalling that Article 3.2 of the DSU recognizes that interpretive issues
+arising in WTO dispute settlement are to be resolved through the application of customary rules of
+interpretation of public international law. It is well established—including in previous WTO disputes
+—that these rules cover those codified in Articles 31 and 32 of the Vienna Convention on the Law of
+Treaties (Vienna Convention). Article 31(1) provides:
+
+A treaty shall be interpreted in good faith in accordance with the ordinary meaning to
+be given to the terms of the treaty in their context and in the light of its object and
+purpose.
+
+7.60. Article XXI(b)(iii) of the GATT 1994 is part of the "Security Exceptions" set forth in Article XXI,
+which provides:
+
+Nothing in this Agreement shall be construed
+
+(a) to require any contracting party to furnish any information the disclosure of which
+it considers contrary to its essential security interests; or
+
+(b) to prevent any contracting party from taking any action which it considers necessary
+for the protection of its essential security interests
+
+(i) relating to fissionable materials or the materials from which they are derived;
+
+(ii) relating to the traffic in arms, ammunition and implements of war and to such
+traffic in other goods and materials as is carried on directly or indirectly for the
+purpose of supplying a military establishment;
+
+(iii) taken in time of war or other emergency in international relations; or
+
+(c) to prevent any contracting party from taking any action in pursuance of its
+obligations under the United Nations Charter for the maintenance of international peace
+and security.
+
+7.61. The introduction to Article XXI states that "[n]othing in this Agreement shall be construed"
+followed by three paragraphs that are separated by the conjunction "or". Paragraph (a) of Article XXI
+describes action that may not be required of a Member, and paragraphs (b) and (c) describe action
+which a Member may not be prevented from taking, notwithstanding that Member's obligations
+under the GATT 1994.
+
+[fn 147] See Russia's first written submission, paras. 5-6 and 40-48; opening statement at the first meeting
+of the Panel, para. 46; and closing statement at the first meeting of the Panel, paras. 8 and 12.WT/DS512/R   - 40 -
+
+7.5.3.1.1 Whether the clause in the chapeau of Article XXI(b) qualifies the determination
+of the matters in the enumerated subparagraphs of that provision
+
+7.62. Paragraph (b) of Article XXI includes an introductory part (chapeau), which qualifies action
+that a Member may not be prevented from taking as that "which [the Member] considers necessary
+for the protection of its essential security interests".
+
+7.63. The text of the chapeau of Article XXI(b) can be read in different ways and can thus
+accommodate more than one interpretation of the adjectival clause "which it considers".
+The adjectival clause can be read to qualify only the word "necessary", i.e. the necessity of the
+measures for the protection of "its essential security interests"; or to qualify also the determination
+of these "essential security interests"; or finally and maximally, to qualify the determination of the
+matters described in the three subparagraphs of Article XXI(b) as well.
+
+7.64. The Panel starts by testing this last, most extensive hypothesis, i.e. whether the adjectival
+clause "which it considers" in the chapeau of Article XXI(b) qualifies the determination of the sets of
+circumstances described in the enumerated subparagraphs of Article XXI(b). The Panel will leave for
+the moment the examination of the two other interpretive hypotheses, which bear exclusively on
+the chapeau.[fn 148]
+
+7.65. As mentioned above, the mere meaning of the words and the grammatical construction of the
+provision can accommodate an interpretation in which the adjectival clause "which it considers"
+qualifies the determinations in the three enumerated subparagraphs. But if one considers the logical
+structure of the provision, it is apparent that the three sets of circumstances under subparagraphs (i)
+to (iii) of Article XXI(b) operate as limitative qualifying clauses; in other words, they qualify and limit
+the exercise of the discretion accorded to Members under the chapeau to these circumstances. Does
+it stand to reason, given their limitative function, to leave their determination exclusively to the
+discretion of the invoking Member? And what would be the use, or effet utile, and added value of
+these limitative qualifying clauses in the enumerated subparagraphs of Article XXI(b), under such
+an interpretation?
+
+7.66. A similar logical query is whether the subject-matter of each of the enumerated
+subparagraphs of Article XXI(b) lends itself to purely subjective discretionary determination.
+In answering this last question, the Panel will focus on the last set of circumstances, envisaged in
+subparagraph (iii), to determine whether, given their nature, the evaluation of these circumstances
+can be left wholly to the discretion of the Member invoking the provision, or is designed to be
+conducted objectively, by a dispute settlement panel.
+
+7.67. As previously noted, the words of the chapeau of Article XXI(b) are followed by the three
+enumerated subparagraphs, which are relative clauses qualifying the sentence in the chapeau,
+separated from each other by semicolons. They provide that the action referred to in the chapeau
+must be:
+
+i. "relating to fissionable materials or the materials from which they are derived";
+
+ii. "relating to the traffic in arms, ammunition and implements of war and to such traffic
+in other goods and materials as is carried on directly or indirectly for the purpose of
+supplying a military establishment";
+
+iii. "taken in time of war or other emergency in international relations".
+
+7.68. Given that these subject matters—i.e. the "fissionable materials …", "traffic in arms …", and
+situations of "war or other emergency in international relations" described in the enumerated
+subparagraphs—are substantially different, it is obvious that these subparagraphs establish
+alternative (rather than cumulative) requirements that the action in question must meet in order to
+fall within the ambit of Article XXI(b).
+
+7.69. The connection between the action and the materials or the traffic described in
+subparagraphs (i) and (ii) is specified by the phrase "relating to". The phrase "relating to", as used
+
+[fn 148] See Section 7.5.6 below.WT/DS512/R   - 41 -
+
+in Article XX(g) of the GATT 1994, has been interpreted by the Appellate Body to require a "close
+and genuine relationship of ends and means" between the measure and the objective of the Member
+adopting the measure.[fn 149] This is an objective relationship between the ends and the means, subject
+to objective determination.
+
+7.70. The phrase "taken in time of" in subparagraph (iii) describes the connection between the
+action and the events of war or other emergency in international relations in that subparagraph.
+The Panel understands this phrase to require that the action be taken during the war or other
+emergency in international relations. This chronological concurrence is also an objective fact,
+amenable to objective determination.
+
+7.71. Moreover, as for the circumstances referred to in subparagraph (iii), the existence of a war,
+as one characteristic example of a larger category of "emergency in international relations", is clearly
+capable of objective determination. Although the confines of an "emergency in international
+relations" are less clear than those of the matters addressed in subparagraphs (i) and (ii), and of
+"war" under subparagraph (iii), it is clear that an "emergency in international relations" can only be
+understood, in the context of the other matters addressed in the subparagraphs, as belonging to the
+same category of objective facts that are amenable to objective determination.
+
+7.72. The use of the conjunction "or" with the adjective "other" in "war or other emergency in
+international relations" in subparagraph (iii) indicates that war is one example of the larger category
+of "emergency in international relations". War refers to armed conflict. Armed conflict may occur
+between states (international armed conflict), or between governmental forces and private armed
+groups, or between such groups within the same state (non-international armed conflict). The
+dictionary definition of "emergency" includes a "situation, esp. of danger or conflict, that arises
+unexpectedly and requires urgent action", and a "pressing need … a condition or danger or disaster
+throughout a region".[fn 150]
+
+7.73. "International relations" is defined generally to mean "world politics", or "global political
+interaction, primarily among sovereign states".[fn 151]
+
+7.74. The Panel also takes into account, as context for the interpretation of an "emergency in
+international relations" in subparagraph (iii), the matters addressed by subparagraphs (i) and (ii) of
+Article XXI(b), which cover fissionable materials, and traffic in arms, ammunition and implements of
+war, as well as traffic in goods and materials for the purpose of supplying a military establishment.
+While the enumerated subparagraphs of Article XXI(b) establish alternative requirements, the
+matters addressed by those subparagraphs give rise to similar or convergent concerns, which can
+be formulated in terms of the specific security interests that arise from the matters addressed in
+each of them. Those interests, like the interests that arise from a situation of war in
+subparagraph (iii) itself, are all defence and military interests, as well as maintenance of law and
+public order interests. An "emergency in international relations" must be understood as eliciting the
+same type of interests as those arising from the other matters addressed in the enumerated
+subparagraphs of Article XXI(b).
+
+7.75. Moreover, the reference to "war" in conjunction with "or other emergency in international
+relations" in subparagraph (iii), and the interests that generally arise during war, and from the
+matters addressed in subparagraphs (i) and (ii), suggest that political or economic differences
+between Members are not sufficient, of themselves, to constitute an emergency in international
+
+[fn 149] Appellate Body Reports, US – Shrimp, para. 136; China – Raw Materials, para. 355; and
+China – Rare Earths, para. 5.90.
+[fn 150] Shorter Oxford English Dictionary, 6th edn, A. Stevenson (ed.) (Oxford University Press 2007),
+Vol. 2, p. 819. The Panel observes that in the GATT 1994, the term "emergency" is used in only two places.
+First, the term is employed in Article XXI(b)(iii) as part of the phrase "other emergency in international
+relations". Second, the term appears in the title of Article XIX, which refers to "emergency action on imports of
+particular products". The word "emergency" is not, however, used in the text of Article XIX itself.
+[fn 151] Black's Law Dictionary, 8th edn, B.A. Garner (ed.) (West Group 2004), p. 836. The same concept is
+used in Article 2(4) of the UN Charter, which provides that "All Members shall refrain in their international
+relations from the threat or use of force against the territorial integrity or political independence of any state,
+or in any other manner inconsistent with the Purposes of the United Nations." (Charter of the United Nations,
+done at San Francisco, 26 June 1945, 1 UN Treaty Series XVI, available at:
+https://treaties.un.org/doc/Publication/UNTS/No%20Volume/Part/un_charter.pdf.)WT/DS512/R   - 42 -
+
+relations for purposes of subparagraph (iii). Indeed, it is normal to expect that Members will, from
+time to time, encounter political or economic conflicts with other Members or states. While such
+conflicts could sometimes be considered urgent or serious in a political sense, they will not be
+"emergencies in international relations" within the meaning of subparagraph (iii) unless they give
+rise to defence and military interests, or maintenance of law and public order interests.
+
+7.76. An emergency in international relations would, therefore, appear to refer generally to a
+situation of armed conflict, or of latent armed conflict, or of heightened tension or crisis, or of general
+instability engulfing or surrounding a state.[fn 152] Such situations give rise to particular types of interests
+for the Member in question, i.e. defence or military interests, or maintenance of law and public order
+interests.[fn 153]
+
+7.77. Therefore, as the existence of an emergency in international relations is an objective state of
+affairs, the determination of whether the action was "taken in time of" an "emergency in international
+relations" under subparagraph (iii) of Article XXI(b) is that of an objective fact, subject to objective
+determination.
+
+7.78. As a next step, the Panel considers whether the object and purpose of the GATT 1994 and
+the Marrakesh Agreement Establishing the World Trade Organization (WTO Agreement) also
+supports an interpretation of Article XXI(b)(iii) which mandates an objective review of the
+requirements of subparagraph (iii).
+
+7.79. Previous panels and the Appellate Body have stated that a general object and purpose of the
+WTO Agreement, as well as of the GATT 1994, is to promote the security and predictability of the
+reciprocal and mutually advantageous arrangements and the substantial reduction of tariffs and
+other barriers to trade.[fn 154] At the same time, the GATT 1994 and the WTO Agreements provide that,
+in specific circumstances, Members may depart from their GATT and WTO obligations in order to
+protect other non-trade interests. For example, the general exceptions under Article XX of the
+GATT 1994 accord to Members a degree of autonomy to adopt measures that are otherwise
+incompatible with their WTO obligations, in order to achieve particular non-trade legitimate
+objectives, provided such measures are not used merely as an excuse to circumvent their GATT and
+WTO obligations. These concessions, like other exceptions and escape clauses built into the
+GATT 1994 and the WTO Agreements, permit Members a degree of flexibility that was considered
+necessary to ensure the widest possible acceptance of the GATT 1994 and the WTO Agreements.
+It would be entirely contrary to the security and predictability of the multilateral trading system
+established by the GATT 1994 and the WTO Agreements, including the concessions that allow for
+departures from obligations in specific circumstances, to interpret Article XXI as an outright
+potestative condition, subjecting the existence of a Member's GATT and WTO obligations to a mere
+expression of the unilateral will of that Member.
+
+7.80. In the Appendix to this Report, the Panel surveys the pronouncements of the
+GATT contracting parties and WTO Members to determine whether the conduct of the
+GATT contracting parties and the WTO Members regarding the application of Article XXI reveals a
+common understanding of the parties as to the meaning of this provision. The Panel's survey reveals
+differences in positions and the absence of a common understanding regarding the meaning of
+Article XXI. In the Panel's view, this record does not reveal any subsequent practice establishing an
+
+[fn 152] This interpretation of an emergency in international relations is consistent with the preparatory work,
+referred to in paragraph 7.92 below, which indicates that the United States, when proposing the provision of
+the Geneva Draft of the ITO Charter that was carried over into Article XXI of the GATT 1947, and in referring to
+an "emergency in international relations", had in mind particularly the situation that existed between 1939 and
+1941. During this time, the United States had not yet participated in the Second World War, yet owing to that
+situation, had still found it necessary to take certain measures for the protection of its essential security
+interests.
+[fn 153] This understanding is well-entrenched historically in diplomatic practice. See, e.g. Article 11 of the
+Covenant of the League of Nations: "Any war or threat of war, whether immediately affecting any of the
+members of the League or not, is hereby declared a matter of concern to the whole League … [i]n case any
+such emergency should arise …". (Covenant of the League of Nations, done at Paris, 28 June 1919, League of
+Nations Treaty Series, Vol. 108, p. 188.)
+[fn 154] See Appellate Body Reports, EC – Computer Equipment, para. 82; EC – Bananas III (Article 21.5 –
+Ecuador II) / EC – Bananas III (Article 21.5 – US), para. 433; Argentina – Textiles and Apparel, para. 47; and
+EC – Chicken Cuts, para. 243.WT/DS512/R   - 43 -
+
+agreement between the Members regarding the interpretation of Article XXI in the sense of
+Article 31(3)(b) of the Vienna Convention.[fn 155]
+
+7.81. It is notable, however, that a significant majority of occasions on which Article XXI(b)(iii) was
+invoked concerned situations of armed conflict and acute international crisis, where heightened
+tensions could lead to armed conflict, rather than protectionism under the guise of a security issue.
+It therefore appears that Members have generally exercised restraint in their invocations of
+Article XXI(b)(iii), and have endeavoured to separate military and serious security-related conflicts
+from economic and trade disputes. The Panel does not assign any legal significance to this
+observation, but merely notes that the conduct of Members attests to the type of circumstance which
+has historically warranted the invocation of Article XXI(b)(iii).
+
+7.82. In sum, the Panel considers that the ordinary meaning of Article XXI(b)(iii), in its context and
+in light of the object and purpose of the GATT 1994 and the WTO Agreement more generally, is that
+the adjectival clause "which it considers" in the chapeau of Article XXI(b) does not qualify the
+determination of the circumstances in subparagraph (iii). Rather, for action to fall within the scope
+of Article XXI(b), it must objectively be found to meet the requirements in one of the enumerated
+subparagraphs of that provision.[fn 156]
+
+7.5.3.1.2 Negotiating history of Article XXI of the GATT 1947
+
+7.83. This conclusion that the Panel has reached based on its textual and contextual interpretation
+of Article XXI(b)(iii), in the light of the object and purpose of the GATT 1994 and WTO Agreement,
+is confirmed by the negotiating history of Article XXI of the GATT 1947.[fn 157]
+
+7.84. The Panel recalls that the GATT 1947 arose out of a proposal by the United States to establish
+an International Trade Organization (ITO), an organization through which the United States and
+other countries would harmonize policies in respect of international trade and employment.[fn 158] The
+
+[fn 155] It is to be noted that statements of position of individual GATT contracting parties made prior to
+April 1989 should be understood in the context of the positive consensus rule that then applied to the
+establishment of dispute settlement panels, the setting of their terms of reference, and the adoption of panel
+reports. In a Decision of the GATT CONTRACTING PARTIES taken in April 1989, the contracting parties agreed
+to implement a number of improvements to the GATT dispute settlement rules and procedures, including the
+establishment of panels or working parties at the Council meeting following that at which the request first
+appeared on the Council's regular agenda, unless at that meeting the Council decided otherwise.
+(See Improvements to the GATT Dispute Settlement System Rules and Procedures, Decision of 12 April 1989,
+L/6489, 13 April 1989, section F(a) (the April 1989 Decision). See also ibid. section F(b) on the establishment
+of panels and working parties with standard terms of reference.) For the application of the April 1989 Decision
+to a 1991 request by Yugoslavia for the establishment of a panel to examine certain measures imposed by the
+European Communities, see paras. 1.63-1.66 of the Appendix to this Report.
+[fn 156] The Panel notes that Ukraine and Russia both referred to the interpretations of the International
+Court of Justice (ICJ) of security exceptions in bilateral treaties between Nicaragua and the United States (in
+Case of Military and Paramilitary Activities in and Against Nicaragua), and between the Islamic Republic of Iran
+and the United States (in Case Concerning Oil Platforms) in the course of their arguments. (Ukraine's second
+written submission, paras. 81-91; and Russia's opening statement at the second meeting of the Panel,
+paras. 28-40.) The Panel considers that the conclusions of the Court in both cases were limited to the specific
+provisions of the bilateral treaties under consideration. In Case of Military and Paramilitary Activities in and
+Against Nicaragua, the Court did not purport to interpret Article XXI of the GATT 1947, but merely referred to
+the provision a contrario in order to highlight the absence of the adjectival clause "which it considers" from the
+security exception at issue (International Court of Justice, Merits, Case of Military and Paramilitary Activities in
+and Against Nicaragua (Nicaragua v. United States of America) (1986) ICJ Reports, p. 116.) Similarly, in
+Case Concerning Oil Platforms, the Court's conclusions were limited to a security exception lacking the same
+adjectival clause. (International Court of Justice, Merits, Case Concerning Oil Platforms, (Islamic Republic of
+Iran v. United States of America) (2003) ICJ Reports, p. 183.) Consequently, the Panel does not consider these
+cases to be material to its interpretation of Article XXI(b)(iii) of the GATT 1994.
+[fn 157] The Appellate Body has previously had recourse to the preparatory work of the ITO Charter as a
+supplementary means of treaty interpretation in order to confirm the meaning of corresponding provisions in
+the GATT 1994. (See, e.g. Appellate Body Reports, Japan –Alcoholic Beverages II, fn 52, DSR 1996:I, 97,
+p. 104; Canada – Periodicals, p. 34, DSR 1997:I, p. 449; and US – Line Pipe, para. 175.)
+[fn 158] Preparatory work on the ITO Charter began in November 1945 with the issuance by the
+United States of a document entitled "Proposals for Expansion of World Trade and Employment".
+(See United States, Department of State, "Proposals for Expansion of World Trade and Employment",
+Publication 2411, Commercial Policy Series 79, November 1945, p. 1.) In February 1946, the Economic and
+Social Council of the United Nations adopted a resolution calling for an international conference on trade and
