@@ -11,10 +11,12 @@ Cache: docs/<name>.pdf|.txt, pages/<hash>.html (a day), downloads.log
 from __future__ import annotations
 
 import argparse
+import io
 import re
 import sys
 import time
 from collections import Counter
+from contextlib import redirect_stdout
 from datetime import date, datetime, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -27,7 +29,7 @@ import notes  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 KINDS = ["judicial_document", "judicial_summary"]
 MOST = 100  # what the site is asked for at a time
 
@@ -194,14 +196,14 @@ PURL_LINE = re.compile(r"(?m)^.*legal-?tools\.org/doc/\w+.*$")
 def extract(pdf: Path) -> str:
     """columns.py goes by the words' places, left to right, which turns Arabic
     and Hebrew round; pdftotext itself puts them in reading order."""
-    text = _in_columns(pdf)
+    text = re.sub(r"(?m)^\[fn continued\] (?=\W*\d{1,4}\W*$)", "", _in_columns(pdf))  # the page's own number
     if len(_RTL.findall(text)) > 0.3 * max(1, len(re.findall(r"[^\W\d_]", text))):
         return pt.extract(pdf).translate(_CONTROLS)
     return text
 
 
 columns.extract = extract
-reader.TEXT = f".{columns.LAYOUT}n4.txt"  # raise the last number when this skill's own reading changes: the cache keeps texts by this name
+reader.TEXT = f".{columns.LAYOUT}n6.txt"  # raise the last number when this skill's own reading changes: the cache keeps texts by this name
 _gutter, _joined, _page, _from_bbox = columns._gutter, columns._joined, columns._page, columns.from_bbox
 
 
@@ -225,6 +227,7 @@ def _true_columns(lines, width):
 def _table_rows(lines):
     """The pieces on one printed line put together, also when one of them stands a hair higher and came first
     ("(159) Likeså. Dommer Webster:"). In a table the cells are set apart by " | "."""
+    begins = [ln.x0 for ln in lines]  # a cell stands under others; the wide spaces of a narrow justified column do not
     out = []
     for ln in _joined(lines):
         last = out[-1] if out else None
@@ -239,7 +242,7 @@ def _table_rows(lines):
         for w in ln.words[1:]:
             gap = (w.x0 - words[-1].x1) / ln.size
             # Outside a table only a wide gap with words on both sides: not a list's number, or a page number in a table of contents
-            if gap >= 2.5 and _in_rows or gap >= 4 and all(re.search(r"[^\W\d_]{2}", " ".join(o.text for o in side)) for side in (
+            if gap >= 2.5 and _in_rows and sum(abs(x - w.x0) < 3 for x in begins) >= 3 or gap >= 4 and not _in_rows and all(re.search(r"[^\W\d_]{2}", " ".join(o.text for o in side)) for side in (
                     [o for o in ln.words if o.x1 <= words[-1].x1], [o for o in ln.words if o.x0 >= w.x0])):
                 words.append(columns.Word(words[-1].x1 + 0.1, ln.y0, words[-1].x1 + 0.2, ln.y1, "|"))
             words.append(w)
@@ -318,12 +321,42 @@ def quoted_numbers(text: str) -> bool:
     return bool(run) and run[0][0] > 20 and len(set(re.findall(r"(?m)^\s*(\d\.\d{1,2})\.?\s+[^\W\d_]", text))) >= 4
 
 
+# Headings after which nothing is the numbered text of the judgment any more: the operative part, an annex, a judge's own opinion.
+_ENDING = re.compile(r"(?:(?<=\n\n)|(?<=\f)|(?<=\n \n))[^\S\n]*((?:(?:Chapitre|CHAPITRE|Chapter|CHAPTER|Cap[íi]tulo)?[^\S\n]*[IVXLC\d]{1,5}[^\S\n]*[.:)\-–][^\S\n]*)?"
+                     r"(?:DISPOSITI[FV]O?\b|Dispositif\b|Dispositivo[^\S\n]*(?=\n)|P[Aa][Rr] [Cc][Ee][Ss] [Mm][Oo][Tt][Ii][Ff][Ss]\b|FALLO\b|FALLAMOS\b|Fallamos\b|(?i:annex(?:e|es)?|appendix|anexo|anhang|bilaga|vedlegg)(?=[^\S\n]*(?:[IVX\dA-Z]{1,4}\b|\n|[:.–-]))|"
+                     r"(?i:(?:joint |partly |partially |partial )*(?:dissenting|separate|concurring|individual) opinions?\b|opinion (?:dissidente|individuelle|s[ée]par[ée]e)|"
+                     r"voto (?:particular|salvado|disidente)|opini[óo]n disidente|abweichende meinung|izdvojeno mi[šs]ljenje|s[æä]rskild mening|skiljaktig mening|extract from the judgment))[^\n]{0,110})(?=\n|$)")
+
+
+def endings(text: str, after: int, before: int | None = None) -> list[tuple[int, str]]:
+    """The places and words of such headings between two places."""
+    return [(m.start(1), " ".join(m.group(1).split())) for m in _ENDING.finditer(text, after, len(text) if before is None else before)]
+
+
 def _checked(text: str, start: int, end) -> tuple[list, bool]:
-    return ([], False) if quoted_numbers(text) else _all_checked(text, start, end)
+    """The paragraphs, without those of a text that is quoted, or annexed with numbers that fit: the High Court's judgment in
+    Nteziryayo ends at 499, and its annex 3 has paras. 519-545 of the judgment below."""
+    if quoted_numbers(text):
+        return [], False
+    run, bare = _all_checked(text, start, end)
+    for i in range(len(run) - 1, 0, -1):
+        if run[i][0] - run[i - 1][0] > 4 and i >= 2 / 3 * len(run) and endings(text, run[i - 1][1], run[i][1]):
+            return run[:i], bare
+    return run, bare
 
 
-_all_candidates, _all_checked = pt._candidates, pt._checked
-pt._candidates, pt._checked = _candidates, _checked
+def _place(text: str, pos: int, runs, main: int, printed, heading: bool) -> str:
+    """As pt._place(), but what follows such a heading is not "para. 79": the words of a dissenting judge got the last number."""
+    k = max((i for i, run in enumerate(runs) if run[0][1] <= pos), default=-1)
+    if k >= 0 and pos > runs[k][-1][1]:
+        until = runs[k + 1][0][1] if k + 1 < len(runs) else None
+        if own := [h for at, h in endings(text, runs[k][-1][1], until) if at <= pos]:
+            return f"AFTER THE NUMBERED PARAGRAPHS, under \"{own[-1][:100]}\", {pt.locate(text, pos, [], printed).split(', ', 1)[1]}"
+    return _any_place(text, pos, runs, main, printed, heading)
+
+
+_all_candidates, _all_checked, _any_place = pt._candidates, pt._checked, pt._place
+pt._candidates, pt._checked, pt._place = _candidates, _checked, _place
 
 
 def missing_pages(text: str) -> list[str]:
@@ -394,8 +427,10 @@ def dates(text: str) -> list[str]:
 def show_dates(hit: dict, text: str) -> None:
     """The dates on the first page with text, when the database's own is not
     among them: some there are wrong, or only a year ("2004-12-31")."""
-    seen = dates(next((p for p in text.split("\f") if len(p.split()) > 20), ""))
-    if seen and lt.day(hit) not in seen:
+    pages = [p for p in text.split("\f") if len(p.split()) > 20]
+    seen = dates(pages[0]) if pages else []
+    in_words = re.search(rf"(?i)\b(?:{_NAMES}) (?:de |del )?(?:a[ñn]o )?(?:dos mil|mil novecientos|deux mille?|mil neuf|mille neuf|dois mil|duemila)", pages[0]) if pages else None
+    if seen and not in_words and lt.day(hit) not in seen + dates("\n".join(pages[-2:])):
         print(f"CHECK THE DATE: the database says {lt.day(hit)}, but the first page has {', '.join(dict.fromkeys(seen[:6]))}. Some of these can be the dates of other things.")
 
 
@@ -660,6 +695,8 @@ def by_words(a, where: dict, scope: str) -> None:
     if got.get("cut"):
         print(f"[WARNING] INCOMPLETE: only the first {got['cut']} of a longer list were read. Add --country, --since or --until.")
     end = start + len(got["hits"])
+    if a.court and not a.country and len(where_from := {c for h in hits for c in countries_of(str(h.get("organisation") or "")) or []}) == 1:
+        print(f"[note] Courts are entered unevenly, some documents with the chamber only: --country \"{where_from.pop()}\" shows them all.")
     if got["left_out"]:
         print(f"[WARNING] The site counted {got['left_out']} more on this page than it gave. INCOMPLETE LIST: do not say that something is missing.")
     if end < got["total"]:
@@ -721,20 +758,30 @@ _LATER = re.compile(r"(?i)\bcassatie\b.{0,20}ECLI|formele relaties|\bhoger beroe
                     r"pravosna[žz]n|kracht van gewijsde|cosa juzgada|passée? en force")
 
 
+_AT_THE_END = re.compile(_LATER.pattern + r"|pourvoi en cassation|\best d[ée]finiti(?:ve|f)\b|\bes firme\b|recurso de (?:casaci[óo]n|apelaci[óo]n)|notice of appeal|right (?:to|of) appeal|"
+                         r"appeal (?:may|can|against this)|\bRevision (?:ist )?(?:zul[äa]ssig|zugelassen)|[öo]verklaga|valit(?:taa|us)|mo[žz]e se izjaviti [žz]alba|dozvoljena [žz]alba|hoger beroep instellen")
+
+
 def later(text: str, own: str) -> list[str]:
     """What the first two pages say of later decisions, or of whether the judgment is binding: Dutch copies name the Supreme
     Court's judgment there (one quashed an acquittal that the database ends with), and a German one the day it became binding."""
     out = []
-    for page in text.split("\f")[:2]:
+    pages = text.split("\f")
+    last = [i for i, p in enumerate(pages) if len(p.split()) > 8 and i > 1][-2:]
+    for k in [0, 1, *last]:
+        page = pages[k] if k < len(pages) else ""
+        looked_for = _LATER if k < 2 else _AT_THE_END
         lines = [" ".join(x.split()) for x in page.split("\n") if x.strip()]
         for i, x in enumerate(lines):
-            if not _LATER.search(" ".join(lines[i:i + 2]) if re.search(r"(?i)legally$|final and$", x) else x):
+            if not looked_for.search(" ".join(lines[i:i + 2]) if re.search(r"(?i)legally$|final and$", x) else x):
                 continue
-            around = lines[max(i - 2, 0):i + 2] if re.search(r"(?i)binding|final|kr[äa]ftig|legally$", " ".join(lines[i:i + 2])) else [x]
-            said = " ".join(around)[:400]
+            around = lines[max(i - 2, 0):i + 2] if k > 1 or re.search(r"(?i)binding|final|kr[äa]ftig|legally$", " ".join(lines[i:i + 2])) else [x]
+            said = f"PDF p. {k + 1}: " + " ".join(around)[:400]
+            if k > 1 and sum(o.startswith(f"PDF p. {k + 1}:") for o in out) >= 2:
+                break  # a whole page of instructions on how to appeal
             if not any(x in o for o in out) and not (own and own in x and x.count("ECLI") == 1):
                 out.append(said)
-    return out[:6]
+    return out[:8]
 
 
 def about(hit: dict, whole: bool, text: str = "") -> None:
@@ -759,7 +806,7 @@ def about(hit: dict, whole: bool, text: str = "") -> None:
         print("ONE PARTY'S PAPER, not a decision: say so, above all about a person who was acquitted or never tried.")
     elif whole:
         if found := later(text, str(hit.get("externalId") or "")):
-            print("READ THIS FIRST: the document's own first pages point to other decisions in the case, or say whether it stands:")
+            print("READ THIS FIRST: the document's own first or last pages point to other decisions in the case, to an appeal, or say whether it stands:")
             for x in found:
                 print(f"  \"{x}\"")
         print(("An appeal or supreme court, by its name" if appeal_court(hit) and not stage(hit) else "On appeal" if "appeal" in stage(hit) else "At first instance" if "trial" in stage(hit) else "Stage not entered")
@@ -768,6 +815,7 @@ def about(hit: dict, whole: bool, text: str = "") -> None:
 
 def open_doc(a) -> str:
     """Fetch and introduce a document (or the user's own PDF); its text."""
+    a.told_pages = 0
     if a.file:
         a.pdf, a.text_file, text = reader.user_file(a.file)
         print(f"The user's file: {a.pdf}")
@@ -789,7 +837,7 @@ def open_doc(a) -> str:
         if not got:
             raise SystemExit(f"NO PDF for this entry, though the database lists it: some have none. Look for another copy (search --case), or give the user {lt.purl(hit['slug'])}")
         a.pdf, text = got
-        a.text_file = reader.text_file(a.pdf)
+        a.text_file, a.told_pages = reader.text_file(a.pdf), hit.get("numberOfPages") or 0
         about(hit, a.cmd == "get", text)
         if a.cmd == "get":
             show_dates(hit, text)
@@ -830,7 +878,10 @@ def few(text: str) -> str:
 
 def cmd_get(a) -> None:
     text = open_doc(a)
-    print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
+    pages = text.count("\f")
+    print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({pages} pages, {len(text.split())} words)")
+    if (told := a.told_pages) and told != pages:
+        print(f"(The database says {told} pages; the PDF has {pages}. Its count is often another: look at the last page to see that the document ends there.)")
     if a.scan:
         print("There is nothing to search in this text: no `para` and no `grep`.")
         return
@@ -838,6 +889,11 @@ def cmd_get(a) -> None:
         print("No `para` and no `grep` for this document: the letters are not in its text.")
         return
     print(pt.numbering(text))
+    if (runs := pt.parts(text)) and (rest := endings(text, runs[max(pt._main(text, 0, runs), 0)][-1][1])):
+        print("AFTER THE NUMBERED PARAGRAPHS, to be cited by page: " + "; ".join(f"\"{h[:80]}\" (PDF p. {text.count(chr(12), 0, at) + 1})" for at, h in rest[:8]) + (" ..." if len(rest) > 8 else ""))
+    first = next(((i, n) for i, n in enumerate(pt.printed_pages(text)[:6]) if n), None)
+    if first and first[1] - first[0] > 6:
+        print(f"PAGES FROM A BOOK OR LAW REPORT: PDF page {first[0] + 1} is printed page {first[1]}. The first and last page can belong to another case: see where this one begins and ends.")
     if quoted_numbers(text):
         print("The numbered paragraphs in it belong to another text that it quotes. Cite its own sections (2.1, 2.2) and the page.")
     if warning := few(text):
@@ -885,12 +941,44 @@ def under_headings(text: str, out: str, part: int) -> str:
     return out
 
 
+TABLE = ("[TABLE of several columns: a name that runs over two lines, or stands alone in its row, can come beside the wrong column, and an empty cell leaves no trace. "
+         "See on the page image what belongs together]")
+
+
+def tabular(out: str) -> bool:
+    return sum(x.count(" | ") >= 2 for x in out.split("\n")) >= 2
+
+
+def cmd_page(a) -> None:
+    out = io.StringIO()
+    with redirect_stdout(out):
+        reader.cmd_page(a)
+    print(out.getvalue(), end="")
+    if tabular(out.getvalue()):
+        print("\n" + TABLE)
+
+
+def marked_end(text: str, out: str, part: int) -> str:
+    """Where the last numbered paragraph ends inside what is shown of it."""
+    runs = pt.parts(text)
+    if not runs or part > len(runs):
+        return out
+    run = runs[part - 1 if part else max(pt._main(text, 0, runs), 0)]
+    at = out.find(f"[para. {run[-1][0]},")
+    for place, _ in endings(text, run[-1][1])[:1] if at >= 0 else []:
+        line = text[place:].split("\n", 1)[0]
+        if (here := out.find("\n" + line, at)) > 0:
+            return out[:here] + "\n[THE NUMBERED PARAGRAPHS END HERE: cite what follows by its page]" + out[here:]
+    return out
+
+
 def cmd_para(a) -> None:
     """As reader.cmd_para, with the footnotes that a paragraph refers to."""
     spec = a.target.pop()
     text = open_doc(a)
     for i, (lo, hi) in enumerate(pt.ranges(spec)):
         out = under_headings(text, pt.para_text(text, lo, hi, part=a.part, note=not i, tidy=True), a.part)
+        out = marked_end(text, out, a.part)
         if notes.both_languages(out):
             print("\n" + notes.MIXED)
         elif sum(" | " in x for x in out.split("\n")) >= 4:
@@ -979,6 +1067,7 @@ def main(argv=None) -> None:
     g.set_defaults(run=cmd_get)
     reader.add_commands(sub, (), cmd_grep)
     sub.choices["para"].set_defaults(run=cmd_para)
+    sub.choices["page"].set_defaults(run=cmd_page)
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
         a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])

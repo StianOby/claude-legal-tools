@@ -311,6 +311,18 @@ class Layout(unittest.TestCase):
         for i in range(1, 16):
             self.assertIn(f"({i}) Judge{i}: | Agreed. vote{i}\n", text.replace("\f", "\n"))
 
+    def test_wide_spaces_in_a_narrow_column_are_no_cells(self):
+        rows = []
+        for i in range(24):
+            y, a = 80 + 14 * i, 140 + 5 * i
+            rows += [[(60, y, 110, y + 10, f"Label{i}")], [(300, y, 340, y + 10, "words")], [(300 + a, y, 340 + a, y + 10, f"apart{i}")]]
+        text = nat.columns.from_bbox(bbox(*rows), True)
+        self.assertIn("Label3 | words apart3", text)
+
+    def test_the_running_foot_is_no_note(self):
+        with mock.patch.object(nat, "_in_columns", lambda p: "Text.\n\n[fn continued] 298\n\f[fn continued] and the rest of it.\n\f"):
+            self.assertEqual(nat.extract(Path("x.pdf")), "Text.\n\n298\n\f[fn continued] and the rest of it.\n\f")
+
     def test_real_columns_stay(self):
         rows = [[(x, 80 + 14 * i, x + 230, 90 + 14 * i, f"{side}{i}")] for i in range(1, 31) for x, side in ((50, "left"), (320, "right"))]
         text = nat.columns.from_bbox(bbox(*rows), True)
@@ -389,6 +401,48 @@ class Reading(Offline):
         self.assertLess(out.index("[para. 10,"), out.index("Count charlie"))
         self.assertIn("[next heading: Count charlie: murder]", self.run_cli("para", "aaaaa1", "10"))
 
+    def judgment(self, last=12):
+        words = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november".split()
+        return "".join(page(*(f"{4 * p + i}. The {words[p]} witness was heard on point {i}, and the court believed the account.\n" for i in range(1, 5))) for p in range(last))
+
+    def test_a_dissent_does_not_get_the_last_number(self):
+        self.doc(self.judgment() + "PARTLY DISSENTING OPINION OF JUDGE B\n\nI would have acquitted the accused of the zebra charge.\n\f")
+        out = self.run_cli("grep", "aaaaa1", "zebra")
+        self.assertIn('AFTER THE NUMBERED PARAGRAPHS, under "PARTLY DISSENTING OPINION OF JUDGE B", PDF page 13', out)
+        self.assertNotIn("para. 48", out)
+        self.assertIn('"PARTLY DISSENTING OPINION OF JUDGE B" (PDF p. 13)', self.run_cli("get", "aaaaa1"))
+
+    def test_the_operative_part(self):
+        self.doc(self.judgment()[:-1] + "\nDISPOSITIF\n\nThe court finds the accused guilty of the zebra charge.\n\f")
+        self.assertIn('under "DISPOSITIF", PDF page 12', self.run_cli("grep", "aaaaa1", "zebra"))
+        self.assertRegex(self.run_cli("para", "aaaaa1", "48"), r"END HERE: cite what follows by its page\]\nDISPOSITIF")
+        self.assertNotIn("END HERE", self.run_cli("para", "aaaaa1", "47"))
+
+    def test_an_annexed_judgment_with_numbers_that_fit(self):
+        own, annex = self.judgment(), page("ANNEX 1", "", "Extract from the judgment below", "", *(f"{60 + i}. The judge below found the zebra point {i} to be so.\n" for i in range(6)))
+        self.assertEqual(pt.paragraphs(own + annex)[-1][0], 48)
+        self.assertEqual(pt.paragraphs(own + annex.replace("ANNEX 1", "More of it").replace("Extract", "Something"))[-1][0], 65)  # only a gap in the numbers
+        self.doc(own + annex)
+        self.assertNotIn("para. 6", self.run_cli("grep", "aaaaa1", "zebra"))
+
+    def test_notices_at_the_end(self):
+        for said in ("Ce jugement a fait l'objet d'un pourvoi en cassation.", "Notifíquese, haciéndoles saber que no es firme.", "constate que la condamnation est définitive"):
+            self.doc(self.LONG * 5 + "The clerk of the court signs this page here.\n" + said + "\n\f")
+            self.assertIn(said, self.run_cli("get", "aaaaa1").split("READ THIS FIRST")[1])
+        self.doc(self.LONG * 2 + "The defence spoke of a pourvoi en cassation.\n" + self.LONG * 5)
+        self.assertNotIn("READ THIS FIRST", self.run_cli("get", "aaaaa1"))  # not in the middle
+
+    def test_tables_send_the_reader_to_the_image(self):
+        self.doc(self.LONG * 3 + "1 Smith | Jones | Brown | Green\n2 White | Black | Grey\n\f")
+        self.assertIn("[TABLE of several columns", self.run_cli("page", "aaaaa1", "4"))
+        self.assertNotIn("[TABLE", self.run_cli("page", "aaaaa1", "1"))
+
+    def test_page_counts_and_law_reports(self):
+        self.doc("".join(f"{90 + p}\n\n{self.LONG}" for p in range(1, 7)), entry=hit(numberOfPages=9))
+        out = self.run_cli("get", "aaaaa1")
+        self.assertIn("The database says 9 pages; the PDF has 6", out)
+        self.assertIn("PAGES FROM A BOOK OR LAW REPORT: PDF page 1 is printed page 91", out)
+
     def test_reports_are_no_judgments(self):
         self.doc(self.LONG * 3, entry=hit(title="United States v. A - Review and Recommendations"))
         self.assertIn("not the judgment itself", self.run_cli("get", "aaaaa1"))
@@ -457,7 +511,7 @@ class Reading(Offline):
 
     def test_the_date_on_the_first_page(self):
         for text, warned in (("Judgment of 3 February 2011. ", False), ("Dom 3. februar 2011. ", False), ("Presuda, 03.02.2011. ", False), ("Arrêt du 4 mars 2010. ", True),
-                             ("Urteil vom 13. Januar 2012. ", True), ("No date at all. ", False)):
+                             ("Urteil vom 13. Januar 2012. ", True), ("Decreto 7.10.1997. En Madrid, a tres de febrero de dos mil once. ", False), ("No date at all. ", False)):
             self.doc(text + self.LONG * 3)
             self.assertEqual("CHECK THE DATE" in self.run_cli("get", "aaaaa1"), warned, text)
 
