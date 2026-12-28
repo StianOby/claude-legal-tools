@@ -1,4 +1,4 @@
-# 11) UN documents and the International Law Commission
+# 11c) UN documents and the International Law Commission
 Zotero first (§5), as for any source. For the rest:
 
 | Source | Skill | Note |
@@ -8,7 +8,7 @@ Zotero first (§5), as for any source. For the rest:
 | Views and decisions on individual complaints; concluding observations | /un-doc | A decision cited without a symbol: `views --communication 2728/2016`, then `case N` |
 | The International Law Commission: articles, conclusions and guidelines with commentaries, annual reports (A/56/10), A/CN.4/ documents, the Yearbook | /ilc | `article 9_6 4 --para 3`; a Yearbook page: `page "Yearbook 2001 vol II part 2" 40 --printed` |
 
-The conventions themselves are treaties (§12); awards in the RIAA are in the other file of this step.
+The conventions themselves are treaties (§12); awards in the RIAA are in §11a.
 
 For all of them:
 	- **The reference:** check the symbol, number, year or session, date and title against the document's first page. A symbol, a number or a year that belongs to another document is "Citation format error" if the right document is plain from the text, else "Wrong source".

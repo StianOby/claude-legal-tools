@@ -18,7 +18,7 @@ You will look up each and every reference in the text, check/assess it, and docu
 8) Check Norwegian case law
 9) Check EU legal sources
 10) Check EEA status, EEA texts and ESA documents
-11) Check case law from international courts, UN documents, ILC texts and Council of Europe documents
+11) Check international courts and bodies: case law, UN and ILC documents, Council of Europe documents
 12) Check treaties
 13) Check books at Nasjonalbiblioteket (nb.no)
 14) Sources not found with the tools
@@ -66,7 +66,7 @@ See which of these tools you have:
 		- unriaa
 		- untc
 	
-No manuscript needs them all, so do not stop or ask for anything yet, and do not present the missing ones as a problem: which ones matter is settled once the references are extracted ("Which skills this text needs" below). The built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 that the user cannot download and for the hudoc fallback in §11 (HUDOC's Cloudflare check often blocks the script, above all for judgment texts).
+No manuscript needs them all, so do not stop or ask for anything yet, and do not present the missing ones as a problem: which ones matter is settled once the references are extracted ("Which skills this text needs" below). The built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 that the user cannot download and for the hudoc fallback in §11a (HUDOC's Cloudflare check often blocks the script, above all for judgment texts).
 
 **Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§13) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: if the schema of `device_request_folder_access` lets you leave the path out, call it without one first, so that they can pick it themselves. If a path is required, or that call fails, ask which folder (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder") and request exactly that one.
 
@@ -309,7 +309,7 @@ A check that waits for the user halfway through is lost time. When the worklist 
 	1. **Connected folder:** needed if there are rows for Norwegian statutes, government documents or Norwegian books (**Local shell**, §1).
 	2. **Quick lookup in Zotero** (§5, "Finding the item"), only for the Norwegian books, the ICJ decisions after 16 October 2023 and the arbitral awards: is the item there, with a PDF? Do not read or check anything yet.
 	3. **Books that are not there:** look them up with nbno's `nb_search.py` (§13), and note those that need a loan (`NB`).
-	4. **ICJ decisions and arbitral awards that are not there:** find the links to download (§11). For awards, first see whether /pca, /icsid or /unriaa has the document; the user is needed only for those that it lacks.
+	4. **ICJ decisions and arbitral awards that are not there:** find the links to download (§11a). For awards, first see whether /pca, /icsid or /unriaa has the document; the user is needed only for those that it lacks.
 	5. **ESA decisions published only in the *Official Journal*:** run `/esa decision` for each ESA decision cited, and note those that have no PDF on ESA's site. The user can download them (§10).
 	6. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
 	7. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take points 2–5 into account: a row whose source is in Zotero does not need the skill.
@@ -442,7 +442,7 @@ What is most important is that discrepancies (errors and inaccuracies) are flagg
 If a single reference contains more than one independent discrepancy, pick the most severe one for the type of discrepancy and severity columns and describe all of them in description.
 
 ## How to run §§4–16
-**The instructions for §§5–13 are in one file per step, `references/step-NN-….md`.** When you reach a step that has rows, read its whole file first, also when you think you know the source; a step with no rows needs no file. The files are part of these instructions, and a reference to "§5" or "§12" means that step's file. If the conversation has been summarised since you read a file, read it again before you go on with that step.
+**The instructions for §§5–13 are in one file per step, `references/step-NN-….md`; §10 has two, and §11 one for each of its parts.** When you reach a step that has rows, read its whole file first, also when you think you know the source; a step with no rows needs no file. The files are part of these instructions, and a reference to "§5" or "§12" means that step's file. If the conversation has been summarised since you read a file, read it again before you go on with that step.
 
 How to read them:
 	- **One file per command**, never several in one printout: a long printout is cut off, and the instructions at the end are lost.
@@ -499,20 +499,26 @@ Rows for decisions, letters and cases of the EFTA Surveillance Authority, and fo
 
 **Read `references/step-10-esa.md` before you check the first of these rows.**
 
-# 11) Check case law from international courts, UN documents, ILC texts and Council of Europe documents
-Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals (PCA, ICSID, awards cited to the RIAA), when not found in Zotero.
+# 11) Check international courts and bodies
+Four parts, each with a file of its own: read only those that have rows. All are for rows not found in Zotero.
+
+## 11a) International courts and arbitral tribunals
+Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals (PCA, ICSID, awards cited to the RIAA).
 
 **Read `references/step-11-international-courts.md` before you check the first of these rows.**
 
-Rows for the international criminal courts and tribunals, Nuremberg and Tokyo included, and for other countries' judgments on international crimes, when not found in Zotero: /icl and /icl-national.
+## 11b) International criminal law
+Rows for the international criminal courts and tribunals, Nuremberg and Tokyo included, and for other countries' judgments on international crimes: /icl and /icl-national.
 
 **Read `references/step-11-international-crimes.md` before you check the first of these rows.**
 
-Rows for UN resolutions, general comments, views and other UN documents, and for the International Law Commission, when not found in Zotero: /un-doc and /ilc.
+## 11c) UN documents and the International Law Commission
+Rows for UN resolutions, general comments, views and other UN documents, and for the International Law Commission: /un-doc and /ilc.
 
 **Read `references/step-11-un-documents.md` before you check the first of these rows.**
 
-Rows for the Council of Europe's monitoring bodies, the Venice Commission and the Committee of Ministers' recommendations, when not found in Zotero: /coe-monitoring and /coe-docs.
+## 11d) Council of Europe documents
+Rows for the Council of Europe's monitoring bodies, the Venice Commission and the Committee of Ministers' recommendations: /coe-monitoring and /coe-docs.
 
 **Read `references/step-11-council-of-europe.md` before you check the first of these rows.**
 

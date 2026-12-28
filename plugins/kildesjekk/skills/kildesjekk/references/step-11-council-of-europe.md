@@ -1,4 +1,4 @@
-# 11) Council of Europe: monitoring bodies, the Venice Commission, recommendations
+# 11d) Council of Europe: monitoring bodies, the Venice Commission, recommendations
 Zotero first (§5), as for any source. For the rest:
 
 | Source | Skill | Command |
@@ -9,7 +9,7 @@ Zotero first (§5), as for any source. For the rest:
 | Venice Commission ("CDL-AD(2016)007") | /coe-docs | `para "CDL-AD(2016)007" 44` |
 | Recommendations of the Committee of Ministers ("CM/Rec(2010)5", "No. R (97) 20") and their explanatory memoranda | /coe-docs | `get` first (is it replaced?), then `para "Rec(2006)2-rev" 60.6.a` |
 
-The conventions and their explanatory reports are treaties (§12). ECtHR judgments and resolutions on their execution are in the file on courts.
+The conventions and their explanatory reports are treaties (§12). ECtHR judgments and resolutions on their execution are in §11a.
 
 The reference:
 	- Check the number, State, body, year and title against the document's first page. The search files some papers under a wrong number: `THE FIRST PAGE HAS ANOTHER NUMBER` is not an error in the manuscript. Compare the manuscript with the first page.
