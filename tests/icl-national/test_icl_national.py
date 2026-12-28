@@ -342,10 +342,10 @@ class Reading(Offline):
         text = "".join(leaf(p) for p in range(1, 20))
         self.doc(text)
         self.assertIn("side\n305.", self.run_cli("para", "aaaaa1", "5"))
-        with mock.patch.object(nat, "_ends_sentence", lambda *a: False):  # so the test does see the fault
+        with mock.patch.object(nat.notes, "_ends_text", lambda *a: False):  # so the test does see the fault
             self.assertNotIn("305.", self.run_cli("para", "aaaaa1", "5"))
-        self.assertFalse(nat._ends_sentence(["It was dismissed.", "12"], 1))
-        self.assertFalse(nat._ends_sentence(["", "12"], 1))
+        self.assertFalse(nat.notes._ends_text(["It was dismissed.", "12"], 1))
+        self.assertFalse(nat.notes._ends_text(["", "12"], 1))
 
     def test_one_partys_paper(self):
         self.doc(self.LONG * 3, entry=hit(judicialDocumentType="arrest_warrant_indictment"))

@@ -39,7 +39,7 @@ All nine questions were answered, and `icl` took over for Krupp. Fixed in 0.1.1:
 - **Votes apart from their judges** (`188d4b`, paras. 149-163): `columns.py` took the table for two columns of text. Now there are no columns where the left side has only labels
   (`_true_columns`). Tables of damages (`48c424`) and tables of contents (`5xohjyhg`) also come out in rows. Of 34 documents, 11 changed, all but `9d2707` on a few pages.
 - **A stamp up the margin** ("2014 QCCA 906 (CanLII)", `9d2707`) became a footnote 906: such words now come last on the page, as `[in the margin: ...]`.
-- **"side / 315."** at the foot of a page was taken for the page's number (`_ends_sentence`). `icl.py` has the same `_own_notes` without this.
+- **"side / 315."** at the foot of a page was taken for the page's number. Since 0.1.2 `shared/legal-tools/notes.py` handles it, for `icl` too.
 - Dates in the title that differ from the database's are shown in the lists; `get` quotes what the document says about its translation; entries without a PDF
   are remembered for a day; a server error is no longer mistaken for one; shorter notes; hits without a country are left out when nothing in them points to the one asked for.
 - "PAGES WITHOUT TEXT: 7 of 7" was read as all seven, and meant page 7: reworded.
@@ -58,4 +58,4 @@ All nine questions were answered, and `icl` took over for Krupp. Fixed in 0.1.1:
 - **Arabic:** `-bbox-layout` gives the words from left to right, so such documents are read with `-layout`; `grep` allows for the Persian letters that the font gives.
 - **Machine-read text** has spaces inside words (`cc8524`: "popu latio n", 3 hits of 6), so `grep` looks a second time without regard to spaces. The test for `BROKEN WORDS` is
   only for scans, since one-letter words are ordinary in Bosnian.
-- `_own_notes` (footnotes) is a copy of the one in `icl.py`. If a third skill needs it, move it to `shared/`.
+- Footnotes are read by `shared/legal-tools/notes.py`, as in `icl` (0.1.2).

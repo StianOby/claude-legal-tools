@@ -21,11 +21,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import columns  # noqa: E402
 import legal_tools as lt  # noqa: E402
+import notes  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from source_text import clean_controls, finish, mark_emphasis, mark_superscripts  # noqa: E402
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 CLD = "https://cld.irmct.org/"
 PDFS = (CLD + "assets/", "https://unictr.irmct.org/sites/")  # where the findings' links lead, besides the closed ucr.irmct.org
 
@@ -51,29 +52,37 @@ MODERN = [c for c in COURTS if c not in ("nuremberg", "nmt", "tokyo")]
 SHORT = {v: k.upper() if k in MODERN or k == "nmt" else k.capitalize() for k, (_, _, vs) in COURTS.items() for v in vs}
 
 # The judgments of the twelve trials in the official "Trials of War Criminals before the Nuernberg Military
-# Tribunals" (TWC, the "Green Series"): number, names, year, volume, its code, the judgment's printed pages and
+# Tribunals" (TWC, the "Green Series"): number, names, date, volume, its code, the judgment's printed pages and
 # its PDF pages, separate opinions included. Found in the volumes and checked against them, 2026-12-28 (docs/icl.md).
 TRIALS = [
-    (1, "Medical Case, Karl Brandt", 1947, "II", "595f3c", "171-300", [(176, 305)]),
-    (2, "Milch Case, Erhard Milch", 1947, "II", "595f3c", "773-878", [(782, 887)]),
-    (3, "Justice Case, Josef Altstoetter", 1947, "III", "a7608a", "954-1201", [(985, 1232)]),
-    (4, "Pohl Case, WVHA, Oswald Pohl", 1947, "V", "5h31fl", "958-1163, supplemental judgment of 1948 1168-1253", [(968, 1173), (1178, 1263)]),
-    (5, "Flick Case, Friedrich Flick", 1947, "VI", "ukgl0s", "1187-1223", [(1222, 1258)]),
-    (6, "I.G. Farben Case, Carl Krauch", 1948, "VIII", "mt81kt", "1081-1325", [(1090, 1334)]),
-    (7, "Hostage Case, Hostages, Wilhelm List", 1948, "XI", "5vfac7", "1230-1319", [(1240, 1329)]),
-    (8, "RuSHA Case, Ulrich Greifelt", 1948, "V", "5h31fl", "88-169", [(94, 175)]),
-    (9, "Einsatzgruppen Case, Otto Ohlendorf", 1948, "IV", "0e7313", "411-589", [(436, 614)]),
-    (10, "Krupp Case, Alfried Krupp", 1948, "IX", "kde38j", "1327-1484", [(1338, 1495)]),
-    (11, "Ministries Case, Ernst von Weizsaecker", 1949, "XIV", "sccj9d", "308-942", [(313, 947)]),
-    (12, "High Command Case, Wilhelm von Leeb", 1948, "XI", "5vfac7", "462-697", [(468, 703)]),
+    (1, "Medical Case, Karl Brandt", "19-20 August 1947", "II", "595f3c", "171-300", [(176, 305)]),
+    (2, "Milch Case, Erhard Milch", "16-17 April 1947", "II", "595f3c", "773-878", [(782, 887)]),
+    (3, "Justice Case, Josef Altstoetter", "3-4 December 1947", "III", "a7608a", "954-1201", [(985, 1232)]),
+    (4, "Pohl Case, WVHA, Oswald Pohl", "3 November 1947", "V", "5h31fl", "958-1163, supplemental judgment of 11 August 1948 pp. 1168-1253", [(968, 1173), (1178, 1263)]),
+    (5, "Flick Case, Friedrich Flick", "22 December 1947", "VI", "ukgl0s", "1187-1223", [(1222, 1258)]),
+    (6, "I.G. Farben Case, Carl Krauch", "30 July 1948", "VIII", "mt81kt", "1081-1325", [(1090, 1334)]),
+    (7, "Hostage Case, Hostages, Wilhelm List", "19 February 1948", "XI", "5vfac7", "1230-1319", [(1240, 1329)]),
+    (8, "RuSHA Case, Ulrich Greifelt", "10 March 1948", "V", "5h31fl", "88-169", [(94, 175)]),
+    (9, "Einsatzgruppen Case, Otto Ohlendorf", "8-10 April 1948", "IV", "0e7313", "411-589", [(436, 614)]),
+    (10, "Krupp Case, Alfried Krupp", "31 July 1948", "IX", "kde38j", "1327-1484", [(1338, 1495)]),
+    (11, "Ministries Case, Ernst von Weizsaecker", "11-13 April 1949", "XIV", "sccj9d", "308-942", [(313, 947)]),
+    (12, "High Command Case, Wilhelm von Leeb", "27 October 1948", "XI", "5vfac7", "462-697", [(468, 703)]),
 ]
 
+# What a tribunal decided during the trial, printed away from its judgment: PDF pages, what, printed pages. Looked for
+# by headings in the nine volumes; a ruling without one can be missing here.
+RULINGS = {
+    "595f3c": [((127, 127), "ruling on count one, conspiracy", "122")],
+    "kde38j": [((403, 479), "order and opinion acquitting on the charges of crimes against peace, with the concurring opinions of Judges Anderson (401) and Wilkins (455)",
+                "390-466")],
+}
+
 # Scans whose printed page numbers are not in their text: from this PDF page on, printed page = PDF page + the
-# number (None: pages without one). f21343, a7608a and 595f3c were read off some page images. In the 24 volumes of
+# number (None: pages without one). a7608a and 595f3c were read off some page images. In f21343 and the 24 volumes of
 # the "Blue Series" below, I to XXIV, the number was read by OCR on every page (91 %, 13,588 of 14,903, agreed) and every
 # change looked at, 2026-12-28 (docs/icl.md). Not done: vols. XXV-XLII.
 PAGES_FROM = {
-    "f21343": [(1, 170)], "a7608a": [(1, -31)], "595f3c": [(1, -5), (364, None), (368, -9)],
+    "f21343": [(1, 170), (132, 168)], "a7608a": [(1, -31)], "595f3c": [(1, -5), (364, None), (368, -9)],
     "388b07": [(1, -10), (312, -12)],                       # I: pp. 300-301 scanned twice
     "3c08b1": [(1, -5), (81, -4), (84, -8), (85, -5)],      # II: p. 76 stands after p. 79
     "35e520": [(1, -5), (319, -7)],                         # III: pp. 312-313 scanned twice
@@ -112,46 +121,7 @@ reader.units = lambda text: []
 columns._mended = lambda words: words
 
 
-_NOTE_LINE = re.compile(r"(?m)^\[fn (\d+|continued)\][^\S\n]?")
-
-
-def _own_notes(text: str, a: int, b: int, own) -> tuple[str, list[str], bool]:
-    """Replaces pt._tidy(): (text[a:b] without its pages' heads, feet and footnotes, the footnotes that it refers
-    to, whether anything was left out). By the marks that columns.py sets: they pair up in nearly every
-    document here, while _tidy() must guess, and lost Lubanga's note 109. Where a page's notes have no
-    marks (scans), the page is shown as it is."""
-    body, notes, out, at = [], [], False, text.rfind("\f", 0, a) + 1
-    pages = text[at:].split("\f")
-    for k, page in enumerate(pages):
-        if at >= b:
-            break
-        lines = page.split("\n")
-        lo, hi = 0, len(lines)
-        while lo < min(6, hi) and (not lines[lo].strip() or not lines[lo].startswith("[fn ") and pt._furniture(lines[lo], text)):
-            lo += 1
-        while hi > max(lo, len(lines) - 6) and (not lines[hi - 1].strip() or not lines[hi - 1].startswith("[fn ")
-                                                and pt._furniture(lines[hi - 1], text)):  # Lubanga's notes look like a running foot
-            hi -= 1
-        top, end = sum(len(x) + 1 for x in lines[:lo]), sum(len(x) + 1 for x in lines[:hi]) - 1
-        if a > at and a - at < top:  # the paragraph's own line is no running head
-            top = a - at
-        first = next((m for m in _NOTE_LINE.finditer(page, top, end) if m.start() == top or page[m.start() - 2:m.start()] == "\n\n"), None)
-        foot = first.start() if first else end
-        x = page[max(a - at, top):min(b - at, foot)] if max(a - at, top) < min(b - at, foot) else ""
-        body.append(x.rstrip("\n"))
-        out |= bool(first) or k > 0
-        marks = list(_NOTE_LINE.finditer(page, foot, end)) if first else []
-        found = {m.group(1): " ".join(page[m.start():(marks[i + 1].start() if i + 1 < len(marks) else end)].split()) for i, m in enumerate(marks)}
-        for n in dict.fromkeys(re.findall(r"(?<=\S)\[fn (\d+)\]", x)):
-            note = found.get(n)
-            if note and marks[-1].group(1) == n and k + 1 < len(pages) and (go := re.search(r"(?ms)^\[fn continued\](.*?)(?=^\[fn \d|\Z)", pages[k + 1])):
-                note += " [next page:] " + " ".join(go.group(1).split())
-            notes.append(note or f"[fn {n}] was not recognised at the foot of PDF page {text.count(chr(12), 0, at) + 1}: read it with `page`")
-        at += len(page) + 1
-    return "\f".join(body), notes, out
-
-
-pt._tidy = _own_notes
+pt._tidy = notes.own_notes
 
 
 def day(text: str, last: bool = False) -> int:
@@ -189,9 +159,26 @@ def line(hit: dict, listed: bool = True) -> str:
     return f"[{hit['slug']}] " + " | ".join(b for b in bits if b.strip(" ,"))
 
 
+def end_of(got: dict, start: int) -> int:
+    return start + len(got["hits"])
+
+
 def show(got: dict, start: int = 0) -> None:
+    parts: dict[str, list[str]] = {}
     for h in got["hits"]:
-        print(line(h))
+        base = str(h.get("externalId") or "").split("#")[0]
+        if base and re.search(r"(?i)\bpart \d+$", str(h.get("title")).strip()):
+            parts.setdefault(base, []).append(h["slug"])
+    told = set()
+    for h in got["hits"]:
+        base = next((b for b, x in parts.items() if h["slug"] in x and len(x) > 3), None)
+        if base is None:
+            print(line(h))
+        elif base not in told:
+            told.add(base)
+            print(line(h) + f"\n    and {len(parts[base]) - 1} more parts of {base} on this page of the list. Look for the whole document before you read parts (`number {base}`, or --sort oldest).")
+    if got.get("unsteady") and end_of(got, start) > lt.CHUNK:
+        print("[WARNING] Past the first hundred, the site's order by relevance is not steady: documents can come twice or be missing. Narrow the search, or use --sort newest.")
     if got["left_out"]:
         print(f"[WARNING] The site counted {got['left_out']} more on this page than it gave. INCOMPLETE LIST: do not say that something is missing.")
     end = start + len(got["hits"])
@@ -261,11 +248,23 @@ def trials(case: str) -> list[tuple]:
 
 def show_trials(rows: list[tuple]) -> None:
     print("Judgments in the official Trials of War Criminals before the Nuernberg Military Tribunals (TWC), which is how they are cited:")
-    for n, name, year, volume, code, pages, _ in rows:
-        print(f"[{code}] Case {n}, {name}, {year} | TWC vol. {volume}, judgment with separate opinions pp. {pages} | page {code} {pages.split('-')[0]} --printed")
+    for n, name, when, volume, code, pages, _ in rows:
+        print(f"[{code}] Case {n}, {name}, {when} | TWC vol. {volume}, judgment with separate opinions pp. {pages} | page {code} {pages.split('-')[0]} --printed")
+        for (_, what, printed) in RULINGS.get(code, []) if n in (1, 10) else []:
+            print(f"    also of the tribunal: {what}, pp. {printed}")
+
+
+_ELSEWHERE = [
+    (r"dachau|belsen|peleus|zyklon|mauthausen|yamashita|manila|british military|australian military|national court|universal jurisdiction",
+     "Trials before national and occupation courts are not covered here, except the twelve American ones at Nuremberg (`--court nmt`): use the `icl-national` skill."),
+    (r"ratif|states parties|state parties|accession|signator|reservation", "For who is party to the Rome Statute or another treaty, use the `untc` skill: this database is not a treaty register."),
+]
 
 
 def cmd_search(a) -> None:
+    for pattern, where_to in _ELSEWHERE:
+        if re.search(pattern, lt.fold(" ".join([*a.words, a.title or "", a.case or ""]))):
+            print(f"[note] {where_to}")
     if a.court == "nmt":
         rows = trials(a.case or "")
         if rows:
@@ -316,7 +315,7 @@ def cmd_search(a) -> None:
         if len(term.split('" ')) > 1 or (" " in term and not term.startswith('"')):
             print("[note] The site finds documents with ANY of the words, the best matches first. For words that must stand together, put them in "
                   "quotation marks; for documents with all of them, search for the rarest and use `grep` in the hits.")
-        print("[note] Full text: documents whose text is not searchable on the site are never found this way. An empty or thin result proves nothing: "
+        print("[note] Full text: documents whose text is not searchable on the site are never found this way, and some others are missed too, without that mark. An empty or thin result proves nothing: "
               "try `findings`, or the case's list without words.")
     if not got["hits"] and not got["total"]:
         print("NOTHING FOUND with these limits. Before you say so, try --type any, --lang any, or fewer words"
@@ -403,7 +402,7 @@ def broken(text: str) -> bool:
 
 
 _MONTHS = "January February March April May June July August September October November December".split()
-_DATE = re.compile(rf"\b(\d{{1,2}}) ({'|'.join(_MONTHS)}),? (\d{{4}})\b|(?<=\s)(\d{{2}})-(\d{{2}})-(\d{{4}})(?=\s+\d+/\d+)", re.I)
+_DATE = re.compile(rf"\b(\d{{1,2}}) ({'|'.join(_MONTHS)}),? (\d{{4}})\b|(?<![\d/.-])(\d{{2}})[-/](\d{{2}})[-/](\d{{4}})(?![\d/-])", re.I)
 
 
 def show_dates(hit: dict, text: str) -> None:
@@ -413,8 +412,13 @@ def show_dates(hit: dict, text: str) -> None:
     seen: dict[str, str] = {}
     for m in _DATE.finditer(text.split("\f")[0]):
         d, mon, y = (int(m[1]), [x.lower() for x in _MONTHS].index(m[2].lower()) + 1, m[3]) if m[1] else (int(m[4]), int(m[5]), m[6])
-        seen.setdefault(f"{y}-{mon:02}-{d:02}", " (stamped)" if m[4] else "")
+        if not (1 <= mon <= 12 and 1 <= d <= 31):
+            continue
+        seen.setdefault(f"{y}-{mon:02}-{d:02}", " (stamped or in figures)" if m[4] else "")
     if not seen or list(seen) == [lt.day(hit)]:
+        return
+    # Earlier dates alone are no sign of an error: a judgment tells of what went before (Nuremberg: the Charter, the indictment).
+    if lt.day(hit) not in seen and max(seen) < lt.day(hit):
         return
     print("Dates on the first page: " + "; ".join(k + v for k, v in list(seen.items())[:8])
           + ("." if lt.day(hit) in seen else f". CHECK THE DATE: the database says {lt.day(hit)}, which is not among them."))
@@ -455,7 +459,12 @@ def open_doc(a) -> str:
             a.code = hit["slug"]
             print(line(hit, listed=False))
             print(f"Cite with its permanent link: {lt.purl(hit['slug'])}")
-        got = lt.paced(reader.fetch, name, url) if hit else reader.fetch(name, url)
+        try:
+            got = lt.paced(reader.fetch, name, url) if hit else reader.fetch(name, url)
+        except SystemExit as e:
+            if not re.match(r"HTTP 5|Could not reach", str(e)):
+                raise
+            raise SystemExit(f"THE SITE DID NOT ANSWER ({e}). The document may well be there: try again in some minutes, or give the user the link.")
         if not got:
             raise SystemExit(f"COULD NOT READ: the site gave no PDF for this entry. Give the user the link: {url}")
         a.pdf, text = got
@@ -490,6 +499,11 @@ def open_doc(a) -> str:
         show_dates(hit, text)
     if a.code == "" and not a.file and pt.is_scan(text):
         print("Another copy can have text: look for the case with `search --court ... --case ...`.")
+    if not pt.is_scan(text) and len(re.findall(r"[a-z][}{|~]|\^[a-z]|[a-z]}'", text)) > 5 and not pt.is_ocr(a.pdf, text):
+        print("WRONG LETTERS: this PDF lacks the font for some letters, on the page image too: ^ stands for Č, ~ for č, } for ć, { for š, ` for ž, | for đ "
+              "(\"^elebi}i\" is Čelebići). Correct them when you quote, and say so.")
+    if len(re.findall("[\u2015\u2016]", text)) > 5:
+        print("WRONG QUOTATION MARKS: \u2015 and \u2016 in this text are quotation marks on the page.")
     if a.broken:
         print("BROKEN WORDS: the machine reading has put spaces inside words and numbers. `grep` looks past them; quote only from the page image.")
         text = re.sub(r"(?m)^(\d) (\d{3}\.)", r"\1\2", text)  # "2 189. The": so that `para` finds the number
@@ -509,40 +523,79 @@ def cmd_get(a) -> None:
 
 
 def cmd_page(a) -> None:
-    if a.printed and re.fullmatch(r"\d{2},?\d{3}", a.target[-1]):  # a transcript page: Tokyo's {49,769}
-        n = a.target.pop().replace(",", "")
-        text = open_doc(a)
-        marks = [p for p, _ in a.transcript]
-        at = next((i for i, (_, x) in enumerate(a.transcript) if x.replace(",", "") == n), None)
-        if at is None:
-            raise SystemExit(f"No transcript page {n} is marked in this document.")
-        start = marks[at]
-        end = marks[at + 1] if at + 1 < len(marks) else len(text)
-        first, last = (text.count("\f", 0, p) + 1 for p in (start, max(start, end - 1)))
-        print(f"\n[transcript p. {a.transcript[at][1]}, PDF page {first}{f' to {last}' if last > first else ''}]\n{pt.show_pages(text[start:end].strip(), first)}")
+    if not a.printed:
+        reader.cmd_page(a)
         return
-    if a.printed and not a.file:
-        wanted = pt.ranges(a.target[-1])
-        spec = a.target.pop()
-        text = open_doc(a)
-        if _pages:  # one by one: a page can be misplaced, missing or scanned twice
-            printed, pages, shown = pt.printed_pages(text), text.split("\f"), 0
-            for n in [n for lo, hi in wanted for n in range(lo, hi + 1)]:
-                if shown == 20:
-                    print(f"\n[STOPPED before printed page {n}, at most 20 at a time]")
-                    break
-                at = next((i for i, p in enumerate(printed) if p == n), None)
-                print(f"\n[PDF page {at + 1}, printed page {n}]\n{pages[at].strip()}" if at is not None else
-                      f"\n[printed page {n} is not in this scan]")
-                shown += 1
-            return
-        reader.OPEN, a.target = lambda _: text, [*a.target, spec]
-        try:
-            reader.cmd_page(a)
-        finally:
-            reader.OPEN = open_doc
+    spec = a.target.pop()
+    text = open_doc(a)
+    transcript = re.fullmatch(r"(\d{2}),?(\d{3})(?:\s*[-\u2013]\s*(\d{2}),?(\d{3}))?", spec) if a.transcript else None
+    if transcript:  # Tokyo's {49,769}
+        g = transcript.groups()
+        lo, hi = int(g[0] + g[1]), int((g[2] or g[0]) + (g[3] or g[1]))
+        marks = {int(n.replace(",", "")): i for i, (_, n) in enumerate(a.transcript)}
+        for n in range(lo, min(hi, lo + 19) + 1):
+            if n not in marks:
+                print(f"\n[transcript p. {n:,} is not marked in this document]")
+                continue
+            i = marks[n]
+            start, end = a.transcript[i][0], a.transcript[i + 1][0] if i + 1 < len(a.transcript) else len(text)
+            first, last = (text.count("\f", 0, p) + 1 for p in (start, max(start, end - 1)))
+            print(f"\n[transcript p. {n:,}, PDF page {first}{f' to {last}' if last > first else ''}]\n{pt.show_pages(text[start:end].strip(), first)}")
         return
-    reader.cmd_page(a)
+    # One by one: a page can be misplaced, missing or scanned twice.
+    printed, pages = pt.printed_pages(text), text.split("\f")
+    guessed = {} if _pages else reader.between(printed)
+    known: dict[int, int] = {}
+    for i in [*sorted(guessed, reverse=True)]:
+        known[guessed[i]] = i
+    for i in range(len(printed) - 1, -1, -1):
+        if printed[i]:
+            known[printed[i]] = i
+    if not known:
+        raise SystemExit("No printed page numbers were recognised in this document. Ask by the PDF's own page number, without --printed, and read the number off the page image.")
+    wanted = [n for lo, hi in pt.ranges(spec) for n in range(lo, hi + 1)]
+    for n in wanted[:20]:
+        if n in known:
+            i = known[n]
+            print(f"\n[PDF page {i + 1}, printed page {n}{': its number was not read, but the pages around it give this' if i in guessed else ''}]\n{pages[i].strip()}")
+        else:
+            around = [f"PDF page {known[m] + 1} is p. {m}" for m in (max((k for k in known if k < n), default=None), min((k for k in known if k > n), default=None)) if m is not None]
+            print(f"\n[printed page {n} is not in this scan" + ("" if _pages else ", or its number was not read") + f": {', '.join(around)}]")
+    if len(wanted) > 20:
+        print(f"\n[STOPPED before printed page {wanted[20]}, at most 20 at a time]")
+
+
+NAME_INDEX = "96735f"  # Trial of the Major War Criminals, vol. XXIV; the names stand on PDF pages 297-767
+
+
+def witness(text: str, words: list[str]) -> None:
+    """The entries of a name in the index of names: they open a line, in capitals. Other hits are mentions."""
+    name, pages, printed = re.sub(r"\W", "", lt.fold("".join(words[:1]))).upper(), text.split("\f"), pt.printed_pages(text)
+    found, order = [], []
+    for i in range(296, min(767, len(pages))):
+        lines = pages[i].split("\n")
+        for j, x in enumerate(lines):
+            letters = re.sub(r"[^A-Za-z]", "", "".join(c for c in x if c.isalpha() and c.isascii() or c.isalpha() and lt.fold(c).isascii()))
+            head = re.match(r"\W*([^a-z\n]{3,}?)(?:[,(]|\s{2}|$)", x)
+            if head and j > 1 and letters.startswith(name) and re.sub(r"\W", "", lt.fold(head[1])).upper() == name:
+                found.append((i, " ".join(" ".join(lines[j:j + 14]).split())[:600]))
+        heads = [re.sub(r"\W", "", lt.fold(h)).upper() for x in lines for h in re.findall(r"^([A-Z][A-Z' -]{3,}), [A-Z(]", x)]
+        order += [(i, h) for h in heads]
+    # Where the name belongs: the place with the fewest names on the wrong side, since some are misread.
+    after = sum(h <= name for _, h in order)
+    least, near, before = after, None, 0
+    for i, h in order:
+        after -= h <= name
+        before += h > name
+        if before + after < least:
+            least, near = before + after, i
+    print(f"\nEntries for {name.capitalize()} in the index of names (they are in capitals; the references are volume and page):")
+    for i, x in found[:6]:
+        print(f"  - printed page {printed[i]}: {x} ...")
+    if not found:
+        print("  none recognised. DO NOT ANSWER NO: the scan misreads names (Paulus stands as PAWEUS). The names are in alphabetical order: look at the page where it should stand"
+              + (f", about printed page {printed[near]}: page {NAME_INDEX} {printed[near]}-{printed[near] + 1} --printed" if near is not None and printed[near] else "") + ".")
+    print("Other places with the word:")
 
 
 def grep_volume(a, text: str, words: list[str], spans: list) -> None:
@@ -558,8 +611,14 @@ def grep_volume(a, text: str, words: list[str], spans: list) -> None:
             rest |= own
             print(f"\n== IN THE JUDGMENT, Case {n} (separate opinions included: see whose words they are)")
             reader.grep_in("\f".join(p if i in own else blank(p) for i, p in enumerate(pages)), words, a.limit)
-        print("\n== ELSEWHERE IN THE VOLUME: indictments, evidence, the parties' statements and other papers, NOT the judgment")
-        reader.grep_in("\f".join(blank(p) if i in rest else p for i, p in enumerate(pages)), words, min(a.limit, 5))
+        for (lo, hi), what, _ in RULINGS.get(a.code, []):
+            own = set(range(lo - 1, hi))
+            rest |= own
+            print(f"\n== ALSO OF THE TRIBUNAL, outside the judgment: {what}")
+            reader.grep_in("\f".join(p if i in own else blank(p) for i, p in enumerate(pages)), words, a.limit)
+        print("\n== ELSEWHERE IN THE VOLUME, not the judgment: indictments, evidence, the parties' statements and other papers. An order of the tribunal can stand "
+              "here too: look at the heading before you say whose words it is.")
+        reader.grep_in("\f".join(blank(p) if i in rest else p for i, p in enumerate(pages)), words, a.limit if a.limit != 12 else 5)
     finally:
         _fixed = []
 
@@ -579,8 +638,13 @@ def cmd_para(a) -> None:
 
 def cmd_grep(a) -> None:
     words = a.target if a.file else a.target[1:]
+    words = re.sub(r'["\u201c\u201d\u201e\u00ab\u00bb]', " ", " ".join(words)).split()  # a phrase needs no marks here, and is not found with them
+    if not words:
+        raise SystemExit("Give the document and the words to look for.")
     a.target = a.target[:1]
     text = open_doc(a)
+    if a.code == NAME_INDEX:
+        witness(text, words)
     if spans := [(n, s) for n, _, _, _, code, _, ss in TRIALS if code == a.code for s in ss]:
         grep_volume(a, text, words, spans)
         return
@@ -644,29 +708,44 @@ def tribunal_findings(a) -> None:
     code = {"icty": "1", "ictr": "2", "irmct": "3"}[a.court]
     start = (a.page - 1) * 20
     words = " ".join(re.sub(r'["\u201c\u201d\u00ab\u00bb]', " ", " ".join(a.words)).split())  # quotation marks give it nearly nothing
-    query = {"keyword": words, "tribunal": code} | ({"p": str(start)} if start else {})
-    page = reader.page(f"{CLD}advanced-search/?{urllib.parse.urlencode(query)}") or ""
-    m = re.search(r"Showing (\d+) result", page)
-    if not m:
+    query = {"keyword": words, "tribunal": code}
+
+    def ask(start: int) -> tuple[int, list]:
+        page = reader.page(f"{CLD}advanced-search/?{urllib.parse.urlencode(query | ({'p': str(start)} if start else {}))}") or ""
+        m = re.search(r"Showing (\d+) result", page)
+        if m:
+            return int(m.group(1)), _ROW.findall(page[m.end():])
         if re.search(r"(?i)no results|0 results|nothing found", page):
-            print(f"No findings for {words!r} in the case law database of the {COURTS[a.court][0]}. It covers the Appeals Chamber only.")
-            return
+            return 0, []
         raise SystemExit(f"COULD NOT CHECK: cld.irmct.org did not answer as expected, which does not mean that there is nothing. Give the user {CLD}")
-    total, rows = int(m.group(1)), _ROW.findall(page[m.end():])
+    total, rows = ask(0)
+    if not total:
+        print(f"No findings for {words!r} in the case law database of the {COURTS[a.court][0]}. It covers the Appeals Chamber only.")
+        return
+    whole = total <= 100  # then all are fetched, to give the best first; else the site's own pages
+    if whole:
+        for more in range(20, total, 20):
+            rows += ask(more)[1]
+    elif start:
+        rows = ask(start)[1]
+    lacking = max(0, (total if whole else min(20, total - start)) - len(rows))
     together = lt.fold(words)
 
     def rank(row) -> int:  # the words as a topic, then together in the text, then apart
         return 0 if together in lt.fold(" ".join(text_of(row[0]).split())) else 1 if together in " ".join(lt.fold(text_of(row[3])).split()) else 2
     rows.sort(key=rank)
+    close = sum(rank(r) < 2 for r in rows)
+    if whole:
+        rows = rows[start:start + 20]
     print(f"{total} extracts from decisions of the Appeals Chamber, {COURTS[a.court][0]}, with all the words, in any order: {words}"
-          + (f"\nOn this page, first the {sum(rank(r) < 2 for r in rows)} with the words together, as a topic or in the text; the rest can be about something else." if " " in words else ""))
+          + (f"\nFirst the {close} {'' if whole else 'on this page '}with the words together, as a topic or in the text; the rest can be about something else." if " " in words else ""))
     for notions, filing, case, extract in rows:
         link = re.search(r'href="([^"]+)"', filing)
         print(f"\n{text_of(case).replace(chr(10), ' ')} | {text_of(filing)}\nTopics: {' '.join(text_of(notions).split())}")
         print(cut(text_of(extract), a.words, a.full))
         if link:
             print(f"PDF: {reader.link(urllib.parse.urljoin(CLD, html.unescape(link.group(1)).strip()))}")
-    ends(total, start, len(rows), max(0, min(20, total - start) - len(rows)))
+    ends(total, start, len(rows), lacking)
 
 
 def ends(total: int, start: int, shown: int, missing: int) -> None:

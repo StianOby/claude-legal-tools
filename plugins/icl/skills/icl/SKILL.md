@@ -89,6 +89,7 @@ A document is a code from a list (`0c5307`), a document number
   own; language and date are sometimes wrong: check them in the document.
 - **A list of cases can hold namesakes** (Duško and Miroslav Tadić): look at the
   case numbers, and give `--case` the number.
+- **To list everything,** use `--limit 100`: past the first hundred, the order by relevance is not steady.
 - **KSC:** the newest cases are entered as "To be determined" instead of by name. With
   `--case` the script lists those too, under `ALSO LOOK HERE`: open the first page to see whom
   a judgment is against before you call another one the newest.
@@ -100,6 +101,9 @@ A document is a code from a list (`0c5307`), a document number
 - **Which version?** For an ICC number the script takes the corrected one and says
   so, and `get` gives the dates on the first page: name it in the citation (`-Corr`, `-Red`). A document marked `REPLACED` is not to be quoted.
   Corrections can reverse a sentence and keep the old date.
+- **A footnote or a paragraph over a page break:** `para` follows a note to the next page, and says
+  `may be cut` or `probably footnotes` where it is not sure. Check those with `page` before you quote.
+- **`WRONG LETTERS`:** the page image has them too. Write the name as it should be, and say so.
 - **Trial or appeal?** Before you give a holding from a trial judgment, look for the
   appeal judgment in the same case (`--sort newest`), and say if it was reversed.
 - **Judgment or opinion?** Opinions can stand in the same PDF with numbers of their
@@ -128,16 +132,21 @@ These judgments have no numbered paragraphs: cite the printed page.
   Cite volume and printed page (`page ... --printed`, for vols. I-XXIV), and the day of the
   hearing, which stands at the top of the page: the date in the list is only that of the judgment.
   For vols. XXV-XLII the script has no printed numbers and says so.
-- **"Did X testify at Nuremberg?"** `grep 96735f <surname>`: the index of names in vol. XXIV gives volume
-  and pages ("VI-278-288"). Then `page 18bdcd 278-288 --printed`. Try other spellings, and look at
-  the page image: a scan can lack lines.
+- **"Did X testify at Nuremberg?"** `grep 96735f <surname>`: the index of names in vol. XXIV. The entry in
+  capitals gives volume and pages ("VI-278-288"); then `page 18bdcd 278-288 --printed`. Never answer no
+  because there is no entry: the scan misreads names (Paulus stands as PAWEUS). Look at the page where the
+  name should stand, which the script gives.
+- **The judgment can use other words** than yours: its passage on superior orders (pp. 223-224) says "acting
+  under the orders of Hitler", so `grep` for "superior order" finds only Keitel and Jodl.
 - **The twelve American trials that followed** (Medical, Milch, Justice, Pohl, Flick, IG Farben,
   Hostages, RuSHA, Einsatzgruppen, Krupp, Ministries, High Command), under Control Council Law No.
   10: `search --court nmt` lists each judgment with its volume and pages in the official
   *Trials of War Criminals before the Nuernberg Military Tribunals* (cited as TWC, vol. IV, p. 411).
   The volumes have 900-1,600 pages and hold indictments, evidence and pleadings as well as the
-  judgment: `grep` keeps the two apart. Never quote a hit from `ELSEWHERE IN THE VOLUME` as the
-  tribunal's words. Separate opinions follow the judgment. Give the first call on a volume 300 seconds. They were American tribunals, not international ones: say so when it matters.
+  judgment: `grep` keeps the two apart, and has a part of its own for rulings the tribunal gave during the trial
+  (Krupp: the acquittal on crimes against peace, TWC IX, pp. 390-466). Most hits under `ELSEWHERE IN THE
+  VOLUME` are the parties' words: never give one as the tribunal's without looking at its heading.
+  Cite the date of the judgment, which the list gives, not the volume's (1951). Separate opinions follow the judgment. Give the first call on a volume 300 seconds. They were American tribunals, not international ones: say so when it matters.
   Other trials after the war (Dachau, British and Australian ones), and national courts' cases, are in `icl-national`.
 - **Tokyo:** `8bef6f` is the majority judgment, retyped, with the transcript's page numbers in
   braces. Opinions: Pal `38eba7`, Röling `fb16ff`, Bernard `d1ac54`, Webb `1db870`,

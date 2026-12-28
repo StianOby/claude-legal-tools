@@ -37,6 +37,7 @@ SHARED = {
     "shared/un-documents/reader.py": (["icl", "icl-national", "ilc", "un-doc"], "scripts/reader.py"),
     "shared/un-documents/columns.py": (["coe-docs", "coe-monitoring", "icl", "icl-national", "ilc", "un-doc"], "scripts/columns.py"),
     "shared/legal-tools/legal_tools.py": (["icl", "icl-national"], "scripts/legal_tools.py"),
+    "shared/legal-tools/notes.py": (["icl", "icl-national"], "scripts/notes.py"),
     "shared/browser-paste/paste.py": (
         ["eu-agreements-treaties", "hudoc", "lovdata-pro", "norges-traktater"],
         "scripts/browser/paste.py",
