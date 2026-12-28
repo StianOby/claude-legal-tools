@@ -31,6 +31,19 @@ national courts. Measured from a home connection, PDF text with poppler 24.02.
 - **`isOriginalLanguage` is unreliable:** false for the French Barbie and Touvier judgments, true for English ones from Sarajevo. So a document is called a translation when its
   language is not one of the country's; the field decides only where that cannot.
 
+## Live test in Cowork (2026-12-28, 0.1.0)
+
+All nine questions were answered, and `icl` took over for Krupp. Fixed in 0.1.1:
+
+- **An appeal shown as a trial** (`6quk89x0`, The Hague 2024, entered as "Trial"): the court's name now overrules that field.
+- **Votes apart from their judges** (`188d4b`, paras. 149-163): `columns.py` took the table for two columns of text. Now there are no columns where the left side has only labels
+  (`_true_columns`). Tables of damages (`48c424`) and tables of contents (`5xohjyhg`) also come out in rows. Of 34 documents, 11 changed, all but `9d2707` on a few pages.
+- **A stamp up the margin** ("2014 QCCA 906 (CanLII)", `9d2707`) became a footnote 906: such words now come last on the page, as `[in the margin: ...]`.
+- **"side / 315."** at the foot of a page was taken for the page's number (`_ends_sentence`). `icl.py` has the same `_own_notes` without this.
+- Dates in the title that differ from the database's are shown in the lists; `get` quotes what the document says about its translation; entries without a PDF
+  are remembered for a day; a server error is no longer mistaken for one; shorter notes; hits without a country are left out when nothing in them points to the one asked for.
+- "PAGES WITHOUT TEXT: 7 of 7" was read as all seven, and meant page 7: reworded.
+
 ## Documents
 
 30 documents were fetched in the first round: 22 had text, 6 were scans without any (4 of them marked as searchable on the site), 2 had no PDF. Of 8 from the post-war military courts, one had text.

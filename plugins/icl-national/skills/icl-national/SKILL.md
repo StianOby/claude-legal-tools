@@ -7,7 +7,7 @@ description: |
   such cases, from any country: criminal, appeal, constitutional and exclusion
   cases. Also mixed courts (Bosnia, Kosovo, East Timor, Iraqi High Tribunal,
   Bangladesh ICT, Special Criminal Court in the CAR, Habré in Senegal) and
-  post-war military trials (Dachau, Belsen, Manila, Singapore). Triggers: war
+  military trials after the Second World War (Dachau, Belsen, Singapore). Triggers: war
   crimes trial, krigsforbryterdom, Eichmann, Barbie, Pinochet, Munyaneza,
   Demjanjuk, Koblenz/Anwar R., Rwabukombe, Repak, Völkerstrafgesetzbuch,
   "national case law on genocide"; legal-tools.org links to national judgments.
@@ -52,10 +52,10 @@ others 10-40 seconds. Give each call 180 seconds. Do not work around it.
 | "What did the Israeli Supreme Court say about universal jurisdiction in Eichmann?" | `search --case Eichmann`, then `grep f204ef "universal jurisdiction"` and `para f204ef 12` |
 | "The Koblenz judgment on Syrian torture" | `search --court Koblenz`, then `get 5xohjyhg` and `grep` |
 | "German Federal Court of Justice, 3 StR 575/14" | `search --case "3 StR 575/14"` |
-| "Dutch cases on crimes in Afghanistan" | `search Afghanistan --country Netherlands`, and `search --country Netherlands` (newest first) |
+| "Dutch cases on crimes in Afghanistan" | `search Afghanistan --country Netherlands`, every page, and `search --country Netherlands --limit 100`, every page: the word search misses the 2024 acquittal. Then look for the appeal in each case |
 | "Which countries have tried ...?" | `search` with words and names; `countries` shows what the database has. Never answer from this alone |
 | "The Repak case in English" | `search --country Norway --since 2008 --until 2011` |
-| "Dachau trial of ..." | `search --case <surname> --country USA --until 1950` |
+| "Dachau trial of ..." | `search --case <surname> --country USA --until 1950`. Without a name: `search --title "Review and Recommendations" --country USA` (words like "Dachau" miss them: the texts are scans) |
 | The user has the PDF | `para --file x.pdf 12`, `grep --file x.pdf words` |
 
 ## Commands
@@ -96,12 +96,13 @@ others 10-40 seconds. Give each call 180 seconds. Do not work around it.
   `search --case`, then the court's own site or a web search. If you cannot
   tell, say that you have not confirmed that it stands.
 - **Translations** (`translation`) are often unofficial, by an NGO, a ministry or the court. Say so
-  when you quote, and name the original (often in the same list). Only the original is authentic.
+  when you quote, go by what the document says of itself (`get` shows the line), and name the original (often in the same list). Only the original is authentic.
 - **Several copies:** one judgment can stand there three or four times, in versions with
   other page numbers. Take one with text and paragraph numbers, and cite the same one throughout.
-- **Paragraph numbers:** cite them only when `get` finds them without `FEW NUMBERS` or `THE NUMBERS STAND
-  ONLY ON`. Many judgments (Dutch, Belgian, Colombian, translations) have none: cite the page.
-- **Dates** can be wrong or only a year (31 December): heed `CHECK THE DATE`.
+- **Paragraph numbers:** do not cite them when `get` says `FEW NUMBERS` or `THE NUMBERS STAND
+  ONLY ON`. With `LONG SECTIONS` (Eichmann's appeal) they are the document's own: give the number and the page. Many judgments (Dutch, Belgian, Colombian, translations) have none: cite the page.
+- **Dates** in the lists are often wrong, by years at times, or only a year (31 December). Take the date from the
+  document. Without a PDF, say that the date is the database's.
 - **Indictments, submissions and "Review and Recommendations"** are not judgments. Say what the
   document is, above all about a person who was acquitted or never tried.
 - **Anonymised people stay anonymous.** Where the court has hidden a name, do not add it from
@@ -110,7 +111,7 @@ others 10-40 seconds. Give each call 180 seconds. Do not work around it.
 - **Cite** country, court, parties or anonymised name, case number, date, paragraph or page, with the
   permanent link (the database's terms ask for it): *Munyaneza v. R.*, Quebec Court of Appeal, 2014 QCCA 906, 7 May 2014.
 
-## Norway, post-war trials and mixed courts
+## Norway, trials after the Second World War, and mixed courts
 
 - **Norway:** some 30 documents, among them English translations. The source for Norwegian
   judgments is Lovdata: use `lovdata-pro` for the authentic text and later decisions.
@@ -124,6 +125,6 @@ others 10-40 seconds. Give each call 180 seconds. Do not work around it.
 
 ## When something is not there
 
-- **`NO PDF`:** the database lists it without a file. Try another copy, or give the user the link.
+- **`NO PDF`:** the database lists it without a file, page count or not (common for Chile and Spain). Try another copy, or give the user the link.
 - **`SCAN WITHOUT TEXT`, `PAGES WITHOUT TEXT`:** make images with the command shown, and read those.
 - Ask the user for the PDF if they have it, and read it with `--file`. The script stops at 40 documents an hour.

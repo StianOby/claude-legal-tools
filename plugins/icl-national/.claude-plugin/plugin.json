@@ -1,7 +1,7 @@
 {
   "name": "icl-national",
-  "version": "0.1.0",
-  "description": "National and mixed courts' cases on international crimes: universal jurisdiction, war crimes trials, post-war military courts",
+  "version": "0.1.1",
+  "description": "National and mixed courts' cases on international crimes: universal jurisdiction, war crimes trials, military courts after the Second World War",
   "author": {
     "name": "Stian Øby Johansen",
     "url": "https://github.com/StianOby"

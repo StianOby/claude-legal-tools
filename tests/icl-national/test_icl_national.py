@@ -114,7 +114,7 @@ class Search(Offline):
         for argv in (("--country", "Germany"), ("word",), ("--case", "Nobody")):
             out = self.run_cli("search", *argv)
             self.assertIn("UNEVEN SELECTION", out)
-            self.assertIn("reversed", out)
+            self.assertIn("was reversed", out)
 
     def test_no_default_for_type_or_language(self):
         self.run_cli("search", "--country", "Germany")
@@ -178,6 +178,24 @@ class Search(Offline):
         self.assertFalse(nat.of_another_court(hit(source="Chamber [ECHR]")))
         self.assertFalse(nat.of_another_court(hit()))
 
+    def test_a_phrase_and_a_word_in_one_argument(self):
+        self.run_cli("search", '"two words" third')
+        self.assertEqual(self.asked[0][1], '"two words" third')
+
+    def test_unrelated_hits_without_a_country(self):
+        blank = lambda s, t, lang: hit(s, t, organisation="", source=None, languages=[{"name": lang}])  # noqa: E731
+        self.site = lambda f, t: (answer([blank("bbbbb2", "United States v. B", "English"), blank("ccccc3", "Bonn, Germany, C", "English"), blank("ddddd4", "Urteil", "German")])
+                                  if "collection" in f["where"] else answer([hit()]))
+        out = self.run_cli("search", "word", "--country", "Germany")
+        self.assertIn("[note] 1 other hits have no country entered", out)
+        self.assertNotIn("[bbbbb2]", out)
+        self.assertTrue("[ccccc3]" in out and "[ddddd4]" in out)
+
+    def test_dates_that_do_not_agree(self):
+        self.assertIn("2010-03-16 (CHECK: the title says 2008-07-08)", nat.line(hit(title="Uitspraak HR 08-07-2008", dateCreated="2010-03-16T00:00:00.000Z")))
+        self.assertIn("perhaps only the year", nat.line(hit(dateCreated="2004-12-31T00:00:00.000Z")))
+        self.assertNotIn("CHECK", nat.line(hit(title="Judgment, 3 February 2011")))
+
     def test_norway_points_to_lovdata(self):
         self.assertIn("lovdata-pro", self.run_cli("search", "--country", "Norway"))
         self.assertNotIn("lovdata-pro", self.run_cli("search", "--country", "Germany"))
@@ -226,10 +244,44 @@ class Paragraphs(unittest.TestCase):
         text = "".join(page(f"{3 * p + 1} Der Senat hat das geprüft.", f"{3 * p + 2}", "der Zeuge hat es bestätigt.", f"{3 * p + 3} Dem ist zu folgen.") for p in range(12))
         self.assertEqual(self.numbers(text), list(range(1, 37)))
 
+    def test_long_sections_are_the_documents_own(self):
+        text = "".join(page(f"{i}. The court found this to be so, and gave its reasons.") + page("It went on at length about the matter.") * 3 for i in range(1, 16))
+        self.assertIn("LONG SECTIONS", nat.few(text))
+
     def test_a_list_is_told(self):
         text = page("The persons:", *(f"{i}. [person {i}];" for i in range(1, 19))) + page("The court found this to be so, and nothing more.") * 30
-        self.assertTrue(nat.few(text))
+        self.assertIn("FEW NUMBERS", nat.few(text))
         self.assertFalse(nat.few("".join(page(*(f"{4 * p + i}. The court found this to be so." for i in range(1, 5))) for p in range(12))))
+
+
+def bbox(*words):
+    """A page as pdftotext -bbox-layout writes it, a line per word group: (x0, y0, x1, y1, text), ..."""
+    lines = "".join("<line >" + "".join(f'<word xMin="{x0}" yMin="{y0}" xMax="{x1}" yMax="{y1}">{t}</word>' for x0, y0, x1, y1, t in ln) + "</line>" for ln in words)
+    return f'<page width="600.0" height="800.0">{lines}</page>'
+
+
+class Layout(unittest.TestCase):
+    def test_votes_stay_with_their_judges(self):
+        rows = []
+        for i in range(1, 16):
+            y = 80 + 30 * i
+            rows += [[(66, y, 90, y + 10, f"({i})"), (106, y, 190, y + 10, f"Judge{i}:")], [(306, y, 340, y + 10, "Agreed."), (345, y, 500, y + 10, f"vote{i}")]]
+        text = nat.columns.from_bbox(bbox(*rows), True)
+        for i in range(1, 16):
+            self.assertIn(f"({i}) Judge{i}: Agreed. vote{i}\n", text.replace("\f", "\n"))
+
+    def test_real_columns_stay(self):
+        rows = [[(x, 80 + 14 * i, x + 230, 90 + 14 * i, f"{side}{i}")] for i in range(1, 31) for x, side in ((50, "left"), (320, "right"))]
+        text = nat.columns.from_bbox(bbox(*rows), True)
+        self.assertLess(text.index("left30"), text.index("right1"))
+
+    def test_a_stamp_up_the_margin(self):
+        rows = [[(70, 100 + 14 * i, 300, 110 + 14 * i, f"line{i}"), (305, 100 + 14 * i, 330, 110 + 14 * i, "goes"), (335, 100 + 14 * i, 360, 110 + 14 * i, "on")] for i in range(20)]
+        stamp = [(582, 239, 592, 262, "2014"), (582, 208, 592, 237, "QCCA"), (582, 188, 592, 205, "906")]
+        text = nat.columns.from_bbox(bbox(*rows, stamp), True)
+        self.assertIn("[in the margin: 2014 QCCA 906]", text)
+        self.assertNotIn("[fn 906]", text)
+        self.assertEqual(text.count("906"), 1)
 
 
 class Reading(Offline):
@@ -242,11 +294,51 @@ class Reading(Offline):
     LONG = "The court heard the witness and found the account to be true in every respect that mattered. " * 12 + "\n\f"
 
     def test_what_to_know_first(self):
-        self.doc(self.LONG * 3, entry=hit(organisation="Germany", languages=[{"name": "English"}], phaseOfCases=[{"title": "Trial"}]))
+        self.doc(self.LONG * 3, entry=hit(source="Regional Court", languages=[{"name": "English"}], phaseOfCases=[{"title": "Trial"}]))
         out = self.run_cli("get", "aaaaa1")
         for words in ("TRANSLATION", "At first instance", "https://www.legal-tools.org/doc/aaaaa1/"):
             self.assertIn(words, out)
         self.assertNotIn("At first instance", self.run_cli("grep", "aaaaa1", "witness"))
+
+    def test_an_appeal_court_entered_as_a_trial(self):
+        trial = {"phaseOfCases": [{"title": "Trial"}]}
+        self.doc(self.LONG * 3, entry=hit(source="Court of Appeal", **trial))
+        out = self.run_cli("get", "aaaaa1")
+        self.assertIn("An appeal or supreme court, by its name: before you give this", out)
+        self.assertNotIn("first instance", out)
+        self.assertEqual(nat.stage(hit(source="Supreme Court", organisation="Australia", **trial)), "trial")
+        self.assertEqual(nat.stage(hit(source="District Court", **trial)), "trial")
+
+    def test_what_the_document_says_of_its_translation(self):
+        self.doc("Translation provided by the Supreme Court.\n" + self.LONG * 3, entry=hit(languages=[{"name": "English"}]))
+        self.assertIn('"Translation provided by the Supreme Court."', self.run_cli("get", "aaaaa1"))
+
+    def test_reports_are_no_judgments(self):
+        self.doc(self.LONG * 3, entry=hit(title="United States v. A - Review and Recommendations"))
+        self.assertIn("not the judgment itself", self.run_cli("get", "aaaaa1"))
+
+    def test_a_missing_file_is_remembered_and_a_server_error_not(self):
+        self.doc("")
+        calls = []
+        with mock.patch.object(reader, "fetch", lambda *a: calls.append(a)):
+            for _ in range(2):
+                with self.assertRaisesRegex(SystemExit, "NO PDF"):
+                    self.run_cli("get", "aaaaa1")
+        self.assertEqual(len(calls), 1)
+
+        def fails(*a):
+            raise SystemExit("HTTP 504 for https://x")
+        with mock.patch.object(reader, "fetch", fails), self.assertRaisesRegex(SystemExit, "may well be there"):
+            self.site = lambda f, t: answer([hit("bbbbb2")])
+            self.run_cli("get", "bbbbb2")
+
+    def test_a_number_that_ends_the_sentence_at_the_foot(self):
+        filler = "\n".join(f"The court found point {i} to be so in every respect that mattered." for i in range(9))
+        text = "".join(f"{p}\n\n({p}) The rule is old, see the report to the parliament of that year, side\n{300 + p}.\n\f{filler}\n\f" for p in range(1, 20))
+        self.doc(text)
+        self.assertIn("side\n305.", self.run_cli("para", "aaaaa1", "5"))
+        self.assertFalse(nat._ends_sentence(["It was dismissed.", "12"], 1))
+        self.assertFalse(nat._ends_sentence(["", "12"], 1))
 
     def test_one_partys_paper(self):
         self.doc(self.LONG * 3, entry=hit(judicialDocumentType="arrest_warrant_indictment"))
@@ -260,7 +352,7 @@ class Reading(Offline):
 
     def test_pages_without_text(self):
         self.doc(self.LONG * 3 + "PURL: https://www.legal-tools.org/doc/aaaaa1/\n\f" + self.LONG)
-        self.assertIn("PAGES WITHOUT TEXT: 4 of 5", self.run_cli("get", "aaaaa1"))
+        self.assertIn("PAGES WITHOUT TEXT: 1 of the 5, namely PDF page 4", self.run_cli("get", "aaaaa1"))
 
     def test_no_pdf(self):
         self.doc("")
