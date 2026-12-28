@@ -333,10 +333,17 @@ class Reading(Offline):
             self.run_cli("get", "bbbbb2")
 
     def test_a_number_that_ends_the_sentence_at_the_foot(self):
-        filler = "\n".join(f"The court found point {i} to be so in every respect that mattered." for i in range(9))
-        text = "".join(f"{p}\n\n({p}) The rule is old, see the report to the parliament of that year, side\n{300 + p}.\n\f{filler}\n\f" for p in range(1, 20))
+        """It looks like the page's own number, which stands at the head here."""
+        words = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike".split()
+
+        def leaf(p):
+            body = [f"The {w} witness of day {p} was heard, and the court believed the {words[(p + k) % 13]} account." for k, w in enumerate(words[:9])]
+            return f"{p}\n\n({p}) " + "\n".join(body) + f"\nOn this see the report to the parliament of that year, side\n{300 + p}.\n\f"
+        text = "".join(leaf(p) for p in range(1, 20))
         self.doc(text)
         self.assertIn("side\n305.", self.run_cli("para", "aaaaa1", "5"))
+        with mock.patch.object(nat.notes, "_ends_text", lambda *a: False):  # so the test does see the fault
+            self.assertNotIn("305.", self.run_cli("para", "aaaaa1", "5"))
         self.assertFalse(nat.notes._ends_text(["It was dismissed.", "12"], 1))
         self.assertFalse(nat.notes._ends_text(["", "12"], 1))
 
