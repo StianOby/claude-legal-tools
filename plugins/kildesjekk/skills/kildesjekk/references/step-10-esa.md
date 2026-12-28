@@ -9,7 +9,7 @@ Zotero first (§5): one search for all of these rows, `"Surveillance Authority"`
 | Whether a State has implemented an act, according to ESA | `acts 32004L0038 --country NO` | |
 | Press releases | `news` | Only when the manuscript cites the press release itself |
 
-EFTA Court cases are in §11, EEA status and dates in the other file of this step. For the national rules themselves, see §§6–7.
+EFTA Court cases are in §11a, EEA status and dates in the other file of this step. For the national rules themselves, see §§6–7.
 
 The reference:
 	- Check the decision number, date, case number and addressee against the document's first page. The database's date, country and title can be wrong (`CHECK THE DOCUMENT`, `TITLE AND DATABASE DISAGREE`), and its document number can differ from the printed one: none of that is an error in the manuscript.
@@ -22,8 +22,8 @@ The claim:
 	- **Whose view:** decisions report the arguments of the State, the complainant and the recipient at length before ESA's assessment. A claim that ESA held something, supported only by such a paragraph, is "Claim not supported", severity high. Read upwards to the heading before you decide.
 	- **Whose document:** the same goes for a document tagged `NOT ESA'S VIEW`. If the tag is `author not given`, read the head and the signature first.
 	- **The stage:** a letter of formal notice and a decision to open a state aid investigation are provisional, and a reasoned opinion is ESA's position. A claim that one of them established a breach or unlawful aid is "Claim not supported": only the EFTA Court establishes a breach, and only a final decision settles the aid. A closure does not by itself mean that ESA found no breach.
-	- **A later step:** if the manuscript gives a case's status as current, look at the last documents in `case N`, and at the EFTA Court (§11) if it was referred there. An outcome that the manuscript misses belongs in the description.
-	- **Implementation status** is what the State has notified. `FUL` supports "Norway has notified full implementation", not "Norway has implemented the directive correctly". A claim that goes further is "Claim not supported", severity high. **Never stop at `FUL`:** search for EFTA Court judgments on the act (§11), and give one that found a breach in the description, with its paragraph. Give the date of the lookup too.
+	- **A later step:** if the manuscript gives a case's status as current, look at the last documents in `case N`, and at the EFTA Court (§11a) if it was referred there. An outcome that the manuscript misses belongs in the description.
+	- **Implementation status** is what the State has notified. `FUL` supports "Norway has notified full implementation", not "Norway has implemented the directive correctly". A claim that goes further is "Claim not supported", severity high. **Never stop at `FUL`:** search for EFTA Court judgments on the act (§11a), and give one that found a breach in the description, with its paragraph. Give the date of the lookup too.
 
 When it is not there:
 	- **Not found is not wrong.** ESA's database holds only what ESA has published or released. Look for a slip in the number or year first; otherwise the row is "source unavailable". A press release about a document that is not public does not replace it. If the claim goes further than the stage allows (above), open the description with "Visible without the source:" and say so.

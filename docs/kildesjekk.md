@@ -143,6 +143,9 @@ break with footnotes, 350 are exact (the other four are faults of the test), and
 The paragraph hint passes over notes, and no longer takes the page number in a footer ("12 Case No.: ...") for a paragraph. 720 passages from other skills'
 texts got the same verdict before and after.
 
+**Parts of step 11 (maintainer, 2026-12-28, 1.22.1):** 11a courts, 11b international criminal law, 11c UN and ILC, 11d Council of Europe, one file each. Not split into
+case law and documents: `coe-monitoring`, `un-doc` and `icl` all have both, so one skill would belong to two steps, and steps 12-16 would have to be renumbered.
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA

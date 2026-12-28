@@ -1,4 +1,4 @@
-# 11) International criminal courts, and national cases on international crimes
+# 11b) International criminal courts, and national cases on international crimes
 Zotero first (§5), as for any source. The points under "For every court" in `step-11-international-courts.md` hold here too: read them first. For the rest:
 
 | Source | Skill | Command |
@@ -11,7 +11,7 @@ Zotero first (§5), as for any source. The points under "For every court" in `st
 | Tokyo | /icl | `page 8bef6f 49,769 --printed` |
 | National courts: genocide, crimes against humanity, war crimes, torture, universal jurisdiction; Bosnia, Kosovo's ordinary courts, Bangladesh; other military trials after the Second World War | /icl-national | `search --case Eichmann`, then `para <code> 12` |
 
-The Rome Statute and other treaties are in §12, the Security Council resolutions on the ICTY and ICTR in the file on UN documents, and genocide cases before the ICJ in the file on courts. **Norwegian judgments** are checked in /lovdata-pro (§8), never in /icl-national.
+The Rome Statute and other treaties are in §12, the Security Council resolutions on the ICTY and ICTR in §11c, and genocide cases before the ICJ in §11a. **Norwegian judgments** are checked in /lovdata-pro (§8), never in /icl-national.
 
 The reference:
 	- Check court, case, number, date, chamber and title against the document's first page. The dates, names and languages in the lists are the database's, and can be wrong: a difference between them and the manuscript is not a discrepancy.
