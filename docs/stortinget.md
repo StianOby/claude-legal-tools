@@ -711,3 +711,24 @@ year's transcripts to grep them (about 50 fetched before the user stopped it).
   incident, as each `get` was its own process. `stid`'s PDFs are not counted.
 - **`list`** sorts dated types by date (the API gives referater by id, so the
   hidden rows were arbitrary) and has `--newest`.
+
+### 0.4.2 (2026-12-28): after the Cowork test of 0.4.1
+
+Six tests, all passed (kildesjekk of seven debates: 7 transcripts, no stop).
+Found by them, or while checking them:
+
+- **Wrong page in short meetings.** `printed_numbers` counted every number near a
+  page's edge, so in a meeting of a few pages the date and hours could tie with
+  the page numbers: 8 October 2024 p. 206 was given as p. 15, 4 February 2025
+  p. 2085 as p. 3. `--find` and `stid` were both affected, without a warning. Now the
+  running head decides, with only the session's years read as a year; a tie that
+  is still open gives no number. Compared on 34 meeting PDFs from 2001 to 2025:
+  32 unchanged, 4 February corrected, one (29 November 2005) numbered for the
+  first time.
+- **Nynorsk.** "korttidsutleie" finds five debates in 2024-2025,
+  "korttidsutleige" two more. The script cannot know the other form, so
+  SKILL.md tells Claude to search both.
+- **The stop message** now starts with the wait, and points to `stid` when the
+  meeting is already known.
+- `--find` and `--page` on a transcript still count towards the cap: a "find all"
+  used 9 of the 20.

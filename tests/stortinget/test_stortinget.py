@@ -257,6 +257,23 @@ check("printed: glued to year (before)", st.printed_numbers(meet, (2005, 2006))[
 meet2 = [f"tekst\n20. jan. – Muntlig spørretime{n}2010" for n in range(1553, 1558)]
 check("printed: glued to year (after)", st.printed_numbers(meet2, (2009, 2010))[0], 1553)
 
+# Short meetings, heads as pypdf gives them: the cover's date and the hours tie
+# with the page numbers (8 October 2024: p. 206 was read as p. 15).
+oct8 = ["Møter i Stortinget\nNr. 5  ·8. oktober\nSesjonen 2024–2025", "",
+        "2024 2018. okt. – Redegjørelse om nordisk samarbeid\nMøte tirsdag den 8. oktober 2024 kl. 10\ntekst",
+        "202 20248. okt. – Redegjørelse om nordisk samarbeid\ntekst",
+        "2024 2038. okt. – Redegjørelse om nordisk samarbeid\ntekst",
+        "204 20248. okt. – Redegjørelse om nordisk samarbeid\ntekst",
+        "2024 2058. okt. – Redegjørelse om nordisk samarbeid\ntekst",
+        "206 20248. okt. – Referat\ntekst\nMøtet hevet kl. 15.02.", "", ""]
+check("printed: short meeting", st.printed_numbers(oct8, (2024, 2025)), (199, {2, 3, 4, 5, 6, 7}))
+feb4 = ["Nr. 47  ·4. februar\nSesjonen 2024–2025", "", "2025 20854. feb. – Dagsorden\ntekst",
+        "2086 20254 feb. – Referat\ntekst"]
+check("printed: a page number like a year", st.printed_numbers(feb4, (2024, 2025))[0], 2083)
+check("printed: day after a space", st.printed_numbers(["2021 4893 4. mai. – Dagsorden"], (2020, 2021))[0], 4893)
+check("printed: undecided is no number", st.printed_numbers(["x\nkl. 11 og 15", "y\nkl. 12 og 16"], (2024, 2025)),
+      (None, set()))
+
 # A short document printing its number on one page only: the PDF's own
 # numbering wins the tie with the document number in the header.
 short = ["Representantforslag 6 S\n(2024–2025)\nfra Person A\nhøringsinstansene 60 dager",
@@ -682,6 +699,7 @@ st.count_transcript("refs-0")  # the same one again is free
 o, code = out_of(["get", "refs-202526-11-27"], lambda u, binary=False: check("cap: nothing fetched", u, None))
 check("cap: the next transcript stops", (code, "STOPPED" in o, "search" in o), (4, True, True))
 o, code = out_of(["debate", "refs-202526-11-27"], lambda u, binary=False: check("cap: nothing fetched", u, None))
+check("cap: the message gives the wait and stid", ("fetched in" in o, "`stid`" in o), (True, True))
 check("cap: debate too", code, 4)
 st.LEDGER.write_text(json.dumps({f"refs-{k}": 0 for k in range(50)}), encoding="utf-8")
 st.count_transcript("refs-new")

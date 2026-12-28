@@ -52,8 +52,8 @@ from source_text import (clean_controls, EM, EM_END, SPACES, STRONG, STRONG_END,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.4.1"
-UA = "stortinget-skill/0.4.1 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.4.2"
+UA = "stortinget-skill/0.4.2 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"
@@ -129,8 +129,10 @@ def count_transcript(tid):
         sys.stderr.write(
             f"STOPPED: {MAX_TRANSCRIPTS} different transcripts have been fetched in the last hour, the "
             "most this skill allows: it is for lookups, not for downloading meetings to search them. "
-            "Use `search \"TEXT\" --type referater` (it covers the whole of each transcript), or ask the "
-            f"user for the date, the speaker or the topic. The next one can be fetched in {wait} min.\n")
+            f"The next one can be fetched in {wait} min. Tell the user so. "
+            "Looking for something? `search \"TEXT\" --type referater` still works and covers the whole of "
+            "each transcript; if it finds nothing, ask for the date, the speaker or the topic. Is the "
+            "meeting already known? `stid` still gives a single page of it.\n")
         raise SystemExit(4)
     seen[tid] = now
     try:
@@ -638,12 +640,49 @@ def pdf_pages(data):
     return [(p.extract_text() or "").translate(SPACES) for p in r.pages]
 
 
+_MONTH = r"(?:jan|feb|mars?|apr|mai|juni?|juli?|aug|sep|okt|nov|des)"
+
+
+def _meeting_head_numbers(text, years):
+    """The page numbers a meeting page's running head can mean. pypdf glues
+    the page number, the year and the day: "206 20248. okt. – Referat" is
+    p. 206; "2024 2018. okt. – …" is p. 201 (8 Oct.) or p. 20 (18 Oct.), and
+    the other pages decide. Only the session's years count as a year, or
+    p. 2085 in "2025 20854. feb." would."""
+    line = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    out = set()
+    for y in years:
+        m = re.match(rf"(\d{{1,4}})\s*{y}\s*\d{{1,2}}\.?\s?{_MONTH}", line)
+        if m:
+            out.add(int(m[1]))
+        m = re.match(rf"{y}\s*(\d+)(\s+\d{{1,2}})?\.?\s?{_MONTH}", line)
+        if not m:
+            continue
+        if m[2]:  # "2021 4893 4. mai"
+            out.add(int(m[1]))
+            continue
+        for k in (1, 2):
+            page, day = m[1][:-k], m[1][-k:]
+            if 0 < len(page) <= 4 and day[0] != "0" and int(day) <= 31:
+                out.add(int(page))
+    return {n for n in out if 0 < n < 10000}
+
+
 def printed_numbers(pages, years=()):
     """Map PDF page index -> printed page number, from the numbers in each
     page's first and last lines. The number is often glued to a year or a
     title ('2005746', '15532010', '2001–2002 11Dokument nr. 4'), so every
     digit run yields candidates, and the offset (printed - index) most pages
     agree on wins. Returns (offset, confirmed indexes) or (None, set())."""
+    # A meeting's running heads come first: in a short meeting the date and
+    # the hours ("8. oktober", "kl. 10", "15.02") can get as many votes as the
+    # page numbers (8 October 2024: p. 206 was read as p. 15).
+    heads = [_meeting_head_numbers(t, years) for t in pages]
+    votes = Counter(c - i for i, cands in enumerate(heads) for c in cands)
+    top = votes.most_common(2)
+    if top and (len(top) == 1 or top[0][1] > top[1][1]):
+        offset = top[0][0]
+        return offset, {i for i, c in enumerate(heads) if (i + offset) in c}
     years = {str(y) for y in years}
     votes = Counter()
     per_page = []
@@ -670,6 +709,8 @@ def printed_numbers(pages, years=()):
     # On a tie, the PDF's own numbering (offset 1) wins: document numbers
     # and dates in a header ("Representantforslag 6 S") tie with it.
     offset = 1 if votes.get(1) == n else votes.most_common(1)[0][0]
+    if offset != 1 and list(votes.values()).count(n) > 1:
+        return None, set()  # undecided: no number rather than a wrong one
     texted = sum(1 for t in pages if t.strip())
     # A short document may print its number on one page only (Dok. 8: cover,
     # page 2, back): one vote is enough when it agrees with the PDF's own
