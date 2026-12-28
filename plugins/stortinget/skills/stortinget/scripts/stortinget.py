@@ -52,8 +52,8 @@ from source_text import (clean_controls, EM, EM_END, SPACES, STRONG, STRONG_END,
                          finish, list_label, ol_kind, ol_start, plain,
                          superscript)
 
-VERSION = "0.4.0"
-UA = "stortinget-skill/0.4.0 (+https://github.com/StianOby/claude-legal-tools)"
+VERSION = "0.4.1"
+UA = "stortinget-skill/0.4.1 (+https://github.com/StianOby/claude-legal-tools)"
 WEB = "https://www.stortinget.no"
 API = "https://data.stortinget.no/eksport/"
 PUB = WEB + "/no/Saker-og-publikasjoner/"

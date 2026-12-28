@@ -100,13 +100,18 @@ others 10-40 seconds. Give each call 180 seconds. Do not work around it.
   database seldom shows it. Before you give a holding or an outcome, look for later judgments:
   `search --case`, then the court's own site or a web search. Call an
   outcome final only when you have read the judgment of the last instance, or a note in the document that it is
-  binding. Else say "not confirmed".
+  binding (`READ THIS FIRST` quotes such notes from the first and last pages). Else say "not confirmed".
 - **Translations** (`translation`) are often unofficial, by an NGO, a ministry or the court. Say so
   when you quote, go by what the document says of itself (`get` shows the line), and name the original (often in the same list). Only the original is authentic.
 - **Several copies:** one judgment can stand there three or four times, in versions with
   other page numbers. Take one with text and paragraph numbers, and cite the same one throughout.
 - **Paragraph numbers:** do not cite them when `get` says `FEW NUMBERS` or `THE NUMBERS STAND
   ONLY ON`. With `LONG SECTIONS` (Eichmann's appeal) they are the document's own: give the number and the page. Many judgments (Dutch, Belgian, Colombian, translations) have none: cite the page.
+- **Where the judgment ends:** the operative part, annexes and separate opinions often have no numbers, or another text's.
+  `get` lists them (`AFTER THE NUMBERED PARAGRAPHS`): cite them by page, and say whose words they are. An
+  annex can be the judgment below, and an opinion is one judge's.
+- **`PAGES FROM A BOOK OR LAW REPORT`:** the first and last page can belong to another case.
+- **`TABLE`:** read who belongs to whom off the page image, never off the text.
 - **Missing pages:** `PAGES MISSING` means that a part is not in this copy, perhaps the reasons you look for (Barbie).
   In a scan, look at the printed page numbers around a blank page yourself too.
 - **Dates** in the lists are often wrong, by years at times, or only a year (31 December). Take the date from the
