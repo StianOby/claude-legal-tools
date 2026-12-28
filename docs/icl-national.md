@@ -11,7 +11,7 @@ national courts. Measured from a home connection, PDF text with poppler 24.02.
   The Kosovo Specialist Chambers, the ECCC, the SCSL and the STL are in `icl`.
 - **Unrelated national cases: neither left out nor marked.** No field tells them apart. The output and SKILL.md say that the subject must be checked.
 - **Norwegian cases: in,** with a pointer to `lovdata-pro` whenever Norway is searched.
-- Nothing from the database is kept in the repo; the tests use invented entries. No link from kildesjekk, no Zotero export.
+- Nothing from the database is kept in the repo; the tests use invented entries. Linked from kildesjekk in its 1.22.0. No Zotero export.
 
 ## Finding national cases
 

@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, UN documents, the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -49,6 +49,8 @@ See which of these tools you have:
 		- eurlex
 		- hudoc
 		- icj
+		- icl
+		- icl-national
 		- icsid
 		- ilc
 		- itlos
@@ -90,7 +92,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 |---|---|
 | `scripts/word_manuscript.py`, `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
-| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents, ILC, Council of Europe documents, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, UN documents, ILC, Council of Europe documents, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
 | stortinget-historisk (§7, Storting documents before 1993–94 and printed pages to 2005) | cloud sandbox (`Bash`) |
@@ -183,6 +185,8 @@ Do this when the references are extracted. Sort them by what the citation looks 
 | ECtHR, EMD, "app. no. 14038/88", ECLI:CE:ECHR | /hudoc |
 | ICJ, PCIJ, I.C.J. Reports | /icj |
 | ITLOS, "ITLOS Case No. 25", ITLOS Reports | /itlos |
+| ICC, ICTY, ICTR, IRMCT, SCSL, STL, ECCC, KSC, the Nuremberg and Tokyo tribunals ("ICC-01/04-01/06-2842", "IT-94-1-A", "ICTR-96-4-T", TMWC, "TWC vol. IX") | /icl |
+| Other countries' judgments on genocide, crimes against humanity, war crimes, torture or universal jurisdiction (*Eichmann*, *Pinochet*, *Munyaneza*), military trials after 1945; not Norwegian judgments | /icl-national |
 | "PCA Case No. 2013-19", UNCLOS Annex VII arbitration | /pca |
 | "ICSID Case No. ARB/03/9", "ARB(AF)/99/1", "UNCT/14/2" | /icsid |
 | RIAA, R.I.A.A., UNRIAA | /unriaa |
@@ -499,6 +503,10 @@ Rows for decisions, letters and cases of the EFTA Surveillance Authority, and fo
 Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals (PCA, ICSID, awards cited to the RIAA), when not found in Zotero.
 
 **Read `references/step-11-international-courts.md` before you check the first of these rows.**
+
+Rows for the international criminal courts and tribunals, Nuremberg and Tokyo included, and for other countries' judgments on international crimes, when not found in Zotero: /icl and /icl-national.
+
+**Read `references/step-11-international-crimes.md` before you check the first of these rows.**
 
 Rows for UN resolutions, general comments, views and other UN documents, and for the International Law Commission, when not found in Zotero: /un-doc and /ilc.
 
