@@ -146,7 +146,7 @@ texts got the same verdict before and after.
 **Live test (2026-12-28, 1.22.1):** a manuscript of 10 notes with seven planted errors. All were found with the right correction, and so were a lost italic, a replaced version of an ICC
 document and a quotation cut before an alternative, none of them planted. Changes in 1.22.2: `quote_check.py` says how the source's sentence goes on after a longer quotation, and
 names words that are often in italics when the source's text has lost them; missing italics on foreign words and case names are "low"; rules for quotations cut short, for translations
-nobody cites, for which version of an ICC document to compare with, and for a user who does not want Zotero.
+nobody cites, and for which version of an ICC document to compare with. A rule for users who do not want Zotero was left out as unnecessary (maintainer).
 
 **Parts of step 11 (maintainer, 2026-12-28, 1.22.1):** 11a courts, 11b international criminal law, 11c UN and ILC, 11d Council of Europe, one file each. Not split into
 case law and documents: `coe-monitoring`, `un-doc` and `icl` all have both, so one skill would belong to two steps, and steps 12-16 would have to be renumbered.

@@ -468,8 +468,6 @@ For each internal cross-reference, you must:
 	- mark checked = yes (or yes with a discrepancy and description as appropriate; a target that does not exist or does not say what is claimed is a "Wrong page/section/paragraph" or "Claim not supported" case).
 
 # 5) Check sources found in the Zotero library (with the zoteus MCP, the preferred tool)
-If the user has said that Zotero is not to be used, skip this step, and "Zotero first" in the other files falls away: go straight to the skill. Sources that only Zotero could give are "source unavailable", with "Not checked: Zotero was not used, as asked" in the description.
-
 Rows for any source that may be in the Zotero library: literature, judgments, treaties, preparatory works. Never Norwegian statutes and regulations (§6) or EU legislation (§9). The file explains how to find an item, read its text and establish the printed page; §§7, 8 and 12 build on it.
 
 **Read `references/step-05-zotero.md` before you check the first of these rows.**
