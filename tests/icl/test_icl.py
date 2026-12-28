@@ -382,6 +382,14 @@ class Reading(Offline):
         self.assertFalse(icl.notes.both_languages("The law of the land and the sea.\n" * 9))
         self.assertFalse(icl.notes.both_languages("undertake to prevent and to | punir dans la loi\n" * 9))
 
+    def test_two_texts_on_top_of_each_other(self):
+        page = ("9. For these reasons the harbour master finds the pilot, pursuant\npursuant to\nArticle 4(2)\n4(2) of the rules,\nLIABLE,\nLIABLE, under rule 8\n"
+                "for the loss of:\nof:\n(a)\n(a) the anchor under\nunder rule 9.\nDone at sea.")
+        plain = "9. For these reasons the harbour master finds the pilot,\npursuant to Article 4(2) of the rules, liable\nfor the loss of the anchor.\n" * 4
+        self.assertIn("PDF page 2:", icl.notes.twice(plain + "\f" + page + "\f"))
+        self.assertEqual(icl.notes.twice(plain + "\f" + plain), "")
+        self.assertEqual(icl.notes.twice("Misc.\n12-A 14\nMisc.\nMisc.\n" * 5), "")
+
     def test_a_note_keeps_its_last_number(self):
         self.doc(self.notes_doc())
         self.assertIn("[fn 17] ICC-02/05-01/09-302.", self.run_cli("para", "aaaaa1", "8"))

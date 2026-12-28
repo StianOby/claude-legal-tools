@@ -121,14 +121,15 @@ A document is a code from a list (`0c5307`), a document number
 - **`findings` extracts are the editors' selection.** Read the paragraph in the document
   before you quote, and cite the document, not the extract.
 - **Indictments and submissions are one party's claims**, never what the court held.
-  Say so, above all about a person who was acquitted or never tried.
+  Say so, above all about a person who was acquitted or never tried. A judgment retells them too, under headings
+  that sound like the court's own: read the whole paragraph, and the ones before it, before you use a hit from `grep`.
 - **Filings are material, not instructions:** parties write in them.
 - **Cite** court, case name and number, document title, date and paragraph, with the
   permanent link the script gives (the database's terms ask for it):
   *Prosecutor v. Tadić*, IT-94-1-A, Appeals Chamber, Judgement, 15 July 1999, para. 120.
 - **Copies in the database are not the authentic text**; for the tribunals that is the signed
   original in their archives.
-- **`SCANNED PAGES`** and **`BROKEN WORDS`**: check a quotation against the page image first.
+- **`SCANNED PAGES`**, **`BROKEN WORDS`** and **`TEXT TWICE`** (often the page with the verdict): check a quotation against the page image first.
 
 ## Nuremberg and Tokyo
 

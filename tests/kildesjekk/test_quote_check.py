@@ -178,6 +178,11 @@ check("a web page's notes hide no paragraph", one('"the words"', "8. One\n\n[fn 
 check("words left out above them", one('"rose for the day with the engineer in the morning"', NOTES)["verdict"], "differs")
 check("a note's own words", (lambda r: (r["verdict"], r["paragraph"]))(one('"the many pages that follow it"', NOTES)), ("exact", ""))
 check("numbers at the foot of every page", one('"the words"', "\n".join("%d Case No.: X\n%d. Text\n%d. More" % (n, 2 * n - 1, 2 * n) for n in range(1, 40)) + "\nhere are the words")["paragraph"], "78")
+GOES = "7. The pilot must keep a de facto watch on the bridge at every hour (viz. day and night); alternatively, the owner may appoint a mate. New one."
+n = one('"The pilot must keep a de facto watch on the bridge at every hour"', GOES)
+check("how the sentence goes on, past a semicolon and an abbreviation", n["notes"][-1], "the source's sentence goes on: «(viz. day and night); alternatively, the owner may appoint a mate.»")
+check("words that are often in italics", any("«de facto» is often in italics" in x for x in n["notes"]), True)
+check("nothing to say about a whole sentence", one('"alternatively, the owner may appoint a mate"', GOES)["notes"], [])
 check("a date at the start of a line is no paragraph", one('"the words"', "22. juli-saken and here are the words")["paragraph"], "")
 check("nor does it hide the paragraph", one('"the words"', "7. The case\n22. juli 2011 here are the words")["paragraph"], "7")
 BARE = "\n".join("%d The Court notes this" % n for n in range(1, 53)) + "\n53 Therefore, it is so\n1. The following\n53 and 54,\n8 November here are the words\n54 Next"

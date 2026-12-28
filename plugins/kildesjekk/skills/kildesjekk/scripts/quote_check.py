@@ -47,6 +47,10 @@ NOTE_MARK = re.compile(r"\[(?:fn|en) [^\]\s]{1,8}\]")
 # A block of footnotes at the foot of a PDF page: an empty line, then "[fn 12] ..." or "[fn continued] ..."
 NOTES = re.compile(r"(?<=\n)([ \t]*\n[ \t]*)(?=\[fn (?:continued|[^\]\s]{1,8})\] )")
 NOTE_START = chr(0xE001)   # set before such a block while the lines are read
+# Words that courts set in italics, in texts whose italics are lost
+ITALIC = re.compile(r"(?i)\b(?:de (?:facto|jure)|opinio juris|vis-[àa]-vis|inter (?:alia|se)|prima facie|mens rea|actus reus|dolus \w+|jus (?:cogens|in bello|ad bellum)"
+                    r"|erga omnes|lex (?:specialis|lata|ferenda)|ratione \w+|ex (?:post facto|officio|tunc|nunc)|mutatis mutandis|obiter dict(?:um|a)|ratio decidendi|proprio motu"
+                    r"|stare decisis|in (?:dubio pro reo|absentia|casu)|res judicata|travaux pr[ée]paratoires|a contrario|ab initio|pacta sunt servanda|ibid|supra|infra)\b")
 OUTER = {("«", "»"), ("»", "«"), ('"', '"'), ("'", "'")}
 _ONE = r"(?:«[^«»]*»|“[^“”]*”|„[^„“”]*[“”]|\"[^\"]*\")"
 SEVERAL = re.compile(r"\s*%s(?:[\s,;/]*(?:og|and|et|und)?[\s,;/]*%s)+\s*" % (_ONE, _ONE))
@@ -668,7 +672,26 @@ def compare(quotation, source):
                 result["verdict"] = "emphasis"
         elif any(q_flags):
             result["notes"].append("the source's text shows no emphasis, so the quotation's could not be compared")
+        elif m := ITALIC.search(q_plain):
+            result["notes"].append("the source's text shows no emphasis, and «%s» is often in italics: see the page image" % m.group())
+        if rest := _goes_on(source, chain[-1][-1][1], segs[-1]):
+            result["notes"].append("the source's sentence goes on: «%s»" % rest)
     return result
+
+
+def _goes_on(source, end, seg):
+    """The rest of the sentence that a longer quotation stops in, at most 250 characters."""
+    if len(seg["text"].split()) < 8 or re.search(r"[.!?:;]\W*$", seg["text"]) or seg["glued_right"]:
+        return ""
+    foot = next((n for n in source.notes if end <= n[0] < end + 600), None)   # not into the footnotes
+    rest = source.plain[end:foot[0] if foot else end + 600].replace(BREAK, "")
+    if re.match(r"[^\w ]*[.!?:;][^\w ]*(?: |$)", rest):
+        return ""
+    stop = re.search(r"[^\W\d_]{3,}\W?[.!?][^\w ]*(?= [^a-zæøå]|$)", rest)
+    rest = rest[:stop.end()] if stop else rest
+    if len(re.findall(r"\w+", rest)) < 3:
+        return ""
+    return rest.strip(" ,") if len(rest) <= 250 else rest[:250].rsplit(" ", 1)[0].strip(" ,") + " …"
 
 
 def _same_emphasis(source, segs, chain):

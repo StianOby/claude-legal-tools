@@ -29,7 +29,7 @@ import notes  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 KINDS = ["judicial_document", "judicial_summary"]
 MOST = 100  # what the site is asked for at a time
 
@@ -849,6 +849,8 @@ def open_doc(a) -> str:
     if a.unreadable and a.cmd in ("para", "grep"):
         raise SystemExit("NOT SEARCHED: nothing can be found in this text, whatever the document says. Read its pages as images, or look for another copy (search --case).")
     if not a.scan and not a.unreadable:
+        if warning := notes.twice(text):
+            print(warning)
         if a.ocr:
             print(f"SCANNED PAGES: the text is machine-read and can have errors, and whole lines can be missing: a `grep` without hits proves nothing. "
                   f"Check a quotation against the page image (pdftoppm -r 110 -png -f N -l N {a.pdf}).")
