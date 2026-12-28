@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """un_doc.py - UN documents, read live: by symbol or citation from
-documents.un.org, and a search of the treaty bodies' decisions on individual complaints
-(juris.ohchr.org). Stdlib only, and `pdftotext` (poppler). Some of the sites'
+documents.un.org, a search of the treaty bodies' decisions on individual complaints
+(juris.ohchr.org) and one of the opinions of the Working Group on Arbitrary Detention
+(wgad-opinions.ohchr.org). Stdlib only, and `pdftotext` (poppler). Some of the sites'
 robots.txt ask automated tools to stay away; the maintainer allows research
 lookups, never crawling: hence GAP, MAX_DOCS and MAX_SEARCHES, with no option
 to go past them (docs/un-doc.md in the repo).
@@ -26,8 +27,9 @@ import juris  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 import symbols  # noqa: E402
+import wgad  # noqa: E402
 
-VERSION = "0.1.11"
+VERSION = "0.2.0"
 MAX_SEARCHES = 20      # in an hour; no way past it
 MAX_PAGES = 10         # of ten hits each, in one search
 ODS = "https://documents.un.org/api/symbol/access"
@@ -58,6 +60,8 @@ def find_document(target: str, lang: str) -> tuple[str, str, Path, str]:
     if re.fullmatch(r"S/RES/\d+", target.strip()):
         raise SystemExit(f"Give the year too: \"{target.strip()} (2011)\". The document system needs it.")
     tries = [(s, ods_url(s, lang)) for s in symbols.candidates(target)]
+    if not tries and (number := symbols.wgad_opinion(target)):
+        raise SystemExit(f"Opinion {number} is from before 2011 and mostly stands in a collection, under another symbol: `detention --number {number}` gives it.")
     if not tries:
         raise SystemExit(f"No document symbol in {target!r}. Give a symbol (CCPR/C/GC/36), or a citation with committee and number "
                          "(\"CCPR General Comment 36\"), or number and year (\"SC resolution 1973 (2011)\"). A decision on a "
@@ -65,6 +69,8 @@ def find_document(target: str, lang: str) -> tuple[str, str, Path, str]:
     for name, url in tries:
         if got := reader.fetch(f"{name}-{lang}", url):
             return name, url, *got
+    if number := symbols.wgad_opinion(target):
+        raise SystemExit(f"NOT FOUND: no PDF in {lang} for {tries[0][0]}. Look the opinion up: `detention --number {number}`.")
     old = "\n" + symbols.COMPILED if symbols.general_comment(target) else ""
     if re.match(r"A/(?:\d+/10$|CN\.4/)", tries[0][0]):
         old += "\nThis is a document of the International Law Commission: use the `ilc` skill, which reads the ILC's own site."
@@ -169,8 +175,13 @@ def cmd_case(a) -> None:
 
 
 def find_views(words: str, filters: dict, pages: int) -> dict:
+    return find("", lambda: juris.search(reader.USER_AGENT, words, filters, pages), words, filters, pages)
+
+
+def find(site: str, ask, words: str, filters: dict, pages: int) -> dict:
+    """A search's answer, from the cache or from ask()."""
     key = json.dumps([juris.fold(words), {k: sorted(map(juris.fold, v)) if isinstance(v, list) else v
-                                           for k, v in sorted(filters.items()) if v}])
+                                           for k, v in sorted(filters.items()) if v}] + [site] * bool(site))
     kept = reader.cache_dir() / "searches" / (hashlib.sha256(key.encode()).hexdigest()[:20] + ".json")
     try:
         old = json.loads(kept.read_text(encoding="utf-8"))
@@ -179,7 +190,7 @@ def find_views(words: str, filters: dict, pages: int) -> dict:
     except (OSError, ValueError, KeyError):
         pass
     search_brake()
-    got = juris.search(reader.USER_AGENT, words, filters, pages)
+    got = ask()
     reader.write(kept, json.dumps({**got, "at": time.time()}, ensure_ascii=False))
     return {**got, "cached": False}
 
@@ -224,6 +235,59 @@ def cmd_views(a) -> None:
         print("[note] Index: some decisions have no subjects or articles entered, so this list can miss relevant ones.")
 
 
+def cmd_detention(a) -> None:
+    words = " ".join(a.words)
+    if a.number:
+        if words or a.state or a.category or a.article or a.since or a.until:
+            raise SystemExit("--number stands alone.")
+        a.number = "/".join(str(int(x)) for x in a.number.split("/"))
+    filters = {"state": a.state, "category": a.category, "article": a.article, "since": a.since, "until": a.until}
+    if not (words or a.number or any(filters.values())):
+        raise SystemExit("Give words, --number, or at least one filter (--state, --category, --article, --since ...).")
+    if a.since and a.until and a.since > a.until:
+        raise SystemExit("--since is later than --until.")
+    pages, query = min(max(a.pages, 1), MAX_PAGES), a.number or words
+    try:
+        # quotation marks and accents matter to the site, but not to the cache's key: hence `query` in it as typed
+        r = find("wgad " + query, lambda: wgad.search(reader.USER_AGENT, query, filters, pages), query, filters, pages)
+    except wgad.Unknown as e:
+        raise SystemExit(f"NO SUCH FILTER: {e}")
+    except wgad.Blocked as e:
+        raise SystemExit(f"BLOCKED: {e} from the database. Do not retry or look for a way around it. Give the user the link: {wgad.BASE}{wgad.FORM}")
+    except wgad.SearchError as e:
+        raise SystemExit(f"SEARCH FAILED, which does not mean that there are no opinions: {e}\nDo not retry more than once. "
+                         f"Give the user the link to search themselves: {wgad.BASE}{wgad.FORM}")
+    shown, total = r["hits"][:10 * pages], r["total"]
+    if a.number:  # the site searches the summaries too
+        if not (exact := [h for h in shown if h["number"] == a.number]) and total > len(shown):
+            raise SystemExit(f"COULD NOT CHECK: {total} opinions have {a.number} in them, and it is not among the first {len(shown)}. Add --pages {MAX_PAGES}.")
+        shown, total = exact, len(exact)
+    print(f"{total} opinion{'s' * (total != 1)} in OHCHR's database (wgad-opinions.ohchr.org)" + (" [from the cache]" if r["cached"] else ""))
+    for i, h in enumerate(shown, 1):
+        where = h["symbol"] or (f"{s} (from the number: the database has no link)" if (s := wgad.symbol(h["number"])) else "no symbol given")
+        print(f"[{i}] Opinion No. {h['number']} | {h['state']} | adopted {h['date']} | {h['category'] or 'no category given'} | {where}\n    "
+              + ("; ".join(h["people"]) or "no name given") + ("; and others, whom the opinion names" if h["more_people"] else ""))
+        if a.summaries or a.number:
+            print(f"    OHCHR's summary: {h['summary'] or 'none'}")
+    if len(shown) < total:
+        print(f"[note] The first {len(shown)} of {total}, newest first. Narrow the search, or --pages N (at most {MAX_PAGES}).")
+    if any(h["symbol"] and not h["symbol"].startswith("A/HRC/WGAD/") for h in shown):
+        print("[note] An older opinion stands in a collection with others, each numbered from paragraph 1: `grep \"<symbol>\" <a name>` finds its "
+              "pages; then `page`, or `para --part N`.")
+    if not a.until or a.until > r["newest"]:
+        print(f"COVERAGE WARNING: the database's newest opinion is of {r['newest']}; later ones are not in it. Tell the user."
+              + (f" Try `get \"{s}\"` as well." if a.number and not shown and (s := wgad.symbol(a.number)) else ""))
+    if shown:
+        print("[note] Names, categories and summaries are OHCHR's entries. Take what you cite from the opinion, and do not repeat a name that "
+              "the opinion itself withholds.")
+
+
+def opinion_number(text: str) -> str:
+    if not re.fullmatch(r"\d{1,3}/(?:19|20)\d\d", text):
+        raise argparse.ArgumentTypeError(f"{text}: give number and year, as in 54/2015")
+    return text
+
+
 def main(argv=None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(prog="un_doc.py", description="UN documents")
@@ -245,6 +309,17 @@ def main(argv=None) -> None:
     c = sub.add_parser("case", help="the case page of a decision found by `views`")
     c.add_argument("number", type=int)
     c.set_defaults(run=cmd_case)
+    d = sub.add_parser("detention", help="search the opinions of the Working Group on Arbitrary Detention")
+    d.add_argument("words", nargs="*", help="words of OHCHR's entry (names, summary), all of them; a phrase in double quotation marks")
+    d.add_argument("--number", type=opinion_number, help="the opinion's number, e.g. 54/2015")
+    d.add_argument("--state", action="append", default=[])
+    d.add_argument("--category", action="append", default=[], choices=wgad.CATEGORIES)
+    d.add_argument("--article", action="append", default=[], help='"ICCPR 9(3)", "UDHR 19"; paragraphs below it are included')
+    d.add_argument("--since", type=day, help="adopted on or after: a year or YYYY-MM-DD")
+    d.add_argument("--until", type=lambda x: day(x, True), help="adopted on or before")
+    d.add_argument("--pages", type=int, default=3, help=f"pages of ten opinions (default 3, at most {MAX_PAGES})")
+    d.add_argument("--summaries", action="store_true", help="show OHCHR's summary of each")
+    d.set_defaults(run=cmd_detention)
     g = sub.add_parser("get", help="fetch a document by symbol or citation")
     g.add_argument("target", nargs="*")
     reader.document_options(g, LANGUAGES)

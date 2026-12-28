@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import re
 
+import wgad
+
 ROMAN = re.compile(r"[IVXL]+")
 _COMMITTEE = {
     "CCPR": r"ccpr|iccpr|human rights committee|hrc|mrk|menneskerett\w*komit\w*",
@@ -47,6 +49,14 @@ def general_comment(text: str) -> tuple[str, int] | None:
     return None
 
 
+def wgad_opinion(text: str) -> str:
+    """"WGAD Opinion No. 54/2015" -> "54/2015"."""
+    if not re.search(r"(?i)\bwgad\b|\barbitrary detention\b|\bvilkårlig (?:fengsling|frihetsberøvelse|internering)", text):
+        return ""
+    m = re.search(r"(?<![\w/])0*([1-9]\d{0,2})/((?:19|20)\d\d)(?![\w/])", text)
+    return f"{m[1]}/{m[2]}" if m else ""
+
+
 def tidy(symbol: str) -> str:
     """As the document system takes it: "S/RES/1973 (2011)" -> "S/RES/1973(2011)"."""
     s = re.sub(r"\s+", " ", symbol.strip().strip(".,;"))
@@ -66,6 +76,8 @@ def candidates(text: str) -> list[str]:
         return [lettered.group(1) + lettered.group(2)] if lettered else [s]
     if m := re.search(r"\b(?:symbol|doc(?:ument)?\.?)\s+(" + _SYMBOL.pattern + ")", t):
         return [tidy(m.group(1))]
+    if number := wgad_opinion(t):
+        return [s] if (s := wgad.symbol(number)) else []
     if gc := general_comment(t):
         name, n = gc
         new = f"{_ROOT.get(name, name + '/C')}/GC/{n}"

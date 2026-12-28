@@ -10,7 +10,8 @@ description: |
   "general comment 36", "generell kommentar nr. 14", "GA Res 2625 (XXV)", a
   communication ("Teitiota v New Zealand", "2728/2016"), docs.un.org,
   undocs.org, juris.ohchr.org; "which views deal with non-refoulement",
-  "views against Norway", "article 9(3) ICCPR since 2015". Fetches the text,
+  "views against Norway", "article 9(3) ICCPR since 2015"; opinions of the Working Group on Arbitrary
+  Detention ("WGAD Opinion 54/2015"). Fetches the text,
   paragraph and page pinpoints, phrase search. Prefer it over recall. Do NOT
   use for: the International Law Commission (ilc); treaty texts and
   ratifications (untc); ICJ (icj); ECtHR (hudoc).
@@ -21,8 +22,9 @@ description: |
 **First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`).
 
 One CLI, `scripts/un_doc.py` (stdlib and `pdftotext`), reads documents from the
-UN's document system by symbol, and searches OHCHR's database of the treaty
-bodies' decisions on individual complaints (juris.ohchr.org).
+UN's document system by symbol, and searches two of OHCHR's databases: the treaty
+bodies' decisions on individual complaints (juris.ohchr.org) and the opinions of the
+Working Group on Arbitrary Detention (wgad-opinions.ohchr.org).
 
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
@@ -56,6 +58,8 @@ Digital Library (digitallibrary.un.org); give the user its links.
 | "What was the outcome?" | the last paragraph or the one before, which `get` names: `para "<symbol>" 8` |
 | "Article 9(3) ICCPR, merits, since 2015" | `views --committee CCPR --article "9(3)" --type merits --since 2015` |
 | "Views on climate change" | `views climate change --since 2010`, then read the likely hits |
+| "WGAD Opinion 54/2015, para. 85" | `para "WGAD Opinion 54/2015" 85` |
+| "WGAD opinions against Sweden" | `detention --state Sweden` |
 | The user has the PDF | `get --file x.pdf`, `para --file x.pdf 12` |
 
 ## Documents
@@ -117,6 +121,30 @@ the case page's address, from `--links`) for the symbol, articles and subjects.
 - **Several states** on a hit are not all respondents; the decision says who is.
 - **`SEARCH FAILED` is not "no hits".** Try once more, then give the user the link.
 - Results are kept for a day: ask for more `--pages` rather than a new search.
+
+## Opinions on arbitrary detention
+
+`detention [words] [--number 54/2015] [--state] [--category I|II|III|IV|V|not-arbitrary|no-decision|uncategorised]
+[--article "ICCPR 9(3)"] [--since] [--until] [--pages N] [--summaries]` gives number, State, date,
+category, persons and UN symbol. From 2011 on, `get`, `para` and `grep` also take "WGAD Opinion 54/2015".
+
+- **Words** search OHCHR's entry (names, summary), **not the opinion's text**. All must occur; a phrase
+  goes in double quotation marks inside single ones: `detention '"house arrest"'`. Few hits do not mean that
+  the Working Group has said little: try other words, a category or an article.
+- **`COVERAGE WARNING`:** the database lags behind by months. Tell the user. For a newer opinion, try
+  `get "WGAD Opinion N/YEAR"`, which reads the document system.
+- **The year** in the number can differ from that of adoption: 72/2023 was adopted in February 2024.
+- **Opinions from before 2011** mostly stand in a collection, each numbered from paragraph 1. Find the pages with `grep`,
+  read them with `page`, and see that the paragraph belongs to the right opinion.
+- **Several States:** the category stands for each. "Not Arbitrary" and "No Decision" are results too.
+- **Names:** the database can give a name that the opinion withholds. Use the opinion's own form
+  ("Mr. E."), and do not repeat the other.
+- Category and summary are OHCHR's words: quote the opinion. It opens with the parties' accounts; the
+  Working Group's own view stands under "Discussion", and the result under "Disposition".
+- Opinions are not judgments, and the Working Group is not a treaty body but a special procedure of the Human
+  Rights Council. Cite: Working Group on Arbitrary Detention, Opinion No. 54/2015 (Sweden and United
+  Kingdom), 4 December 2015, A/HRC/WGAD/2015/54, para. 85.
+- `SEARCH FAILED` and `COULD NOT CHECK` are not "no opinions".
 
 ## Using what you find
 
