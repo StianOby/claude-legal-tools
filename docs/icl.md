@@ -12,7 +12,7 @@ User-Agent and the same results. PDF text tested with poppler 24.02.
 - National courts (19,712 entries, 616 judgments, a very uneven selection) come as a second step, best as a skill of their own (`icl-national`), since
   a missing case proves nothing there. Built as `icl-national` (`docs/icl-national.md`); the interface to the database is `shared/legal-tools/legal_tools.py`.
 - Left out: the Rome Statute's drafting history (9,092 papers; too niche), the UN War Crimes Commission's archive, human rights courts, the ICJ, publications.
-- Not linked from kildesjekk, and no Zotero export.
+- Linked from kildesjekk in its 1.22.0 (2026-12-28). No Zotero export.
 
 ## Sources
 

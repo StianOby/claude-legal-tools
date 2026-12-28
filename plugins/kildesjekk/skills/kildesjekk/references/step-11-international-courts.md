@@ -9,6 +9,7 @@ For case law not found in Zotero, use the skill for the court. (CJEU and General
 | ITLOS | /itlos | Awards of Annex VII tribunals (*Arctic Sunrise*, *South China Sea*) are not ITLOS decisions: use /pca |
 | Arbitral tribunals at the PCA | /pca | UNCLOS Annex VII, other inter-state and many investor-state (UNCITRAL) cases |
 | ICSID tribunals and *ad hoc* committees | /icsid | Case numbers such as ARB/03/9, ARB(AF)/99/1 and UNCT/14/2 |
+| ICC, ICTY, ICTR and the other international criminal courts; national judgments on international crimes | /icl, /icl-national | See `step-11-international-crimes.md` |
 | Awards cited to the *Reports of International Arbitral Awards* (RIAA, UNRIAA) | /unriaa | Check the volume and page with `cite` |
 
 For every court:

@@ -2,7 +2,8 @@
 
 A Claude skill that verifies every reference and quotation in an academic legal
 text against the original sources. The skill checks sources across Zotero,
-Lovdata, stortinget.no, regjeringen.no, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, PCA, ICSID, UNRIAA, UN documents,
+Lovdata, stortinget.no, regjeringen.no, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, the international
+criminal courts, PCA, ICSID, UNRIAA, UN documents,
 the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, the
 Council of the EU Treaties Office database, and Nasjonalbiblioteket, then
 produces an `.xlsx` worklist with per-reference status, severity-coded
@@ -108,6 +109,8 @@ For the skill to work you need:
 | [`ets`](../../../ets/skills/ets/README.md) | Council of Europe treaty database (CETS/ETS) |
 | [`eu-agreements-treaties`](../../../eu-agreements-treaties/skills/eu-agreements-treaties/README.md) | EU-side status of agreements concluded by or with the EU (signature, ratification, entry into force, declarations) from the Council of the EU Treaties Office database |
 | [`icj`](../../../icj/skills/icj/README.md) | ICJ and PCIJ case law |
+| [`icl`](../../../icl/skills/icl/README.md) | The international criminal courts: ICC, ICTY, ICTR, SCSL, STL, ECCC, KSC, Nuremberg and Tokyo |
+| [`icl-national`](../../../icl-national/skills/icl-national/README.md) | National courts' judgments on international crimes |
 | [`icsid`](../../../icsid/skills/icsid/README.md) | Awards and decisions in investment arbitrations at ICSID |
 | [`ilc`](../../../ilc/skills/ilc/README.md) | The International Law Commission: articles with commentaries, reports, Yearbooks |
 | [`itlos`](../../../itlos/skills/itlos/README.md) | ITLOS case law |

@@ -130,6 +130,19 @@ passed. Missed: a recommendation described as binding ("reguleres") in a row tha
 more than one fault, severities for wrong numbers and grades, the language of the descriptions (the user's), `coverage` for Markdown, and a paragraph hint that knows
 rules (60.6.a, not 59) and says when the numbers begin again ("1, in a list or under a heading after 100").
 
+## International crimes: icl and icl-national (2026-12-28, 1.22.0)
+
+Step 11 has a fourth file, `step-11-international-crimes.md`, read only when a text cites these sources. The rules cover what a check can get wrong: trial for
+appeal, a holding reversed on appeal, a party's words or an opinion given as the court's, the three series on the post-war trials (TMWC, TWC, LRTWC), pages of an
+edition the manuscript does not cite, and faults in the PDFs' letters. A search without hits is never a discrepancy: neither skill can show that something does not exist.
+Norwegian judgments stay with lovdata-pro.
+
+**quote_check.py and footnotes.** Of 570 passages of 10-60 words from eleven judgments, 502 were exact and most of the others failed at a page break: the marks `[fn N]` were
+taken out first, so the notes at the foot of the page looked like text left out by the author. The script now remembers where the notes stand. Of 354 passages laid across a page
+break with footnotes, 350 are exact (the other four are faults of the test), and a quotation that leaves out the last words above the notes is still refused.
+The paragraph hint passes over notes, and no longer takes the page number in a footer ("12 Case No.: ...") for a paragraph. 720 passages from other skills'
+texts got the same verdict before and after.
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA

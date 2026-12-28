@@ -44,6 +44,9 @@ _ANY = {ord(c): '"' for c in "‘’‚‛“”„‟'«»‹›"}
 _DOTS = r"(?:\.\s?\.\s?\.|…)"
 GAP = re.compile(r"\[\s*%s\s*\]|\(\s*%s\s*\)|%s|\[[^\]]*\]" % (_DOTS, _DOTS, _DOTS))
 NOTE_MARK = re.compile(r"\[(?:fn|en) [^\]\s]{1,8}\]")
+# A block of footnotes at the foot of a PDF page: an empty line, then "[fn 12] ..." or "[fn continued] ..."
+NOTES = re.compile(r"(?<=\n)([ \t]*\n[ \t]*)(?=\[fn (?:continued|[^\]\s]{1,8})\] )")
+NOTE_START = chr(0xE001)   # set before such a block while the lines are read
 OUTER = {("«", "»"), ("»", "«"), ('"', '"'), ("'", "'")}
 _ONE = r"(?:«[^«»]*»|“[^“”]*”|„[^„“”]*[“”]|\"[^\"]*\")"
 SEVERAL = re.compile(r"\s*%s(?:[\s,;/]*(?:og|and|et|und)?[\s,;/]*%s)+\s*" % (_ONE, _ONE))
@@ -71,19 +74,28 @@ class Text:
 
     def __init__(self, text, *, source=False, copied=False):
         text = unicodedata.normalize("NFC", (text or "").replace("\r\n", "\n").replace("\r", "\n"))
+        if source and "\f" in text:   # a web page's notes can stand anywhere
+            text = NOTES.sub(lambda m: m.group(1) + NOTE_START, text)
         text = NOTE_MARK.sub("", re.sub("[" + SOFT_HYPHEN + "¬](?=[ \t]*\n)", "-", text)).replace(SOFT_HYPHEN, "")
         if copied:   # "juris- diction": the line end went lost in the copying
             text = re.sub(r"(?<=\w)- (?=[^\W\d_])(?=\S)", lambda m: "-\n" if text[m.end()].islower() and not HANGING.match(text, m.end()) else "- ", text)
         text = text.translate(_LAYOUT)
         self._out, self._flags, self._size = [], bytearray(), 0
         self.lines, self.marks, self.breaks = [], [], []
+        self.notes = []   # (start, end) of the footnotes at the foot of each page
         self.pdf = source and "\f" in text
         for n, page in enumerate(text.split("\f")):
             if self.pdf:
                 self.marks.append((self._size, "PDF page %d" % (n + 1)))
                 self.breaks.append(self._size)
+            at = None
             for line in page.split("\n"):
+                if NOTE_START in line:
+                    line = line.replace(NOTE_START, "")
+                    at = len(self.lines) if at is None else at
                 self._line(line, source)
+            if at is not None and at < len(self.lines):
+                self.notes.append((self.lines[at], self._size))
         self.plain, self.flags = "".join(self._out), self._flags
         self.same = self.plain.translate(_SAME)
         self.any = self.plain.translate(_ANY)
@@ -122,6 +134,11 @@ class Text:
         self._flags += flags
         self._size += len(plain)
 
+    def in_notes(self, at):
+        """The footnotes that this place stands in, or None."""
+        i = bisect.bisect_right(self.notes, (at, float("inf"))) - 1
+        return self.notes[i] if i >= 0 and at < self.notes[i][1] else None
+
     @property
     def size(self):
         return sum(self.words().values())
@@ -144,8 +161,15 @@ class Text:
         judiciary"), both: which of them counts, the reader must see."""
         near = ""
         i = bisect.bisect_right(self.lines, at) - 1
-        bare = self.bare()
-        for k in range(i, max(-1, i - 80), -1):
+        bare, left = self.bare(), 80
+        if self.in_notes(at):   # the number of a note's own line would say nothing
+            return ""
+        for k in range(i, -1, -1):
+            if self.in_notes(self.lines[k]):
+                continue
+            left -= 1
+            if left < 0:
+                break
             if bare:   # then "1. The following ..." is a provision quoted in a paragraph
                 if self.lines[k] in bare:
                     return bare[self.lines[k]]
@@ -168,12 +192,15 @@ class Text:
         """Where paragraphs numbered without a full stop begin: 1, 2, 3 ... in
         order, each before a capital or a mark. Empty if there is no long run."""
         if self._bare is None:
-            found = {}
+            found, stops = {}, 0
             for start in self.lines:
+                m = PARAGRAPH.match(self.plain, start)
+                stops += bool(m and int(next(g for g in m.groups() if g)) == stops + 1 and not self.in_notes(start))
                 m = BARE.match(self.plain, start)
-                if m and int(m.group(1)) == len(found) + 1 and not self.plain[m.end()].islower():
+                if m and int(m.group(1)) == len(found) + 1 and not self.plain[m.end()].islower() and not self.in_notes(start):
                     found[start] = m.group(1)
-            self._bare = found if len(found) >= A_RUN else {}
+            # A longer run with full stops: then the bare ones are "12 Case No.: ...", the foot of every page
+            self._bare = found if len(found) >= max(A_RUN, stops) else {}
         return self._bare
 
 
@@ -403,16 +430,19 @@ def across_pages(source, text, seg):
                 b = _pattern(tail).match(plain, at)
                 if not b:
                     continue
-                floor = max(0, page - 4000 - len(head))
+                foot = source.in_notes(page - 2)   # all of a page's footnotes, however long
+                floor = max(0, (foot[0] if foot else page - 4000) - len(head) - 200)
                 for a in _pattern(head[:-1] if head.endswith("-") else head).finditer(plain, floor, page):
                     end = a.end()
                     cut = re.compile("%s| ?-" % BREAK).match(plain, end)
                     if broken and not cut:
                         continue
                     rest = (cut.end() if broken else end) + 1
+                    if broken and plain[rest - 2] == BREAK:   # there is no space after it
+                        rest -= 1
                     if rest < page - 1 and rest not in source.lines:
                         continue
-                    if _skippable(plain[rest:page], 60) and _whole_words(plain, a.start(), end, dict(seg, glued_right=True)) \
+                    if (foot and foot[0] == rest or _skippable(plain[rest:page], 60)) and _whole_words(plain, a.start(), end, dict(seg, glued_right=True)) \
                             and _whole_words(plain, at, b.end(), dict(seg, glued_left=True, before=None)):
                         found.append([(a.start(), end), (at, b.end())])
     return found
