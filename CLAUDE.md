@@ -131,7 +131,7 @@ Rules:
   limits, cache, the reading commands) and `columns.py` (two-column PDFs, with
   footnotes told by their print; `docs/ilc.md`; also in coe-monitoring and coe-docs).
   `shared/legal-tools/legal_tools.py` (icl, icl-national) asks the ICC Legal Tools Database;
-  its ten-second pause is kept across both skills by one time stamp (`docs/icl.md`).
+  its ten-second pause is kept across both skills by one time stamp (`docs/icl.md`). `notes.py` beside it reads footnotes.
   `shared/source-text/source_text.js` is embedded *inside* the browser
   helpers that use it (between its marker comments): after editing it, run
   `node .github/scripts/embed-source-text.js` and bump those helpers'

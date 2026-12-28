@@ -71,9 +71,30 @@ def ask(what: str, query: dict, term: str = "") -> dict:
     return {"total": total, "hits": results, "facets": got.get("facets") or {}, "left_out": max(0, due - len(results))}
 
 
+CHUNK = 100  # documents asked for at a time
+
+
 def documents(where: dict | None = None, phrase: dict | None = None, term: str = "", start: int = 0, limit: int = 20,
               order: str = "", phase: bool = False) -> dict:
-    """phase: with each document's stage (trial, appeal), in "phaseOfCases"."""
+    """phase: with each document's stage (trial, appeal), in "phaseOfCases".
+
+    A page of a list is cut out of an answer with a hundred documents, which is kept for a day. The site gives the same
+    document another rank from one request to the next, so that pages asked for one by one repeated some of
+    44 volumes and lost others, with a last sort key too. "unsteady": the list goes past the hundred in that order."""
+    if limit <= 2:  # a count, or one document
+        return _ask(where, phrase, term, start, limit, order, phase)
+    first = start // CHUNK * CHUNK
+    got = _ask(where, phrase, term, first, CHUNK, order, phase)
+    hits = got["hits"]
+    if start + limit > first + CHUNK and got["total"] > first + CHUNK:
+        more = _ask(where, phrase, term, first + CHUNK, CHUNK, order, phase)
+        hits, got["left_out"] = hits + more["hits"], got["left_out"] + more["left_out"]
+    got["hits"] = list({h["slug"]: h for h in hits[start - first:start - first + limit]}.values())
+    got["unsteady"] = not order and got["total"] > CHUNK
+    return got
+
+
+def _ask(where: dict | None, phrase: dict | None, term: str, start: int, limit: int, order: str, phase: bool) -> dict:
     query = {
         "from": start, "limit": limit,
         # Highlights in the title only: in the full text the server gives up on documents of over a million
@@ -87,7 +108,7 @@ def documents(where: dict | None = None, phrase: dict | None = None, term: str =
         query["where"] = where
     if phrase:
         query["match_phrase"] = phrase
-    # Always a last sort key: without one, hits of equal rank change places between pages, and some never come.
+    # A last sort key, for hits of equal rank or date.
     query["sort"] = {"dateCreated" if order else "_score": {"order": order or "desc"}, "slug.keyword": {"order": "asc"}}
     return ask("ltddocs", query, term)
 
@@ -125,6 +146,8 @@ def words_query(words: list[str]) -> str:
     """The words as the site's search box takes them, a group given in quotation
     marks as a phrase. Its box has no AND: +, | and such letters change the
     result in ways that are not documented, so they are taken out."""
+    # '"command responsibility" Afghanistan' as one argument is a phrase and a word.
+    words = [x for w in words for x in (re.findall(r'(?<=")[^"]+(?=")|[^\s"]+(?=[^"]*(?:"[^"]*"[^"]*)*$)', w) if '"' in w else [w])]
     out = []
     for w in words:
         w = re.sub(r'["+|()\[\]{}~^\\:*?!]|&&', " ", w)

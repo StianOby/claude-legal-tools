@@ -58,6 +58,26 @@ All 13 questions were answered. Fixed in 0.2.1:
 
 Not fixed: a KSC case has no name until the database enters it; `findings` misses leading cases that it only cites (Čelebići).
 
+## Second live test (2026-12-28, 0.2.1)
+
+26 questions; 25 answered in full. Fixed in 0.2.3:
+
+- **`f21343` was two pages too high from p. 302 on** (68 pages, the sentences among them): pp. 300-301 are scanned twice, and the offset had been checked on four pages
+  only. Now read on every page, like vols. I-XXIV.
+- **Paging still lost documents:** the site's score for a document changes from one request to the next, so no sort key helps. `documents()` now asks for a
+  hundred at a time and cuts the pages out of that answer, which is kept for a day. Past the hundredth hit the script warns.
+- **Footnotes** are now read by `shared/legal-tools/notes.py`, also in `icl-national`: a note that goes on on the next page is followed, a number alone on the last line
+  stays, and notes without marks are labelled instead of standing inside the paragraph. In 3,000 notes from six judgments, 28 were not recognised, and the
+  output says so for each. Taylor's trial judgment has the most unmarked ones.
+- **American trials:** rulings outside the judgment have a part of their own in `grep`. A search by headings in the nine volumes found those in Krupp and one in the Medical Case (p. 122).
+  A range of printed pages names the ones that are missing (TWC IV, pp. 330-331), in every document.
+- `grep` takes out quotation marks; ranges of Tokyo pages; the index of names gives entries first, and never lets a missing one pass for "no"; all extracts are fetched
+  before sorting when there are at most a hundred; dates in figures; no alarm for dates that are only earlier; a warning for the old Yugoslav font code (^elebi}i);
+  a pointer to `icl-national` or `untc` for questions outside the scope; a failing site is not "not found".
+
+From `icl-national`'s session: the number on the last line, and phrases inside one argument (`words_query`). Its fixes for votes in tables and stamps in the margin stay there,
+since neither has been seen in a document of these courts.
+
 ## Documents
 
 - 14 documents were read with `shared/un-documents/columns.py`. Of the 11 with numbered paragraphs, every number was found in nine (Lubanga 1-1364 with both opinions apart,

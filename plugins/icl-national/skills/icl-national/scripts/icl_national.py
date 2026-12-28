@@ -21,10 +21,11 @@ from statistics import median
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import columns  # noqa: E402
 import legal_tools as lt  # noqa: E402
+import notes  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 KINDS = ["judicial_document", "judicial_summary"]
 MOST = 100  # what the site is asked for at a time
 
@@ -235,52 +236,7 @@ def from_bbox(data: str, mend: bool = False) -> str:
 
 columns._gutter, columns.from_bbox = _true_columns, from_bbox
 
-# Footnotes by the marks that columns.py sets, as in icl.py (docs/icl.md, "Live test"); keep the two alike.
-_NOTE_LINE = re.compile(r"(?m)^\[fn (\d+|continued)\][^\S\n]?")
-
-
-def _ends_sentence(lines: list[str], i: int) -> bool:
-    """Whether a number alone at the foot of a page is the end of its text ("Innst. O. nr. 72 side / 315."), not the page's number."""
-    return i > 0 and bool(re.fullmatch(r"\d{1,4}\.?", lines[i].strip()) and re.search(r"[^\W_]$|,$|\b(?:side|s|p|pp|nr|no|art|para|avsnitt)\.$", lines[i - 1].rstrip()))
-
-
-def _own_notes(text: str, a: int, b: int, own) -> tuple[str, list[str], bool]:
-    """Replaces pt._tidy(): (text[a:b] without its pages' heads, feet and footnotes, the footnotes that it refers
-    to, whether anything was left out). By the marks that columns.py sets: they pair up in nearly every
-    document here, while _tidy() must guess, and lost Lubanga's note 109. Where a page's notes have no
-    marks (scans), the page is shown as it is."""
-    body, notes, out, at = [], [], False, text.rfind("\f", 0, a) + 1
-    pages = text[at:].split("\f")
-    for k, page in enumerate(pages):
-        if at >= b:
-            break
-        lines = page.split("\n")
-        lo, hi = 0, len(lines)
-        while lo < min(6, hi) and (not lines[lo].strip() or not lines[lo].startswith("[fn ") and pt._furniture(lines[lo], text)):
-            lo += 1
-        while hi > max(lo, len(lines) - 6) and not _ends_sentence(lines, hi - 1) and (not lines[hi - 1].strip() or not lines[hi - 1].startswith("[fn ")
-                                                and pt._furniture(lines[hi - 1], text)):  # Lubanga's notes look like a running foot
-            hi -= 1
-        top, end = sum(len(x) + 1 for x in lines[:lo]), sum(len(x) + 1 for x in lines[:hi]) - 1
-        if a > at and a - at < top:  # the paragraph's own line is no running head
-            top = a - at
-        first = next((m for m in _NOTE_LINE.finditer(page, top, end) if m.start() == top or page[m.start() - 2:m.start()] == "\n\n"), None)
-        foot = first.start() if first else end
-        x = page[max(a - at, top):min(b - at, foot)] if max(a - at, top) < min(b - at, foot) else ""
-        body.append(x.rstrip("\n"))
-        out |= bool(first) or k > 0
-        marks = list(_NOTE_LINE.finditer(page, foot, end)) if first else []
-        found = {m.group(1): " ".join(page[m.start():(marks[i + 1].start() if i + 1 < len(marks) else end)].split()) for i, m in enumerate(marks)}
-        for n in dict.fromkeys(re.findall(r"(?<=\S)\[fn (\d+)\]", x)):
-            note = found.get(n)
-            if note and marks[-1].group(1) == n and k + 1 < len(pages) and (go := re.search(r"(?ms)^\[fn continued\](.*?)(?=^\[fn \d|\Z)", pages[k + 1])):
-                note += " [next page:] " + " ".join(go.group(1).split())
-            notes.append(note or f"[fn {n}] was not recognised at the foot of PDF page {text.count(chr(12), 0, at) + 1}: read it with `page`")
-        at += len(page) + 1
-    return "\f".join(body), notes, out
-
-
-pt._tidy = _own_notes
+pt._tidy = notes.own_notes
 
 
 def broken(text: str) -> bool:

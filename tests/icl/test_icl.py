@@ -2,6 +2,7 @@
 form that legal-tools.org and cld.irmct.org gave on 2026-12-27."""
 import io
 import json
+import re
 import sys
 import tempfile
 import time
@@ -82,12 +83,40 @@ class Search(Offline):
             with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
                 self.run_cli("search", "--court", "icc", f"w{len(odd)}")
 
-    def test_pages_have_a_fixed_order(self):
-        """Without a last sort key, four of the 44 Nuremberg volumes came twice and four never."""
+    def test_pages_lose_nothing(self):
+        """The site gives another order each time: of the 44 Nuremberg volumes four came twice and four never."""
+        import random
+        rnd = random.Random(1)
+
+        def site(u, f, t):
+            every = [hit(f"v{i:05}") for i in range(44)]
+            rnd.shuffle(every)
+            return answer(every[f["from"]:f["from"] + f["limit"]], total=44)
+        self.site = site
+        out = "".join(self.run_cli("search", "--court", "nuremberg", "--title", "Volume", "--page", str(p)) for p in (1, 2, 3))
+        self.assertEqual({f"v{i:05}" for i in range(44)}, set(re.findall(r"\[(v\d{5})\]", out)))
+        self.assertEqual(len(self.asked), 1)
+
+    def test_past_the_hundred(self):
+        self.site = lambda u, f, t: answer([hit(f"v{i:05}") for i in range(f["from"], min(250, f["from"] + f["limit"]))], total=250)
+        out = self.run_cli("search", "--court", "icc", "word", "--page", "6")
+        self.assertIn("101-120 of 250", out)
+        self.assertIn("is not steady", out)
+        out = self.run_cli("search", "--court", "icc", "--sort", "oldest", "--limit", "60", "--page", "2")
+        self.assertEqual(re.findall(r"\[(v\d{5})\]", out), [f"v{i:05}" for i in range(60, 120)])
+        self.assertNotIn("is not steady", out)
+
+    def test_parts_on_one_line(self):
+        self.site = lambda *a: answer([hit(f"part{i:02}", f"Judgement Part {i}", f"SCSL-1#part-{i}") for i in range(10, 20)] + [hit("whole1")])
+        out = self.run_cli("search", "--court", "scsl")
+        self.assertIn("and 9 more parts of SCSL-1", out)
+        self.assertNotIn("[part15]", out)
+        self.assertIn("[whole1]", out)
+
+    def test_questions_for_another_skill(self):
         self.site = lambda *a: answer([])
-        for extra in (["word"], ["--title", "x"], ["--sort", "oldest"]):
-            self.run_cli("search", "--court", "icc", *extra)
-            self.assertEqual(list(self.asked[-1][1]["sort"])[-1], "slug.keyword")
+        self.assertIn("`icl-national`", self.run_cli("search", "--court", "nmt", "Peleus"))
+        self.assertIn("`untc`", self.run_cli("search", "--court", "icc", "States Parties"))
 
     def test_the_same_title_twice(self):
         long = "Interlocutory Decision on the Applicable Law: Widgets"
@@ -113,6 +142,8 @@ class Search(Offline):
             self.assertEqual("judicialDocumentType" in where, court in icl.MODERN)
 
     def test_words(self):
+        self.assertEqual(lt.words_query(['"command responsibility" Afghanistan']), '"command responsibility" Afghanistan')
+        self.assertEqual(lt.words_query(['"command responsibility"']), '"command responsibility"')
         self.assertEqual(lt.words_query(["effective control", "AND", "+genocide", "a|b"]), '"effective control" genocide "a b"')
         self.site = lambda *a: answer([hit()])
         self.assertIn("ANY of the words", self.run_cli("search", "--court", "icc", "superior", "causation"))
@@ -177,7 +208,7 @@ class TwelveTrials(Offline):
     def test_search(self):
         self.site = lambda *a: answer([hit()])
         out = self.run_cli("search", "--court", "nmt", "--case", "Krupp")
-        self.assertIn("[kde38j] Case 10, Krupp Case, Alfried Krupp, 1948 | TWC vol. IX, judgment with separate opinions pp. 1327-1484 | page kde38j 1327 --printed", out)
+        self.assertIn("[kde38j] Case 10, Krupp Case, Alfried Krupp, 31 July 1948 | TWC vol. IX, judgment with separate opinions pp. 1327-1484 | page kde38j 1327 --printed", out)
         self.assertNotIn("Flick", out)
         self.assertEqual(self.asked[-1][1]["where"]["caseNumber"], ["Case No. 10"])
         self.assertIn("Case 12", self.run_cli("search", "--court", "nmt"))
@@ -186,7 +217,7 @@ class TwelveTrials(Offline):
 
     def test_the_table(self):
         for n, _, _, _, code, pages, spans in icl.TRIALS:
-            printed = [tuple(map(int, x.split("-"))) for x in pages.replace(" supplemental judgment of 1948", "").split(",") for x in [x.strip()]]
+            printed = [tuple(map(int, x.split("-"))) for x in pages.replace(" supplemental judgment of 11 August 1948 pp.", "").split(",") for x in [x.strip()]]
             self.assertEqual([hi - lo for lo, hi in printed], [hi - lo for lo, hi in spans], n)
 
     def test_judgment_and_the_rest_apart(self):
@@ -201,7 +232,17 @@ class TwelveTrials(Offline):
         self.assertNotIn("PDF page 500", rest)
         self.assertEqual(icl._fixed, [])
 
+    def test_rulings_and_marks_and_limit(self):
+        self.site = lambda *a: answer([hit("kde38j", title="Trials of War Criminals before the Nuernberg Military Tribunals, Volume IX")])
+        text = "".join(f"On page {i} he is concurring.\f" if i in (410, *range(600, 610)) else "Nothing.\f" for i in range(1, 1500))
+        with mock.patch.object(reader, "fetch", lambda *a: (Path(self.dir.name, "x.pdf"), text)), mock.patch.object(pt, "is_ocr", lambda *a: False):
+            out = self.run_cli("grep", "kde38j", '"he is concurring"')
+            self.assertIn("PDF page 410", out.split("ALSO OF THE TRIBUNAL")[1].split("ELSEWHERE")[0])
+            self.assertNotIn("PDF page 410", out.split("ELSEWHERE")[1])
+            self.assertEqual(self.run_cli("grep", "kde38j", "he is concurring", "--limit", "40").split("ELSEWHERE")[1].count("PDF page 60"), 10)
 
+
+WORDS = "amber birch cedar daisy elder flint grain hazel ivory jumbo kayak lemon maple north olive pearl quartz river stone tulip".split()  # so that pages differ
 N = "ICC-01/02-03/04-5"
 
 
@@ -262,6 +303,43 @@ class Reading(Offline):
         self.assertNotIn("14 March", out.split("[para. 7")[1])
         self.assertIn("[fn 8] ICC-1-Red-tENG, para. 10.", self.run_cli("para", "aaaaa1", "8"))
 
+    def notes_doc(self):
+        """Like ICC-02/05-01/09-397: a note that goes on on the next page, and one that ends in a number of its own."""
+        def page(n, start, goes_on="", last="A note."):
+            return (f"{start}{n}. The Chamber finds point {n}.[fn {2 * n}] It adds more about the States,[fn {2 * n + 1}] and this\n\n{goes_on}"
+                    f"[fn {2 * n}] A decision.\n[fn {2 * n + 1}] {last}\n\nNo: ICC-1 {n}/20\f")
+        out = []
+        for n in range(1, 13):
+            start = "" if n == 1 else f"goes on with {WORDS[n - 1]}.\n\n"
+            out.append(page(n, start, "or justice, 291 U.S. 361.\n" if n == 5 else "", "hardly distinguishable from morality" if n == 4 else "ICC-02/05-01/09-\n302." if n == 8 else "A note."))
+        return "".join(out)
+
+    def test_a_note_goes_on_on_the_next_page(self):
+        self.doc(self.notes_doc())
+        out = self.run_cli("para", "aaaaa1", "4")
+        self.assertIn("[fn 9] hardly distinguishable from morality [next page:] or justice, 291 U.S. 361.", out)
+        self.assertIn("about the States,[fn 9] and this\n[PDF page 5]\ngoes on with elder.", out)
+        out = self.run_cli("para", "aaaaa1", "5")  # its page has the end of the note before, which is no part of it
+        self.assertNotIn("or justice", out)
+
+    def test_a_note_keeps_its_last_number(self):
+        self.doc(self.notes_doc())
+        self.assertIn("[fn 17] ICC-02/05-01/09- 302.", self.run_cli("para", "aaaaa1", "8"))
+
+    def test_a_paragraph_keeps_its_last_number(self):
+        """Repak, para. 83: "side / 315." at the foot of the page. Without _ends_text() this fails."""
+        filler = "\n".join(f"The court found point {i} to be so." for i in range(9))
+        self.doc("".join(f"{p}. The rule is old, see the report on {WORDS[p]}, side\n{300 + p}.\n\f{filler}\n\f" for p in range(1, 20)))
+        self.assertIn("side\n305.", self.run_cli("para", "aaaaa1", "5"))
+
+    def test_footnotes_without_marks_are_labelled(self):
+        """Taylor, para. 6900: notes 15506-15507 in the middle of a sentence."""
+        self.doc("".join(f"{n}. The Chamber finds the Accused not responsible pursuant to Article 6.1 of\n\n155{n:02}\n{WORDS[n].title()} Period: Conclusion.\n\nCase 1\f"
+                         f"the Statute for the {WORDS[n]} crimes.\n\nCase 1\f" for n in range(1, 15)))
+        out = self.run_cli("para", "aaaaa1", "5")
+        self.assertLess(out.index("probably footnotes"), out.index("15505"), out)
+        self.assertLess(out.index("15505"), out.index("the Statute for"))
+
     def test_a_missing_note_is_told(self):
         self.doc("".join(f"{n}. The Chamber finds point {n}.[fn {n}]\n\n" for n in range(1, 9)) + "\n[fn 1] A note.\f")
         self.assertIn("[fn 3] was not recognised", self.run_cli("para", "aaaaa1", "3"))
@@ -273,8 +351,14 @@ class Reading(Offline):
         self.assertNotIn("Dates on", self.run_cli("get", "aaaaa1"))
         self.doc("ICC-01/02-Corr 17-05-2019 1/98\n3 February 2001\f")
         out = self.run_cli("get", "aaaaa1")
-        self.assertIn("2019-05-17 (stamped); 2001-02-03.", out)
+        self.assertIn("2019-05-17 (stamped or in figures); 2001-02-03.", out)
         self.assertNotIn("CHECK THE DATE", out)
+
+    def test_dates_in_figures_and_dates_before(self):
+        self.doc("Date of original: 17/11/2026\nDate of correction: 21/12/2026\f")
+        self.assertIn("2026-11-17 (stamped or in figures); 2026-12-21", self.run_cli("get", "aaaaa1"))
+        self.doc("On 8 August 1945 the Charter was signed.\f")  # Nuremberg: no error
+        self.assertNotIn("CHECK THE DATE", self.run_cli("get", "aaaaa1"))
 
     def test_opinions_are_named(self):
         run = lambda: "".join(f"{n}. The point numbered {n} is made here.\n\n" for n in range(1, 21))  # noqa: E731
@@ -307,7 +391,34 @@ class Reading(Offline):
         self.doc(text, "3c08b1")
         self.assertIn("words of page 84.", self.run_cli("page", "3c08b1", "75-77", "--printed"))
         self.doc(text, "7bf83b")
-        self.assertIn("[printed page 659 is not in this scan]", self.run_cli("page", "7bf83b", "658-660", "--printed"))
+        self.assertIn("[printed page 659 is not in this scan: PDF page 664 is p. 658, PDF page 665 is p. 660]", self.run_cli("page", "7bf83b", "658-660", "--printed"))
+
+    def test_the_judgment_file_after_the_double_scan(self):
+        """pp. 300-301 stand twice: until 0.2.2 every page after them was given two too high."""
+        self.doc("".join(f"words of page {i}.\f" for i in range(1, 200)), "f21343")
+        for printed, pdf in ((301, 131), (302, 134), (325, 157), (367, 199)):
+            self.assertIn(f"[PDF page {pdf}, printed page {printed}]", self.run_cli("page", "f21343", str(printed), "--printed"))
+        self.assertIn("369 is not in this scan", self.run_cli("page", "f21343", "369", "--printed"))
+
+    def test_a_page_missing_from_a_volume_with_numbers(self):
+        """TWC IV, pp. 330-331."""
+        self.doc("".join(f"words of page {n}\n\n{n}\f" for n in [*range(300, 330), *range(332, 360)]))
+        out = self.run_cli("page", "aaaaa1", "329-332", "--printed")
+        self.assertIn("[printed page 330 is not in this scan, or its number was not read: PDF page 30 is p. 329, PDF page 31 is p. 332]", out)
+        self.assertIn("words of page 332", out)
+
+    def test_wrong_letters_are_told(self):
+        self.doc("1. ^elebi}i and Muci}'s case. " * 9 + "\f")
+        self.assertIn("WRONG LETTERS", self.run_cli("get", "aaaaa1"))
+
+    def test_index_of_names(self):
+        page = lambda *names: "INDEX\n\n" + "\n".join(f"{n}, (person). Mentioned here.\nTestimony of witness ... VII-{100 + i}" for i, n in enumerate(names)) + "\nTestimony about Paulus and Dupont.\n\f"  # noqa: E731
+        self.doc("\f" * 296 + page("ABEL, A", "CAPPELEN, HANS") + page("NELTE, O", "PAWEUS, F") + page("RAEDER, E"), "96735f")
+        out = self.run_cli("grep", "96735f", "Cappelen")
+        self.assertIn("printed page 291: CAPPELEN, HANS, (person). Mentioned here. Testimony of witness ... VII-101", out)
+        out = self.run_cli("grep", "96735f", "Paulus")
+        self.assertIn("DO NOT ANSWER NO", out)
+        self.assertIn("about printed page 292", out)
 
     def test_a_volume_nobody_has_checked(self):
         self.doc("words\f", "ea3f33", title="Trial of the Major War Criminals before the International Criminal Tribunal Volume XLI")
@@ -331,8 +442,11 @@ class Reading(Offline):
         out = self.run_cli("page", "aaaaa1", "48,408", "--printed")
         self.assertNotIn("\f", out)
         self.assertIn("transcript p. 48,412", self.run_cli("grep", "aaaaa1", "page 12 here"))
-        with self.assertRaisesRegex(SystemExit, "No transcript page"):
-            self.run_cli("page", "aaaaa1", "47,000", "--printed")
+        self.assertIn("p. 47,000 is not marked", self.run_cli("page", "aaaaa1", "47,000", "--printed"))
+        for spec in ("48410-48411", "48,410-48,411"):
+            out = self.run_cli("page", "aaaaa1", spec, "--printed")
+            self.assertIn("words of page 10 here", out)
+            self.assertIn("words of page 11 here", out)
 
     def test_broken_words(self):
         good = "The Trial Chamber has found this proved beyond reasonable doubt. "
@@ -367,6 +481,7 @@ class Findings(Offline):
         self.assertIn("12. A *sine qua non* here.[1]\n[1] A note.", out)
         self.assertIn("https://cld.irmct.org/assets/filings/a%20b.pdf", out)
         self.assertIn("1-20 of 21", out)
+        self.assertEqual(len(self.asked), 2)  # all are fetched, to give the best first
         self.assertNotIn("WARNING", out)
 
     def test_quotation_marks_and_order(self):
