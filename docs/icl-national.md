@@ -44,6 +44,25 @@ All nine questions were answered, and `icl` took over for Krupp. Fixed in 0.1.1:
   are remembered for a day; a server error is no longer mistaken for one; shorter notes; hits without a country are left out when nothing in them points to the one asked for.
 - "PAGES WITHOUT TEXT: 7 of 7" was read as all seven, and meant page 7: reworded.
 
+## Second test in Cowork (2026-12-28, 0.1.2)
+
+Twelve questions, about 150 commands. Fixed in 0.1.3:
+
+- **Page numbers passed for paragraphs** in two Argentine judgments (`38be2a` 1-87, `99f075` 1-196), and `para 85` gave the text of page 86. 0.1.0 brought this in, by taking a number alone
+  on its line, and the database's own line below hid that it was the last. `page_numbers()` now takes out numbers that are first or last on their page and in step with the pages.
+- **A scrambled text** (`4f3838`, 450 pages, 12 % letters; 91 % or more in the others) was searched and gave "0 occurrences". Now `UNREADABLE TEXT`, and no `grep`.
+- **`--case Faqirzada` said "not in the database"**: the name can stand in `caseName` with `caseName_en` empty. Both are searched, and the message no longer says so much.
+- **Later decisions named in the document itself:** the Dutch acquittal of 2024 (`fz2fu6mu`) names the Supreme Court's judgment on page 1, which quashed it in 2025 (ECLI:NL:HR:2025:780, not in the
+  database); Koblenz says that it is binding. `get` quotes such lines first (`later()`).
+- **`--court`** searched `source` only, which for 70 of 78 documents from the Special Criminal Court has the chamber, not the court. It searches `organisation` too.
+- **Pages missing from a scan** (Barbie, 759-760) are found by a jump in the printed numbers, on strict conditions: none of 50 other documents gave an alarm.
+- **Numbers of a quoted text** (`35f07b`, 130-177) are not used when the document has sections of its own.
+- **Tables:** cells that stand far apart are separated by ` | `; Judge Webster's vote is in place; the synopses from Singapore come out in rows.
+- **Headings** stand above their own paragraph in `para`. `grep` gives none where a document has no paragraphs of its own.
+- Smaller: dates as YYYY-MM-DD; dates in titles after "contre", "appel"; synopses; translations of parts only; the long note once an hour.
+
+Not done: an English translation bound in after the original (`35f07b`, p. 17) is not announced.
+
 ## Documents
 
 30 documents were fetched in the first round: 22 had text, 6 were scans without any (4 of them marked as searchable on the site), 2 had no PDF. Of 8 from the post-war military courts, one had text.
