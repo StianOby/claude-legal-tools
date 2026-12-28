@@ -137,6 +137,10 @@ web search.
 
 - All words must be there, in any order and inflection. `'"two words"'` in
   double quotes matches exactly those words in that order.
+- **Bokmål and nynorsk are different words to the search**, and nothing in the
+  answer says that the other form exists: "korttidsutleie" does not find
+  "korttidsutleige". For "find all" or "has X been mentioned", search both
+  forms, and say which forms you searched.
 - `--type`: `innstillinger`, `referater` (the chambers), `europautvalget`,
   `representantforslag`, `grunnlovsforslag`, `dokumentserien`, `lovvedtak`,
   `innberetninger`, `stortinget` (all of these); `sporsmal`; `saker`;
