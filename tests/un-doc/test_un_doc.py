@@ -2,6 +2,7 @@
 import io
 import os
 import queue
+import re
 import struct
 import sys
 import tempfile
@@ -729,8 +730,11 @@ class Detention(unittest.TestCase):
             self.assertEqual(symbols.candidates(text), ["A/HRC/WGAD/2015/54"], text)
         self.assertEqual(symbols.candidates("WGAD Opinion 36/1999"), [])
         self.assertEqual(symbols.candidates("A/HRC/WGAD/2015/54"), ["A/HRC/WGAD/2015/54"])
-        with self.assertRaisesRegex(SystemExit, "detention --number 36/1999"):
-            un_doc.find_document("WGAD Opinion 36/1999", "en")
+        with mock.patch.object(wgad, "search", return_value=self.answer({"number": "36/1999", "symbol": "E/CN.4/2001/14/Add.1"})), \
+                mock.patch.object(reader, "fetch", return_value=(Path("x.pdf"), "text")):
+            self.assertEqual(un_doc.find_document("WGAD Opinion 36/1999", "en")[0], "E/CN.4/2001/14/Add.1")
+        with mock.patch.object(wgad, "search", return_value=self.answer()), self.assertRaisesRegex(SystemExit, "NO SYMBOL FOUND"):
+            un_doc.find_document("WGAD Opinion 37/1999", "en")
 
     def run_it(self, answer, *argv):
         out = io.StringIO()
@@ -774,11 +778,96 @@ class Detention(unittest.TestCase):
         self.run_it(self.answer({}), '"house arrest"')
         self.asked.assert_called_once()
 
+    def test_the_sites_own_and(self):
+        for said in ("house AND arrest", "house arrest"):
+            self.search(lambda p, f: results([("Keyword", said), ("OpinionDateEnd", "28 Dec 2020")], 0), "house arrest", {"until": "2020-12-28"})
+        with self.assertRaisesRegex(wgad.SearchError, "Keyword"):
+            self.search(lambda p, f: results([("Keyword", "house"), ("OpinionDateEnd", "28 Dec 2020")], 0), "house arrest", {"until": "2020-12-28"})
+        self.assertNotEqual(wgad.bare('"house AND arrest"'), wgad.bare('"house arrest"'))
+
+    def test_no_such_state_has_the_warning(self):
+        with self.assertRaises(wgad.Unknown) as e:
+            self.search(None, "", {"state": ["Norway"]})
+        with self.assertRaisesRegex(SystemExit, "(?s)NO SUCH FILTER.*COVERAGE WARNING.*2026-02-06"):
+            self.run_it(e.exception, "--state", "Norway")
+
+    def test_several_states(self):
+        self.assertIn("Take each State's result", self.run_it(self.answer({"category": "Djibouti: Category I (Arbitrary) / Sweden: Category I (Arbitrary)"}), "x"))
+
     def test_a_failure_is_not_no_opinions(self):
         with self.assertRaisesRegex(SystemExit, "does not mean that there are no opinions"):
             self.run_it(wgad.SearchError("changed"), "x")
         with self.assertRaisesRegex(SystemExit, "BLOCKED"):
             self.run_it(wgad.Blocked("HTTP 403"), "x")
+
+
+class Collection(unittest.TestCase):
+    """Opinions printed together, each numbered from paragraph 1."""
+    SYMBOL = "E/CN.4/2001/14/Add.1"
+
+    def one(self, heading, result, paras=3):
+        return (f"{heading}\n\nCommunication addressed to the Government on 1 May 1999\n\n"
+                + "".join(f"{i}. A paragraph of its own.\n\n" for i in range(1, paras))
+                + f"{paras}. In the light of the foregoing, the detention was {result}.\n\nAdopted on 2 December 1999\n")
+
+    def setUp(self):
+        head = f"{self.SYMBOL}   page %d\n\n"
+        self.text = (f"{self.SYMBOL}\nCONTENTS\nOpinion No. 35/1999 (Turkey) .......... 2\nOpinion No. 36/1999 (Turkey)\n\f"
+                     + head % 2 + self.one("OPINION No. 35/1999 (TURKEY)", "arbitrary", 14) + "\f"
+                     + head % 3 + self.one("OPINION No. 36/1999 (TURKEY)", "not arbitrary") + "\n" + self.one("Decision: 1/2000 (Kuwait)", "arbitrary", 5)
+                     + "\f" + head % 4 + self.one("DECISION N" + chr(0xBA) + " 4/2000 (PERU)", "arbitrary") + "\f")
+
+    def run_it(self, *argv, number="36/1999"):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(out, "reconfigure", create=True), mock.patch.object(un_doc, "old_opinion", return_value=self.SYMBOL), \
+                mock.patch.object(reader, "fetch", return_value=(Path("x.pdf"), self.text)), mock.patch.object(reader, "warn_scan"):
+            un_doc.main([argv[0], *[x.replace("N/Y", number) for x in argv[1:]]])
+        return out.getvalue()
+
+    def test_headings(self):
+        self.assertEqual([n for n, _ in wgad.headings(self.text)], ["35/1999", "36/1999", "1/2000", "4/2000"])
+        self.assertEqual(wgad.headings("Opinion No. 54/2015 concerning Person A\n1. The Working Group\nOpinion No. 30/2017, para. 58."), [])
+
+    def test_the_paragraph_ends_with_its_opinion(self):
+        out = self.run_it("para", "WGAD Opinion N/Y", "3")
+        self.assertIn("the detention was not arbitrary", out)
+        self.assertIn("PDF page 3", out)
+        self.assertNotIn("was arbitrary", out)
+        self.assertNotIn("1/2000", out)
+        out = self.run_it("para", "WGAD Opinion N/Y", "14", number="35/1999")
+        self.assertIn("the detention was arbitrary", out)
+        self.assertNotIn("36/1999", out)
+
+    def test_grep(self):
+        out = self.run_it("grep", "WGAD Opinion N/Y", "the", "detention", "was")
+        self.assertIn("1 occurrence", out)
+        self.assertIn("para. 3, PDF page 3", out)
+        out = self.run_it("grep", self.SYMBOL, "was", "not", "arbitrary")
+        self.assertIn("Opinion No. 36/1999, para. 3", out)
+
+    def test_the_symbol_alone_gives_no_paragraph(self):
+        with self.assertRaisesRegex(SystemExit, "REFUSED"):
+            self.run_it("para", self.SYMBOL, "3")
+
+    def test_the_wrong_document(self):
+        with self.assertRaisesRegex(SystemExit, "REFUSED"):
+            self.run_it("para", "WGAD Opinion N/Y", "3", number="31/1993")
+        self.assertIn("NOT TOLD APART", self.run_it("get", "WGAD Opinion N/Y", number="31/1993"))
+
+    def test_a_number_missing_after_it(self):
+        self.assertIn("next heading recognised is that of 4/2000", self.run_it("get", "WGAD Opinion N/Y", number="1/2000"))
+        self.assertNotIn("next heading", self.run_it("get", "WGAD Opinion N/Y"))
+
+    def test_a_long_range_stops_between_paragraphs(self):
+        text = "".join(f"{i}. {'A sentence of the opinion. ' * 60}\n\n" for i in range(1, 31)) + "\f"
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(out, "reconfigure", create=True), mock.patch.object(reader, "warn_scan"), \
+                mock.patch.object(reader, "fetch", return_value=(Path("x.pdf"), "A/HRC/WGAD/2026/5\n" + text)):
+            un_doc.main(["para", "A/HRC/WGAD/2026/5", "1-30"])
+        m = re.search(r"\[STOPPED before para\. (\d+), enough for one answer: go on with (\d+)-30\]", out.getvalue())
+        self.assertEqual(m[1], m[2])
+        self.assertIn(f"[para. {int(m[1]) - 1}", out.getvalue())
+        self.assertNotIn(f"[para. {m[1]},", out.getvalue())
 
 
 if __name__ == "__main__":

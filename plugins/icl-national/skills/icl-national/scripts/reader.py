@@ -295,7 +295,7 @@ def span_text(text: str, start: int, end: int, lo: int, hi: int) -> str:
     """Paragraphs lo-hi of the resolution in text[start:end]."""
     found = in_turn(text, start, end)
     if not found:
-        return "This resolution has no numbered paragraph that was recognised. It can have none: read it with `page`."
+        return "No numbered paragraph was recognised in it. It can have none: read it with `page`."
     have, printed, out = dict(found), pt.printed_pages(text), []
     lost = [n for n in range(lo, hi + 1) if n not in have]
     if lost:
@@ -315,8 +315,8 @@ def span_text(text: str, start: int, end: int, lo: int, hi: int) -> str:
 def cmd_para(a) -> None:
     spec = a.target.pop()
     text = OPEN(a)
-    found = units(text)
-    dotted = re.fullmatch(r"\d+(\.\d+)+", spec)
+    dotted, span = re.fullmatch(r"\d+(\.\d+)+", spec), getattr(a, "span", None)
+    found = units(text) if not span else []
     if found and not a.part:
         for label in _labels(found, spec):
             print("\n" + unit_text(text, found, label))
@@ -324,13 +324,16 @@ def cmd_para(a) -> None:
     if dotted:
         print("\n" + pt.dotted_text(text, spec))
         return
-    if span := getattr(a, "span", None):  # one resolution of several on the pages
+    if span:  # one resolution or opinion of several on the pages
         for lo, hi in pt.ranges(spec):
             print("\n" + span_text(text, *span, lo, hi))
         return
     for i, (lo, hi) in enumerate(pt.ranges(spec)):
         out = pt.para_text(text, lo, hi, part=a.part, note=not i)
-        if len(out) > MOST:
+        whole = [m for m in re.finditer(r"(?m)^\[para\. (\d+)", out[:MOST]) if m.start()] if len(out) > MOST and hi > lo else []
+        if whole:  # a long range: stop between two paragraphs
+            out = out[:whole[-1].start()].rstrip() + f"\n[STOPPED before para. {whole[-1][1]}, enough for one answer: go on with {whole[-1][1]}-{hi}]"
+        elif len(out) > MOST:
             out = out[:MOST].rsplit("\n", 1)[0] + "\n[CUT HERE: too long for a paragraph, so probably a text that it introduces. Go on with `page`.]"
         print("\n" + out)
 
