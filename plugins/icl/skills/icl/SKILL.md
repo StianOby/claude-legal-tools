@@ -78,9 +78,9 @@ A document is a code from a list (`0c5307`), a document number
   from the ICC and the KSC. The 2019 Al-Bashir judgment on immunity is one of them.
   Never tell the user that a court has not dealt with something on that ground.
   Use `findings` as well, and list the case's documents without words.
-- **Several words mean ANY of them**, the best matches first. Put words that belong
-  together in quotation marks. There is no "all of these": search for the rarest,
-  then `grep`.
+- **Several plain words mean ANY of them**, the best matches first. With a phrase in quotation marks among
+  them the list gets shorter, not longer: to see everything on a phrase, search for it alone. For all of
+  several words, search for the rarest, then `grep`.
 - **`findings` for the tribunals covers the Appeals Chamber only**, and means all the
   words, in any order. For trial judgments use `search`.
 - **The same judgment often stands there several times,** and some are cut in parts.
@@ -90,6 +90,10 @@ A document is a code from a list (`0c5307`), a document number
 - **A list of cases can hold namesakes** (Duško and Miroslav Tadić): look at the
   case numbers, and give `--case` the number.
 - **To list everything,** use `--limit 100`: past the first hundred, the order by relevance is not steady.
+- **Cases under another name:** if `--case` finds nothing, take the case number from `findings`. The script knows
+  a few common names (Čelebići is *Mucić et al.*, IT-96-21).
+- **Taylor:** the whole trial judgment is `8075e7`. It has the corrections of 30 May 2012 (`n5csxe5z`), which changed
+  paragraph numbers, though the cover says 18 May.
 - **KSC:** the newest cases are entered as "To be determined" instead of by name. With
   `--case` the script lists those too, under `ALSO LOOK HERE`: open the first page to see whom
   a judgment is against before you call another one the newest.
@@ -103,6 +107,11 @@ A document is a code from a list (`0c5307`), a document number
   Corrections can reverse a sentence and keep the old date.
 - **A footnote or a paragraph over a page break:** `para` follows a note to the next page, and says
   `may be cut` or `probably footnotes` where it is not sure. Check those with `page` before you quote.
+- **The note by its number:** `grep <document> "fn 115"` gives the paragraph, and the note itself.
+- **Several dates** (KSC: original, corrected, redacted): give them all, with their labels.
+- **`[last heading that could be read: ...]`** in a scan can be the wrong section or person: go back to the heading
+  before you say what or whom a passage is about.
+- Italics are lost: do not repeat "(emphasis added)" as if your quotation showed it.
 - **`WRONG LETTERS`:** the page image has them too. Write the name as it should be, and say so.
 - **Trial or appeal?** Before you give a holding from a trial judgment, look for the
   appeal judgment in the same case (`--sort newest`), and say if it was reversed.
@@ -132,10 +141,12 @@ These judgments have no numbered paragraphs: cite the printed page.
   Cite volume and printed page (`page ... --printed`, for vols. I-XXIV), and the day of the
   hearing, which stands at the top of the page: the date in the list is only that of the judgment.
   For vols. XXV-XLII the script has no printed numbers and says so.
-- **"Did X testify at Nuremberg?"** `grep 96735f <surname>`: the index of names in vol. XXIV. The entry in
-  capitals gives volume and pages ("VI-278-288"); then `page 18bdcd 278-288 --printed`. Never answer no
-  because there is no entry: the scan misreads names (Paulus stands as PAWEUS). Look at the page where the
-  name should stand, which the script gives.
+- **"Did X testify at Nuremberg?"** `grep 96735f <surname>`: the index of names in vol. XXIV. Only an entry marked
+  `WITNESS` ("Testimony of witness ... VI-278-288") is a yes; page numbers alone and "or. ev." mean that others
+  spoke of the person, and "Testimony before the IMT Commission" is not before the Tribunal. Then read the first
+  and last page for the dates (`page 18bdcd 278-288 --printed`): it can run over two days. Never answer
+  no because there is no entry: the scan misreads names (Paulus stands as PAWEUS). Look at the image of the
+  page where the name should stand, which the script gives.
 - **The judgment can use other words** than yours: its passage on superior orders (pp. 223-224) says "acting
   under the orders of Hitler", so `grep` for "superior order" finds only Keitel and Jodl.
 - **The twelve American trials that followed** (Medical, Milch, Justice, Pohl, Flick, IG Farben,

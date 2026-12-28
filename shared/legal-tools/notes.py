@@ -11,12 +11,31 @@ from __future__ import annotations
 
 import re
 
+import columns
 import pdf_text as pt
+
+# Taylor's trial judgment has over 15,000 notes; columns.py looks for four digits.
+columns._MARK = re.compile(r"\d{1,5}|\*{1,3}|\u2020|\u2021")
+_STAMPED = re.compile(r"(?s)<line [^>]*>(?:(?!</line>).)*?legal-?tools\.org/doc/\w+/?(?:(?!</line>).)*?</line>")
+
+
+def unstamped(data: str) -> str:
+    """pdftotext's boxes without the link that the database prints at the foot of every page: columns.py takes it for a note."""
+    return _STAMPED.sub("", data)
+
+
+def both_languages(text: str) -> bool:
+    """Whether lines hold English and French at once: two columns of a quotation, mixed line by line (Munyaneza, para. 162)."""
+    en, fr = r"\b(?:the|of|and|which|with|shall|by|or)\b", r"\b(?:le|la|les|des|du|que|qui|dans|une?|par|ou)\b"
+    return sum(bool(re.search(en, x) and re.search(fr, x)) for x in text.split("\n") if " | " not in x) >= 4  # icl-national sets " | " between columns
+
+
+MIXED = "[TWO COLUMNS side by side, English and French, are mixed line by line here: read the page image before you quote]"
 
 MARK = re.compile(r"(?m)^\[fn (\d+|continued)\][^\S\n]?")
 _REFERENCE = re.compile(r"(?<=\S)\[fn (\d+)\]")
 _STAMP = re.compile(r"^(?:\[fn continued\] )?(?:PURL: )?(?:https?://)?(?:www\.)?legal-?tools\.org/doc/\w+/?\W*$|^\[in the margin: ")  # set on the page by the database, or by icl-national
-_FINISHED = re.compile(r"[.!?;:\])}\u201d\u2019\u00bb\"'\u2026][\W\d]{0,3}$")
+_FINISHED = re.compile(r"[.!?;:\])}\u201d\u2019\u00bb\"'\u2026][\W\d]{0,3}$|(?:https?://|www\.)\S+$")
 LABEL = "[from here to the end of this page probably footnotes, not the paragraph:]"
 
 
@@ -30,6 +49,7 @@ def _ends_text(lines: list[str], i: int) -> bool:
 def _frame(page: str, text: str) -> tuple[int, int, bool]:
     """(where the page's text begins and ends, whether a head or foot was left out)."""
     def frame(x: str) -> bool:
+        x = x.removeprefix("[fn continued] ")  # that mark can end up on the running foot
         return bool(_STAMP.search(x)) or not x.startswith("[fn ") and pt._furniture(x, text)  # Lubanga's notes look like a running foot
     lines, left = page.split("\n"), False
     lo, hi = 0, len(lines)
@@ -58,6 +78,22 @@ def _foot(page: str, top: int, end: int, own: set[int], unfinished: bool) -> int
     return end
 
 
+def _carried_over(page: str, top: int, end: int, own: set[int], after: str) -> int:
+    """Where the page's last block begins, if it is the rest of the note before it and not of the text: the text above it breaks off
+    in a sentence, which goes on on the next page (`after`), and not in the block (Tadic, note 167). Else `end`."""
+    blocks, at = [], top
+    for block in re.split(r"(?<=\n)\n+", page[top:end]):
+        at = page.index(block, at) if block else at
+        blocks.append((at, block))
+        at += len(block)
+    if len(blocks) < 2:
+        return end
+    (_, above), (start, last) = blocks[-2:]
+    if any(start <= p < start + len(last) for p in own) or _FINISHED.search(above.rstrip()) or len(above) < 60 or not after[:1].islower():
+        return end
+    return start if _FINISHED.search(last.rstrip()) else end
+
+
 def _unmarked(page: str, top: int, foot: int, own: set[int]) -> int:
     """Where footnotes without marks seem to begin: blocks at the end of the page whose first line opens with a number that is no paragraph's."""
     starts, at = [], top
@@ -82,6 +118,12 @@ def own_notes(text: str, a: int, b: int, own) -> tuple[str, list[str], bool]:
     first = text.count("\f", 0, a)
     read: dict[int, tuple[int, int, dict[str, str], str, str, bool]] = {}
 
+    def after(k: int) -> str:
+        if k + 1 >= len(begins):
+            return ""
+        page = begins[k + 1][1]
+        return page[_frame(page, text)[0]:].lstrip()
+
     def page_at(k: int) -> tuple[int, int, dict[str, str], str, str, bool]:
         """(top, foot, {number: note}, what goes on from the page before, the last note's number, whether a head or foot was left out)"""
         if k not in read:
@@ -95,8 +137,11 @@ def own_notes(text: str, a: int, b: int, own) -> tuple[str, list[str], bool]:
                 unfinished = not _FINISHED.search(before[last[-1].end():max(hi, last[-1].end())].rstrip() or ".")
             foot = _foot(page, top, end, {p - at for p in own if at <= p < at + len(page)}, unfinished)
             marks = [m for m in MARK.finditer(page, foot, end)]
-            notes = {m.group(1): " ".join(page[m.start():(marks[i + 1].start() if i + 1 < len(marks) else end)].split()) for i, m in enumerate(marks)}
+            notes = {m.group(1): " ".join(re.sub(r"(?<=\w)-\n(?=\w)", "-", page[m.start():(marks[i + 1].start() if i + 1 < len(marks) else end)]).split())
+                     for i, m in enumerate(marks)}
             goes_on = " ".join(page[foot:marks[0].start()].split()) if marks else ""
+            if last and not marks and (rest := _carried_over(page, top, end, {p - at for p in own if at <= p < at + len(page)}, after(k))) < end:
+                foot, goes_on = rest, " ".join(page[rest:end].split())
             if "continued" in notes:
                 goes_on = notes.pop("continued").removeprefix("[fn continued]").strip()
             read[k] = top, foot, notes, goes_on, marks[-1].group(1) if marks else "", left
@@ -124,6 +169,6 @@ def own_notes(text: str, a: int, b: int, own) -> tuple[str, list[str], bool]:
                 note += f" [next page:] {goes_on}"
             if note and not _FINISHED.search(note):
                 note += " [this note may be cut here: check it with `page`]"
-            notes.append(note or f"[fn {n}] was not recognised at the foot of PDF page {k + 1}: read it with `page`")
+            notes.append(note or f"[fn {n}] was not recognised at the foot of PDF page {k + 1}: read it with `page`, there or on the next page")
         out |= left and (k > first or at + len(page) < b) or bool(set(found) - set(refers))
     return "\f".join(body), notes, out

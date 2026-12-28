@@ -86,7 +86,9 @@ others 10-40 seconds. Give each call 180 seconds. Do not work around it.
 - **Accents count:** `Habré` and `Habre` can give different results. Try both, and other spellings.
 - **Search in the court's language** as well: `Völkermord`, `crimes contre l'humanité`,
   `lesa humanidad`, `oorlogsmisdrijven`, `ratni zločin`.
-- **Several words mean ANY of them.** Put words that belong together in quotation marks.
+- **Several plain words mean ANY of them.** With a phrase in quotation marks among them the list gets
+  shorter, not longer: to see everything on a phrase, search for it alone. For all of several words, search
+  for the rarest, then `grep`.
 - **Leave out `--type` and `--lang` at first:** many real judgments have no type entered
   (Eichmann's appeal, Barbie).
 - **Country is worked out from the court's name.** Entries without one come under `no country

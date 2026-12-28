@@ -78,6 +78,20 @@ Not fixed: a KSC case has no name until the database enters it; `findings` misse
 From `icl-national`'s session: the number on the last line, and phrases inside one argument (`words_query`). Its fixes for votes in tables and stamps in the margin stay there,
 since neither has been seen in a document of these courts.
 
+## Third live test (2026-12-28, 0.2.3)
+
+25 questions. All 76 printed page numbers checked against images were right; of 62 notes one was cut in silence. Fixed in 0.2.4 (icl-national 0.1.4):
+
+- **Tadic, note 167**, goes on on a page without a note of its own. The database's link at the foot of every page took the mark for a continued note: it is now
+  removed before the page is read, and the last block of such a page is taken for the note when the text above it goes on on the next page. In six judgments (4,300
+  pages) that is this one place.
+- **Notes from 10,000 on** (Taylor) are linked: `columns.py` looks for four digits, and `notes.py` raises that for these two skills. All labels "probably footnotes" in Taylor went away.
+- **Index of names:** a running head stood as an entry (Quisling, Cappelen). A name now needs a comma or a bracket after it, and the entry says whether it has "Testimony of witness".
+- **Dates** with one digit ("4/12/2026"), and the Kosovo court's own labels.
+- **What several words mean:** with a phrase among them the list is shorter ("command responsibility" 216, Afghanistan 8, both 6), without one it is longer.
+- **`grep` in the Nuremberg judgment** says whom the passage is about, from a table of the parts on each defendant. In other scans the heading is called the last that could be read.
+- Common names of cases, a wrong page count in the database, Tokyo's braces in the warning for letters, hits in notes labelled as such, English and French columns that are mixed.
+
 ## Documents
 
 - 14 documents were read with `shared/un-documents/columns.py`. Of the 11 with numbered paragraphs, every number was found in nine (Lubanga 1-1364 with both opinions apart,
