@@ -27,7 +27,7 @@ import notes  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 KINDS = ["judicial_document", "judicial_summary"]
 MOST = 100  # what the site is asked for at a time
 
@@ -893,6 +893,9 @@ def cmd_para(a) -> None:
         out = under_headings(text, pt.para_text(text, lo, hi, part=a.part, note=not i, tidy=True), a.part)
         if notes.both_languages(out):
             print("\n" + notes.MIXED)
+        elif sum(" | " in x for x in out.split("\n")) >= 4:
+            print("\n[COLUMNS: \" | \" stands between two columns, or the cells of a table. A line without it belongs to one of the two, and it does not show which: "
+                  "read the page image before you quote]")
         if len(out) > reader.MOST:
             out = out[:reader.MOST].rsplit("\n", 1)[0] + "\n[CUT HERE: ask for fewer paragraphs at a time, or go on with `page`.]"
         print("\n" + out)
