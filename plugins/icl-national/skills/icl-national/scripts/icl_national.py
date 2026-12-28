@@ -14,7 +14,9 @@ import argparse
 import re
 import sys
 import time
+from collections import Counter
 from datetime import date, datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from statistics import median
 
@@ -25,7 +27,7 @@ import notes  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 KINDS = ["judicial_document", "judicial_summary"]
 MOST = 100  # what the site is asked for at a time
 
@@ -199,18 +201,56 @@ def extract(pdf: Path) -> str:
 
 
 columns.extract = extract
-reader.TEXT = f".{columns.LAYOUT}n3.txt"  # raise the last number when this skill's own reading changes: the cache keeps texts by this name
-_gutter, _from_bbox = columns._gutter, columns.from_bbox
+reader.TEXT = f".{columns.LAYOUT}n4.txt"  # raise the last number when this skill's own reading changes: the cache keeps texts by this name
+_gutter, _joined, _page, _from_bbox = columns._gutter, columns._joined, columns._page, columns.from_bbox
+
+
+_in_rows = False  # whether the page at hand was found to be a table
 
 
 def _true_columns(lines, width):
     """No columns where the left side has only labels: the votes in a judgment of
     the Supreme Court of Norway ("(150) Dommer Matningsdal: | Likeså.") would come out with every vote apart from its judge."""
+    global _in_rows
     x = _gutter(lines, width)
     if x is None:
         return None
     left = [ln for ln in lines if ln.x1 <= x + 4]
-    return x if left and median(ln.x1 - ln.x0 for ln in left) >= 0.6 * (x - min(ln.x0 for ln in left)) else None
+    if left and median(ln.x1 - ln.x0 for ln in left) >= 0.75 * (x - min(ln.x0 for ln in left)):
+        return x
+    _in_rows = True
+    return None
+
+
+def _table_rows(lines):
+    """The pieces on one printed line put together, also when one of them stands a hair higher and came first
+    ("(159) Likeså. Dommer Webster:"). In a table the cells are set apart by " | "."""
+    out = []
+    for ln in _joined(lines):
+        last = out[-1] if out else None
+        if _in_rows and last and abs(ln.middle - last.middle) < 0.35 * min(ln.size, last.size) and all(
+                w.x0 >= o.x1 - 2 or w.x1 <= o.x0 + 2 for w in ln.words for o in last.words):
+            out[-1] = columns.Line(last.words + ln.words)
+        else:
+            out.append(ln)
+    rows = []
+    for ln in out:
+        words = list(ln.words[:1])
+        for w in ln.words[1:]:
+            gap = (w.x0 - words[-1].x1) / ln.size
+            # Outside a table only a wide gap with words on both sides: not a list's number, or a page number in a table of contents
+            if gap >= 2.5 and _in_rows or gap >= 4 and all(re.search(r"[^\W\d_]{2}", " ".join(o.text for o in side)) for side in (
+                    [o for o in ln.words if o.x1 <= words[-1].x1], [o for o in ln.words if o.x0 >= w.x0])):
+                words.append(columns.Word(words[-1].x1 + 0.1, ln.y0, words[-1].x1 + 0.2, ln.y1, "|"))
+            words.append(w)
+        rows.append(columns.Line(words) if len(words) > len(ln.words) else ln)
+    return rows
+
+
+def _one_page(*args):
+    global _in_rows
+    _in_rows = False
+    return _page(*args)
 
 
 def from_bbox(data: str, mend: bool = False) -> str:
@@ -235,7 +275,86 @@ def from_bbox(data: str, mend: bool = False) -> str:
     return "\f".join(p + (f"\n\n[in the margin: {stamps[i]}]" if i < len(stamps) and stamps[i] else "") for i, p in enumerate(pages))
 
 
-columns._gutter, columns.from_bbox = _true_columns, from_bbox
+columns._gutter, columns._joined, columns._page, columns.from_bbox = _true_columns, _table_rows, _one_page, from_bbox
+
+
+# Numbers that are not the document's paragraphs
+
+@lru_cache(maxsize=4)
+def page_numbers(text: str) -> frozenset[int]:
+    """The places of the page numbers: first or last on their page, and in step with the pages on half of them. In two
+    Argentine judgments they passed for paragraphs 1-87 and 1-196, and the text of a page was given as that of the one before."""
+    found, at = [], 0
+    for i, page in enumerate(text.split("\f")):
+        lines, pos = [], at
+        for x in page.split("\n"):
+            if x.strip() and not PURL_LINE.match(x) and not x.startswith("[in the margin:"):
+                lines.append((pos, x))
+            pos += len(x) + 1
+        for pos, x in dict.fromkeys(lines[:2] + lines[-2:]):
+            if m := re.match(r"\W*(\d{1,4})\b(?![.)\]]\s*\S)", x):
+                found.append((int(m.group(1)) - i, pos + m.start(1), i, bool(re.search(r"[^\W\d_]", x))))
+        at += len(page) + 1
+    if not found:
+        return frozenset()
+    step, n = Counter(x[0] for x in found).most_common(1)[0]
+    # One on each page, a number alone on its line before any other: paragraph 7 can stand first on page 7.
+    best: dict[int, tuple[bool, int]] = {}
+    for x, place, i, words in found:
+        if x == step and (i not in best or (words, 0) < (best[i][0], 0)):
+            best[i] = (words, place)
+    return frozenset(place for _, place in best.values()) if n >= max(5, 0.5 * text.count("\f")) else frozenset()
+
+
+def _candidates(text: str, start: int, end) -> tuple[list, list]:
+    pages = page_numbers(text)
+    return tuple([c for c in some if not {c[1], c[1] + 1} & pages] for some in _all_candidates(text, start, end))
+
+
+def quoted_numbers(text: str) -> bool:
+    """Whether the numbers found are those of a text that the document quotes: they begin far above 1, and it has sections
+    of its own ("2.1."). The Dutch Supreme Court's own 2.1-2.8 stood beside 130-177 of the judgment appealed against."""
+    run, _ = _all_checked(text, 0, None)
+    return bool(run) and run[0][0] > 20 and len(set(re.findall(r"(?m)^\s*(\d\.\d{1,2})\.?\s+[^\W\d_]", text))) >= 4
+
+
+def _checked(text: str, start: int, end) -> tuple[list, bool]:
+    return ([], False) if quoted_numbers(text) else _all_checked(text, start, end)
+
+
+_all_candidates, _all_checked = pt._candidates, pt._checked
+pt._candidates, pt._checked = _candidates, _checked
+
+
+def missing_pages(text: str) -> list[str]:
+    """A jump in the printed page numbers: pages that are not in the scan, or are blank there (Barbie, `41b0a0`: 758, a blank
+    sheet, 761). Strict, since any number at the top of a page can look like its own: most of the pages must have one, in
+    step before the jump and in step after it."""
+    seen: list[tuple[int, set[int]]] = []
+    pages = text.split("\f")[:-1]
+    for i, page in enumerate(pages):
+        lines = [x.strip() for x in page.split("\n") if x.strip() and not PURL_LINE.match(x)]
+        ends = [m.group(1) or m.group(2) for x in lines[:1] + lines[1:][-1:] for m in re.finditer(r"^\W{0,3}(\d{1,4})(?![\d./-]\d|\d)|(?<![\d./-])(\d{1,4})\W{0,3}$", x)]
+        if ends:
+            seen.append((i, {int(n) - i for n in ends}))
+    count = Counter(x for _, steps in seen for x in steps)
+    chain = [(i, x) for i, steps in seen for x in [max(steps, key=lambda x: count[x])] if count[x] >= 2]
+    if len(chain) < max(6, 0.6 * len(pages)):
+        return []
+    jumps = [(chain[k], chain[k + 1]) for k in range(len(chain) - 1) if chain[k][1] != chain[k + 1][1]]
+    if not 0 < len(jumps) <= 3 or any(not 0 < y - x <= 20 for (_, x), (_, y) in jumps):
+        return []
+    return [f"printed page {i + x} is PDF page {i + 1}, and the next number read, {j + y}, is on PDF page {j + 1}" for (i, x), (j, y) in jumps]
+
+
+def unreadable(text: str) -> bool:
+    """Whether the PDF's letters come out as other characters: "i(*!*#!*$!$(?%1". In the one found, 12 % of the characters were
+    letters; in 34 others 91 % or more."""
+    marks = len(re.sub(r"\s", "", text))
+    return _garbled(text) or marks > 2000 and len(re.findall(r"[^\W\d_]", text)) < 0.6 * marks
+
+
+_garbled, reader.garbled = reader.garbled, unreadable
 
 pt._tidy = notes.own_notes
 
@@ -254,7 +373,7 @@ _MONTHS = [set(x.split()) for x in ("january jan januar janvier januari enero ja
                                     "november novembre noviembre novembro", "december dezember décembre decembre desember diciembre dezembro dicembre")]
 _NAMES = "|".join(sorted({x for m in _MONTHS for x in m}, key=len, reverse=True))
 _DATE = re.compile(rf"(?i)(?<![\d.])(\d{{1,2}})(?:st|nd|rd|th|er|\.)? (?:de |of )?({_NAMES})\b\.?,?(?: de)? (\d{{4}})\b|\b({_NAMES}) (\d{{1,2}}),? (\d{{4}})\b"
-                   r"|(?<![\d./-])(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)")
+                   r"|(?<![\d./-])(\d{1,2})[./-](\d{1,2})[./-](\d{4})(?!\d)|(?<![\d./-])(\d{4})-(\d{2})-(\d{2})(?!\d)")
 
 
 def dates(text: str) -> list[str]:
@@ -263,8 +382,10 @@ def dates(text: str) -> list[str]:
         if m[1] or m[4]:
             d, name, y = (m[1], m[2], m[3]) if m[1] else (m[5], m[4], m[6])
             month = next(i for i, names in enumerate(_MONTHS, 1) if name.lower() in names)
-        else:
+        elif m[7]:
             d, month, y = m[7], int(m[8]), m[9]
+        else:
+            d, month, y = m[12], int(m[11]), m[10]
         if month <= 12 and 1 <= int(d) <= 31:
             seen.append(f"{y}-{month:02}-{int(d):02}")
     return seen
@@ -337,7 +458,8 @@ def line(hit: dict, listed: bool = True) -> str:
     if MIXED_VALUE.search(org) or MIXED_VALUE.search(court) or hit.get("courtType") == "international_ised_jurisdiction" and set(countries_of(org) or []) & MIXED:
         where += " (internationalised court)"
     number = tidy(lt.number(hit))
-    when, named = lt.day(hit), dates(title)
+    # Not the date of the decision appealed against: "Arrêt relatif à l'appel contre le jugement du 31 octobre 2022"
+    when, named = lt.day(hit), dates(re.split(r"(?i)\b(?:contre|against|interjet|appel[ée]?e? d|appeal (?:from|of)|recurso|relati(?:f|ve) (?:à|to))", title)[0])
     if named and when not in named:
         when += f" (CHECK: the title says {named[0]})"
     elif when.endswith("-12-31"):
@@ -398,7 +520,11 @@ def find_case(where: dict, case: str) -> tuple[list[dict], list[dict], list[str]
         if r["total"] > len(r["hits"]):
             said.append(f"[WARNING] INCOMPLETE: {r['total']} entries have this in their {next(iter(phrase or {'': 0}))}, and only {len(r['hits'])} were read. Add --country, --since or --until.")
     if not re.search(r"\d", case):
-        for query in lt.name_queries(case)[:2]:  # past accents: "Tadic", "Tadić"
+        # Past accents: "Tadic", "Tadić". A name stands in caseName_en, in caseName or in both.
+        tries = [q for pair in ((q, q.replace("caseName_en:", "caseName:")) for q in lt.name_queries(case)[:2]) for q in pair]
+        for i, query in enumerate(tries):
+            if i == 2 and got:
+                break  # the wider spelling only when the first gave nothing
             r = lt.documents(where, None, query, 0, MOST, "desc", True)
             words = [lt.fold(w) for w in re.findall(r"[^\W\d_]+", case)]
             own = {h["slug"]: h for h in r["hits"] if all(w in lt.fold(f"{h.get('caseName')} {h.get('caseName_en')}") for w in words)}
@@ -406,9 +532,11 @@ def find_case(where: dict, case: str) -> tuple[list[dict], list[dict], list[str]
             if own:
                 if r["total"] > len(r["hits"]):
                     said.append(f"[WARNING] INCOMPLETE: only {len(r['hits'])} of {r['total']} similar case names were looked through. Add --country, --since or --until.")
-                break
-    r = lt.documents(where, None, quoted(case), 0, 20, "", True)
-    mention = [h for h in r["hits"] if h["slug"] not in got]
+    # What only mentions the case takes ten seconds more, and matters when little was found; a number can hide there (see below).
+    mention = []
+    if len(got) < 3 or re.search(r"\d", case):
+        r = lt.documents(where, None, quoted(case), 0, 20, "", True)
+        mention = [h for h in r["hits"] if h["slug"] not in got]
     none, more = without_country(where, None, quoted(case))
     for h in none:
         own = lt.fold(case) in lt.fold(f"{h.get('title')} {h.get('caseName')} {h.get('caseName_en')} {h.get('caseNumber')}")
@@ -428,6 +556,16 @@ def find_case(where: dict, case: str) -> tuple[list[dict], list[dict], list[str]
 
 SELECTION = ("[note] AN UNEVEN SELECTION, not a register: say \"not in this database\", never \"no such case\". Check that an entry is about international crimes, and "
              "whether a judgment was reversed: the database seldom says so.")
+
+
+def selection() -> None:
+    """The whole note once an hour, and a short one in between: after ten times nobody reads it."""
+    said = reader.cache_dir() / "selection-said"
+    if said.is_file() and time.time() - said.stat().st_mtime < 3600:
+        print("[note] A selection, not a register: not here does not mean no such case. Check the subject, and whether a judgment stands.")
+        return
+    reader.write(said, "")
+    print(SELECTION)
 
 
 def print_hits(hits: list[dict]) -> None:
@@ -462,7 +600,7 @@ def cmd_search(a) -> None:
         print("[note] Many real judgments have no type entered (Eichmann, Barbie): without --type you see them too.")
     if unknown and not a.country:
         print("[WARNING] Values that could not be placed in a country and were not searched: " + "; ".join(unknown[:15]) + (" ..." if len(unknown) > 15 else ""))
-    print(SELECTION)
+    selection()
     if a.country == "Norway":
         print("[note] For Norwegian judgments the source is Lovdata: use the skill `lovdata-pro` for the authentic text and later decisions. This database is of use for its "
               "English translations.")
@@ -484,8 +622,26 @@ def by_case(a, where: dict, scope: str) -> None:
     for x in dict.fromkeys(s for s in (left, *said) if s):
         print(x)
     if not own:
-        print("NOT IN THE DATABASE UNDER THIS NAME OR NUMBER. German, Dutch and Norwegian judgments hide the names (Raslan stands as \"1 StE 9/19\", Repak as \"P. v. A\"), and "
+        print("NOT FOUND UNDER THIS NAME OR NUMBER, which does not mean that the case is not in the database. German, Dutch and Norwegian judgments hide the names (Raslan stands as \"1 StE 9/19\", Repak as \"P. v. A\"), and "
               "accents count (Habré, not Habre). Try the case number, another spelling, or --country with --court and --since.")
+    if not a.country:
+        print("[note] National courts only: for the ICC, the ICTY, the ICTR and the like use the skill `icl`.")
+
+
+def by_court(where: dict, court: str, term: str, start: int, limit: int, sort: str, order: str) -> dict:
+    """A court's name stands in `source` for some documents, and in `organisation` for others, whose `source` has only the
+    chamber: 70 of the 78 from the Special Criminal Court in the Central African Republic."""
+    found, cut = {}, 0
+    for field in ("source", "organisation"):
+        for first in (0, MOST, 2 * MOST):
+            r = lt.documents(where, {field: court}, term, first, MOST, order, True)
+            found |= {h["slug"]: h for h in r["hits"]}
+            if first + MOST >= r["total"]:
+                break
+        else:
+            cut = len(found)
+    hits = in_order(list(found.values()), sort)
+    return {"total": len(hits), "hits": hits[start:start + limit], "left_out": 0, "cut": cut}
 
 
 def by_words(a, where: dict, scope: str) -> None:
@@ -496,10 +652,13 @@ def by_words(a, where: dict, scope: str) -> None:
         raise SystemExit("Nothing to search for in these words.")
     phrase = {"title": a.title} if a.title else {"source": a.court} if a.court else None
     sort = a.sort or ("relevance" if term else "newest")
-    got = lt.documents(where, phrase, term, start, a.limit, {"relevance": "", "newest": "desc", "oldest": "asc"}[sort], True)
+    order = {"relevance": "", "newest": "desc", "oldest": "asc"}[sort]
+    got = by_court(where, a.court, term, start, a.limit, sort, order) if a.court else lt.documents(where, phrase, term, start, a.limit, order, True)
     print(f"{got['total']} documents" + (f", words: {term}" if term else "") + (f", title: {a.title}" if a.title else "") + (f", court: {a.court}" if a.court else "") + f" | {scope}")
     hits, left = sift(got["hits"])
     print_hits(hits)
+    if got.get("cut"):
+        print(f"[WARNING] INCOMPLETE: only the first {got['cut']} of a longer list were read. Add --country, --since or --until.")
     end = start + len(got["hits"])
     if got["left_out"]:
         print(f"[WARNING] The site counted {got['left_out']} more on this page than it gave. INCOMPLETE LIST: do not say that something is missing.")
@@ -558,23 +717,51 @@ def find_document(target: str) -> dict:
     return got["hits"][0]
 
 
+_LATER = re.compile(r"(?i)\bcassatie\b.{0,20}ECLI|formele relaties|\bhoger beroep\b.{0,5}: ?ECLI|einduitspraak.{0,5}ECLI|legally binding|final and binding|(?:has )?become final|rechtskr[äa]ftig|"
+                    r"pravosna[žz]n|kracht van gewijsde|cosa juzgada|passée? en force")
+
+
+def later(text: str, own: str) -> list[str]:
+    """What the first two pages say of later decisions, or of whether the judgment is binding: Dutch copies name the Supreme
+    Court's judgment there (one quashed an acquittal that the database ends with), and a German one the day it became binding."""
+    out = []
+    for page in text.split("\f")[:2]:
+        lines = [" ".join(x.split()) for x in page.split("\n") if x.strip()]
+        for i, x in enumerate(lines):
+            if not _LATER.search(" ".join(lines[i:i + 2]) if re.search(r"(?i)legally$|final and$", x) else x):
+                continue
+            around = lines[max(i - 2, 0):i + 2] if re.search(r"(?i)binding|final|kr[äa]ftig|legally$", " ".join(lines[i:i + 2])) else [x]
+            said = " ".join(around)[:400]
+            if not any(x in o for o in out) and not (own and own in x and x.count("ECLI") == 1):
+                out.append(said)
+    return out[:6]
+
+
 def about(hit: dict, whole: bool, text: str = "") -> None:
     """What the reader must know before using this document; the whole of it for `get`."""
     if one_of_the_twelve(hit) or countries_of(str(hit.get("organisation") or "")) == [] and not blank(hit) or of_another_court(hit):
         print("NOT A NATIONAL CASE, or one of the twelve American trials at Nuremberg: the skill `icl` covers those (`hudoc` and `icj` their own courts).")
     if t := translated(hit):
         said = next((" ".join(x.split()) for p in text.split("\f")[:3] for x in p.split("\n")
-                     if re.search(r"(?i)\btranslat(?:ion|ed)\b|oversettelse|traduction|übersetzung", x) and 8 < len(x) < 200), "")
+                     if re.search(r"(?i)^\W*(?:un|in)?(?:official|revised|certified|free|provided|english|french|this|please note).*(?:translation|translated)|^\W*translat(?:ion|ed)\b"
+                                  r"|translation\W*$|oversettelse|^\W*traduction|übersetzung", x) and 8 < len(x) < 200), "")
         if said:
             print(f"The document itself has this on its first pages: \"{said}\"")
+        if re.search(r"(?i)\b(?:of|only|covers) (?:selected )?(?:parts|excerpts|extracts)\b|\bnot (?:been )?translated", " ".join(text.split("\f")[0].split())):
+            print("ONLY PARTS are translated, it says there: read the first page before you say that something is not in the judgment.")
         print(f"{'TRANSLATION' if t == 'translation' else 'TRANSLATION, according to the database, which is not always right on this'}: often unofficial. Say so when you quote it, and name the original if the case has one here (search --case).")
-    if "United Nations War Crimes Commission" in str(hit.get("source")) or re.search(r"(?i)\bsummary\b|\(report\)|\breview (?:of|and)\b", str(hit.get("title"))):
+    if "United Nations War Crimes Commission" in str(hit.get("source")) or re.search(
+            r"(?i)\bsummary\b|\bsynopsis\b|\(report\)|\breview (?:of|and)\b", f"{hit.get('title')} {hit.get('caseName')} {hit.get('caseName_en')}"):
         print("A REPORT, SUMMARY OR REVIEW, by its title or source, not the judgment itself, whatever its type says.")
     if whole and (s := tidy(hit.get("abstract"))) and len(s) > 40:
         print(f"The database's own summary, not the court's words: {s[:500]}{'...' if len(s) > 500 else ''}")
     if hit.get("judicialDocumentType") in ("submission", "arrest_warrant_indictment"):
         print("ONE PARTY'S PAPER, not a decision: say so, above all about a person who was acquitted or never tried.")
     elif whole:
+        if found := later(text, str(hit.get("externalId") or "")):
+            print("READ THIS FIRST: the document's own first pages point to other decisions in the case, or say whether it stands:")
+            for x in found:
+                print(f"  \"{x}\"")
         print(("An appeal or supreme court, by its name" if appeal_court(hit) and not stage(hit) else "On appeal" if "appeal" in stage(hit) else "At first instance" if "trial" in stage(hit) else "Stage not entered")
               + ": before you give this as the law or the outcome, look for a later judgment in the case, here (search --case) and elsewhere.")
 
@@ -609,8 +796,11 @@ def open_doc(a) -> str:
     a.scan = pt.is_scan(text)
     a.ocr = not a.scan and pt.is_ocr(a.pdf, text)
     a.broken = a.ocr and broken(text)
+    a.unreadable = not a.scan and unreadable(text)
     reader.warn_scan(a.pdf, text, False)
-    if not a.scan:
+    if a.unreadable and a.cmd in ("para", "grep"):
+        raise SystemExit("NOT SEARCHED: nothing can be found in this text, whatever the document says. Read its pages as images, or look for another copy (search --case).")
+    if not a.scan and not a.unreadable:
         if a.ocr:
             print(f"SCANNED PAGES: the text is machine-read and can have errors, and whole lines can be missing: a `grep` without hits proves nothing. "
                   f"Check a quotation against the page image (pdftoppm -r 110 -png -f N -l N {a.pdf}).")
@@ -620,6 +810,8 @@ def open_doc(a) -> str:
         if empty:
             print(f"PAGES WITHOUT TEXT: {len(empty)} of the {text.count(chr(12))}, namely PDF page {', '.join(map(str, empty[:20]))}{' ...' if len(empty) > 20 else ''}. "
                   "Blank, or a picture: `grep` cannot see them.")
+        for gap in missing_pages(text) if a.cmd != "para" else []:
+            print(f"PAGES MISSING: {gap}. What stood between is not in this copy: say so, and do not conclude that the document lacks something.")
         if len(_RTL.findall(text)) > 1000:
             print("ARABIC OR HEBREW: the PDF's text can use look-alike letters and place marks oddly. Check a quotation against the page image.")
     return text
@@ -631,7 +823,7 @@ def few(text: str) -> str:
     if not runs or pages < 4 or max(map(len, runs)) >= min(40, 1.5 * pages):
         return ""
     run = max(runs, key=len)
-    if len(runs) == 1 and text.count("\f", run[0][1], run[-1][1]) >= 0.6 * pages:
+    if len(runs) == 1 and len(pt.missing(run)) <= 0.2 * len(run) and text.count("\f", run[0][1], run[-1][1]) >= 0.6 * pages:
         return "LONG SECTIONS: the numbers are few but run through the whole document, so they are probably its own. Cite the number together with the page."
     return "FEW NUMBERS for a document of this length: they are probably a list, or its chapters. Look before you cite them as paragraphs; else cite the page."
 
@@ -642,11 +834,55 @@ def cmd_get(a) -> None:
     if a.scan:
         print("There is nothing to search in this text: no `para` and no `grep`.")
         return
+    if a.unreadable:
+        print("No `para` and no `grep` for this document: the letters are not in its text.")
+        return
     print(pt.numbering(text))
+    if quoted_numbers(text):
+        print("The numbered paragraphs in it belong to another text that it quotes. Cite its own sections (2.1, 2.2) and the page.")
     if warning := few(text):
         print(warning)
     if not pt.parts(text):
         print("Read it with `grep` and `page`, and cite the page" + (" (a short document: read it whole)." if text.count("\f") < 4 else "."))
+
+
+def headings_before(text: str, start: int, end: int) -> list[str]:
+    """The headings that stand right above a paragraph, at the end of what lies between it and the one before: short
+    lines of their own, without a full stop ("Third count: crimes against humanity by murder")."""
+    out = []
+    for block in reversed(re.split(r"\n\s*\n|\f", text[start:end])[1:]):
+        flat = " ".join(block.split())
+        if not flat or PURL_LINE.match(flat) or flat.startswith("[in the margin:") or pt._furniture(flat, text):
+            continue
+        if len(flat) > 160 or re.search(r"[.;:,!?)\]\"”»]$", flat) or flat.startswith("[fn") or not re.match(r"[\W\d]*[A-ZÀ-ÖØ-ÞŠŽČĆĐ]", flat) or len(re.findall(r"[^\W\d_]", flat)) < 4:
+            break
+        out.insert(0, block.strip("\n"))
+    return out[-4:]
+
+
+def under_headings(text: str, out: str, part: int) -> str:
+    """The headings of each paragraph shown, above it: in the text they are the end of the paragraph before."""
+    runs = pt.parts(text)
+    if not runs or part > len(runs):
+        return out
+    run = runs[part - 1 if part else max(pt._main(text, 0, runs), 0)]
+    shown = {int(n) for n in re.findall(r"(?m)^\[para\. (\d+),", out)}
+    for (n, a), (m, b) in zip([(0, run[0][1])] + run, run):
+        if not {n, m} & shown:
+            continue
+        for h in headings_before(text, a, b):
+            flat = " ".join(h.split())
+            out = re.sub(rf"\[heading: {re.escape(flat)}\]\n?", "", out)
+            if n in shown:  # not at the end of the paragraph before
+                at = out.find(f"[para. {n},")
+                upto = out.find(f"[para. {m},") if m in shown else len(out)
+                cut = out.rfind(h, at, upto)
+                if cut > 0:
+                    out = out[:cut].rstrip("\n") + "\n" + (f"[next heading: {flat}]" if m not in shown else "") + "\n" + out[cut + len(h):].lstrip("\n")
+            if m in shown:
+                at = out.find(f"[para. {m},")
+                out = out[:at] + f"[heading above: {flat}]\n" + out[at:]
+    return out
 
 
 def cmd_para(a) -> None:
@@ -654,7 +890,7 @@ def cmd_para(a) -> None:
     spec = a.target.pop()
     text = open_doc(a)
     for i, (lo, hi) in enumerate(pt.ranges(spec)):
-        out = pt.para_text(text, lo, hi, part=a.part, note=not i, tidy=True)
+        out = under_headings(text, pt.para_text(text, lo, hi, part=a.part, note=not i, tidy=True), a.part)
         if notes.both_languages(out):
             print("\n" + notes.MIXED)
         if len(out) > reader.MOST:
@@ -690,7 +926,16 @@ def cmd_grep(a) -> None:
         return
     if text.count(chr(0x6CC)) > text.count(chr(0x64A)):  # the font's Persian forms of the Arabic yeh, heh and kaf
         words = [w.translate({0x64A: 0x6CC, 0x647: 0x6BE, 0x643: 0x6A9} if text.count(chr(0x6A9)) > text.count(chr(0x643)) else {0x64A: 0x6CC, 0x647: 0x6BE}) for w in words]
-    reader.grep_in(text, words, a.limit)
+    if few(text).startswith("FEW") or not pt.parts(text):
+        # Neither list numbers nor headings help to find a passage here, and a heading from far above misleads.
+        with_all = pt.excerpts, pt.parts
+        pt.excerpts, pt.parts = (lambda *x, **k: with_all[0](*x, **{**k, "heads": False})), lambda *x, **k: []
+        try:
+            reader.grep_in(text, words, a.limit)
+        finally:
+            pt.excerpts, pt.parts = with_all
+    else:
+        reader.grep_in(text, words, a.limit)
     if a.ocr and len(re.sub(r"\W", "", " ".join(words))) > 5:  # shorter ones turn up across the ends of other words
         print("\nMachine-read text, so the same without regard to spaces (\"popu latio n\"):", end="")
         grep_broken(text, words, a.limit)

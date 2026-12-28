@@ -80,7 +80,7 @@ since neither has been seen in a document of these courts.
 
 ## Third live test (2026-12-28, 0.2.3)
 
-25 questions. All 76 printed page numbers checked against images were right; of 62 notes one was cut in silence. Fixed in 0.2.4 (icl-national 0.1.3):
+25 questions. All 76 printed page numbers checked against images were right; of 62 notes one was cut in silence. Fixed in 0.2.4 (icl-national 0.1.4):
 
 - **Tadic, note 167**, goes on on a page without a note of its own. The database's link at the foot of every page took the mark for a continued note: it is now
   removed before the page is read, and the last block of such a page is taken for the note when the text above it goes on on the next page. In six judgments (4,300
