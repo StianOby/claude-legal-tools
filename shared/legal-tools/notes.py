@@ -27,7 +27,7 @@ def unstamped(data: str) -> str:
 def both_languages(text: str) -> bool:
     """Whether lines hold English and French at once: two columns of a quotation, mixed line by line (Munyaneza, para. 162)."""
     en, fr = r"\b(?:the|of|and|which|with|shall|by|or)\b", r"\b(?:le|la|les|des|du|que|qui|dans|une?|par|ou)\b"
-    return sum(bool(re.search(en, x) and re.search(fr, x)) for x in text.split("\n")) >= 4
+    return sum(bool(re.search(en, x) and re.search(fr, x)) for x in text.split("\n") if " | " not in x) >= 4  # icl-national sets " | " between columns
 
 
 MIXED = "[TWO COLUMNS side by side, English and French, are mixed line by line here: read the page image before you quote]"

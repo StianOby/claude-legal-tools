@@ -360,6 +360,7 @@ class Reading(Offline):
                 "international law which they un crime du droit des gens", "undertake to prevent and to qu'elles s'engagent dans la loi", "part, a national group by the un groupe national, par la loi"]
         self.assertTrue(icl.notes.both_languages("\n".join(rows)))
         self.assertFalse(icl.notes.both_languages("The law of the land and the sea.\n" * 9))
+        self.assertFalse(icl.notes.both_languages("undertake to prevent and to | punir dans la loi\n" * 9))
 
     def test_a_note_keeps_its_last_number(self):
         self.doc(self.notes_doc())
