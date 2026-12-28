@@ -46,8 +46,9 @@ def _ends_text(lines: list[str], i: int) -> bool:
                           and re.search(r"[^\W_]$|[,\-\u2013]$|\b(?:side|s|p|pp|nr|no|art|para|paras|avsnitt)\.$", lines[i - 1].rstrip()))
 
 
-def _frame(page: str, text: str) -> tuple[int, int, bool]:
-    """(where the page's text begins and ends, whether a head or foot was left out)."""
+def _frame(page: str, text: str, number: int | None = None) -> tuple[int, int, bool]:
+    """(where the page's text begins and ends, whether a head or foot was left out). number: the one printed on the page, which can stand
+    right under a note that goes on on the next ("See discussion above, at para / 141")."""
     def frame(x: str) -> bool:
         x = x.removeprefix("[fn continued] ")  # that mark can end up on the running foot
         return bool(_STAMP.search(x)) or not x.startswith("[fn ") and pt._furniture(x, text)  # Lubanga's notes look like a running foot
@@ -56,7 +57,7 @@ def _frame(page: str, text: str) -> tuple[int, int, bool]:
     while lo < min(6, hi) and (not lines[lo].strip() or frame(lines[lo])):
         left |= bool(lines[lo].strip())
         lo += 1
-    while hi > max(lo, len(lines) - 6) and not _ends_text(lines, hi - 1) and (not lines[hi - 1].strip() or frame(lines[hi - 1])):
+    while hi > max(lo, len(lines) - 6) and (lines[hi - 1].strip() == str(number) or not _ends_text(lines, hi - 1)) and (not lines[hi - 1].strip() or frame(lines[hi - 1])):
         left |= bool(lines[hi - 1].strip())
         hi -= 1
     return sum(len(x) + 1 for x in lines[:lo]), max(sum(len(x) + 1 for x in lines[:hi]) - 1, 0), left
@@ -95,7 +96,8 @@ def _carried_over(page: str, top: int, end: int, own: set[int], after: str) -> i
 
 
 def _unmarked(page: str, top: int, foot: int, own: set[int]) -> int:
-    """Where footnotes without marks seem to begin: blocks at the end of the page whose first line opens with a number that is no paragraph's."""
+    """Where footnotes without marks seem to begin: blocks at the end of the page whose first line opens with a number that is no paragraph's; or
+    from a block that opens with a number which the text above has after a word ("at trial 2 ."), whatever follows it."""
     starts, at = [], top
     for block in re.split(r"(?<=\n)\n+", page[top:foot]):
         at = page.index(block, at) if block else at
@@ -106,6 +108,10 @@ def _unmarked(page: str, top: int, foot: int, own: set[int]) -> int:
         if any(start <= p < start + len(block) for p in own) or not re.match(r"\d{1,5}(?:[^\S\n]+\S|\n)(?!\W*$)", block):
             break
         found = start
+    for start, block in starts[1:]:
+        m = re.match(r"(\d{1,3}) \S", block)
+        if m and start < found and not any(p >= start for p in own) and re.search(rf"[^\W\d_][\w)\"\u201d\u2019]* ?{m.group(1)} ?[.,;:](?=\s)|\d{{4}}\)? {m.group(1)} ?[.,;:](?=\s)", page[top:start]):
+            return start
     return found
 
 
@@ -116,24 +122,32 @@ def own_notes(text: str, a: int, b: int, own) -> tuple[str, list[str], bool]:
         begins.append((at, page))
         at += len(page) + 1
     first = text.count("\f", 0, a)
+    printed = pt.printed_pages(text)
+
+    def number(k: int) -> int | None:
+        """The page's printed number, or what its neighbours make it."""
+        for off in (0, -1, 1):
+            if 0 <= k + off < len(printed) and isinstance(printed[k + off], int):
+                return printed[k + off] - off
+        return None
     read: dict[int, tuple[int, int, dict[str, str], str, str, bool]] = {}
 
     def after(k: int) -> str:
         if k + 1 >= len(begins):
             return ""
         page = begins[k + 1][1]
-        return page[_frame(page, text)[0]:].lstrip()
+        return page[_frame(page, text, number(k + 1))[0]:].lstrip()
 
     def page_at(k: int) -> tuple[int, int, dict[str, str], str, str, bool]:
         """(top, foot, {number: note}, what goes on from the page before, the last note's number, whether a head or foot was left out)"""
         if k not in read:
             at, page = begins[k]
-            top, end, left = _frame(page, text)
+            top, end, left = _frame(page, text, number(k))
             before = begins[k - 1][1] if k else ""
             last = list(MARK.finditer(before))
             unfinished = False
             if last:
-                lo, hi, _ = _frame(before, text)
+                lo, hi, _ = _frame(before, text, number(k - 1))
                 unfinished = not _FINISHED.search(before[last[-1].end():max(hi, last[-1].end())].rstrip() or ".")
             foot = _foot(page, top, end, {p - at for p in own if at <= p < at + len(page)}, unfinished)
             marks = [m for m in MARK.finditer(page, foot, end)]
@@ -157,11 +171,15 @@ def own_notes(text: str, a: int, b: int, own) -> tuple[str, list[str], bool]:
             top = a - at
         lo, hi = max(a - at, top), min(b - at, foot)
         x = page[lo:hi] if lo < hi else ""
+        bare = False
         if foot >= len(page.rstrip()) - 200 or not found:
             loose = _unmarked(page, top, foot, {p - at for p in own if at <= p < at + len(page)})
             if lo < loose < hi:
                 x = page[lo:loose].rstrip("\n") + f"\n{LABEL}\n" + page[loose:hi]
+            bare = hi <= loose < foot
         body.append(x.rstrip("\n"))
+        if bare:
+            notes.append(f"PDF page {k + 1} has footnotes without marks: read them with `page`, and see whether one belongs to this paragraph")
         refers = list(dict.fromkeys(_REFERENCE.findall(x)))
         for n in refers:
             note = found.get(n)

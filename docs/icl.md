@@ -92,6 +92,19 @@ since neither has been seen in a document of these courts.
 - **`grep` in the Nuremberg judgment** says whom the passage is about, from a table of the parts on each defendant. In other scans the heading is called the last that could be read.
 - Common names of cases, a wrong page count in the database, Tokyo's braces in the warning for letters, hits in notes labelled as such, English and French columns that are mixed.
 
+## Fourth live test (2026-12-28, 0.2.4)
+
+11 questions. Fixed in 0.2.5 (icl-national 0.1.5):
+
+- **A false "no" to "did X testify?"**, made by 0.2.4: a name that runs over two lines ended its own entry. The script no longer says no at all. The entries are fitted
+  to the alphabet all at once, and all 114 places with "Testimony of witness" in the index now stand in an entry of their own (Streicher's has two).
+  A defendant gets a verdict of their own, and ö, ä, ü are looked for as oe, ae, ue, as the index has them.
+- **The page's number in a note** that goes on on the next page ("at para 141 [next page:] 50"): the printed number is now known when the foot is cut.
+- **Notes without marks** in several blocks (Adam v. The Queen) are labelled, and a paragraph above them says that the page has some.
+- Every page with a hit in the Nuremberg judgment is shown; the Kosovo court's label when the time stands between; `|` in `icl-national` is explained.
+
+Lesson: a script that reads a scan must never print a verdict that something is not there.
+
 ## Documents
 
 - 14 documents were read with `shared/un-documents/columns.py`. Of the 11 with numbered paragraphs, every number was found in nine (Lubanga 1-1364 with both opinions apart,
