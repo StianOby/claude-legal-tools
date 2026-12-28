@@ -63,6 +63,19 @@ Twelve questions, about 150 commands. Fixed in 0.1.3:
 
 Not done: an English translation bound in after the original (`35f07b`, p. 17) is not announced.
 
+## Third test in Cowork (2026-12-28, 0.1.3)
+
+Ten questions, mostly on countries not tried before. What was fixed earlier held. Fixed in 0.1.5 (the note on ANY of the words was fixed in 0.1.4, with `icl`):
+
+- **An annexed judgment passed for the court's own paragraphs** (`u27zkn`: the High Court ends at 499, annex 3 has 519-545 of the judgment below). A run is cut where such a heading stands
+  in a gap in the numbers, in the last third (`_checked`, `endings`).
+- **The operative part, annexes and separate opinions got the last paragraph's number** in `grep` (`10d3f0`, a dissent as "para. 79"). They are now `AFTER THE NUMBERED PARAGRAPHS, under "..."`,
+  `get` lists them, and `para` marks where the numbers end. In 52 documents the headings found were all real ones; a heading in a language that `_ENDING` lacks is missed.
+- **Tables with merged cells** (`h2js5q`, pp. 42-47): names cannot be put in the right column safely, so `page` says `TABLE` and sends the reader to the image.
+- **Notices of appeal or finality on the last pages** (Niyonteze, Scilingo) are quoted like those on the first.
+- `CHECK THE DATE` keeps quiet when the date is on the last pages, or written in words. Pages from a law report, and a page count that differs from the database's, are told.
+- `[fn continued]` before a page number is gone. ` | ` is set only where cells stand under each other: in 0.1.3 it came inside the sentences of narrow justified columns (`f7f56f`, p. 14).
+
 ## Documents
 
 30 documents were fetched in the first round: 22 had text, 6 were scans without any (4 of them marked as searchable on the site), 2 had no PDF. Of 8 from the post-war military courts, one had text.
