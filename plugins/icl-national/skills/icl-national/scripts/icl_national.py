@@ -981,6 +981,9 @@ def cmd_para(a) -> None:
         out = marked_end(text, out, a.part)
         if notes.both_languages(out):
             print("\n" + notes.MIXED)
+        elif sum(" | " in x for x in out.split("\n")) >= 4:
+            print("\n[COLUMNS: \" | \" stands between two columns, or the cells of a table. A line without it belongs to one of the two, and it does not show which: "
+                  "read the page image before you quote]")
         if len(out) > reader.MOST:
             out = out[:reader.MOST].rsplit("\n", 1)[0] + "\n[CUT HERE: ask for fewer paragraphs at a time, or go on with `page`.]"
         print("\n" + out)

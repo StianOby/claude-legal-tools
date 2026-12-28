@@ -141,9 +141,11 @@ These judgments have no numbered paragraphs: cite the printed page.
   Cite volume and printed page (`page ... --printed`, for vols. I-XXIV), and the day of the
   hearing, which stands at the top of the page: the date in the list is only that of the judgment.
   For vols. XXV-XLII the script has no printed numbers and says so.
-- **"Did X testify at Nuremberg?"** `grep 96735f <surname>`: the index of names in vol. XXIV. Only an entry marked
-  `WITNESS` ("Testimony of witness ... VI-278-288") is a yes; page numbers alone and "or. ev." mean that others
-  spoke of the person, and "Testimony before the IMT Commission" is not before the Tribunal. Then read the first
+- **"Did X testify at Nuremberg?"** `grep 96735f <surname>`: the index of names in vol. XXIV. The script
+  quotes the entry and says what it could read there: `WITNESS`, `PROBABLY A WITNESS`, `ONE OF THE ACCUSED` (they are
+  never called witnesses, though most gave evidence) or `NOT CLEAR`, which is not a no. Always look at the image
+  of the page in the index before you answer. "Or. ev." with page numbers is what others said about the person,
+  and "Testimony before the IMT Commission" is not before the Tribunal. Then read the first
   and last page for the dates (`page 18bdcd 278-288 --printed`): it can run over two days. Never answer
   no because there is no entry: the scan misreads names (Paulus stands as PAWEUS). Look at the image of the
   page where the name should stand, which the script gives.

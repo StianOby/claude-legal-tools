@@ -11,6 +11,7 @@ Cache: docs/<name>.pdf|.txt, pages/<hash>.html (a day), downloads.log, last-requ
 from __future__ import annotations
 
 import argparse
+import bisect
 import difflib
 import html
 import re
@@ -27,7 +28,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 from source_text import clean_controls, finish, mark_emphasis, mark_superscripts  # noqa: E402
 
-VERSION = "0.2.4"
+VERSION = "0.2.5"
 CLD = "https://cld.irmct.org/"
 PDFS = (CLD + "assets/", "https://unictr.irmct.org/sites/")  # where the findings' links lead, besides the closed ucr.irmct.org
 
@@ -426,7 +427,7 @@ def show_dates(hit: dict, text: str) -> None:
         d, mon, y = (int(m[1]), [x.lower() for x in _MONTHS].index(m[2].lower()) + 1, m[3]) if m[1] else (int(m[4]), int(m[5]), m[6])
         if not (1 <= mon <= 12 and 1 <= d <= 31):
             continue
-        label = re.search(r"(?i)\bdate ([a-z][a-z ]{2,40}):[^\S\n]*$", page[:m.start()])  # the Kosovo court's "Date corrected version:"
+        label = re.search(r"(?i)\bdate ([a-z][a-z ]{2,40}):\s*(?:[\d:]+\s+)?$", page[:m.start()])  # the Kosovo court's "Date corrected version:"
         key = f"{y}-{mon:02}-{d:02}"
         if label or key not in seen:
             seen[key] = f" ({' '.join(label[1].split())})" if label else " (stamped or in figures)" if m[4] else ""
@@ -597,59 +598,116 @@ DEFENDANTS = [(279, "GORING", "Göring"), (282, "HESS", "Hess"), (285, "VONRIBBE
 
 def defendants(text: str) -> list[tuple[int, str]]:
     """[(position, whom the judgment is about from there)]. Two pages are scanned twice, so the names can go back once."""
-    out, at = [(0, "general part of the judgment")], 0
+    now, out, at = "general part of the judgment", [], 0
     for page, n in zip(text.split("\f"), pt.printed_pages(text)):
         if n and n >= DEFENDANTS[0][0]:
-            now = next((x for p, _, x in reversed(DEFENDANTS) if p < n), None)
-            if now and out[-1][1] != f"on {now}":
-                out.append((at, f"on {now}"))
-            if new := next(((h, x) for p, h, x in DEFENDANTS if p == n), None):
-                best, pos = 0.0, 0
-                off = 0
-                for ln in page.split("\n"):
-                    is_like = difflib.SequenceMatcher(None, re.sub(r"\W", "", lt.fold(ln)).upper(), new[0]).ratio() if 3 <= len(ln.strip()) <= 30 else 0.0
-                    if is_like > best:
-                        best, pos = is_like, off
-                    off += len(ln) + 1
-                out.append((at + (pos if best > 0.6 else 0), f"on {new[1]}"))
+            now = next((f"on {x}" for p, _, x in reversed(DEFENDANTS) if p < n), now)
+        out.append((at, now))  # one for every page, so that `grep` shows them all
+        if n and (new := next(((h, x) for p, h, x in DEFENDANTS if p == n), None)):
+            best, pos, off = 0.0, 0, 0
+            for ln in page.split("\n"):
+                like = difflib.SequenceMatcher(None, re.sub(r"\W", "", lt.fold(ln)).upper(), new[0]).ratio() if 3 <= len(ln.strip()) <= 30 else 0.0
+                if like > best:
+                    best, pos = like, off
+                off += len(ln) + 1
+            now = f"on {new[1]}"
+            out.append((at + (pos if best > 0.6 else 0), now))
         at += len(page) + 1
     return out
 
 
+_ENTRY = re.compile(r"[^\w\n]*((?:[A-Z][a-z]{0,2})?[^\Wa-z\d_][^a-z\n,(.\d]{2,}?)\s*(?:[,(]|\.(?!\s*\.))")
+
+
+def _letters(name: str) -> str:
+    """A name as the index sorts it: GOERING, HOESS. Umlauts are written out there."""
+    name = name.casefold().replace("ö", "oe").replace("ä", "ae").replace("ü", "ue").replace("ß", "ss")
+    return re.sub(r"[\W\d_]", "", lt.fold(name)).upper()
+
+
+def index_entries(text: str) -> list[tuple[int, str, str]]:
+    """[(page index, the name as sorted, the whole entry)]. An entry opens a line with a name in capitals and a comma, bracket or full
+    stop. A name can run on ("LAHOUSEN, ERWIN, MAJOR GEN- / ERAL (Assistant ..."), so the line after a name and one after a
+    hyphen open none. The names are fitted to the alphabet all at once, the longest row that is in order: some are misread, and
+    one of them must not throw off those that follow. A name outside the row still ends the entry before it, when it has
+    the letter of its place, so that a misread witness (PAWEUS) is not taken for the person above."""
+    lines = [(i, x) for i, page in enumerate(text.split("\f")[:767]) if i >= 296 for x in page.split("\n") if x.strip()]
+    heads: list[tuple[int, str]] = []
+    for k, (_, x) in enumerate(lines):
+        m = _ENTRY.match(x)
+        name = _letters(m.group(1)) if m else ""
+        if len(name) < 3 or k and re.search(r"[-\u00ad]\s*$", lines[k - 1][1]) or heads and heads[-1][0] == k - 1:
+            continue
+        heads.append((k, name))
+    # longest non-decreasing row (patience sorting)
+    tops: list[str] = []
+    last: list[int] = []
+    back: list[int] = []
+    for h, (_, name) in enumerate(heads):
+        at = bisect.bisect_right(tops, name)
+        tops[at:at + 1], last[at:at + 1] = [name], [h]
+        back.append(last[at - 1] if at else -1)
+    row, h = set(), last[-1] if last else -1
+    while h >= 0:
+        row.add(h)
+        h = back[h]
+    kept, letter = [], ""
+    for h, (k, name) in enumerate(heads):
+        if h in row:
+            letter = name[0]
+        if h in row or letter and abs(ord(name[0]) - ord(letter)) <= 1:  # columns are mixed where the letter changes
+            kept.append((k, name))
+    return [(lines[k][0], name, " ".join(" ".join(x for _, x in lines[k:kept[j + 1][0] if j + 1 < len(kept) else len(lines)]).split()))
+            for j, (k, name) in enumerate(kept)]
+
+
+ACCUSED = dict(x.split(":") for x in ("GOERING:HERMANN HESS:RUDOLF RIBBENTROP:JOACHIM KEITEL:WILHELM KALTENBRUNNER:ERNST ROSENBERG:ALFRED FRANK:HANS FRICK:WILHELM "
+               "STREICHER:JULIUS FUNK:WALTER SCHACHT:HJALMAR DOENITZ:KARL RAEDER:ERICH SCHIRACH:BALDUR SAUCKEL:FRITZ JODL:ALFRED PAPEN:FRANZ SEYSSINQUART:ART "
+               "SPEER:ALBERT NEURATH:CONSTANTIN FRITZSCHE:HANS BORMANN:MARTIN").split())
+
+
+def verdict(entry: str) -> tuple[str, int]:
+    """(what the entry says about testimony, where in it). Never "no": the scan loses lines, and the index has several wordings."""
+    flat = [(c.lower(), i) for i, c in enumerate(entry) if c.isalnum()]
+    letters = "".join(c for c, _ in flat)
+    surname = _letters(re.split(r"[,(.]", entry, maxsplit=1)[0]).removeprefix("VON")
+    accused = surname in ACCUSED and ACCUSED[surname] in _letters(entry[:60])
+    if not accused and (m := re.search(r"testimonyofwitness(?!es)", letters)):
+        return 'WITNESS: the entry has "Testimony of witness"', flat[m.start()][1]
+    if accused:
+        m = re.search(r"orevofdefendant|(?:cross)?exby(?:counsel|the)", letters)
+        return ('ONE OF THE ACCUSED: the index does not call them witnesses. Their own evidence is under "Or. ev. of defendant and witnesses" and "Ex. by counsel for ...": '
+                "read it on the page image, with the pages that follow", flat[m.start()][1] if m else 0)
+    if m := re.search(r"(?:cross|re)?ex(?:amination)?by(?:the)?(?:counsel|us|sov|brit|fren|pros|trib|pres)", letters):
+        return 'PROBABLY A WITNESS: the entry has "Ex. by ..." (lawyers\' entries can have it too)', flat[m.start()][1]
+    if m := re.search(r"(?<!as)(?:pros|def)witness|(?<!as)witnessonbehalf", letters):
+        return 'PROBABLY A WITNESS: the entry calls the person one', flat[m.start()][1]
+    return ("NOT CLEAR: nothing about testimony was read in the entry. This is NOT a no: look at the page image. \"or. ev.\" with page numbers alone is what others said "
+            "about the person", 0)
+
+
 def witness(text: str, words: list[str]) -> None:
-    """The entries of a name in the index of names: they open a line, in capitals. Other hits are mentions."""
-    name, pages, printed = re.sub(r"\W", "", lt.fold("".join(words[:1]))).upper(), text.split("\f"), pt.printed_pages(text)
-    found, order = [], []
-    for i in range(296, min(767, len(pages))):
-        lines = pages[i].split("\n")
-        for j, x in enumerate(lines):
-            # A comma or a bracket follows the name; without one it is the page's running head.
-            head = re.match(r"\W*([^a-z\n,(]{3,}?)\s*[,(]", x)
-            if head and re.sub(r"\W", "", lt.fold(head[1])).upper() == name:
-                rest = lines[j + 1:] + (pages[i + 1].split("\n") if i + 1 < len(pages) else [])
-                stop = next((k for k, y in enumerate(rest) if re.match(r"\W*[A-Z][A-Z' -]{2,}\s*[,(]", y)), len(rest))
-                entry = " ".join(" ".join([x, *rest[:stop]]).split())
-                squeezed = re.sub(r"\W", "", entry).lower()
-                verdict = ("WITNESS: the entry has \"Testimony of witness\"" if "testimonyofwitness" in squeezed else
-                           "no \"Testimony of witness\" was read in the entry: page numbers alone, and \"or. ev.\", mean that others spoke of the person")
-                found.append((i, f"{entry[:600]} ...\n    => {verdict}"))
-        heads = [re.sub(r"\W", "", lt.fold(h)).upper() for x in lines for h in re.findall(r"^([A-Z][A-Z' -]{3,}), [A-Z(]", x)]
-        order += [(i, h) for h in heads]
+    """The entries of a name in the index of names. Other hits are mentions."""
+    name, printed, entries = _letters("".join(words[:1])), pt.printed_pages(text), index_entries(text)
+    names = {name, _letters(lt.fold("".join(words[:1])))}
+    found = [e for e in entries if e[1] in names] or [e for e in entries if len(name) > 4 and e[1].startswith(name)]
+    print(f"\nEntries for {' '.join(words[:1])} in the index of names (they are in capitals; the references are volume and page):")
+    for i, _, entry in found[:6]:
+        says, at = verdict(entry)
+        show = entry[:300] + (" ..." if len(entry) > 300 else "") + (f" [...] {entry[at:at + 400]} ..." if at > 300 else "")
+        print(f"  - printed page {printed[i]}: {show}\n    => {says}")
     # Where the name belongs: the place with the fewest names on the wrong side, since some are misread.
-    after = sum(h <= name for _, h in order)
+    after = sum(n <= name for _, n, _ in entries)
     least, near, before = after, None, 0
-    for i, h in order:
-        after -= h <= name
-        before += h > name
+    for i, n, _ in entries:
+        after -= n <= name
+        before += n > name
         if before + after < least:
             least, near = before + after, i
-    print(f"\nEntries for {name.capitalize()} in the index of names (they are in capitals; the references are volume and page):")
-    for i, x in found[:6]:
-        print(f"  - printed page {printed[i]}: {x}")
     if not found:
         print("  none recognised. DO NOT ANSWER NO: the scan misreads names (Paulus stands as PAWEUS). The names are in alphabetical order: look at the page where it should stand"
               + (f", about printed page {printed[near]}: page {NAME_INDEX} {printed[near]}-{printed[near] + 1} --printed" if near is not None and printed[near] else "") + ".")
-    print("Other places with the word:")
+    print("Before you answer yes or no, look at the image of that page (pdftoppm, PDF page = printed page + 6).\nOther places with the word:")
 
 
 def grep_volume(a, text: str, words: list[str], spans: list) -> None:

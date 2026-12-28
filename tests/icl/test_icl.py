@@ -355,6 +355,26 @@ class Reading(Offline):
         self.assertEqual(icl.notes.unstamped(data), line("text") + line("more"))
         self.assertTrue(icl.columns._MARK.fullmatch("15506"))
 
+    def test_the_pages_number_is_no_part_of_a_note(self):
+        """Celebici, note 652: "at para [141, the page's number] 50, on this point"."""
+        pages = []
+        for n in range(1, 13):
+            w = WORDS[n]
+            pages.append(f"{'or the end of ' + WORDS[n - 1] + '.' if n > 1 else 'Start.'}\n\n{n}. The Chamber speaks of {w}.[fn {n}]\n\n" + ("50, on this point.\n" if n == 7 else "")
+                         + f"[fn {n}] See the {w} discussion above, " + ("at para" if n == 6 else "end.") + f"\n{n + 140}\n")
+        self.doc("\f".join(pages) + "\f")
+        self.assertIn("at para [next page:] 50, on this point.", self.run_cli("para", "aaaaa1", "6"))
+
+    def test_notes_without_marks_of_several_blocks(self):
+        """Adam v. The Queen, paras. 10-11."""
+        self.doc("".join(f"{2 * n - 1}. The witness {WORDS[n]} was called at trial 2 . He spoke.\n\n{2 * n}. Then {WORDS[n]} was examined on the voir dire.\n\n2 Basha {WORDS[n]} 337.\n\n"
+                         f"(1) A party who called {WORDS[n]} may question.\n\f" for n in range(1, 13)).replace("337.\n\n(1)", "337.\n\n(1)"))
+        out = self.run_cli("para", "aaaaa1", "8")
+        self.assertLess(out.index("probably footnotes"), out.index("2 Basha"), out)
+        out = self.run_cli("para", "aaaaa1", "7")
+        self.assertIn("PDF page 4 has footnotes without marks", out)
+        self.assertNotIn("Basha", out)
+
     def test_two_languages_on_a_line(self):
         rows = ["The Contracting Parties confirm Les Parties contractantes", "in time of war, is a crime under paix ou en temps de guerre, est",
                 "international law which they un crime du droit des gens", "undertake to prevent and to qu'elles s'engagent dans la loi", "part, a national group by the un groupe national, par la loi"]
@@ -395,7 +415,7 @@ class Reading(Offline):
         self.assertNotIn("CHECK THE DATE", out)
 
     def test_dates_in_figures_and_dates_before(self):
-        self.doc("17/11/2026 09:00 PUBLIC\nDate original: 17/11/2026 09:00:00\nDate corrected version: 4/12/2026 18:07:00\nDate public redacted version: 11/12/2026\f")
+        self.doc("17/11/2026 09:00 PUBLIC\nDate original: 17/11/2026 09:00:00\nDate corrected version: 4/12/2026 18:07:00\nDate public redacted version:\n15:10:00\n11/12/2026\f")
         self.assertIn("2026-11-17 (original); 2026-12-04 (corrected version); 2026-12-11 (public redacted version)", self.run_cli("get", "aaaaa1"))
         self.doc("On 8 August 1945 the Charter was signed.\f")  # Nuremberg: no error
         self.assertNotIn("CHECK THE DATE", self.run_cli("get", "aaaaa1"))
@@ -444,7 +464,7 @@ class Reading(Offline):
         """The scan reads SAUCETEL for Sauckel, and Keitel's heading was not seen at all."""
         heads = {118: "Conclusion\nHe is guilty.\nKElTEL\n", 152: "SAUCETEL\n", 154: "Conclusion\nHe is guilty.\nJODL\n"}
         self.doc("".join(heads.get(i, "") + f"His defense on page {i} is superior orders.\f" for i in range(1, 200)), "f21343")
-        out = self.run_cli("grep", "f21343", "superior orders", "--limit", "40")
+        out = self.run_cli("grep", "f21343", "superior orders", "--limit", "250")
         for name, pdf in (("Göring", 109), ("Keitel", 118), ("Sauckel", 152), ("Jodl", 154)):
             self.assertRegex(out, rf"- on {name}, PDF page {pdf} ")
         self.assertIn("- general part of the judgment, PDF page 1 ", out)
@@ -466,17 +486,36 @@ class Reading(Offline):
         self.doc("".join(f"war{{49,{i}}}\n" for i in range(700, 760)) + "\f")  # Tokyo's page numbers
         self.assertNotIn("WRONG LETTERS", self.run_cli("get", "aaaaa1"))
 
-    def test_index_of_names(self):
-        running = "QUISLING\n'Night and Fog' Decree, or. ev. ... XIII-559\n"
-        page = lambda *names: running + "INDEX\n\n" + "\n".join(f"{n}, (person). Mentioned here.\nTestimony of witness ... VII-{100 + i}" for i, n in enumerate(names)) + "\nTestimony about Paulus and Dupont.\n\f"  # noqa: E731
-        self.doc("\f" * 296 + page("ABEL, A", "CAPPELEN, HANS") + page("NELTE, O", "PAWEUS, F") + page("RAEDER, E"), "96735f")
-        out = self.run_cli("grep", "96735f", "Cappelen")
-        self.assertIn("printed page 291: CAPPELEN, HANS, (person). Mentioned here. Testimony of witness ... VII-101", out)
-        self.assertIn("=> WITNESS", out)
-        self.assertNotIn("Fog", self.run_cli("grep", "96735f", "Quisling").split("Other places")[0])
-        out = self.run_cli("grep", "96735f", "Paulus")
+    INDEX = ["CAPPELEN\n'Night and Fog' Decree, or. ev. ... XIII-559\n\nABEL, ADAM (engineer).\nMentioned, or. ev. ... I-5.\n\nGOERING, HERMANN WILHELM,\nREICH MARSHAL (Commander-\nin-Chief).\n"
+             "Or. ev. of defendant and witnesses . . . IX-235-657.\n",
+             "HOESS, RUDOLF FRANZ FERDI-\nNAND (Commandant).\nWitness on behalf of X.\nTestimony of witness. . . XI-396-422.\n\nLAHOUSEN, ERWIN, MAJOR GEN-\nERAL (Assistant to Chief).\nTestimony of wit-\n"
+             "ness . II-440-478.\n\nLAMMERS, HANS.\nTestimony of witnesses, or. ev. ... I-2.\n",
+             "MILCH, ERHARD, FIELD\nMARSHAL (German Air Force).\nTestimony of witness . IX-44.\n\nOSTER, O.\nMentioned ... I-9.\n\nPATZIG, P (admiral).\nMentioned ... I-1.\n\nPAWEUS, F (marshal).\nTestimony of witness ... VII-253.\n",
+             "IGENZKEN, X (misread).\nMentioned ... I-3.\n\nQUISLING, VIDKUN (politician).\nor. ev. . . . XIII-559.\n\nSTREICHER, ADELE.\nEx. by counsel for Streicher .. XII-388-392.\n\nSTREICHER, JULIUS (editor).\nPlea: not guilty.\n",
+             "UNRUH, YON (general).\nMentioned ... V-4.\n\nVAILLANT - COUTURIER, MARIE\nCLAUDE (prisoner).\nTestimony of witness ... VI-203.\n\nURBSZYS (minister).\nMentioned ... I-1.\n\nVEITH, J.\nMentioned ... I-1.\n"]
+
+    def asked_of_index(self, name):
+        self.doc("\f" * 296 + "\f".join(self.INDEX) + "\f", "96735f")
+        return self.run_cli("grep", "96735f", name).split("Entries for")[1].split("Other places")[0]
+
+    def test_did_they_testify(self):
+        """0.2.4 said "no" for Lahousen, Hoess, Milch and Goering: their names run over two lines."""
+        for name, says in (("Höss", "=> WITNESS"), ("lahousen", "=> WITNESS"), ("Milch", "=> WITNESS"), ("vaillant-couturier", "=> WITNESS"), ("Göring", "=> ONE OF THE ACCUSED"),
+                           ("Quisling", "NOT a no"), ("Lammers", "NOT a no"), ("Patzig", "NOT a no"), ("Oster", "NOT a no")):
+            out = self.asked_of_index(name)
+            self.assertIn(says, out, name)
+            self.assertEqual(out.count("=>"), 1, name)
+        out = self.asked_of_index("Streicher")
+        self.assertIn("PROBABLY A WITNESS", out.split("STREICHER, JULIUS")[0])
+        self.assertIn("ONE OF THE ACCUSED", out.split("STREICHER, JULIUS")[1])
+
+    def test_a_name_the_scan_misread(self):
+        out = self.asked_of_index("Paulus")
         self.assertIn("DO NOT ANSWER NO", out)
-        self.assertIn("about printed page 292", out)
+        self.assertIn("about printed page 293", out)
+
+    def test_a_running_head_is_no_entry(self):
+        self.assertIn("none recognised", self.asked_of_index("Cappelen"))
 
     def test_a_volume_nobody_has_checked(self):
         self.doc("words\f", "ea3f33", title="Trial of the Major War Criminals before the International Criminal Tribunal Volume XLI")
