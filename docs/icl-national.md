@@ -65,7 +65,7 @@ Not done: an English translation bound in after the original (`35f07b`, p. 17) i
 
 ## Third test in Cowork (2026-12-28, 0.1.3)
 
-Ten questions, mostly on countries not tried before. What was fixed earlier held. Fixed in 0.1.5 (the note on ANY of the words was fixed in 0.1.4, with `icl`):
+Ten questions, mostly on countries not tried before. What was fixed earlier held. Fixed in 0.1.6 (the note on ANY of the words was fixed in 0.1.4, with `icl`):
 
 - **An annexed judgment passed for the court's own paragraphs** (`u27zkn`: the High Court ends at 499, annex 3 has 519-545 of the judgment below). A run is cut where such a heading stands
   in a gap in the numbers, in the last third (`_checked`, `endings`).
