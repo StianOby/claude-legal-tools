@@ -1,6 +1,6 @@
 # iat: how the skill is built
 
-Issue #139. Probed and built 2026-12-29 (0.1.0: UNDT and UNAT). The name is the
+Issue #139. Probed and built 2026-12-29 (0.1.0: UNDT and UNAT; 0.2.0: ILOAT). The name is the
 maintainer's. Not linked from kildesjekk; no Zotero route.
 
 ## Sources
@@ -47,10 +47,15 @@ both, Triblex refuses both.
 - **Dates can be wrong:** UNDT/2010/009 is dated 2009, 2013-UNAT-321 is dated 2010, and
   several of UNAT's from 2010 are dated 2011. The script warns when the year does not fit the
   number.
+- **The search takes other forms of the words**, in a phrase too: "waiver of immunity" gives
+  2025-UNAT-1612, which has only "waiver of immunities" (live test).
+- **Paging loses hits:** UNDT/2015/103 and 2015-UNAT-578, dated 2015, were on none of the pages for 2015.
+- **A corrected PDF can hide behind the plain number:** the file for UNDT/2017/076 calls itself
+  Corr. 1 (live test). `versions()` compares the PDF's number with the portal's.
 - "Outcome Extra Text" can tell that UNAT vacated the judgment (UNDT/2017/076), though
   "Related Judgments" does not name UNAT's.
-- **Coverage against the yearly lists:** every UNDT judgment of 2009 (97) and 2010 (218) and
-  every UNAT judgment of 2010 is there, some under another date or as corrected only. Later years are not compared one by one. A first
+- **Coverage against the yearly lists:** every UNDT judgment of 2009 (97), and every judgment of both tribunals of 2010, 2015 and 2020
+  is there, some under another date or as corrected only. Other years are not compared one by one. A first
   count by the word "judgment" gave too few: some records do not match it.
 - Orders: 49. The tribunals have given thousands.
 
@@ -72,9 +77,31 @@ judgments that mention the number only when none is entered. Rows can run togeth
   "Considerations", a heading like "The Applicant's submissions" does not count.
 - A dissent becomes a part of its own (`--part 2`) only from 15 paragraphs or 4 pages
   (`pdf_text.py`); the script gives a shorter one's page.
-- Some judgments are translations (2010-UNAT-003: "Translated from French").
+- Some judgments are translations. 2010-UNAT-003 says "Translated from French" on its first page and
+  "Original: English" on its last: `language()` reports both.
+- Without a heading "Considerations", the reasoning's own headings are listed (UNDT/2010/069).
 
-## Triblex, for the next step (probe of 2026-12-29, nothing built)
+## Live test of 0.1.0 (Cowork, 29 December 2026)
+
+All twelve questions answered, both quotations checked against the page images, nothing refused. Its seven
+suggestions were followed in 0.1.1. Left: stray spaces in some words ("the A ppellant's"), and
+the running head in the middle of a paragraph that crosses pages.
+
+## Triblex (0.2.0)
+
+- **The route.** `scripts/browser/triblex.js` runs in a Triblex tab and fetches there. The search and the entries come back as
+  JSON. The judgments are PDFs only: `__tx.pdf()` returns the file in base64 with size and SHA-256, and the harness saves so long a
+  result as a file in the cloud workspace (`docs/cowork-environment.md`). `iat.py add` takes the PDF from it and checks it; then the
+  ordinary commands read it. Short files are filled up to 135,000 characters, a length seen to be saved.
+- Considered instead: a PDF reader in the helper. The five samples are simple enough (Word's PDFs, WinAnsi and ToUnicode), but it
+  would be several hundred lines and a poorer text than poppler's.
+- The saving is not documented by Anthropic. If it stops, the user's own download (`--file`) is the way.
+- Checked on five PDFs: 4000 (English, French), 11, 5222, LON.37. The considerations were numbered right in the three modern ones, also in
+  5222, which quotes a clause 12. Old judgments have headings in capitals and no numbers.
+- **A number that does not exist answers 200:** `detail` with nothing, `fullText` with "Translation not yet available.". So `pdf()` asks
+  `detail` before it says which it is.
+- Several words mean all of them, also with `p_and_or=OR`, which concerns the fields only.
+- ICGEB is listed twice (ids 6 and 78): the helper gives the choice.
 
 - Same-origin `fetch()` from an open Triblex page returns lists and PDFs without a
   challenge. Whether a clean browser profile gets one is not tested.

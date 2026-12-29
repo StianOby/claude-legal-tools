@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """iat.py - judgments of the UN Dispute Tribunal (UNDT) and the UN Appeals
-Tribunal (UNAT), read live from the UN's CaseLaw Portal. Stdlib only, and
-`pdftotext` (poppler). How the site behaves: docs/iat.md in the repo.
+Tribunal (UNAT), read live from the UN's CaseLaw Portal, and of the ILO
+Administrative Tribunal, brought from the browser (iloat.py). Stdlib only, and
+`pdftotext` (poppler). How the sites behave: docs/iat.md in the repo.
 """
 from __future__ import annotations
 
@@ -15,12 +16,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import columns  # noqa: E402
+import iloat  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 import source_text as st  # noqa: E402
 from reader import plain  # noqa: E402
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 SITE = "https://www.un.org"
 PORTAL = SITE + "/internaljustice/oaj/en"
 LISTS = SITE + "/en/internaljustice/{}/judgments_{}.shtml"
@@ -90,13 +92,17 @@ def base(n: str) -> str:
 
 
 def elsewhere(text: str) -> str:
-    """What to say of a number that belongs to another tribunal."""
-    if m := re.search(r"(?i)\bAT\s*/\s*DEC\s*/\s*(\d+)", text):
-        return (f"AT/DEC/{m.group(1)} is a judgment of the former UN Administrative Tribunal (1950-2009), which the portal lacks. "
-                f"Use the un-doc skill: get \"AT/DEC/{m.group(1)}\".")
-    if re.search(r"(?i)\bILO(?:AT)?\b|\bTAOIT\b|\btriblex\b", text):
-        return "This skill does not cover the ILO Administrative Tribunal yet. Give the user https://webapps.ilo.org/dyn/triblex/triblexmain.showList"
-    return ""
+    """What to say of numbers that belong to other tribunals."""
+    out = [f"AT/DEC/{n} is a judgment of the former UN Administrative Tribunal (1950-2009), which the portal lacks. Use the un-doc skill: "
+           f"get \"AT/DEC/{n}\"." for n in re.findall(r"(?i)\bAT\s*/\s*DEC\s*/\s*(\d+)", text)]
+    if re.search(r"(?i)\bILO(?:AT)?\b|\bTAOIT\b|\btriblex\b|\bLON\b", text):
+        n = iloat.number(text)
+        out.append(f"ILO Administrative Tribunal{f', Judgment {n}' if n else ''}: its case data and search are in the browser (SKILL.md, \"The ILO "
+                   f"Administrative Tribunal\"): " + (f"await __tx.detail(\"{n}\")" if n else "await __tx.search(\"words\")") + ". Its text: get, para, page and grep, with \"ILOAT 4000\".")
+    if not out and re.fullmatch(r"(?i)\W*(?:judge?ment\W*)?(?:no\W*)?\d{1,4}\W*", text):
+        out.append("A number alone is not enough: UNDT's and UNAT's have a year (UNDT/2017/076, 2018-UNAT-843). Judgments with a number only are the ILO "
+                   "Administrative Tribunal's (write \"ILOAT 4000\") or the former UN Administrative Tribunal's (AT/DEC/..., the un-doc skill).")
+    return "\n".join(out)
 
 
 # ---------------------------------------------------------------------------
@@ -161,11 +167,16 @@ def record(target: str) -> Record:
             raise SystemExit(other)
         by_name(target)
     wanted, path = found
-    got = reader.page(PORTAL + path)
+    alias = reader.cache_dir() / "pages" / (re.sub(r"\W+", "-", wanted) + ".alias")  # found the long way before: "number|address"
+    if wanted and alias.is_file() and time.time() - alias.stat().st_mtime < reader.TTL:
+        asked = wanted
+        wanted, path = alias.read_text(encoding="utf-8").split("|")
+        print(f"The portal has {asked} only as {wanted}.")
+    asked, got = wanted, reader.page(PORTAL + path)
     if got is None and wanted and "Corr" not in wanted and "(" not in wanted:  # some judgments are there as corrected only
         corrected, address = number(wanted + " Corr.1")
         if got := reader.page(PORTAL + address):
-            print(f"The portal has {wanted} only as corrected: {corrected}.")
+            print(f"The portal has {wanted} only as {corrected}.")
             wanted, path = corrected, address
     if got is None and wanted:  # an address formed otherwise
         hits, _ = ask(f'"{wanted}"')
@@ -180,6 +191,8 @@ def record(target: str) -> Record:
     r = Record(got, PORTAL + path)
     if wanted and not same(r.title.split(",")[0], wanted):
         raise SystemExit(COULD_NOT.format(f"the portal's page for {wanted} is headed {r.title!r}.", r.url))
+    if wanted != asked:
+        reader.write(alias, f"{wanted}|{path}")
     return r
 
 
@@ -229,12 +242,22 @@ def listed(wanted: str) -> tuple[Row | list | None, str]:
     return [], url
 
 
+def odd(title: str, day: str) -> bool:
+    """Whether the portal's date is of another year than the number."""
+    year, own = re.search(r"\d{4}$", day), re.search(r"20\d\d", title.split(",")[0])
+    return bool(year and own and year[0] != own[0])
+
+
+def dated(h: dict) -> str:
+    return f"{h['title']} ({h['date']}" + (": a date that does not fit the number" if odd(h["title"], h["date"]) else "") + ")"
+
+
 def by_name(name: str) -> None:
     """Exits with the judgments whose title has the name: never picks one."""
     hits, total = ask(f'"{name}"')
     own = [h for h in hits if pt.norm(name) in pt.norm(h["title"])]
     raise SystemExit(f"{name!r} is not a judgment's number. " + ("Judgments with it in the title; use the number:\n" + "\n".join(
-        f"  {h['title']} ({h['date']})" for h in own) if own else "No judgment among the first hits has it in the title.")
+        f"  {dated(h)}" for h in own) if own else "No judgment among the first hits has it in the title.")
         + (f"\nOnly the first {len(hits)} of {total} hits were looked through: `search --phrase {name!r}` gives the rest." if total > len(hits) else ""))
 
 
@@ -324,9 +347,17 @@ def cmd_search(a) -> None:
     what = ", ".join([words or "everything"] + [x for x in (a.tribunal and a.tribunal.upper(), a.type, a.since and f"since {a.since}", a.until and f"until {a.until}") if x])
     print(f"{total} hits for {what}" + (f"; {(a.page - 1) * PAGE + 1}-{(a.page - 1) * PAGE + len(hits)} shown" if hits else ""))
     if loose(words):
-        print("THE PORTAL READS THESE WORDS AS ANY OF THEM (OR). --all asks for all of them, --phrase \"...\" for the exact words.")
+        print("THE PORTAL READS THESE WORDS AS ANY OF THEM (OR). --all asks for all of them, --phrase \"...\" for a phrase.")
+    if hits and '"' in words:
+        print("NOT QUITE EXACT: the portal takes other forms of the words too (\"waiver of immunities\"). Confirm the phrase in each judgment with `grep`, which is exact.")
+    elif hits and words:
+        print("Other forms of the words can count too (promotion, promotions).")
+    if total > PAGE:
+        print("The order can shift between the pages, so a judgment can be missing from all of them. For a full list, narrow the search to 20 hits at a time.")
+    if a.since or a.until:
+        print("The portal has some wrong dates, and the filter goes by them.")
     for h in hits:
-        print(f"\n{h['title']} ({h['date']})")
+        print(f"\n{dated(h)}")
         for label, text in h["excerpts"]:
             print(f"  [{label}] {text[:600]}{' ...' if len(text) > 600 else ''}")
     if total > a.page * PAGE:
@@ -363,8 +394,7 @@ def head(r: Record) -> None:
     kind = ", ".join(r.items("issuance")) or "Judgment"
     print(f"{r.title}\n{', '.join(r.items('substantivebody'))} {kind.lower()}, dated {', '.join(r.items('datejudgment')) or '(no date)'} on the portal"
           f"\nPage: {r.url}")
-    year, own = re.search(r"\d{4}$", " ".join(r.items("datejudgment"))), re.search(r"20\d\d", r.title.split(",")[0])
-    if year and own and year[0] != own[0]:
+    if odd(r.title, " ".join(r.items("datejudgment"))):
         print("THE PORTAL'S DATE DOES NOT FIT THE NUMBER: take the date from the judgment itself.")
     if later := r.text("exoutcome"):
         print(f"THE PORTAL ADDS, on the outcome or what became of it: {later}")
@@ -397,7 +427,7 @@ def cmd_case(a) -> None:
             print("No appeal is entered there. " + (f"UNAT judgments that mention {plainly} ({total}" + (f", {len(hits)} shown" if total > len(hits) else "") + "):" if hits else
                   "No UNAT judgment on the portal mentions it. An appeal can still be pending."))
             for h in hits:
-                print(f"  {h['title']} ({h['date']})" + ("  <- the same name: perhaps the appeal, so look at it" if named(r, h["title"]) else ""))
+                print(f"  {dated(h)}" + ("  <- the same name: perhaps the appeal, so look at it" if named(r, h["title"]) else ""))
     if not re.search(r"(?i)corr|\(", own) and (found := number(own)):
         slug = found[1] + ("corr1" if own.startswith("UNDT") else "-corr1")
         if reader.page(PORTAL + slug) is not None:
@@ -421,11 +451,23 @@ def open_doc(a) -> str:
         a.pdf, a.text_file, text = reader.user_file(a.file)
         print(f"The user's file: {a.pdf}")
         reader.warn_scan(a.pdf, text, False)
+        if iloat.is_iloat(text):
+            iloat.language(text)
+            a.where = iloat.places(text) or None
+            return text
         a.where = show_sections(text) or None
         return text
     target = a.target.pop(0) if a.target else ""
     if not target:
-        raise SystemExit("Give the judgment's number in quotation marks, e.g. \"UNDT/2017/076\" or \"2018-UNAT-843\".")
+        raise SystemExit("Give the judgment's number in quotation marks, e.g. \"UNDT/2017/076\", \"2018-UNAT-843\" or \"ILOAT 4000\".")
+    if n := iloat.number(target):
+        a.pdf, text = iloat.open_doc(n, a.lang)
+        a.text_file = reader.text_file(a.pdf)
+        iloat.language(text)
+        a.where = iloat.places(text) or None
+        return text
+    if a.lang != "en":
+        raise SystemExit("--lang is for the ILO Administrative Tribunal. The UN portal has one text of each judgment; `case` tells of other language versions.")
     if re.search(r"/en/internaljustice/files/", target):
         raise SystemExit("The UN closes that folder to automated programs. Give the judgment's number instead, or let the user download the PDF and read it with --file.")
     if re.search(r"un\.org/internaljustice/oaj/sites/default/files/[^?#]+\.pdf$", target, re.I):
@@ -449,8 +491,8 @@ def open_doc(a) -> str:
     reader.warn_scan(a.pdf, text, False)
     if own and text.strip() and not heads(text, own):
         print(f"CHECK THE DOCUMENT: its first pages do not show {own}, so it can be another judgment, or a scan.")
-    if m := re.search(r"(?m)^\s*Translated from (\w+)", text.split("\f")[0]) or re.search(r"Original and Authoritative Version\s*:?\s*(?!English)(\w+)", text):
-        print(f"THE ORIGINAL IS IN {m.group(1).upper()}, says the judgment. If this is the translation, say so when you quote it.")
+    versions(text, own)
+    language(text)
     a.where = show_sections(text) or None
     return text
 
@@ -459,7 +501,9 @@ _MAIN = re.compile(
     r"(?m)(?:^|(?<=\f))[ ]*(Synopsis|Introduction|Hearing|Remed(?:y|ies)|Relief|Order|Judgment|Discussion|Dispositif|Faits|Examen|Jugement|"
     r"(?:The |Relevant )?(?:[Ff]acts?|[Ii]ssues?)(?: and [Pp]roced\w+(?: [Hh]istory)?)?|(?:The )?[Pp]roced(?:ure|ural)(?: [Hh]istory| [Bb]ackground| [Mm]atters)?|"
     r"(?:Factual )?[Bb]ackground|(?:The )?(?:[Pp]arties|Applicants?|Respondent|Appellants?)[\u2019']s? (?:[Ss]ubmissions?|[Cc]ontentions?|[Aa]rguments?|[Cc]ases?)|"
-    r"Submissions(?: of the [Pp]arties)?|Arguments des parties|Moyens des parties|Considerations?|Consid[\xe9e]rations?|Conclusions?)[ ]*:?[ ]*$")
+    r"Submissions(?: of the [Pp]arties)?|Arguments des parties|Moyens des parties|Considerations?|Consid[\xe9e]rations?|Conclusions?)[ ]*:?(?:\[fn \w+\])*[ ]*$")
+_TITLE = re.compile(r"(?m)(?<=\n\n)[ ]*([A-Z][^\n\f]{4,90}[^\s.,;:])[ ]*(?=\n[ ]*\n)")
+_DECIDED = re.compile(r"(?i)conclusion|judgment|jugement|order|dispositif|relief|remed")
 _PARTY = re.compile(r"(?i)submission|contention|argument|moyens|[\u2019']s? case")
 _OPINION = re.compile(r"(?m)(?:^|(?<=\f))[ ]*((?:Joint |Partial(?:ly)? )*(?:Dissent|Concurr|Separate)[^\n]{0,80}|Judges? [^\n]{3,70}(?:[Dd]issent|[Cc]oncurr|[Ss]eparate)[^\n]{0,40})$")
 
@@ -477,6 +521,11 @@ def sections(text: str) -> tuple[list[tuple[str, int, int]], list[tuple[int, str
             continue  # a heading inside the tribunal's own reasoning
         ruled = ruled or bool(re.match(r"(?i)consid|discussion|examen", m.group(1)))
         marks.append((m.start(), m.group(1).strip()))
+    if marks and not ruled:  # the tribunal's reasoning has headings of its own: they must not pass for "Facts" or "Submissions"
+        after = max((at for at, x in marks if not _DECIDED.match(x)), default=0)
+        until = next((at for at, x in marks if at > after), last)
+        marks = sorted(marks + [(m.start(), m.group(1).strip()) for m in _TITLE.finditer(text, after, until)
+                                if not re.search(r"(?i)judgment no\.|case no\.|\btribunal$", m.group(1)) and m.start(1) not in {p for _, p in own} and m.start() > after + 2])
     found: list[tuple[str, int, int]] = []
     where: list[tuple[int, str]] = []
     for n, p in own:
@@ -498,6 +547,8 @@ def show_sections(text: str) -> list[tuple[int, str]]:
     found, where = sections(text)
     if found:
         print("Sections: " + "; ".join(f"{x or '(no heading)'} {a}" + (f"-{b}" if b > a else "") for x, a, b in found))
+        if not any(re.match(r"(?i)consid|discussion|examen", x) for x, _, _ in found):
+            print("  NO HEADING FOR THE TRIBUNAL'S OWN REASONING WAS RECOGNISED: it can stand under any of these, also under \"Facts\".")
         if any(_PARTY.search(x) for x, _, _ in found):
             print("  Under submissions stands what the parties argued, not what the tribunal held. Only the usual headings are recognised, so check in the text itself.")
     for at, x in where:
@@ -505,6 +556,33 @@ def show_sections(text: str) -> list[tuple[int, str]]:
             print(f"  After the judgment: {x.removeprefix('NOT THE JUDGMENT, but ')}, from PDF page {text.count(chr(12), 0, at) + 1}. Its paragraphs are numbered from 1 "
                   + ("again: --part." if any(y.startswith(x + ", para.") for _, y in where) else "again, so read it with `page`."))
     return where
+
+
+def versions(text: str, own: str) -> None:
+    """Whether the PDF is a corrected version, by its own number: the portal does not always say so."""
+    if not own or "(" in own:
+        return
+    number_ = r"\W*".join(re.findall(r"[A-Za-z]+|\d+", base(own)))
+    m = re.search(rf"{number_}\W*corr\w*\W*(\d+)", "".join(text.split("\f")[:3]), re.I)
+    said = re.search(r"(?i)corr\D*(\d+)", own)
+    if m and not (said and said.group(1) == m.group(1)):
+        print(f"CORRECTED VERSION: the PDF calls itself {base(own)}/Corr.{m.group(1)}, though the portal does not say so. Cite it as such.")
+    elif said and not m and heads(text, own):
+        print(f"The portal calls it Corr.{said.group(1)}, but the PDF's first pages do not: see whether the text says that it is corrected.")
+
+
+def language(text: str) -> None:
+    """What the judgment says of its original language, when that is not simply English."""
+    pages, said = text.split("\f"), {}
+    for i, x in enumerate(pages, 1):
+        for m in re.finditer(r"(?m)^\s*(?:Translated from|Original(?: and Authoritative Version)?\s*:)\s*(\w+)", x):
+            said.setdefault(m.group(1).capitalize(), (re.sub(r"\s+", " ", m.group(0)).strip(), i))
+    if len(said) > 1:
+        print("THE JUDGMENT CONTRADICTS ITSELF ON ITS ORIGINAL LANGUAGE: " + ", ".join(f"{x!r} (PDF page {i})" for x, i in said.values()) + ". Tell the user both.")
+    elif said and "English" not in said:
+        print(f"THE ORIGINAL IS IN {next(iter(said)).upper()}, says the judgment. If this is the translation, say so when you quote it.")
+    if said and set(said) != {"English"}:
+        print("The UN's yearly list can have the other language version, for the user to download: `case` shows the languages and the list.")
 
 
 def heads(text: str, own: str) -> bool:
@@ -515,19 +593,23 @@ def heads(text: str, own: str) -> bool:
 
 def cmd_get(a) -> None:
     text = open_doc(a)
-    print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)\n{pt.numbering(text)}")
+    print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
+    if a.where and a.where[0][1].startswith("under '") and not pt.parts(text):  # an old ILOAT judgment
+        print("The judgment has no numbered paragraphs: read it with `page`, and cite by page.")
+    else:
+        print(pt.numbering(text))
 
 
 def main(argv=None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    p = argparse.ArgumentParser(prog="iat.py", description="The UN Dispute Tribunal and the UN Appeals Tribunal")
+    p = argparse.ArgumentParser(prog="iat.py", description="The UN Dispute Tribunal, the UN Appeals Tribunal and the ILO Administrative Tribunal")
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("case", help="a judgment's data, appeal, correction and summary: UNDT/2017/076")
     c.add_argument("target", nargs="+")
     c.set_defaults(run=cmd_case)
     s = sub.add_parser("search", help="search the judgments' full text and summaries")
     s.add_argument("words", nargs="*", help="words, with AND, OR, NOT, WITHIN:5 and \"exact phrases\" (words alone: any of them)")
-    s.add_argument("--phrase", action="append", help="exact words; can be repeated (all of them are then required)")
+    s.add_argument("--phrase", action="append", help="words side by side in this order, other forms of them included; can be repeated (all of them are then required)")
     s.add_argument("--all", action="store_true", help="all the words, not any of them")
     s.add_argument("--tribunal", choices=TRIBUNALS)
     s.add_argument("--type", choices=TYPES)
@@ -535,11 +617,14 @@ def main(argv=None) -> None:
     s.add_argument("--until", help="2018 or 2018-06-30")
     s.add_argument("--page", type=int, default=1)
     s.set_defaults(run=cmd_search)
-    g = sub.add_parser("get", help="fetch a judgment's text: UNDT/2017/076, 2018-UNAT-843")
+    g = sub.add_parser("get", help="fetch a judgment's text: UNDT/2017/076, 2018-UNAT-843, ILOAT 4000")
     g.add_argument("target", nargs="*")
-    reader.document_options(g, ("en",))
+    reader.document_options(g, ("en", "fr"))
     g.set_defaults(run=cmd_get)
-    reader.add_commands(sub, ("en",))
+    reader.add_commands(sub, ("en", "fr"))
+    d = sub.add_parser("add", help="take an ILOAT judgment's PDF from the saved result of __tx.pdf()")
+    d.add_argument("file")
+    d.set_defaults(run=lambda a: iloat.add(a.file))
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
         a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])

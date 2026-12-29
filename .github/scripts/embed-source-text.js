@@ -18,6 +18,7 @@ const HELPERS = {
   'plugins/norges-traktater/skills/norges-traktater/scripts/browser/norges_traktater.js': '    // --- Body / articles',
   'plugins/lovdata-pro/skills/lovdata-pro/scripts/browser/lovdata_pro.js': '    // Renders a block element',
   'plugins/eu-agreements-treaties/skills/eu-agreements-treaties/scripts/browser/consilium.js': '    // --- declarations / reservations',
+  'plugins/iat/skills/iat/scripts/browser/triblex.js': '    // --- end of text helpers',
 };
 
 for (const [file, anchor] of Object.entries(HELPERS)) {

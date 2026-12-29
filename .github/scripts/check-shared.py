@@ -39,7 +39,7 @@ SHARED = {
     "shared/legal-tools/legal_tools.py": (["icl", "icl-national"], "scripts/legal_tools.py"),
     "shared/legal-tools/notes.py": (["icl", "icl-national"], "scripts/notes.py"),
     "shared/browser-paste/paste.py": (
-        ["eu-agreements-treaties", "hudoc", "lovdata-pro", "norges-traktater"],
+        ["eu-agreements-treaties", "hudoc", "iat", "lovdata-pro", "norges-traktater"],
         "scripts/browser/paste.py",
     ),
 }

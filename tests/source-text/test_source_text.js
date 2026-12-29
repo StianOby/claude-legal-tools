@@ -15,6 +15,7 @@ const HELPERS = [
   'plugins/norges-traktater/skills/norges-traktater/scripts/browser/norges_traktater.js',
   'plugins/lovdata-pro/skills/lovdata-pro/scripts/browser/lovdata_pro.js',
   'plugins/eu-agreements-treaties/skills/eu-agreements-treaties/scripts/browser/consilium.js',
+  'plugins/iat/skills/iat/scripts/browser/triblex.js',
 ];
 const START = '    // --- source text (canonical copy: shared/source-text/source_text.js) ---\n';
 const END = '    // --- end source text ---\n';
