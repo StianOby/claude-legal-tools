@@ -11,7 +11,7 @@
 // file in the cloud workspace, and `iat.py add <file>` takes the PDF from it.
 // How the site behaves: docs/iat.md in the repo.
 (function (root) {
-  const HELPER_VERSION = '0.2.0';
+  const HELPER_VERSION = '0.2.1';
   if (root.window && root.window.__tx && root.window.__tx.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -28,6 +28,9 @@
       now: () => Date.now(),
       sleep: (ms) => new Promise((done) => { setTimeout(done, ms); }),
       digest: (bytes) => crypto.subtle.digest('SHA-256', bytes),
+      // the open page's menu, and what an entity such as &mdash; draws
+      menu: (name) => (typeof document === 'undefined' ? [] : [...((document.querySelector(`select[name="${name}"]`) || {}).options || [])].map((x) => ({ id: x.value, name: x.text }))),
+      entity: (e) => { if (typeof document === 'undefined') return ''; const t = document.createElement('textarea'); t.innerHTML = e; return t.value; },
     };
     const state = { last: 0, form: null };
 
@@ -61,9 +64,15 @@
 
     // --- text ---------------------------------------------------------------
 
+    // The pages say iso-8859-1, and Response.text() would read them as UTF-8 all the same.
+    async function pageText(url) {
+      const bytes = new Uint8Array(await (await request(url)).arrayBuffer());
+      try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { return new TextDecoder('windows-1252').decode(bytes); }
+    }
+
     const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-    const unescapeHtml = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
-      if (e[0] !== '#') return ENTITIES[e.toLowerCase()] || m;
+    const unescapeHtml = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (m, e) => {
+      if (e[0] !== '#') return ENTITIES[e.toLowerCase()] || deps.entity(m) || m;
       const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
     });
@@ -250,7 +259,13 @@
       if (!m || /[.]\d/.test(s)) throw new Failure(problem('bad_number', 'Give a judgment number (4000) or a League of Nations one ("LON.37").'));
       return String(parseInt(m[1], 10));
     }
+    // The number at the end of what Triblex writes ("Judgment No. 4000", "Judgment No. .3", "LON.30"), as it stands in an address.
+    function ownParam(s) {
+      const m = /(?:^|\s|LON)(\.\d{1,2}|\d{1,4})\s*$/i.exec(s);
+      return !m ? '' : m[1][0] === '.' ? m[1].replace(/(\d)0$/, '$1') : m[1];
+    }
     const toLabel = (p) => (p[0] === '.' ? 'LON.' + p.slice(1).padEnd(2, '0') : p);
+    const FORM = `${BASE}advancedSearch?p_lang=en`;
     const pdfUrl = (p, lang) => `${BASE}fullText?p_lang=en&p_judgment_no=${p}&p_language_code=${lang}`;
     const detailUrl = (p) => `${BASE}detail?p_lang=en&p_judgment_no=${p}`;
 
@@ -258,21 +273,35 @@
 
     async function form() {
       if (state.form) return state.form;
-      const html = await (await request(`${BASE}advancedSearch?p_lang=en`)).text();
+      const names = [['org', 'p_org_id'], ['keyword', 'p_keyword_id'], ['session', 'p_session_id'], ['year', 'p_judgment_year']];
       const out = {};
-      for (const [kind, name] of [['org', 'p_org_id'], ['keyword', 'p_keyword_id'], ['session', 'p_session_id'], ['year', 'p_judgment_year']]) {
-        const box = new RegExp('<select[^>]*name="' + name + '"[\\s\\S]*?</select>', 'i').exec(html);
-        out[kind] = box ? [...box[0].matchAll(/<option[^>]*value="([^"]+)"[^>]*>([^<]*)/gi)].map((m) => ({ id: m[1], name: squeeze(unescapeHtml(m[2])) })) : [];
+      for (const [kind, name] of names) out[kind] = deps.menu(name).filter((x) => x.id).map((x) => ({ id: x.id, name: squeeze(x.name) }));
+      if (!out.org.length) { // another page is open: ask for the form
+        const html = await pageText(FORM);
+        for (const [kind, name] of names) {
+          const box = new RegExp('<select[^>]*name="' + name + '"[\\s\\S]*?</select>', 'i').exec(html);
+          out[kind] = box ? [...box[0].matchAll(/<option[^>]*value="([^"]+)"[^>]*>([^<]*)/gi)].map((m) => ({ id: m[1], name: squeeze(unescapeHtml(m[2])) })) : [];
+        }
+        if (!out.org.length) throw new Failure(problem('unexpected', '', { url: FORM }));
       }
-      if (!out.org.length || !out.keyword.length) throw new Failure(problem('unexpected', '', { url: `${BASE}advancedSearch?p_lang=en` }));
       state.form = out;
       return out;
+    }
+
+    // A script on the page fills in the keywords, so a fetched form has none: they can only be read from the open page.
+    async function menu(kind) {
+      const all = (await form())[kind];
+      if (all && !all.length) {
+        state.form = null;
+        throw new Failure(problem('no_menu', `The list "${kind}" is only on the open search form. Navigate the tab to ${FORM}, paste the helper again, and repeat this.`));
+      }
+      return all;
     }
 
     const bare = (s) => s.toLowerCase().replace(/\s*\(\d[\d,]*(?: extracts?)?\)$/, '');
     // One entry of a list, by its number, its acronym, or words of its name. Several: the caller chooses.
     async function pick(kind, wanted) {
-      const list = (await form())[kind];
+      const list = await menu(kind);
       const w = squeeze(String(wanted)).toLowerCase();
       const byId = list.find((x) => x.id === w);
       if (byId) return byId;
@@ -284,7 +313,7 @@
     }
 
     async function lists(kind, find) {
-      const all = (await form())[kind];
+      const all = await menu(kind);
       if (!all) throw new Failure(problem('bad_list', 'The lists are "org", "keyword", "session" and "year".'));
       const w = String(find || '').toLowerCase();
       const found = all.filter((x) => x.name.toLowerCase().includes(w));
@@ -300,7 +329,8 @@
       const odd = Object.keys(opts).filter((k) => !known.includes(k));
       if (odd.length) throw new Failure(problem('bad_option', `Unknown: ${odd.join(', ')}. The options are ${known.join(', ')}.`));
       const page = opts.page || 1;
-      const text = squeeze(String(words || ''));
+      const curly = String.fromCharCode(0x201c, 0x201d, 0x2018, 0x2019);
+      const text = squeeze(String(words || '').replace(/[^\x00-\x7f]/g, (c) => ('""' + "''")[curly.indexOf(c)] || c));
       const q = [['p_lang', 'en'], ['p_and_or', opts.match === 'OR' ? 'OR' : 'AND'], ['p_advanced', 'Y']];
       const used = [];
       if (text) q.push(['p_word', text]);
@@ -315,7 +345,11 @@
       if (q.length === 3) throw new Failure(problem('bad_option', 'Give words or a filter.'));
       if (page > 1) q.push(['p_page', String(page)]);
       const url = `${BASE}showList?` + q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-      const out = parseList(await (await request(url)).text(), opts.snippets == null ? 1 : opts.snippets);
+      const html = await pageText(url).catch((e) => {
+        if (e instanceof Failure && e.body.error === 'http_400' && /[^\x00-\x7f]/.test(text)) throw new Failure(problem('accents', 'Triblex refuses words with accents and other special characters, so this is not "no hits". Use words without them: English ones ("abuse of authority"), or a part of the French phrase that has none.', { url }));
+        throw e;
+      });
+      const out = parseList(html, opts.snippets == null ? 1 : opts.snippets);
       if (!out) throw new Failure(problem('unexpected', '', { url }));
       if (text && !fold(out.searchedFor).includes(fold(text))) throw new Failure(problem('unexpected', `The page is the answer to another search (${out.searchedFor}).`, { url }));
       const end = (page - 1) * HITS + out.hits.length;
@@ -335,8 +369,8 @@
       const total = /Total judgments found:\s*([\d,]+)/i.exec(html);
       if (!total) return null;
       const head = html.slice(html.lastIndexOf('You searched for', total.index), total.index);
-      const hits = html.split(/<li>\s*<strong class="large red">/i).slice(1).map((x) => {
-        const number = plain(x.slice(0, x.indexOf('</strong>'))).replace(/^\D*(?=[.\d])/, '');
+      const hits = html.split(/<li[^>]*>\s*(?:<h\d[^>]*>\s*)?<strong class="large red">/i).slice(1).map((x) => {
+        const number = ownParam(plain(x.slice(0, x.indexOf('</strong>'))));
         const lines = x.slice(x.indexOf('</strong>')).split(/Full Judgment Text/i)[0].split(/<br\s*\/?>/i).map(plain).filter(Boolean);
         const summary = /<em>\s*Summary:\s*([\s\S]*?)<\/em>/i.exec(x);
         const inner = x.search(/<ul class="lineTop/i);
@@ -364,12 +398,11 @@
     async function detail(n) {
       const p = toParam(n);
       const url = detailUrl(p);
-      const html = await (await request(url)).text();
+      const html = await pageText(url);
       if (!html.trim()) throw new Failure(problem('not_found', `Triblex has no entry for Judgment ${toLabel(p)}. Do not fill the gap from memory.`, { url }));
       const out = parseDetail(html);
       if (!out) throw new Failure(problem('unexpected', '', { url }));
-      const own = out.number.replace(/^\D*(?=[.\d])/, '');
-      if (own !== p) throw new Failure(problem('unexpected', `The page is about Judgment ${out.number}.`, { url }));
+      if (ownParam(out.number) !== p) throw new Failure(problem('unexpected', `The page is headed ${JSON.stringify(out.number)}.`, { url }));
       return fit({ ...out, number: toLabel(p), url, pdf: out.languages.map((l) => pdfUrl(p, l)) });
     }
 
@@ -432,14 +465,14 @@
 
     async function status() {
       const f = await form();
-      return { version: HELPER_VERSION, reachable: true, organisations: f.org.length, keywords: f.keyword.length, latestSession: (f.session[0] || {}).name || null };
+      return { version: HELPER_VERSION, organisations: f.org.length, keywords: f.keyword.length || 'only on the open search form', latestSession: (f.session[0] || {}).name || null };
     }
 
     return {
       VERSION: HELPER_VERSION,
       search: guard(search), detail: guard(detail), pdf: guard(pdf), lists: guard(lists), status: guard(status),
       // for the tests only:
-      _deps: deps, _state: state, _internal: { toParam, toLabel, parseList, parseDetail, rich },
+      _deps: deps, _state: state, _internal: { toParam, toLabel, ownParam, parseList, parseDetail, rich },
     };
   })();
 

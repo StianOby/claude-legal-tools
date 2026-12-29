@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 os.environ["IAT_CACHE_DIR"] = tempfile.mkdtemp()
@@ -108,6 +109,18 @@ class Page(unittest.TestCase):
         with mock.patch.object(reader, "page", lambda url: asked.append(url) or page):  # and goes straight there the next time
             self.assertIn("only as UNDT/2017/901/Corr.1", printed(iat.record, "UNDT/2017/901"))
         self.assertEqual([x.rsplit("/", 1)[1] for x in asked], ["undt2017901corr1"])
+
+    def test_case_names_a_correction_that_the_portal_hides(self):
+        own, url = "UNDT/2017/901", self.record().files[0]
+        docs = reader.cache_dir() / "docs"
+        with site({"/judgment/undt2017901": fixture("undt2017901.html")}), mock.patch.object(iat, "ask", lambda *a, **k: ([], 0)):
+            run = lambda: printed(iat.cmd_case, SimpleNamespace(target=[own]))  # noqa: E731
+            for f in docs.glob("UNDT_2017_901-*"):
+                f.unlink()
+            self.assertIn("NOT KNOWN YET whether the PDF is a corrected version", run())
+            with mock.patch.object(reader, "request", lambda u: b"%PDF"), mock.patch.object(reader.columns, "extract", lambda p: "Judgment No.: UNDT/2017/901/Corr.1\n" * 90):
+                reader.fetch(own, iat.urllib.parse.unquote(url))
+            self.assertIn("CORRECTED VERSION: the PDF calls itself UNDT/2017/901/Corr.1", run())
 
 
 class Lists(unittest.TestCase):
@@ -331,6 +344,7 @@ class Iloat(unittest.TestCase):
         out = printed(iloat.open_doc, "4903", "fr")
         self.assertIn('await __tx.pdf("4903", "FR")', out)
         self.assertIn("--file", out)
+        self.assertIn("Whether it exists is not known here", out)
 
     def test_whose_words(self):
         out = io.StringIO()
@@ -344,16 +358,31 @@ class Iloat(unittest.TestCase):
         self.assertFalse(iloat.is_iloat(JUDGMENT))
 
     def test_an_old_judgment(self):
-        text = "In re X\n\nJudgment No. 11\n\nON THE QUESTION OF RECEIVABILITY\n\nConsidering this.\n\nON THE QUESTION OF COMPETENCE:\n\nConsidering that.\n\f"
+        text = "In re X\n\nJudgment No. 11\n\nTHE ADMINISTRATIVE TRIBUNAL,\n\nON THE QUESTION OF RECEIVABILITY\n\nConsidering this.\n\nON THE QUESTION OF COMPETENCE:\n\nConsidering that.\n\f"
         with redirect_stdout(io.StringIO()) as out:
             where = iloat.places(text)
         self.assertEqual([x for _, x in where], ["under 'ON THE QUESTION OF RECEIVABILITY'", "under 'ON THE QUESTION OF COMPETENCE'"])
         self.assertIn("not told apart", out.getvalue())
+        self.assertTrue(iloat.is_iloat(text))
+        pdf = Path(tempfile.mkdtemp()) / "x.pdf"
+        for own in (text, text.replace("ON THE QUESTION OF", "Sur").replace("COMPETENCE:", "la competence")):  # its French headings are not known
+            with mock.patch.object(reader, "user_file", lambda p: (pdf, pdf, own)):
+                got = printed(iat.cmd_get, SimpleNamespace(file=str(pdf), target=[], lang="en"))
+            self.assertIn("cite by page", got)
+            self.assertNotIn("OCR", got)
+
+    def test_a_league_judgment_has_its_own_number(self):
+        iloat.files("LON.03", "en").parent.mkdir(parents=True, exist_ok=True)
+        iloat.files("LON.03", "en").write_bytes(b"%PDF")
+        with mock.patch.object(reader, "text_of", lambda *a: "In re MAURETTE\n\nJudgment No. 3\n"):
+            out = printed(iloat.open_doc, "LON.03", "en")
+        self.assertIn("Judgment No. 3 (LON.03 on Triblex)", out)
+        self.assertNotIn("CHECK THE DOCUMENT", out)
 
     def test_translation(self):
         self.assertIn("only the French text", printed(iloat.language, "Registry's translation, the French\n   text alone being authoritative."))
         self.assertIn("only the English text", printed(iloat.language, "Traduction du greffe,\nseul le texte anglais fait foi.\n"))
-        self.assertEqual(printed(iloat.language, ILOAT), "")
+        self.assertIn("Not marked as a translation", printed(iloat.language, ILOAT))
 
 
 if __name__ == "__main__":

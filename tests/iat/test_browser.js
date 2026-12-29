@@ -11,7 +11,7 @@ const path = require('path');
 
 const tx = require(path.join(__dirname, '..', '..', 'plugins', 'iat', 'skills', 'iat', 'scripts', 'browser', 'triblex.js'));
 const read = (f) => fs.readFileSync(path.join(__dirname, 'fixtures', f), 'utf8');
-const { toParam, toLabel, parseList, parseDetail } = tx._internal;
+const { toParam, toLabel, ownParam, parseList, parseDetail } = tx._internal;
 
 let clock = 0; let slept = []; let asked = []; let answer = () => '';
 tx._deps.location = () => ({ origin: 'https://wwwex.ilo.org' });
@@ -21,17 +21,22 @@ tx._deps.digest = async (b) => crypto.createHash('sha256').update(b).digest();
 tx._deps.fetch = async (url) => {
   asked.push(url);
   const a = answer(url);
-  if (typeof a === 'object' && !Buffer.isBuffer(a)) return { headers: { get: () => a.mitigated || null }, status: a.status, text: async () => a.text || '' };
+  if (typeof a === 'object' && !Buffer.isBuffer(a)) return { headers: { get: () => a.mitigated || null }, status: a.status };
   const b = Buffer.from(a);
-  return { status: 200, headers: { get: () => null }, text: async () => b.toString('utf8'), arrayBuffer: async () => new Uint8Array(b).buffer };
+  return { status: 200, headers: { get: () => null }, arrayBuffer: async () => new Uint8Array(b).buffer };
 };
 const pages = (map) => { answer = (url) => { const k = Object.keys(map).find((x) => url.includes(x)); return k ? map[k] : ''; }; asked = []; slept = []; };
-const FORM = read('triblex-form.html'); const SEARCH = read('triblex-search.html'); const DETAIL = read('triblex-detail.html');
+// The open search form, its keywords filled in by the page's own script; and the form as fetch() gets it, without them.
+const FORM = read('triblex-form.html');
+const BARE = FORM.replace(/(name="p_keyword_id">\s*<option value="">[^\n]*\n)[\s\S]*?(<\/select>)/, '$1<script language="JavaScript">\nKeywordListWriter();\n</script>$2');
+const open = (html) => { tx._state.form = null; tx._deps.menu = (name) => { const m = new RegExp('name="' + name + '"[\\s\\S]*?</select>').exec(html || ''); return m ? [...m[0].matchAll(/value="([^"]*)">([^<]*)/g)].map((x) => ({ id: x[1], name: x[2] })) : []; }; };
+ const SEARCH = read('triblex-search.html'); const DETAIL = read('triblex-detail.html');
 
 const tests = {
   'numbers, also the League of Nations tribunal\'s'() {
     assert.deepStrictEqual(['4000', 'ILOAT Judgment No. 4000', 11, 'LON.37', 'LON.30', 'LON 3', 'LON.10'].map(toParam), ['4000', '4000', '11', '.37', '.3', '.03', '.1']);
     assert.deepStrictEqual(['4000', '.37', '.3', '.03', '.1'].map(toLabel), ['4000', 'LON.37', 'LON.30', 'LON.03', 'LON.10']);
+    assert.deepStrictEqual(['Judgment No. 4000', 'Judgment No. .3', 'Judgment .37', 'LON.30', 'LON.03', 'Judgment'].map(ownParam), ['4000', '.3', '.37', '.3', '.03', '']);
     for (const bad of ['LON.38', '', 'x', '.3']) assert.throws(() => toParam(bad), undefined, bad);
   },
   'a list of hits'() {
@@ -43,6 +48,12 @@ const tests = {
     assert.deepStrictEqual([h.snippets, h.moreSnippets], [['... constituted an {{abuse of authority}}, he argued ...'], 1]);
     assert.deepStrictEqual(parseList(read('triblex-none.html'), 1), { total: 0, searchedFor: 'Words: "zebra waiver"', hits: [] });
     assert.strictEqual(parseList('<html><h1>Error</h1></html>', 1), null);
+  },
+  'a list of hits: the League of Nations tribunal, and hits under a keyword'() {
+    const as = (n) => parseList(SEARCH.replace('Judgment 5217<', n + '<'), 1).hits[0].number;
+    assert.deepStrictEqual(['Judgment .3', 'Judgment .03', 'Judgment .37', 'Judgment 11'].map(as), ['LON.30', 'LON.03', 'LON.37', '11']);
+    const h = parseList(SEARCH.replace(/<li>(\s*)<strong class="large red">/g, '<li>$1<h2 class="x"><strong class="large red">'), 1).hits;
+    assert.deepStrictEqual(h.map((x) => x.number), parseList(SEARCH, 1).hits.map((x) => x.number));
   },
   'an entry'() {
     const d = parseDetail(DETAIL);
@@ -70,10 +81,10 @@ const tests = {
     assert.strictEqual((await tx.search('')).error, 'bad_option');
   },
   async 'names of organisations and keywords'() {
-    tx._state.form = null;
-    pages({ advancedSearch: FORM, showList: SEARCH });
+    open(FORM);
+    pages({ showList: SEARCH });
     let r = await tx.search('"abuse of authority"', { org: 'epo', keyword: 'abolition of post' });
-    assert.ok(asked[1].includes('p_org_id=22&p_keyword_id=379'), asked[1]);
+    assert.ok(asked[0].includes('p_org_id=22&p_keyword_id=379'), asked[0]);
     assert.deepStrictEqual(r.filters, ['EPO - European Patent Organisation (1,190)', 'Abolition of post (341 extracts)']);
     r = await tx.search('x', { org: 'ICGEB' });
     assert.deepStrictEqual([r.error, r.choices.map((c) => c.id)], ['several', ['6', '78']]);
@@ -81,7 +92,28 @@ const tests = {
     assert.ok(asked[asked.length - 1].includes('p_org_id=78'));
     assert.strictEqual((await tx.search('x', { org: 'NATO' })).error, 'unknown_org');
     assert.deepStrictEqual((await tx.lists('keyword', 'abuse')).entries.map((e) => e.id), ['927', '922']);
-    assert.strictEqual(asked.filter((u) => u.includes('advancedSearch')).length, 1);
+    assert.strictEqual(asked.filter((u) => u.includes('advancedSearch')).length, 0);
+  },
+  async 'on another page than the form: organisations yes, keywords only from the form'() {
+    assert.ok(!BARE.includes('Abuse of power') && BARE.includes('EPO'));
+    open('');
+    pages({ advancedSearch: BARE, showList: SEARCH });
+    assert.strictEqual((await tx.lists('org', 'epo')).matching, 1);
+    assert.strictEqual((await tx.search('"abuse of authority"', { org: 'EPO' })).error, undefined);
+    const r = await tx.lists('keyword', 'abuse');
+    assert.deepStrictEqual([r.error, /Navigate the tab to .*advancedSearch/.test(r.detail)], ['no_menu', true]);
+    assert.strictEqual((await tx.lists('judge')).error, 'bad_list');
+  },
+  async 'accents: refused in a search, read right in a page'() {
+    pages({ showList: { status: 400 } });
+    assert.strictEqual((await tx.search('d\xe9tournement')).error, 'accents');
+    assert.strictEqual((await tx.search('comity')).error, 'http_400');
+    pages({ showList: SEARCH });
+    assert.strictEqual((await tx.search(String.fromCharCode(0x201c) + 'abuse of authority' + String.fromCharCode(0x201d))).total, 1076);
+    for (const code of ['latin1', 'utf8']) {
+      pages({ detail: Buffer.from(DETAIL.replace('Barbagallo', 'Dev\xe8ze'), code) });
+      assert.ok((await tx.detail('4000')).data.Judges.startsWith('Dev\xe8ze'), code);
+    }
   },
   async 'a judgment that does not exist'() {
     pages({ detail: '', fullText: 'Translation not yet available.' });
