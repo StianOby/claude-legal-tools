@@ -62,6 +62,22 @@ def add(path: str) -> None:
         print(f"Kept: ILOAT Judgment {n}, {'French' if lang == 'FR' else 'English'} ({len(data)} bytes). Read it: get \"ILOAT {n}\"" + (" --lang fr" if lang == "FR" else ""))
 
 
+def other(text: str, n: str) -> str:
+    """What to say when the first pages do not show the judgment's number."""
+    top = "".join(text.split("\f")[:2])
+    numbers = re.findall(r"(?i)\b(?:judgment|jugement)\s+n\W{0,2}(?:o|os)?\W{0,3}(\d+)\b", top)
+    own = n[4:].lstrip("0") if n.startswith("LON.") else n
+    if not top.strip() or own in numbers:
+        return ""
+    return (f"WRONG DOCUMENT? Its first pages do not show the number {own}" + (f", but \"Judgment No. {numbers[0]}\"" if numbers else "") + f". Do not cite it as {own}: try the other language version, and tell the user.")
+
+
+def unnumbered(text: str) -> None:
+    """Old judgments print no numbers: then the advice to look for hidden ones, meant for scans, is wrong."""
+    if text.strip() and not pt.parts(text):
+        pt.NO_NUMBERS = ("The judgment has no numbered paragraphs: read it with `page`, and cite by page. The pages are those of Triblex's PDF, a later copy, not of the first print: say so.")
+
+
 def open_doc(n: str, lang: str) -> tuple[Path, str]:
     """(PDF, text) of a judgment that has been added; exits with how to fetch it."""
     pdf = files(n, lang)
@@ -73,8 +89,10 @@ def open_doc(n: str, lang: str) -> tuple[Path, str]:
     own = n[4:].lstrip("0") if n.startswith("LON.") else n
     print("ILO Administrative Tribunal, " + (f"League of Nations period, Judgment No. {own} ({n} on Triblex)" if own != n else f"Judgment No. {n}") + f"\nURL: {link(n, lang)}")
     reader.warn_scan(pdf, text, False)
-    if text.strip() and not re.search(rf"(?i)\b(?:judgment|jugement)\s+n\W{{0,2}}(?:o|os)?\W{{0,3}}{own}\b", "".join(text.split("\f")[:2])):
-        print(f"CHECK THE DOCUMENT: its first pages do not show the number {own}.")
+    if wrong := other(text, n):
+        print(wrong)
+    else:
+        language(text)
     return pdf, text
 
 
@@ -91,7 +109,7 @@ def language(text: str) -> None:
         name = {"anglais": "English", "français": "French", "francais": "French"}.get((m.group(1) or m.group(2)).lower(), m.group(1) or m.group(2))
         print(f"A TRANSLATION BY THE REGISTRY: only the {name} text is authoritative. Say so when you quote this one, or fetch the {name} one.")
     elif text.strip():
-        print("Not marked as a translation by the Registry, so this should be the authoritative text.")
+        print("Not marked as a translation by the Registry, so this should be the authoritative text (\"Original\" in __tx.detail settles it).")
 
 
 _BEGINS = re.compile(r"(?m)^[ ]*(CONSIDERATIONS?|CONSID[ÉE]RATIONS?|CONSID[ÈE]RE)[ ]*:?[ ]*$")

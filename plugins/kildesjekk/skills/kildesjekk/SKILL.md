@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, the WTO, UN documents, the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, the WTO, international administrative tribunals (UNDT, UNAT, ILOAT), UN documents, the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -18,7 +18,7 @@ You will look up each and every reference in the text, check/assess it, and docu
 8) Check Norwegian case law
 9) Check EU legal sources
 10) Check EEA status, EEA texts and ESA documents
-11) Check international courts and bodies: case law, UN and ILC documents, Council of Europe documents, WTO law
+11) Check international courts and bodies: case law, UN and ILC documents, Council of Europe documents, WTO law, international administrative tribunals
 12) Check treaties
 13) Check books at Nasjonalbiblioteket (nb.no)
 14) Sources not found with the tools
@@ -48,6 +48,7 @@ See which of these tools you have:
 		- eu-agreements-treaties
 		- eurlex
 		- hudoc
+		- iat
 		- icj
 		- icl
 		- icl-national
@@ -67,7 +68,7 @@ See which of these tools you have:
 		- untc
 		- wto
 	
-No manuscript needs them all, so do not stop or ask for anything yet, and do not present the missing ones as a problem: which ones matter is settled once the references are extracted ("Which skills this text needs" below). The built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 that the user cannot download and for the hudoc fallback in §11a (HUDOC's Cloudflare check often blocks the script, above all for judgment texts).
+No manuscript needs them all, so do not stop or ask for anything yet, and do not present the missing ones as a problem: which ones matter is settled once the references are extracted ("Which skills this text needs" below). The built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 that the user cannot download, for judgments of the ILO Administrative Tribunal (§11f) and for the hudoc fallback in §11a (HUDOC's Cloudflare check often blocks the script, above all for judgment texts).
 
 **Local shell.** /lovdata-api (§6), /regjeringen (§7: government documents) and Bokhylla/legal-deposit books (§13) run on the user's computer through the local shell (`device_bash`; load it with ToolSearch `select:mcp__remote-devices__device_bash,mcp__remote-devices__device_request_folder_access` — it is deferred and usually not in your tool list; if that returns nothing, call the `enable__mcp__remote-devices__…` tool first and search again), which needs the Claude desktop app open and a **connected folder**. If the manuscript cites Norwegian statutes, government documents (Prop., Ot.prp., St.prp., Meld. St., St.meld., NOU, rundskriv) or Norwegian books, check this before §4 (`ls -d "$HOME"/mnt/*/` in `device_bash`) and ask for a folder then, not halfway through. **Asking for the folder is mandatory: with none connected, stop, ask and wait.** Never check those rows through another source instead (stortinget, Lovvedtak, forarbeider, lovdata.no in the browser, the web, memory), and never decide for the user that another source will do. If the user declines, those rows get "source unavailable" and your reply says why, with one exception: government documents (§7) then go to /lovdata-pro, and your reply says that their text was checked in Lovdata, not on regjeringen.no. The user chooses the folder: if the schema of `device_request_folder_access` lets you leave the path out, call it without one first, so that they can pick it themselves. If a path is required, or that call fails, ask which folder (offer the ones you have seen exist, e.g. `~/Claude`, plus "another folder") and request exactly that one.
 
@@ -93,7 +94,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 |---|---|
 | `scripts/word_manuscript.py`, `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
-| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, WTO, UN documents, ILC, Council of Europe documents, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, WTO, international administrative tribunals, UN documents, ILC, Council of Europe documents, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
 | stortinget-historisk (§7, Storting documents before 1993–94 and printed pages to 2005) | cloud sandbox (`Bash`) |
@@ -192,6 +193,8 @@ Do this when the references are extracted. Sort them by what the citation looks 
 | "ICSID Case No. ARB/03/9", "ARB(AF)/99/1", "UNCT/14/2" | /icsid |
 | RIAA, R.I.A.A., UNRIAA | /unriaa |
 | WTO panel and Appellate Body reports ("WT/DS58/AB/R", "DS58", DSR, *US – Shrimp*), GATT panel reports (*Tuna/Dolphin*), and the WTO agreements (GATT, GATS, TRIPS, SPS, TBT, DSU) | /wto |
+| Staff cases of international organisations: UNDT, UNAT, ILOAT/TAOIT ("UNDT/2017/076", "2018-UNAT-843", "ILOAT Judgment No. 4000") | /iat |
+| The former UN Administrative Tribunal ("AT/DEC/1000") | /un-doc |
 | UN resolutions ("S/RES/1973 (2011)", "GA Res 56/83"), general comments, views of the human rights committees, opinions of the Working Group on Arbitrary Detention ("WGAD Opinion No. 54/2015"), other UN symbols ("CCPR/C/…") | /un-doc |
 | ILC, ARSIWA, draft articles or conclusions with commentaries, YILC, "A/CN.4/…", the ILC's report ("A/56/10") | /ilc |
 | CPT, ECRI, GRECO, GRETA, GREVIO, the Advisory Committee on national minorities, the Language Charter's experts ("CPT/Inf (2019) 1", "CRI(2026)29", "GrecoRC5(2025)4", "ACFC/OP/V(2021)7"); the European Committee of Social Rights ("Complaint No. 198/2021", "Conclusions 2023") | /coe-monitoring |
@@ -307,15 +310,16 @@ python {SKILL_DIR}/scripts/worklist.py coverage "Kildesjekk_<documentname>.xlsx"
 It lists the notes without a row and the quoted passages that no row has. Go through every one: add the missed references and quotations, and leave notes without a source, titles and terms as they are. A quotation missing on a row: correct `rows.json`, delete the worklist and run `init` again, before you fill in any result. Run `coverage` again before `finish`. Report the totals to the user, and then go through "Ask for everything at once" below before you start on §4.
 
 ## Ask for everything at once
-A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide. For points 2–6, first read the files of the steps they name (`references/step-05-zotero.md`, `step-13-nbno.md`, `step-11-international-courts.md`, `step-10-esa.md`, `step-11-wto.md`), if there are such rows:
+A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide. For points 2–7, first read the files of the steps they name (`references/step-05-zotero.md`, `step-13-nbno.md`, `step-11-international-courts.md`, `step-10-esa.md`, `step-11-wto.md`, `step-11-administrative-tribunals.md`), if there are such rows:
 	1. **Connected folder:** needed if there are rows for Norwegian statutes, government documents or Norwegian books (**Local shell**, §1).
 	2. **Quick lookup in Zotero** (§5, "Finding the item"), only for the Norwegian books, the ICJ decisions after 16 October 2023 and the arbitral awards: is the item there, with a PDF? Do not read or check anything yet.
 	3. **Books that are not there:** look them up with nbno's `nb_search.py` (§13), and note those that need a loan (`NB`).
 	4. **ICJ decisions and arbitral awards that are not there:** find the links to download (§11a). For awards, first see whether /pca, /icsid or /unriaa has the document; the user is needed only for those that it lacks.
 	5. **ESA decisions published only in the *Official Journal*:** run `/esa decision` for each ESA decision cited, and note those that have no PDF on ESA's site. The user can download them (§10).
 	6. **WTO documents other than reports, awards and the agreements** (ministerial declarations, council and committee papers, requests for consultations): the user downloads them from docs.wto.org (§11e).
-	7. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
-	8. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take points 2–6 into account: a row whose source is in Zotero does not need the skill.
+	7. **Orders of UNDT and UNAT, judgments of the UNRWA Dispute Tribunal, and judgments of administrative tribunals that no skill covers** (the World Bank's, the IMF's, the Council of Europe's …): see for each order whether /iat has it; the user downloads the rest (§11f).
+	8. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
+	9. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take points 2–7 into account: a row whose source is in Zotero does not need the skill.
 
 Ask for all of it in one message, with the rows each item concerns; if nothing is needed, go straight on. A loan is short, so ask the user when it suits them to take it, and do those books first in §13, rather than having them take it now. Wait for the answer about the folder and about missing skills. For the rest, go on at once with every row that does not depend on the answer. A need can still turn up later (a Zotero PDF that proves to be only an excerpt): finish the steps that can be done without the user, then ask.
 
@@ -391,6 +395,8 @@ For each reference, you must look up the source and read the text referred to (i
 Check that what is stated in the source corresponds with what is stated in the text. Where there is a direct quotation (either in the footnote or in the main text), check that the quotation is reproduced verbatim from the source.
 
 For **every** reference, compare each element of it as printed with the source itself: number, date, parties, court or body, author, title, year, volume and page. A right quotation at a right paragraph says nothing about these: a wrong date (28 June for 28 July), a transposed application number or a wrong party name is found only by looking for it. It is a "Citation format error".
+
+A reference that is right as far as it goes, but **lacks an element that a reader needs to find the source** (an opinion's number within a collection, the State, the symbol, the volume), is a "Citation format error", severity low, whatever the kind of source. Give the missing element in the description. It is no discrepancy if the element stands in the sentence itself or in an earlier full citation, or if the house style plainly leaves it out throughout. If the reference fits several sources and you cannot tell which is meant, it is an "Ambiguous reference" instead.
 
 For references with a pinpoint (page, section, or paragraph), it is important that you check that:
 	- any quotation appears on exactly the page/paragraph/etc referenced.
@@ -505,7 +511,7 @@ Rows for decisions, letters and cases of the EFTA Surveillance Authority, and fo
 **Read `references/step-10-esa.md` before you check the first of these rows.**
 
 # 11) Check international courts and bodies
-Five parts, each with a file of its own: read only those that have rows. All are for rows not found in Zotero.
+Six parts, each with a file of its own: read only those that have rows. All are for rows not found in Zotero.
 
 ## 11a) International courts and arbitral tribunals
 Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals (PCA, ICSID, awards cited to the RIAA).
@@ -531,6 +537,11 @@ Rows for the Council of Europe's monitoring bodies, the Venice Commission and th
 Rows for WTO and GATT panel reports, Appellate Body reports, WTO arbitration awards, and the text of the WTO agreements: /wto.
 
 **Read `references/step-11-wto.md` before you check the first of these rows.**
+
+## 11f) International administrative tribunals
+Rows for judgments and orders in staff cases of international organisations: UNDT, UNAT, the ILO Administrative Tribunal, the former UN Administrative Tribunal: /iat and /un-doc.
+
+**Read `references/step-11-administrative-tribunals.md` before you check the first of these rows.**
 
 # 12) Check treaties
 Rows for treaties not found in Zotero, and for the status of a treaty: /ets, /untc, /norges-traktater or /eu-agreements-treaties. (The text of the WTO agreements: §11e.)

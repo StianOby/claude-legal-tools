@@ -108,6 +108,7 @@ For the skill to work you need:
 | [`esa`](../../../esa/skills/esa/README.md) | Decisions and cases of the EFTA Surveillance Authority, and its database of how EEA acts are implemented |
 | [`ets`](../../../ets/skills/ets/README.md) | Council of Europe treaty database (CETS/ETS) |
 | [`eu-agreements-treaties`](../../../eu-agreements-treaties/skills/eu-agreements-treaties/README.md) | EU-side status of agreements concluded by or with the EU (signature, ratification, entry into force, declarations) from the Council of the EU Treaties Office database |
+| [`iat`](../../../iat/skills/iat/README.md) | International administrative tribunals: the UN Dispute Tribunal, the UN Appeals Tribunal and the ILO Administrative Tribunal |
 | [`icj`](../../../icj/skills/icj/README.md) | ICJ and PCIJ case law |
 | [`icl`](../../../icl/skills/icl/README.md) | The international criminal courts: ICC, ICTY, ICTR, SCSL, STL, ECCC, KSC, Nuremberg and Tokyo |
 | [`icl-national`](../../../icl-national/skills/icl-national/README.md) | National courts' judgments on international crimes |

@@ -11,6 +11,7 @@ For case law not found in Zotero, use the skill for the court. (CJEU and General
 | ICSID tribunals and *ad hoc* committees | /icsid | Case numbers such as ARB/03/9, ARB(AF)/99/1 and UNCT/14/2 |
 | ICC, ICTY, ICTR and the other international criminal courts; national judgments on international crimes | /icl, /icl-national | See §11b |
 | WTO and GATT panels, the Appellate Body, WTO arbitrators | /wto | See §11e |
+| UNDT, UNAT, the ILO Administrative Tribunal | /iat | See §11f. The ICJ's advisory opinions on their judgments are in /icj |
 | Awards cited to the *Reports of International Arbitral Awards* (RIAA, UNRIAA) | /unriaa | Check the volume and page with `cite` |
 
 For every court:

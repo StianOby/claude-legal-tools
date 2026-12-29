@@ -65,7 +65,7 @@ const tests = {
   async 'a search by keyword: long extracts are cut, and it is said'() {
     open(FORM); pages({ showList: KEYWORD });
     let r = await tx.search('', { keyword: 'abuse of power' });
-    assert.deepStrictEqual([r.total, r.hits.length, r.extractsCut], [177, 2, undefined]);
+    assert.deepStrictEqual([r.total, r.hits.length, r.extractsCut, /as a whole/.test(r.noText)], [177, 2, undefined, true]);
     pages({ showList: KEYWORD.replace('[T]he Tribunal', 'word '.repeat(10000)) });
     r = await tx.search('', { keyword: 'abuse of power' });
     assert.ok(r.hits[0].extracts[0].text.endsWith(' [...]') && /detail/.test(r.extractsCut));
@@ -102,7 +102,7 @@ const tests = {
     assert.ok(asked[0].includes('p_org_id=22&p_keyword_id=379'), asked[0]);
     assert.deepStrictEqual(r.filters, ['EPO - European Patent Organisation (1,190)', 'Abolition of post (341 extracts)']);
     r = await tx.search('x', { org: 'ICGEB' });
-    assert.deepStrictEqual([r.error, r.choices.map((c) => c.id)], ['several', ['6', '78']]);
+    assert.deepStrictEqual([r.error, r.choices.map((c) => c.id), /once for each/.test(r.detail)], ['several', ['6', '78'], true]);
     r = await tx.search('"abuse of authority"', { org: 78 });
     assert.ok(asked[asked.length - 1].includes('p_org_id=78'));
     assert.strictEqual((await tx.search('x', { org: 'NATO' })).error, 'unknown_org');
@@ -125,6 +125,13 @@ const tests = {
     assert.strictEqual((await tx.search('comity')).error, 'http_400');
     pages({ showList: SEARCH });
     assert.strictEqual((await tx.search(String.fromCharCode(0x201c) + 'abuse of authority' + String.fromCharCode(0x201d))).total, 1076);
+  },
+  async 'an entry that links one language only, and has no decision'() {
+    pages({ detail: DETAIL.replace(/<a [^>]*p_language_code=EN[^>]*>[^<]*<\/a>/g, '').replace(/(<h2[^>]*>)Decision/, '$1Other') });
+    const r = await tx.detail('4000');
+    assert.deepStrictEqual([r.languages, /pdf\("4000", "EN"\)/.test(r.languageNote), /gives none/.test(r.decision)], [['FR'], true, true]);
+    pages({ detail: DETAIL });
+    assert.strictEqual((await tx.detail('4000')).languageNote, undefined);
   },
   async 'a judgment that does not exist'() {
     pages({ detail: '', fullText: 'Translation not yet available.' });

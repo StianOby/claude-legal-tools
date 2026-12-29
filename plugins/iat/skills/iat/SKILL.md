@@ -109,11 +109,12 @@ If only the pasting is refused, open `.../triblexmain.detail?p_judgment_no=4000`
 - **"Since 2018":** `year` takes one year. The newest judgments come first, so read page after page until they are older.
 - **Before "Considerations"** stand the facts and what each party pleaded. Only the considerations and the decision are the
   Tribunal's, and there too it restates pleas and quotes staff rules and manuals: those are not its own words. Cite by consideration: *R. v. WIPO*, ILOAT Judgment No. 4000 (2018), consideration 7.
-  Old judgments are named after the complainant and have no numbers, so cite the page: *In re Desgranges*, ILOAT Judgment No. 11 (1953), p. 2.
+  Old judgments are named after the complainant and have no numbers, so cite the page: *In re Desgranges*, ILOAT Judgment No. 11 (1953), p. 2 (the pages of Triblex's PDF).
 - **The authentic text** is English in some judgments and French in others: `get` says when it is a translation.
 - **Extracts and keywords are the Registry's choice**, and many judgments have none. Find with them, but quote the judgment. In old judgments they
   count considerations that the judgment itself does not number.
 - **Later history:** Triblex does not say whether a judgment was reviewed or interpreted later. Search for its number: `__tx.search('"Judgment 4000"')`.
+- **An organisation's bodies can be listed apart:** PAHO and "ICC (WHO)" are not under WHO.
 - **League of Nations tribunal** (1929-1946): `"LON.37"`; `{session: 0}` lists them.
 
 ## Using what you find
