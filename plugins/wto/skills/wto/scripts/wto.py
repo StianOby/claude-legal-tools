@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import html
+import io
 import json
 import re
 import subprocess
@@ -22,6 +23,7 @@ import time
 import urllib.error
 import urllib.request
 from collections import Counter
+from contextlib import redirect_stdout
 from functools import lru_cache
 from pathlib import Path
 
@@ -30,7 +32,7 @@ import agreements as ag  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 WTO = "https://www.wto.org"
 DISPU = WTO + "/english/tratop_e/dispu_e/"
 AI = "/english/res_e/publications_e/ai17_e/"
@@ -433,13 +435,17 @@ def hits_in(page: str, symbol: str) -> list[list[str]]:
     return out
 
 
+def from_before(e: dict) -> list[str]:
+    """The files the document database gave for this report earlier."""
+    index = reader.cache_dir() / "site" / f"database-{VERSION}.json"
+    return json.loads(index.read_text(encoding="utf-8")).get(" ".join(symbols(e)), []) if index.is_file() else []
+
+
 def database(e: dict) -> list[str]:
     """The report's files in the WTO's document database (docs.wto.org), or []."""
-    index = reader.cache_dir() / "site" / f"database-{VERSION}.json"
-    load = lambda: json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}  # noqa: E731
-    key = " ".join(symbols(e))
-    if key in (known := load()):
-        return known[key]
+    if known := from_before(e):
+        return known
+    index, key = reader.cache_dir() / "site" / f"database-{VERSION}.json", " ".join(symbols(e))
     if not key:
         return []
     reader.brake("database.log", DOL_MOST, "reports looked up in the WTO's document database")
@@ -456,7 +462,8 @@ def database(e: dict) -> list[str]:
             raise SystemExit(f"{len(found)} documents in the WTO's document database have the symbol {symbol}. Let the user choose, and read the PDF they "
                              f"download with --file:\n  {reader.link(DOL.format(symbol))}")
         if found:
-            reader.write(index, json.dumps(load() | {key: found[0]}))
+            now = json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}
+            reader.write(index, json.dumps(now | {key: found[0]}))
             return found[0]
     return []
 
@@ -500,6 +507,8 @@ def open_doc(a) -> str:
                          "an award, give its symbol (\"WT/DS58/AB/R\"). For any other document, ask the user to download the PDF, and read it with --file.")
     if m := re.search(r"(?:www\.wto\.org)?(/?english/[\w/.-]+\.pdf)", target):
         e, urls = None, [WTO + "/" + m.group(1).lstrip("/")]
+        if "/gatt_e/" in urls[0]:
+            print(next((name for name, url in gatt_reports() if url == urls[0]), "Not on the site's list of GATT 1947 reports, so its status is not known."))
     else:
         hits = matching(target)
         if not hits:
@@ -510,7 +519,9 @@ def open_doc(a) -> str:
         e = hits[0]
         print(f"{e['short']}\n{e['cite']}")
         wrong: tuple[str, ...] = ()
-        while names := locate(e, wrong):  # 26arb.pdf fits the names of two awards in EC - Hormones: open it and see
+        names: list[str] = []
+        # A report found in the database is not looked for on www.wto.org again: a miss there takes some 20 requests
+        while not from_before(e) and (names := locate(e, wrong)):  # 26arb.pdf fits the names of two awards in EC - Hormones: open it and see
             got = reader.fetch(names[0][:-4], DISPU + names[0])
             if not got or not another(e, names[0], got[1]):
                 break
@@ -629,6 +640,82 @@ def dotted(text: str) -> tuple[list[tuple[str, int]], dict[str, list[int]]]:
 _CHAPTER = re.compile(r"(?m)(?:^|(?<=\f))[ ]*(\d{1,2}|[IVX]{1,5})\.?[ ]+([A-Z][A-Z ,'’()&/-]{5,90})$")
 
 
+_ONLY_SYMBOLS = re.compile(r"(?:(?:WT/[A-Za-z\d/.]+|BCI[^\[\]\n]*\[\[\*+\]\])[ ,;" + chr(0x2022) + r"]*)+")
+
+
+def _bare_heads(text: str) -> str:
+    """The text without the symbols at the top of each page. "Page 21" stands
+    below three of them in WT/DS8/AB/R, "- 42 -" beside one in WT/DS512/R."""
+    out = []
+    for page in text.split("\f"):
+        lines = page.lstrip().split("\n")
+        out.append("\n".join([_ONLY_SYMBOLS.sub("", x, count=1) if _ONLY_SYMBOLS.match(x.strip()) else x for x in lines[:12]] + lines[12:]))
+    return "\f".join(out)
+
+
+_printed = pt.printed_pages
+pt.printed_pages = lambda text: _printed(_bare_heads(text))  # for the shared commands too
+
+
+_ENTRY = re.compile(r"[ ]*(\d{1,2}(?:\.\d{1,3})*)\.?[ ]+(\S.*)")
+_DOTS = re.compile(r"[ ]*(?:\.{4,}|(?:\. ){4,})[. ]*\d{1,4}(?!\d)|[ ]*\.{2,3}[ ]*\d{1,4}\s*$")
+
+
+def contents(text: str) -> tuple[dict[str, str], int]:
+    """({"7.5.1": "Main arguments of the parties"}, where it ends): the table of
+    contents. A long title runs over several lines."""
+    out: dict[str, str] = {}
+    number, title, lines, at, end = "", "", 0, 0, 0
+    for line in text.splitlines(keepends=True):
+        at += len(line)
+        if m := _ENTRY.match(line.lstrip("\f")):
+            number, title, lines = m.group(1), m.group(2), 1
+        elif number:
+            title, lines = f"{title.rstrip()} {line.strip()}", lines + 1
+        if number and (d := _DOTS.search(title)):
+            if number not in out:
+                out[number], end = title[:d.start()].strip(), at
+            number = ""
+        elif lines > 5:
+            number = ""
+    return out, end
+
+
+def _next(a: str, b: str) -> bool:
+    """Whether heading b can follow a directly: 7.5 then 7.5.1 or 7.6 or 8."""
+    x, y = ([int(n) for n in z.split(".")] for z in (a, b))
+    return y == x + [1] or len(y) <= len(x) and y == x[:len(y) - 1] + [x[len(y) - 1] + 1]
+
+
+def sections(text: str) -> list[tuple[int, str]]:
+    """[(position, "7.5.1 Main arguments of the parties")]: the headings in the
+    text that the table of contents has too. The name is empty where the next
+    heading on the list was not found, or the list skips a number: what follows
+    can belong to that one.
+    Nothing for the outlines of older reports ("A.", "1.", "2.", "B.", "1."),
+    where a number alone does not say which heading it is."""
+    toc, end = contents(text)
+    if 2 * sum("." in n for n in toc) < len(toc):
+        return []
+    order, names = {n: i for i, n in enumerate(toc)}, list(toc)
+    plain = lambda x: re.sub(r"[\W_]+", "", re.sub(r"\[fn [^\]]+\]", "", pt.norm(x)))  # noqa: E731
+    found: list[tuple[int, int, str]] = []
+    for m in re.finditer(r"(?m)(?:^|(?<=\f))[ ]*(\d{1,2}(?:\.\d{1,3})*)\.?[ ]+(\S.*)$", text[end:] if toc else ""):
+        n = m.group(1)
+        if n in order and (not found or order[n] > found[-1][1]):
+            a, b = plain(toc[n]), plain(m.group(2))
+            if b and (a.startswith(b) or b.startswith(a)):
+                found.append((end + m.start(1), order[n], n))
+    after = [i for _, i, _ in found[1:]] + [len(order)]
+    return [(p, f"{n} {toc[n]}" if nxt == i + 1 and (nxt == len(names) or _next(n, names[nxt])) else "") for (p, i, n), nxt in zip(found, after)]
+
+
+def section_at(pos: int, secs: list[tuple[int, str]]) -> str:
+    k = bisect.bisect_right([p for p, _ in secs], pos)
+    name = secs[k - 1][1] if k else ""
+    return name if len(name) <= 140 else name[:140].rsplit(" ", 1)[0] + " ..."
+
+
 def chapters(text: str) -> dict[str, str]:
     """{"7": "FINDINGS"}: which part of the report a paragraph is in."""
     out: dict[str, str] = {}
@@ -638,12 +725,54 @@ def chapters(text: str) -> dict[str, str]:
     return out
 
 
-def place(label: str, heads: dict[str, str]) -> str:
+def place(label: str, heads: dict[str, str], section: str = "") -> str:
     head = heads.get(label.split(".")[0], "")
-    return f"para. {label}" + (f" (part {label.split('.')[0]}, {head})" if head else "")
+    number = section.split(" ")[0]  # "7 FINDINGS" is the part itself; 4.1 is not under 3.4.4, so the heading of part 4 was missed
+    own = section if "." in number and ("." not in label or number.split(".")[0] == label.split(".")[0]) else ""
+    return f"para. {label}" + (f" ({'; '.join(filter(None, [head and f'part {label.split(chr(46))[0]}, {head}', own and f'under {own}']))})" if head or own else "")
 
 
-def show(text: str, found: list[tuple[str, int]], others: dict[str, list[int]], label: str, printed: list, heads: dict[str, str]) -> str:
+def places(text: str, paras: list[tuple[int, str]], heads: dict[str, str]) -> list[tuple[int, str]]:
+    """The paragraphs and the headings, in order, named for `grep`."""
+    secs = sections(text)
+    return sorted([(p, place(x, heads, section_at(p, secs))) for p, x in paras] + [(p, f"at the heading {name}") for p, name in secs if name])
+
+
+_NOTE_AT = re.compile(r"(?m)^\[fn ([^\]\n]{1,6})\] ")
+
+
+def own_notes(shown: str) -> str:
+    """Leave out the notes at the foot of a page whose marks are not in the
+    paragraphs shown, and say which."""
+    out, left = [], []
+    pieces = re.split(r"(?m)^(?=\[(?:PDF page|para\.|heading:|the last numbered))", shown)
+    blocks = [(x, m.start() + 2 if (m := re.search(r"\n\n(?=\[fn [^\]\n]{1,6}\] )", x)) else len(x)) for x in pieces]
+    marked = set(re.findall(r"\[fn ([^\]\n]{1,6})\]", "".join(x[:k] for x, k in blocks)))
+    for x, k in blocks:
+        starts = [(m.start(), m.group(1)) for m in _NOTE_AT.finditer(x, k)] if k < len(x) else []
+        out.append(x[:k])
+        for (a, n), b in zip(starts, [q for q, _ in starts[1:]] + [len(x)]):
+            if n in marked:
+                out.append(x[a:b])
+            else:
+                left.append(n)
+                if x[a:b].endswith("\n") and b == len(x):
+                    out.append("\n")
+    return "".join(out).rstrip() + (f"\n[left out: footnotes on the same page that the text above does not refer to: {', '.join(left)}. `page` shows them]"
+                                    if left else "")
+
+
+def shared_para(a) -> None:
+    """The shared `para`, for plain numbers, with only the paragraphs' own notes."""
+    out = io.StringIO()
+    try:
+        with redirect_stdout(out):
+            reader.cmd_para(a)
+    finally:
+        print(own_notes(out.getvalue()))
+
+
+def show(text: str, found: list[tuple[str, int]], others: dict[str, list[int]], label: str, printed: list, heads: dict[str, str], secs: list[tuple[int, str]] = []) -> str:  # noqa: B006
     at = next((i for i, (x, _) in enumerate(found) if x == label), None)
     if at is None:
         c = label.split(".")[0]
@@ -659,13 +788,13 @@ def show(text: str, found: list[tuple[str, int]], others: dict[str, list[int]], 
         if x[0] == y[0] and y[1] > x[1] + 1:
             cut = f"\n[{x[0]}.{x[1] + 1}{f' to {y[0]}.{y[1] - 1}' if y[1] > x[1] + 2 else ''} not recognised as a paragraph of its own: it can stand in the text above]"
     pg, name = text.count("\f", 0, a) + 1, pt.page_name(text, a, printed)
-    body = pt.show_pages(text[a:b], pg)
+    body = own_notes(pt.show_pages(text[a:b], pg))
     if len(body) > reader.MOST:
         body = body[:reader.MOST].rsplit("\n", 1)[0] + "\n[CUT HERE: too long for a paragraph. Go on with `page`.]"
     twice = ""
     if label in others:
         twice = f"\n[{label} opens a line on PDF page {', '.join(str(text.count(chr(12), 0, p) + 1) for p in others[label][:4])} too: probably a quotation or a heading]"
-    return f"[{place(label, heads)}, PDF page {pg}{f', printed page {name}' if name else ''}]\n{body.rstrip()}{cut}{twice}"
+    return f"[{place(label, heads, section_at(a, secs))}, PDF page {pg}{f', printed page {name}' if name else ''}]\n{body.rstrip()}{cut}{twice}"
 
 
 def cmd_para(a) -> None:
@@ -675,15 +804,15 @@ def cmd_para(a) -> None:
     if not found or a.part:
         a.target, a.file = ([spec] if a.file else ["", spec]), a.file
         reader.OPEN = lambda _: text  # already fetched
-        reader.cmd_para(a)
+        shared_para(a)
         return
     if re.fullmatch(r"[\d,\s-]+", spec):  # plain numbers in the first part, as in WT/DS58/R: 1-398, then 5.1
         text = text[:found[0][1]]
         reader.note(f"plain numbers are looked for before {found[0][0]}, where the numbers by part of the report begin.")
         a.target, reader.OPEN = ([spec] if a.file else ["", spec]), lambda _: text
-        reader.cmd_para(a)
+        shared_para(a)
         return
-    printed, heads, names = pt.printed_pages(text), chapters(text), [x for x, _ in found]
+    printed, heads, secs, names = pt.printed_pages(text), chapters(text), sections(text), [x for x, _ in found]
     for piece in spec.replace(" ", "").split(","):
         m = re.fullmatch(r"(\d+\.\d+)(?:-(\d+(?:\.\d+)?))?", piece)
         if not m:
@@ -700,7 +829,7 @@ def cmd_para(a) -> None:
                 if end not in names:
                     reader.note(f"{end} was not recognised, so the passage can be incomplete at that end.")
         for x in chosen[:40]:
-            print("\n" + show(text, found, others, x, printed, heads))
+            print("\n" + show(text, found, others, x, printed, heads, secs))
         if len(chosen) > 40:
             print(f"\n[STOPPED at {chosen[39]}, at most 40 at a time: go on with {chosen[40]}-{hi}]")
 
@@ -710,8 +839,10 @@ def cmd_grep(a) -> None:
     a.target = a.target[:1]
     text = open_doc(a)
     found, _ = dotted(text)
-    heads = chapters(text)
-    reader.grep_in(text, words, a.limit, [(p, place(x, heads)) for x, p in found] or None)
+    paras = [(p, x) for x, p in found]
+    if not paras and sections(text):  # the Analytical Index: plain numbers under numbered headings
+        paras = [(p, str(n)) for n, p in pt.paragraphs(text)]
+    reader.grep_in(text, words, a.limit, places(text, paras, chapters(text) if found else {}) if paras else None)
 
 
 def cmd_get(a) -> None:
@@ -915,7 +1046,8 @@ def _under(have: str, wanted: str) -> bool:
 # GATT 1947 reports, the agreements, the Analytical Index
 
 
-def cmd_gatt(a) -> None:
+def gatt_reports() -> list[tuple[str, str]]:
+    """(country, title, date, document and status; address) of each."""
     text = need("/english/tratop_e/dispu_e/gt47ds_e.htm", "gatt_e/")
     out = []
     for r in re.findall(r"(?is)<tr\b.*?</tr>", text):
@@ -924,6 +1056,11 @@ def cmd_gatt(a) -> None:
             out.append((" | ".join(c for c in cells if c), WTO + m.group(1)))
     if not out:
         raise SystemExit("COULD NOT CHECK: the list of GATT reports was not recognised on the page. Tell the user.")
+    return out
+
+
+def cmd_gatt(a) -> None:
+    out = gatt_reports()
     ws = re.findall(r"\w+", pt.norm(" ".join(a.words)))
     hits = [x for x in out if all(re.search(rf"(?<!\w){re.escape(w)}", pt.norm(x[0])) for w in ws)]
     print(f"{len(hits)} of the {len(out)} GATT 1947 reports on {DISPU}gt47ds_e.htm" + (" match" if ws else ""))
