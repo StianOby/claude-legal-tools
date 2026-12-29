@@ -29,7 +29,7 @@ import reader  # noqa: E402
 import symbols  # noqa: E402
 import wgad  # noqa: E402
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 MAX_SEARCHES = 20      # in an hour; no way past it
 MAX_PAGES = 10         # of ten hits each, in one search
 ODS = "https://documents.un.org/api/symbol/access"
@@ -114,14 +114,18 @@ def one_opinion(a, name: str, number: str, text: str) -> str:
             a.where = [(0, f"Opinion No. {number}")] + [(p, f"para. {x}") for x, p in reader.in_turn(text, 0, len(text))]
         return text
     if number:
-        print(f"OPINION NOT TOLD APART: OHCHR's database places Opinion No. {number} in this document, but no heading of it was recognised. The "
-              "database sometimes names the wrong document: the opinion can be in the Working Group's report of the year before or after." + (f" Recognised: {', '.join(n for n, _ in found)}." if found else ""))
+        at = ", ".join(map(str, wgad.mentions(text, number)[:10]))
+        print(f"OPINION NOT TOLD APART: no heading of Opinion No. {number} was recognised in this document. "
+              + (f"Its number stands on PDF page(s) {at}: look there (`page`). Some cases were only filed, with a line in a list and no text of their own."
+                 if at else "Its number does not occur either. OHCHR's database sometimes names the wrong document: the opinion can be in the "
+                 "Working Group's report of the year before or after. When you have that symbol, add `--opinion " + number + "` to it.") + (f" Recognised: {', '.join(n for n, _ in found)}." if found else ""))
     else:
         print(f"A COLLECTION of {len(found)} opinions, each numbered from paragraph 1: {', '.join(n for n, _ in found)}. "
-              f"Ask for one by its number: \"WGAD Opinion {found[0][0].split()[-1]}\".")
+              f"For one of them alone, add its number: `--opinion {found[0][0].split()[-1]}`.")
     if a.cmd == "para":
         raise SystemExit("REFUSED: a paragraph number could be another opinion's. " + (
-            "See with `grep` whether the opinion is here at all, and read it with `page`." if number else "Give the opinion's number instead of the symbol."))
+            "See with `grep` whether the opinion is here at all, and read it with `page`." if number else "Add the opinion's number: `--opinion N/YEAR`."))
+    a.collection = bool(found)
     if found:
         a.where = [(0, "before the first opinion")]
         for (n, start), (_, end) in zip(found, found[1:] + [("", len(text))]):
@@ -173,9 +177,15 @@ def open_doc(a) -> str:
     if a.file:
         a.pdf, a.text_file, text = reader.user_file(a.file)
         print(f"The user's file: {a.pdf}")
-        return text
+        return one_opinion(a, "", a.opinion, text) if a.opinion else text
     target = a.target.pop(0) if a.target else ""
     name, url, a.pdf, text = find_document(target, a.lang)
+    number = a.opinion or symbols.wgad_opinion(target)
+    if number and name in wgad.RIGHT_PLACE and not wgad.place(text, number):
+        other = wgad.RIGHT_PLACE[name]
+        if (got := reader.fetch(f"{other}-{a.lang}", ods_url(other, a.lang))) and wgad.place(got[1], number):
+            print(f"ANOTHER DOCUMENT: Opinion No. {number} is not in {name}, which OHCHR's database names, but in {other}. Cite that one.")
+            name, url, (a.pdf, text) = other, ods_url(other, a.lang), got
     a.text_file = reader.text_file(a.pdf)
     print(f"{name} ({a.lang})\nURL: {reader.link(url)}\nFor the reader: https://docs.un.org/{a.lang}/{urllib.parse.quote(name, safe='/()')}")
     volume = "/RES/" in name and not symbols.printed(name, text) and not pt.is_scan(text)
@@ -192,7 +202,7 @@ def open_doc(a) -> str:
         print("UNREADABLE TEXT: the text in these Arabic PDFs is damaged, and its words come out in reverse order. Do not quote from it: read the "
               "pages as images (pdftoppm -r 110 -png), or take another language.")
     reader.warn_scan(a.pdf, text, volume or bool(re.search(rf"\({symbols.ROMAN.pattern}\)$", name)))
-    return one_opinion(a, name, symbols.wgad_opinion(target), text)
+    return one_opinion(a, name, number, text)
 
 
 def cmd_get(a) -> None:
@@ -200,6 +210,8 @@ def cmd_get(a) -> None:
     print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
     if getattr(a, "span", None):
         print("Paragraphs recognised: " + (", ".join(str(n) for n, _ in reader.in_turn(text, *a.span)) or "none, read it with `page`"))
+    elif getattr(a, "collection", False):
+        pass  # the numbers start again in each opinion: the list above says what to ask for
     elif found := reader.units(text):
         print(f"Paragraphs {found[0][0]} to {found[-1][0]}: ask for one at a time, `para <document> {found[len(found) // 2][0]}`. The outcome is "
               f"in the last or the one before: {', '.join(x for x, _ in found[-2:])}.")
@@ -329,6 +341,8 @@ def cmd_detention(a) -> None:
     if any(h["symbol"] and not h["symbol"].startswith("A/HRC/WGAD/") for h in shown):
         print("[note] An older opinion stands in a collection with others, each numbered from paragraph 1. Read it by its number, not by the "
               "symbol: `get \"WGAD Opinion 36/1999\"`.")
+    for wrong in sorted({h["symbol"] for h in shown} & wgad.RIGHT_PLACE.keys()):
+        print(f"[note] The database names {wrong} for some opinions that stand in {wgad.RIGHT_PLACE[wrong]}. `get` by the opinion's number finds the right one: cite that.")
     if any(" / " in h["category"] for h in shown):
         print("[note] Several States: the database can give each of them the categories of the whole opinion, also a State against which nothing was "
               "found, and it can leave a State out. Take each State's result from the opinion's disposition.")
@@ -343,7 +357,7 @@ def cmd_detention(a) -> None:
 def opinion_number(text: str) -> str:
     if not re.fullmatch(r"\d{1,3}/(?:19|20)\d\d", text):
         raise argparse.ArgumentTypeError(f"{text}: give number and year, as in 54/2015")
-    return text
+    return text.lstrip("0")
 
 
 def main(argv=None) -> None:
@@ -383,6 +397,9 @@ def main(argv=None) -> None:
     reader.document_options(g, LANGUAGES)
     g.set_defaults(run=cmd_get)
     reader.add_commands(sub, LANGUAGES)
+    for name in ("get", "para", "page", "grep"):
+        sub.choices[name].add_argument("--opinion", type=opinion_number,
+                                       help="in a collection of the Working Group on Arbitrary Detention: this opinion alone, e.g. 31/1993")
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
         a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])
