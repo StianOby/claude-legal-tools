@@ -183,6 +183,15 @@ GOES = "7. The pilot must keep a de facto watch on the bridge at every hour (viz
 n = one('"The pilot must keep a de facto watch on the bridge at every hour"', GOES)
 check("how the sentence goes on, past a semicolon and an abbreviation", n["notes"][-1], "the source's sentence goes on: «(viz. day and night); alternatively, the owner may appoint a mate.»")
 check("words that are often in italics", any("«de facto» is often in italics" in x for x in n["notes"]), True)
+TWICE = "7.48 The rule draws a line between the towns where the same trade is done, or hides a toll. More.\n7.49 It draws a line between the towns where the same trade is done and so falls outside the rule. More."
+check("how it goes on at each of several places", [x for x in one('"a line between the towns where the same trade is done"', TWICE)["notes"] if "goes on" in x], [
+    "the source's sentence goes on at another place (last paragraph number before it: 7.48): «or hides a toll.»",
+    "the source's sentence goes on at another place (last paragraph number before it: 7.49): «and so falls outside the rule.»"])
+LEFT = "7. In cases where relevant scientific evidence is insufficient, a Member may act."
+n = one('"where scientific evidence is insufficient"', LEFT)
+check("a word left out after the first one", (qc.describe(n), n["source_text"]), ("differs: the source also has «relevant» (after «where»)", "where relevant scientific evidence is insufficient"))
+n = one('"scientific evidence is, a Member"', LEFT)
+check("and before the last ones", (n["differences"][0]["quotation"], n["source_text"][-8:]), ("is,", "a Member"))
 check("nothing to say about a whole sentence", one('"alternatively, the owner may appoint a mate"', GOES)["notes"], [])
 check("a date at the start of a line is no paragraph", one('"the words"', "22. juli-saken and here are the words")["paragraph"], "")
 check("nor does it hide the paragraph", one('"the words"', "7. The case\n22. juli 2011 here are the words")["paragraph"], "7")

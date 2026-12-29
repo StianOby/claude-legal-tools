@@ -202,6 +202,19 @@ class Files(Base):
         self.assertEqual(self.database(page)[0], ["Q:/WT/DS/294R-00.pdf", "Q:/WT/DS/294R-01.pdf"])
         self.database("")[1].assert_not_called()
 
+    def test_page_of_a_report_in_several_files(self):
+        text = "".join(f"Words on sheet {n}.\f" for n in range(1, 6))
+        with mock.patch.object(reader, "OPEN", lambda _: text), mock.patch.object(wto, "FILES", [(1, 3, "a.pdf"), (4, 5, "b.pdf")]):
+            out = self.output(wto.cmd_page, target=["DS58 panel", "3-4"], printed=False)
+        self.assertIn("[PDF page 3 is page 3 of a.pdf:", out)
+        self.assertIn("[PDF page 4 is page 1 of b.pdf:", out)
+
+    def test_other_documents_are_not_covered(self):
+        for symbol in ("WT/MIN(01)/DEC/2", "G/SPS/N/NOR/1"):
+            with self.assertRaises(SystemExit) as stop:
+                wto.open_doc(SimpleNamespace(target=[symbol], file=None))
+            self.assertIn("NOT COVERED", str(stop.exception))
+
     def test_not_found_only_after_the_databases_own_answer(self):
         self.assertEqual(self.database(fixture("database-none.html"))[0], [])
         with self.assertRaises(SystemExit) as stop:

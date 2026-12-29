@@ -78,7 +78,8 @@ a few later ones. The script then takes the report from the WTO's document
 database, and says so. That site asks automated clients to stay out, so this is for
 single reports that the user's question needs, at most ten an hour: never go
 through a list of reports there, and never fetch from it by any other route. For
-other documents there, or when the script stops, give the user the link and read
+other documents there (ministerial declarations, papers of councils and committees, requests
+for consultations), or when the script stops, give the user the link and read
 the PDF they download with `--file`. Never fill the gap from memory.
 
 **In the text**, `[fn 144]` is a footnote marker, with the notes at the foot of
@@ -94,7 +95,7 @@ miss a phrase across lines; the `grep` command does not.
   the section ("under 7.5.1 Main arguments of the parties"). Quote only the panel's
   or the Appellate Body's own view as theirs, and check in the paragraph itself.
 - **Italics are not shown** in text from PDFs. Before an exact quotation, look at the
-  page (`pdftoppm -r 110 -png -f N -l N`) and put them in, or say that they are
+  page (`pdftoppm -r 110 -png -f N -l N`; for a report in several files, `page` names the file and its page) and put them in, or say that they are
   left out.
 - **Was it appealed?** Before relying on a panel report, look at its citation in
   `case`: "as modified by" or "reversed by" means that the Appellate Body's report

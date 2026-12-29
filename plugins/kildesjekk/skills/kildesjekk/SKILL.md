@@ -304,17 +304,18 @@ In addition to the main worksheet, create a second worksheet named "Metadata" in
 ```bash
 python {SKILL_DIR}/scripts/worklist.py coverage "Kildesjekk_<documentname>.xlsx" "<manuscript.docx or .md>"
 ```
-It lists the notes without a row and the quoted passages that no row has. Go through every one: add the missed references and quotations, and leave notes without a source, titles and terms as they are. Run it again before `finish`. Report the totals to the user, and then go through "Ask for everything at once" below before you start on §4.
+It lists the notes without a row and the quoted passages that no row has. Go through every one: add the missed references and quotations, and leave notes without a source, titles and terms as they are. A quotation missing on a row: correct `rows.json`, delete the worklist and run `init` again, before you fill in any result. Run `coverage` again before `finish`. Report the totals to the user, and then go through "Ask for everything at once" below before you start on §4.
 
 ## Ask for everything at once
-A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide. For points 2–5, first read the files of the steps they name (`references/step-05-zotero.md`, `step-13-nbno.md`, `step-11-international-courts.md`, `step-10-esa.md`), if there are such rows:
+A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide. For points 2–6, first read the files of the steps they name (`references/step-05-zotero.md`, `step-13-nbno.md`, `step-11-international-courts.md`, `step-10-esa.md`, `step-11-wto.md`), if there are such rows:
 	1. **Connected folder:** needed if there are rows for Norwegian statutes, government documents or Norwegian books (**Local shell**, §1).
 	2. **Quick lookup in Zotero** (§5, "Finding the item"), only for the Norwegian books, the ICJ decisions after 16 October 2023 and the arbitral awards: is the item there, with a PDF? Do not read or check anything yet.
 	3. **Books that are not there:** look them up with nbno's `nb_search.py` (§13), and note those that need a loan (`NB`).
 	4. **ICJ decisions and arbitral awards that are not there:** find the links to download (§11a). For awards, first see whether /pca, /icsid or /unriaa has the document; the user is needed only for those that it lacks.
 	5. **ESA decisions published only in the *Official Journal*:** run `/esa decision` for each ESA decision cited, and note those that have no PDF on ESA's site. The user can download them (§10).
-	6. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
-	7. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take points 2–5 into account: a row whose source is in Zotero does not need the skill.
+	6. **WTO documents other than reports, awards and the agreements** (ministerial declarations, council and committee papers, requests for consultations): the user downloads them from docs.wto.org (§11e).
+	7. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
+	8. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take points 2–6 into account: a row whose source is in Zotero does not need the skill.
 
 Ask for all of it in one message, with the rows each item concerns; if nothing is needed, go straight on. A loan is short, so ask the user when it suits them to take it, and do those books first in §13, rather than having them take it now. Wait for the answer about the folder and about missing skills. For the rest, go on at once with every row that does not depend on the answer. A need can still turn up later (a Zotero PDF that proves to be only an excerpt): finish the steps that can be done without the user, then ask.
 
@@ -423,7 +424,7 @@ Where there is a direct quotation, you must:
 	- **`REFUSED` with a difference** is normally a discrepancy: record it. Look at the source again first if the text may be at fault (OCR, a garbled PDF). `--explained "why"` accepts a difference that you have settled is none: an OCR error seen on the page image, or emphasis that the text says is added. It stays visible in the row.
 	- The script passes line ends, page breaks, footnote markers, straight or curly marks, and a final full stop or comma inside the closing mark. It prints where the words stand, how often, what it skipped at a page break and what a bracket replaced: read that line, and compare the place with the pinpoint.
 	- The rest is yours: whether an ellipsis or a bracket changes the sense, the severity, the pinpoint, and whether the source supports the claim.
-	- On a row with another discrepancy, give the source's words too when you have them; otherwise the row says "not compared".
+	- On a row with another discrepancy, give the source's words too when you have them; otherwise the row says "not compared". If the words stand in another source than the one cited ("Wrong source"), give that one, name it in the source column, and say in the description that the cited source lacks them: a comparison with the cited one would look like a misquotation.
 
 For all references without a direct quote, you must:
 	- Check whether the source supports the claim made in the text. In making this assessment you may use, for example, the following characterisations:

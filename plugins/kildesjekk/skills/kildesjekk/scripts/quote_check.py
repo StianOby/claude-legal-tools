@@ -554,8 +554,14 @@ def _align(theirs, words):
         def cost(run, part):
             return sum(max(len(d["quotation"].split()), len(d["source"].split())) for d in _differences(run, part))
 
-        end = min(ends, key=lambda j: (cost(_trimmed(theirs[core[1]:j], words[core[3]:]), words[core[3]:]), abs(j - last)))
-        start = min(starts, key=lambda i: (cost(_trimmed(theirs[i:core[2]], words[:core[4]]), words[:core[4]]), abs(i - first)))
+        def missed(run, part):   # "where relevant scientific" for "where scientific": a word left out, not another word
+            return sum(len(d["quotation"].split()) for d in _differences(run, part))
+
+        def rank(run, part):
+            return cost(run, part), missed(run, part)
+
+        end = min(ends, key=lambda j: (rank(_trimmed(theirs[core[1]:j], words[core[3]:]), words[core[3]:]), abs(j - last)))
+        start = min(starts, key=lambda i: (rank(_trimmed(theirs[i:core[2]], words[:core[4]]), words[:core[4]]), abs(i - first)))
         run = _trimmed(theirs[start:end], words)
     return ratio, run[0][1], run[-1][2], _differences(run, words)
 
@@ -686,8 +692,11 @@ def compare(quotation, source):
             result["notes"].append("the source's text shows no emphasis, so the quotation's could not be compared")
         elif m := ITALIC.search(q_plain):
             result["notes"].append("the source's text shows no emphasis, and «%s» is often in italics: see the page image" % m.group())
-        if rest := _goes_on(source, chain[-1][-1][1], segs[-1]):
-            result["notes"].append("the source's sentence goes on: «%s»" % rest)
+        several = len(chains) > 1   # then the reader must see which place each continuation belongs to
+        for c in chains[:4]:
+            if rest := _goes_on(source, c[-1][-1][1], segs[-1]):
+                at = " at %s (last paragraph number before it: %s)" % (source.page(c[0][0][0]) or "another place", source.paragraph(c[0][0][0]) or "none")
+                result["notes"].append("the source's sentence goes on%s: «%s»" % (at if several else "", rest))
     return result
 
 

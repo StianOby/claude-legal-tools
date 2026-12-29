@@ -32,7 +32,7 @@ import agreements as ag  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 WTO = "https://www.wto.org"
 DISPU = WTO + "/english/tratop_e/dispu_e/"
 AI = "/english/res_e/publications_e/ai17_e/"
@@ -531,7 +531,7 @@ def open_doc(a) -> str:
             raise SystemExit(not_there(e))
         if not names:
             reader.note("www.wto.org lacks this report. It is read from the WTO's document database, docs.wto.org.")
-    texts = []
+    texts, pdfs = [], []
     for url in urls:
         got = reader.fetch(file_of(url)[:-4], url)
         if not got and url.startswith("https://docs.wto.org"):
@@ -541,6 +541,7 @@ def open_doc(a) -> str:
             raise SystemExit(f"NOT FOUND: {url}\nDo not fill the gap from memory.")
         pdf, text = got
         texts.append(text)
+        pdfs.append(pdf)
         print(f"URL: {url}")
         if len(urls) == 1:
             a.pdf, a.text_file = pdf, reader.text_file(pdf)
@@ -551,9 +552,11 @@ def open_doc(a) -> str:
         a.text_file = a.pdf / (re.sub(r"\W+", "_", file_of(urls[0])[:-4]) + "-all.txt")
         reader.write(a.text_file, text)
         at, spans = 1, []
-        for u, t in zip(urls, texts):
+        FILES.clear()
+        for u, t, p in zip(urls, texts, pdfs):
             n = max(t.count("\f"), 1)
             spans.append(f"{at}-{at + n - 1} = {file_of(u)}")
+            FILES.append((at, at + n - 1, p))
             at += n
         reader.note(f"the report is in {len(urls)} files, read here as one; PDF pages: " + "; ".join(spans))
     if e and (span := next((WITHIN[k] for s in symbols(e) for u in urls if (k := (file_of(u), s)) in WITHIN), None)):
@@ -585,6 +588,9 @@ def _nothing(target: str) -> str:
         return (f"No such report for DS{n} in the WTO's list of reports ({listed}). " + (
             "It has:\n" + "\n".join(f"  {row(e)}" for e in have) if have else "It has none for this dispute: most disputes never got a report. ")
             + f"\nA report issued after {listed} is not on the list yet: `case DS{n}` shows whether one has been circulated.")
+    if re.match(r"(?i)\s*(?:WT|G|IP|S|TN|JOB)/", target):
+        return (f"NOT COVERED: {target!r} is not on the WTO's list of reports ({listed}), and other documents (ministerial declarations, papers of councils and "
+                "committees) are not in this skill. Ask the user to download it from https://docs.wto.org, and read the PDF with --file.")
     return (f"No report matches {target!r} in the WTO's list of reports ({listed}). Give a symbol (\"WT/DS58/AB/R\"), a number and kind (\"DS58 AB\", "
             "\"DS58 panel\", \"DS58 AB 21.5\") or the short title (\"US – Shrimp\"). `search WORDS` looks through all disputes.")
 
@@ -845,9 +851,29 @@ def cmd_grep(a) -> None:
     reader.grep_in(text, words, a.limit, places(text, paras, chapters(text) if found else {}) if paras else None)
 
 
+FILES: list[tuple[int, int, object]] = []  # a report in several files: the first and last page of each, and where it is
+
+
+def cmd_page(a) -> None:
+    """The shared `page`, and for a report in several files where each page is, to look at it as an image."""
+    out = io.StringIO()
+    try:
+        with redirect_stdout(out):
+            reader.cmd_page(a)
+    finally:
+        shown = out.getvalue()
+        print(shown, end="")
+        for n in map(int, re.findall(r"(?m)^\[PDF page (\d+)", shown)):
+            for lo, hi, path in FILES:
+                if lo <= n <= hi:
+                    print(f"\n[PDF page {n} is page {n - lo + 1} of {path}: use these to see it as an image]")
+
+
 def cmd_get(a) -> None:
     text = open_doc(a)
-    print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
+    for lo, hi, path in FILES:
+        print(f"PDF:  {path}  (pages {lo}-{hi}: its page 1 is {lo})")
+    print(("" if FILES else f"PDF:  {a.pdf}\n") + f"Text: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
     found, _ = dotted(text)
     if not found:
         print(pt.numbering(text))
@@ -1192,6 +1218,7 @@ def main() -> None:
     g.set_defaults(run=cmd_get)
     reader.add_commands(sub, ("en",), grep=cmd_grep)
     sub.choices["para"].set_defaults(run=cmd_para)
+    sub.choices["page"].set_defaults(run=cmd_page)
     x = sub.add_parser("gatt", help="GATT 1947 reports: words of the title, a year")
     x.add_argument("words", nargs="*")
     x.add_argument("--limit", type=int, default=25)
