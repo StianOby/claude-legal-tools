@@ -169,18 +169,35 @@ class Sections(Base):
             self.assertEqual(wto.pt.printed_pages(text)[:6], list(range(20, 26)), head)
 
     def test_only_the_paragraphs_own_notes(self):
-        page = "[para. 144, PDF page 50]\n144. In our view[fn 106] it is.\n\n[fn 105] Panel Report, para. 5.92.\nIts second line.\n[fn 106] Ibid."
-        shown = wto.own_notes(page)
+        foot = "\n\n[fn 105] Panel Report, para. 5.92.\nIts second line.\n[fn 106] Ibid.\n"
+        text = "\f" * 49 + "143. They argued so.[fn 105]\n\n144. In our view[fn 106] it is." + foot + "\f"
+        shown = reader.own_notes("[para. 144, PDF page 50]\n144. In our view[fn 106] it is." + foot, text)
         self.assertNotIn("5.92", shown)
         self.assertNotIn("second line", shown)
         self.assertIn("[fn 106] Ibid.", shown)
         self.assertIn("does not refer to: 105", shown)
-        whole = page.replace("In our view", "In our view[fn 105]")
-        self.assertEqual(wto.own_notes(whole), whole)
+        higher_up = reader.own_notes("[para. 143, PDF page 50]\n143. They argued so.[fn 105]\n", text)
+        self.assertTrue(higher_up.endswith("\n\n[fn 105] Panel Report, para. 5.92.\nIts second line."), higher_up)
+        self.assertEqual(reader.own_notes("143. They argued so.[fn 105]\n", text, 50), higher_up.split("\n", 1)[1])
+
+    def test_notes_over_two_pages_and_endnotes(self):
+        text = "1. One[fn 7] and\n\n[fn 7] A long note that\n\fmore.\n2. Two.[fn 8]\n\n[fn continued] ends here.\n[fn 8] Ibid.\n12\n\f3. Three.[fn 9]\n\f"
+        shown = reader.own_notes("[para. 1, PDF page 1]\n1. One[fn 7] and\n\n[fn 7] A long note that\n[PDF page 2]\nmore.\n", text)
+        self.assertIn("[fn 7] A long note that", shown)
+        two = reader.own_notes("[para. 2, PDF page 2]\n2. Two.[fn 8]\n\n[fn continued] ends here.\n[fn 8] Ibid.\n12\n", text)
+        self.assertNotIn("ends here", two)
+        self.assertIn("the end of 7", two)
+        self.assertIn("goes on on the next page", reader.own_notes("[para. 1, PDF page 1]\n1. One[fn 7]\n", text))
+        first = "1. One.[fn 1]\n\n2. Two.\n\n* Adopted in May.\n[fn 1] Rule 3.\n\nGE.25-19693\n\f"
+        self.assertIn("\n\n[fn 1] Rule 3.", reader.own_notes("[para. 1, PDF page 1]\n1. One.[fn 1]\n", first))
+        self.assertIn("does not refer to: *, 1.", reader.own_notes("[para. 2, PDF page 1]\n" + first[first.index("2."):-1], first))
+        ends = "1. One.[fn 1]\n\fNotes\n[fn 1] Rule 3.\n\f"
+        self.assertIn("note 1 (a note with that number stands on PDF page 2)", reader.own_notes("[para. 1, PDF page 1]\n1. One.[fn 1]\n", ends))
+        self.assertIn("not recognised at the foot of the page: note 9", reader.own_notes("[para. 3, PDF page 3]\n3. Three.[fn 9]\n", text))
 
     def test_a_mark_that_opens_a_line_is_not_a_note(self):
         text = "[para. 7.1, PDF page 3]\n7.1. They said so,\n[fn 9] and went on."
-        self.assertEqual(wto.own_notes(text), text)
+        self.assertTrue(reader.own_notes(text, "\f" * 5).startswith(text))
 
 
 class Files(Base):

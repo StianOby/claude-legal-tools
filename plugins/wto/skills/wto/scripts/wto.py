@@ -32,7 +32,7 @@ import agreements as ag  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 WTO = "https://www.wto.org"
 DISPU = WTO + "/english/tratop_e/dispu_e/"
 AI = "/english/res_e/publications_e/ai17_e/"
@@ -744,40 +744,6 @@ def places(text: str, paras: list[tuple[int, str]], heads: dict[str, str]) -> li
     return sorted([(p, place(x, heads, section_at(p, secs))) for p, x in paras] + [(p, f"at the heading {name}") for p, name in secs if name])
 
 
-_NOTE_AT = re.compile(r"(?m)^\[fn ([^\]\n]{1,6})\] ")
-
-
-def own_notes(shown: str) -> str:
-    """Leave out the notes at the foot of a page whose marks are not in the
-    paragraphs shown, and say which."""
-    out, left = [], []
-    pieces = re.split(r"(?m)^(?=\[(?:PDF page|para\.|heading:|the last numbered))", shown)
-    blocks = [(x, m.start() + 2 if (m := re.search(r"\n\n(?=\[fn [^\]\n]{1,6}\] )", x)) else len(x)) for x in pieces]
-    marked = set(re.findall(r"\[fn ([^\]\n]{1,6})\]", "".join(x[:k] for x, k in blocks)))
-    for x, k in blocks:
-        starts = [(m.start(), m.group(1)) for m in _NOTE_AT.finditer(x, k)] if k < len(x) else []
-        out.append(x[:k])
-        for (a, n), b in zip(starts, [q for q, _ in starts[1:]] + [len(x)]):
-            if n in marked:
-                out.append(x[a:b])
-            else:
-                left.append(n)
-                if x[a:b].endswith("\n") and b == len(x):
-                    out.append("\n")
-    return "".join(out).rstrip() + (f"\n[left out: footnotes on the same page that the text above does not refer to: {', '.join(left)}. `page` shows them]"
-                                    if left else "")
-
-
-def shared_para(a) -> None:
-    """The shared `para`, for plain numbers, with only the paragraphs' own notes."""
-    out = io.StringIO()
-    try:
-        with redirect_stdout(out):
-            reader.cmd_para(a)
-    finally:
-        print(own_notes(out.getvalue()))
-
-
 def show(text: str, found: list[tuple[str, int]], others: dict[str, list[int]], label: str, printed: list, heads: dict[str, str], secs: list[tuple[int, str]] = []) -> str:  # noqa: B006
     at = next((i for i, (x, _) in enumerate(found) if x == label), None)
     if at is None:
@@ -794,7 +760,7 @@ def show(text: str, found: list[tuple[str, int]], others: dict[str, list[int]], 
         if x[0] == y[0] and y[1] > x[1] + 1:
             cut = f"\n[{x[0]}.{x[1] + 1}{f' to {y[0]}.{y[1] - 1}' if y[1] > x[1] + 2 else ''} not recognised as a paragraph of its own: it can stand in the text above]"
     pg, name = text.count("\f", 0, a) + 1, pt.page_name(text, a, printed)
-    body = own_notes(pt.show_pages(text[a:b], pg))
+    body = reader.own_notes(pt.show_pages(text[a:b], pg), text, pg)
     if len(body) > reader.MOST:
         body = body[:reader.MOST].rsplit("\n", 1)[0] + "\n[CUT HERE: too long for a paragraph. Go on with `page`.]"
     twice = ""
@@ -810,13 +776,13 @@ def cmd_para(a) -> None:
     if not found or a.part:
         a.target, a.file = ([spec] if a.file else ["", spec]), a.file
         reader.OPEN = lambda _: text  # already fetched
-        shared_para(a)
+        reader.cmd_para(a)
         return
     if re.fullmatch(r"[\d,\s-]+", spec):  # plain numbers in the first part, as in WT/DS58/R: 1-398, then 5.1
         text = text[:found[0][1]]
         reader.note(f"plain numbers are looked for before {found[0][0]}, where the numbers by part of the report begin.")
         a.target, reader.OPEN = ([spec] if a.file else ["", spec]), lambda _: text
-        shared_para(a)
+        reader.cmd_para(a)
         return
     printed, heads, secs, names = pt.printed_pages(text), chapters(text), sections(text), [x for x, _ in found]
     for piece in spec.replace(" ", "").split(","):

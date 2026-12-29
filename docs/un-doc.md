@@ -172,3 +172,12 @@ ordinary form (ASP.NET), 0.2-2 s a search, 1,852 opinions on 2026-12-28. Probed 
 kildesjekk uses the skill in its step 11 since 1.18.0 (`docs/kildesjekk.md`).
 
 Not built: Zotero items, topic search outside the views.
+
+## A paragraph's own footnotes (2026-12-29)
+
+`para` cut the text at the next paragraph, so the notes at the foot of a page came with the page's last paragraph, whoever they belonged to: note 26 of the *Teitiota* views stood under
+para. 9.12, and was missing under 9.11. `own_notes()` in the shared `reader.py` (un-doc, ilc, wto) now fetches the notes a paragraph refers to, names the ones it leaves out, and says where
+a note stands that is not at the foot of the page. In 151 WTO texts, 52,195 of 52,390 references get their note (9,707 before), and no note is shown under another paragraph
+(42,533 before). In the UN texts tried, all 1,653 outside three documents with endnotes. icl and icl-national have a way of their own (`shared/legal-tools/notes.py`).
+
+A case number of the Aarhus Convention Compliance Committee (`ACCC/C/2008/32`) is no document symbol; `get` says so instead of "NOT FOUND" (#140).

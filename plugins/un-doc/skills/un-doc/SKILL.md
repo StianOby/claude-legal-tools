@@ -90,8 +90,8 @@ exist; check the symbol, and say so to the user. A decision from before about 20
 may be reprinted in the committee's annual report, as the message explains; read it
 there with `grep` and `page`, and cite the report.
 
-**In the text**, `[fn 23]` is a footnote marker, and the notes stand at the foot
-of each page. A line-end hyphen is kept as printed ("inter-" / "national"): join
+**In the text**, `[fn 23]` is a footnote marker. `para` gives the notes that the
+paragraph refers to; `page` shows them all, at the foot of each page. A line-end hyphen is kept as printed ("inter-" / "national"): join
 the word when quoting. A plain `grep` in the text file can miss a phrase across
 lines; the `grep` command does not.
 

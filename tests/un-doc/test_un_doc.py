@@ -938,5 +938,13 @@ class Collection(unittest.TestCase):
         self.assertNotIn(f"[para. {m[1]},", out.getvalue())
 
 
+class AarhusNumber(unittest.TestCase):
+    def test_a_case_number_is_not_called_missing(self):
+        with mock.patch.object(reader, "fetch", side_effect=AssertionError("no request is needed")), self.assertRaises(SystemExit) as stop:
+            un_doc.find_document("ACCC/C/2008/32", "en")
+        self.assertIn("not a document symbol", str(stop.exception))
+        self.assertNotIn("NOT FOUND", str(stop.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
