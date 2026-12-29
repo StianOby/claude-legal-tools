@@ -1,6 +1,9 @@
-"""Offline tests of the iat skill. The fixtures are cuts of the portal's and the
+"""Offline tests of the iat skill (the browser helper: test_browser.js). The fixtures are cuts of the portal's and the
 lists' real markup (2026-12-29), with names, numbers and excerpts replaced."""
+import base64
+import hashlib
 import io
+import json
 import os
 import re
 import sys
@@ -14,6 +17,7 @@ os.environ["IAT_CACHE_DIR"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "iat" / "skills" / "iat" / "scripts"))
 import columns  # noqa: E402
 import iat  # noqa: E402
+import iloat  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
@@ -60,10 +64,10 @@ class Numbers(unittest.TestCase):
 
     def test_other_tribunals(self):
         self.assertIn("un-doc", iat.elsewhere("AT/DEC/1000"))
-        self.assertIn("does not cover", iat.elsewhere("ILOAT Judgment 4000"))
+        self.assertIn("__tx.detail", iat.elsewhere("ILOAT Judgment 4000"))
         self.assertEqual(iat.elsewhere("Sanwidi"), "")
         both = iat.elsewhere("ILOAT 4000 and AT/DEC/1000")
-        self.assertTrue("un-doc" in both and "Triblex" in both or "triblex" in both)
+        self.assertTrue("un-doc" in both and "__tx" in both)
         self.assertIn("have a year", iat.elsewhere("Judgment 4000"))
 
 
@@ -276,7 +280,7 @@ class Document(unittest.TestCase):
         self.assertFalse(iat.odd("UNDT/2013/901, Person", "27 Oct 2013"))
 
     def test_closed_folder(self):
-        a = mock.Mock(file=None, target=["https://www.un.org/en/internaljustice/files/undt/judgments/undt-2015-001.pdf"])
+        a = mock.Mock(file=None, lang="en", target=["https://www.un.org/en/internaljustice/files/undt/judgments/undt-2015-001.pdf"])
         self.assertIn("closes that folder", printed(iat.open_doc, a))
 
     def test_the_pause_lasts_from_one_run_to_the_next(self):
@@ -287,6 +291,69 @@ class Document(unittest.TestCase):
             reader._last = 0.0
             iat.paced("u")
         self.assertEqual(slept, [(10.0, 1000.0)])
+
+
+ILOAT = ("Organisation internationale du Travail International Labour Organization\nTribunal administratif Administrative Tribunal\n\nX.\nv.\nWIPO\n\n"
+         "126th Session Judgment No. 4901\n\nThe complainant challenges a decision.\n\f"
+         + "He argues abuse of authority.\n\nCONSIDERATIONS\n\n" + paras(1, 9, "the case") + "DECISION\n\nFor the above reasons,\nThe complaint is dismissed.\n\f")
+
+
+class Iloat(unittest.TestCase):
+    def test_numbers(self):
+        for text, want in (("ILOAT 4000", "4000"), ("ILOAT Judgment No. 4000, consideration 7", "4000"), ("TAOIT, jugement no 11", "11"), ("LON.37", "LON.37"),
+                           ("LON 3", "LON.03"), ("Judgment 4000 (ILOAT)", "4000")):
+            self.assertEqual(iloat.number(text), want, text)
+        for text in ("Judgment 4000", "UNDT/2017/076", "2018-UNAT-843", "AT/DEC/1000", "Londono", "pilot 12"):
+            self.assertIsNone(iloat.number(text), text)
+        self.assertTrue(iloat.link("LON.30", "en").endswith("p_judgment_no=.3&p_language_code=EN"))
+
+    def saved(self, data, n="4901", digest=None, wrap=lambda s: json.dumps([{"type": "text", "text": s}])):
+        f = Path(tempfile.mkdtemp()) / "result.txt"
+        digest = digest or hashlib.sha256(data).hexdigest()
+        f.write_text(wrap(f"TRIBLEX-PDF;{n};EN;{len(data)};{digest};{base64.b64encode(data).decode()};END;....."), encoding="utf-8")
+        return str(f)
+
+    def test_add(self):
+        data = b"%PDF-1.5" + bytes(range(256)) * 9
+        for wrap in (str, json.dumps, lambda s: json.dumps(s).replace("/", chr(92) + "/")):
+            iloat.files("4901", "en").unlink(missing_ok=True)
+            self.assertIn("Kept: ILOAT Judgment 4901, English", printed(iloat.add, self.saved(data, wrap=wrap)))
+            self.assertEqual(iloat.files("4901", "en").read_bytes(), data)
+
+    def test_add_refuses_what_is_not_whole(self):
+        data = b"%PDF-1.5" + b"x" * 999
+        self.assertIn("damaged on the way", printed(iloat.add, self.saved(data, n="4902", digest="0" * 64)))
+        self.assertIn("cut off", printed(iloat.add, self.saved(data, n="4902", wrap=lambda s: s[:400])))
+        self.assertIn("No whole PDF", printed(iloat.add, self.saved(data, wrap=lambda s: "nothing")))
+        self.assertFalse(iloat.files("4902", "en").exists())
+
+    def test_not_fetched_yet(self):
+        out = printed(iloat.open_doc, "4903", "fr")
+        self.assertIn('await __tx.pdf("4903", "FR")', out)
+        self.assertIn("--file", out)
+
+    def test_whose_words(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            where = iloat.places(ILOAT)
+        self.assertIn("Considerations 1-9 from page 2. The decision: page 2", out.getvalue())
+        self.assertIn("BEFORE THE CONSIDERATIONS", printed(reader.grep_in, ILOAT, ["abuse of authority"], 9, where))
+        self.assertIn("consideration 3", printed(reader.grep_in, ILOAT, ["paragraph 3 on"], 9, where))
+        self.assertIn("the decision", printed(reader.grep_in, ILOAT, ["is dismissed"], 9, where))
+        self.assertTrue(iloat.is_iloat(ILOAT))
+        self.assertFalse(iloat.is_iloat(JUDGMENT))
+
+    def test_an_old_judgment(self):
+        text = "In re X\n\nJudgment No. 11\n\nON THE QUESTION OF RECEIVABILITY\n\nConsidering this.\n\nON THE QUESTION OF COMPETENCE:\n\nConsidering that.\n\f"
+        with redirect_stdout(io.StringIO()) as out:
+            where = iloat.places(text)
+        self.assertEqual([x for _, x in where], ["under 'ON THE QUESTION OF RECEIVABILITY'", "under 'ON THE QUESTION OF COMPETENCE'"])
+        self.assertIn("not told apart", out.getvalue())
+
+    def test_translation(self):
+        self.assertIn("only the French text", printed(iloat.language, "Registry's translation, the French\n   text alone being authoritative."))
+        self.assertIn("only the English text", printed(iloat.language, "Traduction du greffe,\nseul le texte anglais fait foi.\n"))
+        self.assertEqual(printed(iloat.language, ILOAT), "")
 
 
 if __name__ == "__main__":

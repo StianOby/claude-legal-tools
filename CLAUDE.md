@@ -76,7 +76,7 @@ Rules:
   and docs do not need this. `git archive` makes the `.zip` without caches or
   CRLF: `git -c core.autocrlf=false archive --format=zip -o <out>.zip
   HEAD:plugins/<name>/skills/<name>`.
-- Browser helpers pasted into a tab (`scripts/browser/*.js`: hudoc, lovdata-pro,
+- Browser helpers pasted into a tab (`scripts/browser/*.js`: hudoc, iat, lovdata-pro,
   eu-agreements-treaties, norges-traktater) carry `const HELPER_VERSION = '<plugin
   version>'`. Re-pasting the same version is a no-op; a tab still holding an
   older helper gets it replaced. When you change a helper, set its

@@ -1,27 +1,30 @@
 ---
 name: iat
 description: |
-  Use whenever the user needs case law of the UN's administrative tribunals:
-  the UN Dispute Tribunal (UNDT, TCANU) and the UN Appeals Tribunal (UNAT,
-  TANU), which decide disputes between UN staff and the organisation
-  (international administrative law, international civil service, FNs interne
-  rettssystem, tjenestetvister i internasjonale organisasjoner). Triggers: a
-  number ("UNDT/2017/076", "2018-UNAT-843", "Order No. 117 (NY/2024)"), a case
-  name ("Kozul-Wright", "Sanwidi v. Secretary-General"), "CaseLaw Portal",
-  un.org/internaljustice; "UNAT on waiver of immunity", "proportionality of
-  disciplinary measures in the UN", "was this UNDT judgment appealed?",
-  "UNRWA staff appeal". Gives full-text search, appeals and corrections, and
-  paragraphs with footnotes. Prefer it over recall. Do NOT use for: the former
-  UN Administrative Tribunal's AT/DEC judgments and other UN documents
-  (un-doc); the EU staff cases (eurlex); the ILO Administrative Tribunal,
-  which is not covered yet; the ICJ's review of such judgments (icj).
+  Use whenever the user needs case law of international administrative
+  tribunals, which decide disputes between international organisations and
+  their staff: the UN Dispute Tribunal (UNDT), the UN Appeals Tribunal
+  (UNAT), and the ILO Administrative Tribunal (ILOAT, TAOIT, Triblex), with
+  jurisdiction over WHO, EPO, FAO, CERN, WIPO and some 60 others, and its
+  League of Nations predecessor. Also: FNs interne rettssystem,
+  tjenestetvister i internasjonale organisasjoner.
+  Triggers: "UNDT/2017/076", "2018-UNAT-843", "Order No. 117 (NY/2024)",
+  "ILOAT Judgment No. 4000", "LON.37", a case name ("Sanwidi"), CaseLaw
+  Portal; "UNAT on waiver of immunity", "ILOAT cases against the EPO on
+  abuse of authority", "was this UNDT judgment appealed?". Gives full-text
+  search, appeals, corrections, and paragraphs or considerations. Prefer it
+  over recall. Do NOT use for: the former UN Administrative Tribunal
+  (AT/DEC) and other UN documents (un-doc); EU staff cases (eurlex); the
+  ICJ's review of such judgments (icj).
 ---
 
-# UN Dispute Tribunal and UN Appeals Tribunal
+# International administrative tribunals
 
 **First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`).
 
-One CLI, `scripts/iat.py` (stdlib and `pdftotext`), reads the UN's CaseLaw Portal live.
+- **UNDT and UNAT:** the CLI `scripts/iat.py` (stdlib and `pdftotext`) reads the UN's CaseLaw Portal live.
+- **ILOAT:** Triblex answers only a browser. Search there through a helper in the built-in browser, and bring the
+  PDFs to the same CLI. See "The ILO Administrative Tribunal".
 
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
@@ -30,7 +33,7 @@ for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skil
 ```
 If it prints "SKILL.md not found", use the base directory given with this skill, provided that `ls <it>/scripts/iat.py` works in `Bash`.
 
-Run everything as `python3 {SKILL_DIR}/scripts/iat.py <command>` in `Bash` (the
+Run the CLI as `python3 {SKILL_DIR}/scripts/iat.py <command>` in `Bash` (the
 cloud sandbox). The UN asks for ten seconds between requests, and the script waits:
 a command can take 10-60 seconds. Give each call 170 seconds, run one at a time, and
 never work around the wait.
@@ -45,6 +48,8 @@ never work around the wait.
 | "What has UNAT said on waiver of immunity?" | `search --phrase "waiver of immunity" --tribunal unat`, then `grep` and `para` |
 | "UNDT cases on ST/AI/2000/12 since 2015" | `search --phrase "ST/AI/2000/12" --tribunal undt --since 2015` |
 | "Where does the judgment discuss proportionality?" | `grep "2010-UNAT-084" proportionality` |
+| "ILOAT Judgment 4000, consideration 7" | `para "ILOAT 4000" 7`, after `__tx.pdf("4000")` and `add` |
+| "ILOAT on abuse of authority at the EPO" | `__tx.search('"abuse of authority"', {org: "EPO"})` |
 | The user has the PDF | `para --file x.pdf 12` |
 
 ## Commands
@@ -69,7 +74,47 @@ never work around the wait.
 A plain `grep` in the text file can miss a phrase across lines; the `grep` command
 does not.
 
+## The ILO Administrative Tribunal
+
+Works in the browser of Claude Desktop, with the user's own access. If Triblex shows a
+check that does not clear, ask the user to pass it. Never look for a way around it.
+
+1. **Browser tools:** their prefix varies, and they are often deferred: run ToolSearch once with the query
+   `Claude_Browser` and `max_results` 64. Below they are named by their ending (`tabs_context`, `javascript_tool`). If there are none, see "Without the helper".
+2. **A tab on Triblex:** use one that is open, else `preview_start` (or `tabs_create` and `navigate`, when another
+   skill's tab is open) with `https://wwwex.ilo.org/dyn/triblex/triblexmain.advancedSearch?p_lang=en`.
+3. **The helper:** run `python3 {SKILL_DIR}/scripts/browser/paste.py {SKILL_DIR}/scripts/browser/triblex.js`,
+   read the file it names, and send ALL of it through `javascript_tool`. Paste it again after the tab has navigated or reloaded.
+4. Call the functions with `await`, one at a time: each waits until ten seconds after the one before.
+
+| Call | Gives |
+|---|---|
+| `await __tx.search('"abuse of authority"', {org: "EPO", year: 2018, page: 2})` | judgments with summary and the words found. Options: `org`, `keyword` (one or a list of up to six), `session`, `year`, `extractsOnly`, `match: "OR"` (any of the filters), `snippets`, `page` |
+| `await __tx.lists("keyword", "abuse")` | Triblex's own terms, with their number of extracts; also `"org"`, `"session"`, `"year"` |
+| `await __tx.detail("4000")` | organisation, date, original language, judges, decision, summary, and extracts by consideration |
+| `await __tx.pdf("4000", "EN")` | the judgment's PDF (or `"FR"`), as text for the next step |
+
+**Reading a judgment.** The result of `__tx.pdf` is far too long for the chat, so it is saved as a file, and the
+message says where. Run `iat.py add <that file>`, then `get`, `para`, `page` and `grep` with `"ILOAT 4000"` (`--lang fr` for the French). `add` checks the
+PDF. Fetch one judgment at a time, and never type or copy the text yourself. If no file was saved, do not try again: use the user's
+own download.
+
+**Without the helper:** give the user the link that `get "ILOAT 4000"` prints, and read their PDF with `--file`.
+If only the pasting is refused, open `.../triblexmain.detail?p_judgment_no=4000` or
+`.../triblexmain.showList?p_lang=en&p_and_or=AND&p_advanced=Y&p_word=WORDS` in the tab and read the page.
+
+- **Words side by side mean ALL of them** on Triblex, the opposite of the UN portal. `"Quotation marks"` make a phrase.
+- **Before "Considerations"** stand the facts and what each party pleaded. Only the considerations and the decision are the
+  Tribunal's, and there too it restates pleas first. Cite by consideration: *R. v. WIPO*, ILOAT Judgment No. 4000 (2018), consideration 7.
+- **The authentic text** is English in some judgments and French in others: `get` says when it is a translation.
+- **Extracts and keywords are the Registry's choice**, and many judgments have none. Find with them, but quote the judgment. In old judgments they
+  count considerations that the judgment itself does not number.
+- **Later history:** Triblex does not say whether a judgment was reviewed or interpreted later. Search for its number: `__tx.search('"Judgment 4000"')`.
+- **League of Nations tribunal** (1929-1946): `"LON.37"`; `{session: 0}` lists them.
+
 ## Using what you find
+
+These points are about UNDT and UNAT; most hold for ILOAT too.
 
 - **Whose words are they?** Both tribunals set out what the parties argued before
   they decide. `get` and `para` print the sections: paragraphs under "Submissions"
@@ -101,6 +146,5 @@ does not.
   closes a folder to automated programs, give the user the page and read the PDF they
   download with `--file`. Never fetch it by another route, and never fill the gap from
   memory.
-- **Other tribunals:** the former UN Administrative Tribunal (1950-2009, `AT/DEC/...`)
-  is in the un-doc skill, as far as the UN has digitised it. For the ILO Administrative
-  Tribunal give the user <https://webapps.ilo.org/dyn/triblex/triblexmain.showList>.
+- **Another tribunal:** the former UN Administrative Tribunal (1950-2009, `AT/DEC/...`)
+  is in the un-doc skill, as far as the UN has digitised it.

@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+// Tests for scripts/browser/triblex.js, the helper that runs in a Triblex tab.
+// No network, no npm packages: fetch, the clock and the location are stubbed.
+// The fixtures are cuts of pages saved on 2026-12-29.
+// Run with `node tests/iat/test_browser.js`.
+
+const assert = require('assert');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const tx = require(path.join(__dirname, '..', '..', 'plugins', 'iat', 'skills', 'iat', 'scripts', 'browser', 'triblex.js'));
+const read = (f) => fs.readFileSync(path.join(__dirname, 'fixtures', f), 'utf8');
+const { toParam, toLabel, parseList, parseDetail } = tx._internal;
+
+let clock = 0; let slept = []; let asked = []; let answer = () => '';
+tx._deps.location = () => ({ origin: 'https://wwwex.ilo.org' });
+tx._deps.now = () => clock;
+tx._deps.sleep = async (ms) => { slept.push(ms); clock += ms; };
+tx._deps.digest = async (b) => crypto.createHash('sha256').update(b).digest();
+tx._deps.fetch = async (url) => {
+  asked.push(url);
+  const a = answer(url);
+  if (typeof a === 'object' && !Buffer.isBuffer(a)) return { headers: { get: () => a.mitigated || null }, status: a.status, text: async () => a.text || '' };
+  const b = Buffer.from(a);
+  return { status: 200, headers: { get: () => null }, text: async () => b.toString('utf8'), arrayBuffer: async () => new Uint8Array(b).buffer };
+};
+const pages = (map) => { answer = (url) => { const k = Object.keys(map).find((x) => url.includes(x)); return k ? map[k] : ''; }; asked = []; slept = []; };
+const FORM = read('triblex-form.html'); const SEARCH = read('triblex-search.html'); const DETAIL = read('triblex-detail.html');
+
+const tests = {
+  'numbers, also the League of Nations tribunal\'s'() {
+    assert.deepStrictEqual(['4000', 'ILOAT Judgment No. 4000', 11, 'LON.37', 'LON.30', 'LON 3', 'LON.10'].map(toParam), ['4000', '4000', '11', '.37', '.3', '.03', '.1']);
+    assert.deepStrictEqual(['4000', '.37', '.3', '.03', '.1'].map(toLabel), ['4000', 'LON.37', 'LON.30', 'LON.03', 'LON.10']);
+    for (const bad of ['LON.38', '', 'x', '.3']) assert.throws(() => toParam(bad), undefined, bad);
+  },
+  'a list of hits'() {
+    const p = parseList(SEARCH, 1);
+    assert.deepStrictEqual([p.total, p.searchedFor, p.hits.length], [1076, 'Words: "abuse of authority"', 2]);
+    const h = p.hits[0];
+    assert.deepStrictEqual([h.number, h.session, h.org, h.languages], ['5217', '142nd Session, 2026', 'International Organization for Migration', ['EN', 'FR']]);
+    assert.ok(h.summary.startsWith('The complainant challenges the decision to abolish his post'));
+    assert.deepStrictEqual([h.snippets, h.moreSnippets], [['... constituted an {{abuse of authority}}, he argued ...'], 1]);
+    assert.deepStrictEqual(parseList(read('triblex-none.html'), 1), { total: 0, searchedFor: 'Words: "zebra waiver"', hits: [] });
+    assert.strictEqual(parseList('<html><h1>Error</h1></html>', 1), null);
+  },
+  'an entry'() {
+    const d = parseDetail(DETAIL);
+    assert.deepStrictEqual(d.data, { Organization: 'World Intellectual Property Organization (WIPO)', Date: '26.06.2018', Original: 'English', Judges: 'Barbagallo, Hansen, Rawlins' });
+    assert.deepStrictEqual([d.decision, d.keywords, d.languages], ['The complaint is dismissed.', 'post classification; complaint dismissed', ['EN', 'FR']]);
+    assert.deepStrictEqual(d.extracts.map((x) => x.of), ['Consideration 2', 'Consideration 6', 'Considerations 7-9']);
+    assert.strictEqual(d.extracts[1].cites, 'ILOAT Judgment(s): 3912');
+    assert.strictEqual(d.extracts[2].text, 'First paragraph, *ratione materiae*.\nSecond paragraph.');
+    assert.strictEqual(parseDetail('<h1>Down for maintenance</h1>'), null);
+  },
+  async 'search: the address, and the pause'() {
+    pages({ showList: SEARCH });
+    clock = 1000; tx._state.last = 0;
+    const r = await tx.search('"abuse of authority"', { year: 2018, page: 2 });
+    assert.strictEqual(asked[0], 'https://wwwex.ilo.org/dyn/triblex/triblexmain.showList?p_lang=en&p_and_or=AND&p_advanced=Y&p_word=%22abuse%20of%20authority%22&p_judgment_year=2018&p_page=2');
+    assert.deepStrictEqual([slept, r.total, r.shown, r.more], [[9000], 1076, '21-22', '1054 more: {page: 3}']);
+    assert.strictEqual(r.note, undefined);
+  },
+  async 'search: never another search\'s answer, nor an unknown page'() {
+    pages({ showList: SEARCH });
+    assert.strictEqual((await tx.search('comity')).error, 'unexpected');
+    pages({ showList: '<html>Sorry</html>' });
+    assert.strictEqual((await tx.search('comity')).error, 'unexpected');
+    assert.strictEqual((await tx.search('comity', { until: 2018 })).error, 'bad_option');
+    assert.strictEqual((await tx.search('')).error, 'bad_option');
+  },
+  async 'names of organisations and keywords'() {
+    tx._state.form = null;
+    pages({ advancedSearch: FORM, showList: SEARCH });
+    let r = await tx.search('"abuse of authority"', { org: 'epo', keyword: 'abolition of post' });
+    assert.ok(asked[1].includes('p_org_id=22&p_keyword_id=379'), asked[1]);
+    assert.deepStrictEqual(r.filters, ['EPO - European Patent Organisation (1,190)', 'Abolition of post (341 extracts)']);
+    r = await tx.search('x', { org: 'ICGEB' });
+    assert.deepStrictEqual([r.error, r.choices.map((c) => c.id)], ['several', ['6', '78']]);
+    r = await tx.search('"abuse of authority"', { org: 78 });
+    assert.ok(asked[asked.length - 1].includes('p_org_id=78'));
+    assert.strictEqual((await tx.search('x', { org: 'NATO' })).error, 'unknown_org');
+    assert.deepStrictEqual((await tx.lists('keyword', 'abuse')).entries.map((e) => e.id), ['927', '922']);
+    assert.strictEqual(asked.filter((u) => u.includes('advancedSearch')).length, 1);
+  },
+  async 'a judgment that does not exist'() {
+    pages({ detail: '', fullText: 'Translation not yet available.' });
+    assert.strictEqual((await tx.detail('9999')).error, 'not_found');
+    assert.strictEqual((await tx.pdf('9999')).error, 'not_found');
+    pages({ detail: DETAIL, fullText: 'Translation not yet available.' });
+    const r = await tx.pdf('4000', 'fr');
+    assert.deepStrictEqual([r.error, /EN, FR/.test(r.detail)], ['no_pdf', true]);
+    assert.strictEqual((await tx.detail('4001')).error, 'unexpected'); // another judgment's entry
+  },
+  async 'a PDF: whole, checked and long enough to be saved'() {
+    const bytes = Buffer.concat([Buffer.from('%PDF-1.5\n'), crypto.randomBytes(70000)]);
+    pages({ fullText: bytes });
+    const s = await tx.pdf('LON.30', 'en');
+    assert.ok(asked[0].endsWith('p_judgment_no=.3&p_language_code=EN'));
+    const m = /^TRIBLEX-PDF;(LON\.30);(EN);(\d+);([0-9a-f]{64});([^;]+);END;\.+$/.exec(s);
+    assert.ok(m && s.length === 135000);
+    assert.ok(Buffer.from(m[5], 'base64').equals(bytes) && +m[3] === bytes.length);
+    assert.strictEqual(m[4], crypto.createHash('sha256').update(bytes).digest('hex'));
+    assert.strictEqual((await tx.pdf('4000', 'de')).error, 'bad_language');
+  },
+  async 'a challenge stops it, and so does another site'() {
+    pages({ detail: { status: 403, mitigated: 'challenge' } });
+    assert.strictEqual((await tx.detail('4000')).error, 'challenge');
+    assert.strictEqual(asked.length, 1);
+    pages({ detail: { status: 200, mitigated: 'challenge' } });
+    assert.strictEqual((await tx.detail('4000')).error, 'challenge');
+    pages({ detail: { status: 503 } });
+    assert.strictEqual((await tx.detail('4000')).error, 'http_503');
+    tx._deps.location = () => ({ origin: 'https://www.ilo.org' });
+    assert.strictEqual((await tx.detail('4000')).error, 'wrong_origin');
+    tx._deps.location = () => ({ origin: 'https://wwwex.ilo.org' });
+  },
+};
+
+(async () => {
+  let failures = 0;
+  for (const [name, run] of Object.entries(tests)) {
+    try { await run(); console.log('  ok   ' + name); } catch (e) { failures += 1; console.log(`  FAIL ${name}: ${e.message}`); }
+  }
+  console.log(failures ? `${failures} failure(s)` : 'all ok');
+  process.exit(failures ? 1 : 0);
+})();

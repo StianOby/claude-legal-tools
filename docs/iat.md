@@ -1,6 +1,6 @@
 # iat: how the skill is built
 
-Issue #139. Probed and built 2026-12-29 (0.1.0: UNDT and UNAT). The name is the
+Issue #139. Probed and built 2026-12-29 (0.1.0: UNDT and UNAT; 0.2.0: ILOAT). The name is the
 maintainer's. Not linked from kildesjekk; no Zotero route.
 
 ## Sources
@@ -87,7 +87,21 @@ All twelve questions answered, both quotations checked against the page images, 
 suggestions were followed in 0.1.1. Left: stray spaces in some words ("the A ppellant's"), and
 the running head in the middle of a paragraph that crosses pages.
 
-## Triblex, for the next step (probe of 2026-12-29, nothing built)
+## Triblex (0.2.0)
+
+- **The route.** `scripts/browser/triblex.js` runs in a Triblex tab and fetches there. The search and the entries come back as
+  JSON. The judgments are PDFs only: `__tx.pdf()` returns the file in base64 with size and SHA-256, and the harness saves so long a
+  result as a file in the cloud workspace (`docs/cowork-environment.md`). `iat.py add` takes the PDF from it and checks it; then the
+  ordinary commands read it. Short files are filled up to 135,000 characters, a length seen to be saved.
+- Considered instead: a PDF reader in the helper. The five samples are simple enough (Word's PDFs, WinAnsi and ToUnicode), but it
+  would be several hundred lines and a poorer text than poppler's.
+- The saving is not documented by Anthropic. If it stops, the user's own download (`--file`) is the way.
+- Checked on five PDFs: 4000 (English, French), 11, 5222, LON.37. The considerations were numbered right in the three modern ones, also in
+  5222, which quotes a clause 12. Old judgments have headings in capitals and no numbers.
+- **A number that does not exist answers 200:** `detail` with nothing, `fullText` with "Translation not yet available.". So `pdf()` asks
+  `detail` before it says which it is.
+- Several words mean all of them, also with `p_and_or=OR`, which concerns the fields only.
+- ICGEB is listed twice (ids 6 and 78): the helper gives the choice.
 
 - Same-origin `fetch()` from an open Triblex page returns lists and PDFs without a
   challenge. Whether a clean browser profile gets one is not tested.

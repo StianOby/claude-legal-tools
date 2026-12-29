@@ -137,11 +137,12 @@
     {
       "name": "iat",
       "source": "./plugins/iat",
-      "description": "IAT: judgments of the UN Dispute Tribunal (UNDT) and the UN Appeals Tribunal (UNAT)",
+      "description": "IAT: international administrative tribunals (UNDT, UNAT and the ILO Administrative Tribunal)",
       "category": "legal-research",
       "keywords": [
         "undt",
         "unat",
+        "iloat",
         "administrative-tribunals",
         "international-civil-service"
       ]

@@ -32,6 +32,13 @@ shell is in `shared/local-route/local-route.md`.
 - **Scripts to the local shell:** `pack_for_local.sh` prints a list of sha256 sums,
   and the local shell downloads the files from GitHub and checks them. A base64
   copy through the chat is only the fallback: the model has to type it all.
+- **Browser to cloud, for a file:** a result of `javascript_tool` that is too long for the chat is saved as a file in the
+  cloud workspace, and Claude is told the path. Seen once, in a cloud session on 2026-12-29: 133,000 characters of base64, with checksums that
+  matched. An earlier measurement was an error above some 49,000 characters, so the helpers still keep their answers under 45,000. Not
+  documented by Anthropic. `iat` uses it for PDFs: fill short results up, send size and SHA-256, check both, and have the
+  user's download as the fallback. It may suit hudoc (the official PDF, when the script is challenged) and eu-agreements-treaties (long
+  declarations). It does not help icj, where the browser pane itself is not let through, nor lovdata-pro, where storing
+  Lovdata's text as files must first be held against its terms (`docs/lovdata-pro-terms.md`).
 - A browser helper is pasted, never fetched and `eval`ed: the safety check blocks
   that as "Code from External" (2026-09-30).
 

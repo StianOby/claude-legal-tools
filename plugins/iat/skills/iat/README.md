@@ -1,11 +1,13 @@
 # iat
 
 Lets Claude find, read and check the case law of international administrative
-tribunals. So far it covers the two that decide disputes between the UN and its
-staff, live from the UN's [CaseLaw Portal](https://www.un.org/internaljustice/oaj/en):
+tribunals, which decide disputes between international organisations and their staff:
 
-- the UN Dispute Tribunal (UNDT) and the UN Appeals Tribunal (UNAT), from 2009 on,
-- full-text search, by tribunal and date,
+- the UN Dispute Tribunal (UNDT) and the UN Appeals Tribunal (UNAT), from 2009 on, live from the UN's
+  [CaseLaw Portal](https://www.un.org/internaljustice/oaj/en),
+- the ILO Administrative Tribunal (ILOAT), which serves some 60 organisations, and its League of Nations
+  predecessor, from [Triblex](https://wwwex.ilo.org/dyn/triblex/triblexmain.advancedSearch?p_lang=en),
+- full-text search, by tribunal, organisation and date,
 - a judgment's data, its appeal and its corrected version,
 - paragraphs with their footnotes, and whether they stand under the parties'
   submissions, the tribunal's considerations or a dissent.
@@ -25,8 +27,10 @@ python3 scripts/iat.py para "2018-UNAT-843" 64
 - The summaries on the portal are the UN Office of Administration of Justice's,
   not the tribunals'. Claude cites the judgments.
 - The former UN Administrative Tribunal (`AT/DEC/...`) is covered in part by `un-doc`.
-- The ILO Administrative Tribunal is not covered yet.
-- The UN allows downloads for personal, non-commercial use. The skill fetches at
+- Triblex answers only a browser, so for the ILO Administrative Tribunal Claude works in the built-in browser of
+  Claude Desktop. If a security check appears there, you may have to pass it.
+- The ILO publishes its databases and publications from May 2023 on under
+  [CC BY 4.0](https://www.ilo.org/rights-and-permissions) unless marked otherwise. The UN allows downloads for personal, non-commercial use. The skill fetches at
   most 40 judgments an hour.
 - Zotero export is not covered.
 

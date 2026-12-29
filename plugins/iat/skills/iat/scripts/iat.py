@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """iat.py - judgments of the UN Dispute Tribunal (UNDT) and the UN Appeals
-Tribunal (UNAT), read live from the UN's CaseLaw Portal. Stdlib only, and
-`pdftotext` (poppler). How the site behaves: docs/iat.md in the repo.
+Tribunal (UNAT), read live from the UN's CaseLaw Portal, and of the ILO
+Administrative Tribunal, brought from the browser (iloat.py). Stdlib only, and
+`pdftotext` (poppler). How the sites behave: docs/iat.md in the repo.
 """
 from __future__ import annotations
 
@@ -15,12 +16,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import columns  # noqa: E402
+import iloat  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 import source_text as st  # noqa: E402
 from reader import plain  # noqa: E402
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 SITE = "https://www.un.org"
 PORTAL = SITE + "/internaljustice/oaj/en"
 LISTS = SITE + "/en/internaljustice/{}/judgments_{}.shtml"
@@ -93,11 +95,13 @@ def elsewhere(text: str) -> str:
     """What to say of numbers that belong to other tribunals."""
     out = [f"AT/DEC/{n} is a judgment of the former UN Administrative Tribunal (1950-2009), which the portal lacks. Use the un-doc skill: "
            f"get \"AT/DEC/{n}\"." for n in re.findall(r"(?i)\bAT\s*/\s*DEC\s*/\s*(\d+)", text)]
-    if re.search(r"(?i)\bILO(?:AT)?\b|\bTAOIT\b|\btriblex\b", text):
-        out.append("This skill does not cover the ILO Administrative Tribunal yet. Give the user https://webapps.ilo.org/dyn/triblex/triblexmain.showList")
+    if re.search(r"(?i)\bILO(?:AT)?\b|\bTAOIT\b|\btriblex\b|\bLON\b", text):
+        n = iloat.number(text)
+        out.append(f"ILO Administrative Tribunal{f', Judgment {n}' if n else ''}: its case data and search are in the browser (SKILL.md, \"The ILO "
+                   f"Administrative Tribunal\"): " + (f"await __tx.detail(\"{n}\")" if n else "await __tx.search(\"words\")") + ". Its text: get, para, page and grep, with \"ILOAT 4000\".")
     if not out and re.fullmatch(r"(?i)\W*(?:judge?ment\W*)?(?:no\W*)?\d{1,4}\W*", text):
         out.append("A number alone is not enough: UNDT's and UNAT's have a year (UNDT/2017/076, 2018-UNAT-843). Judgments with a number only are the ILO "
-                   "Administrative Tribunal's, which this skill does not cover yet, or the former UN Administrative Tribunal's (AT/DEC/..., the un-doc skill).")
+                   "Administrative Tribunal's (write \"ILOAT 4000\") or the former UN Administrative Tribunal's (AT/DEC/..., the un-doc skill).")
     return "\n".join(out)
 
 
@@ -447,11 +451,23 @@ def open_doc(a) -> str:
         a.pdf, a.text_file, text = reader.user_file(a.file)
         print(f"The user's file: {a.pdf}")
         reader.warn_scan(a.pdf, text, False)
+        if iloat.is_iloat(text):
+            iloat.language(text)
+            a.where = iloat.places(text) or None
+            return text
         a.where = show_sections(text) or None
         return text
     target = a.target.pop(0) if a.target else ""
     if not target:
-        raise SystemExit("Give the judgment's number in quotation marks, e.g. \"UNDT/2017/076\" or \"2018-UNAT-843\".")
+        raise SystemExit("Give the judgment's number in quotation marks, e.g. \"UNDT/2017/076\", \"2018-UNAT-843\" or \"ILOAT 4000\".")
+    if n := iloat.number(target):
+        a.pdf, text = iloat.open_doc(n, a.lang)
+        a.text_file = reader.text_file(a.pdf)
+        iloat.language(text)
+        a.where = iloat.places(text) or None
+        return text
+    if a.lang != "en":
+        raise SystemExit("--lang is for the ILO Administrative Tribunal. The UN portal has one text of each judgment; `case` tells of other language versions.")
     if re.search(r"/en/internaljustice/files/", target):
         raise SystemExit("The UN closes that folder to automated programs. Give the judgment's number instead, or let the user download the PDF and read it with --file.")
     if re.search(r"un\.org/internaljustice/oaj/sites/default/files/[^?#]+\.pdf$", target, re.I):
@@ -577,12 +593,16 @@ def heads(text: str, own: str) -> bool:
 
 def cmd_get(a) -> None:
     text = open_doc(a)
-    print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)\n{pt.numbering(text)}")
+    print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
+    if a.where and a.where[0][1].startswith("under '") and not pt.parts(text):  # an old ILOAT judgment
+        print("The judgment has no numbered paragraphs: read it with `page`, and cite by page.")
+    else:
+        print(pt.numbering(text))
 
 
 def main(argv=None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    p = argparse.ArgumentParser(prog="iat.py", description="The UN Dispute Tribunal and the UN Appeals Tribunal")
+    p = argparse.ArgumentParser(prog="iat.py", description="The UN Dispute Tribunal, the UN Appeals Tribunal and the ILO Administrative Tribunal")
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("case", help="a judgment's data, appeal, correction and summary: UNDT/2017/076")
     c.add_argument("target", nargs="+")
@@ -597,11 +617,14 @@ def main(argv=None) -> None:
     s.add_argument("--until", help="2018 or 2018-06-30")
     s.add_argument("--page", type=int, default=1)
     s.set_defaults(run=cmd_search)
-    g = sub.add_parser("get", help="fetch a judgment's text: UNDT/2017/076, 2018-UNAT-843")
+    g = sub.add_parser("get", help="fetch a judgment's text: UNDT/2017/076, 2018-UNAT-843, ILOAT 4000")
     g.add_argument("target", nargs="*")
-    reader.document_options(g, ("en",))
+    reader.document_options(g, ("en", "fr"))
     g.set_defaults(run=cmd_get)
-    reader.add_commands(sub, ("en",))
+    reader.add_commands(sub, ("en", "fr"))
+    d = sub.add_parser("add", help="take an ILOAT judgment's PDF from the saved result of __tx.pdf()")
+    d.add_argument("file")
+    d.set_defaults(run=lambda a: iloat.add(a.file))
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
         a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])
