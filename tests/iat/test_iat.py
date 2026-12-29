@@ -1,0 +1,258 @@
+"""Offline tests of the iat skill. The fixtures are cuts of the portal's and the
+lists' real markup (2026-12-29), with names, numbers and excerpts replaced."""
+import io
+import os
+import re
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+os.environ["IAT_CACHE_DIR"] = tempfile.mkdtemp()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "iat" / "skills" / "iat" / "scripts"))
+import columns  # noqa: E402
+import iat  # noqa: E402
+import pdf_text as pt  # noqa: E402
+import reader  # noqa: E402
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def fixture(name):
+    return (FIXTURES / name).read_text(encoding="utf-8")
+
+
+SEARCH, NONE = fixture("search.html"), fixture("none.html")
+
+
+def site(pages):
+    """Stands in for the network: {the address's end: its page}; the rest is 404."""
+    return mock.patch.object(reader, "page", lambda url: next((v for k, v in pages.items() if url.endswith(k)), None))
+
+
+def printed(run, *args):
+    out = io.StringIO()
+    with redirect_stdout(out):
+        try:
+            run(*args)
+        except SystemExit as e:
+            print(e)
+    return out.getvalue()
+
+
+class Numbers(unittest.TestCase):
+    def test_forms(self):
+        for text, want in (("UNDT/2017/076", ("UNDT/2017/076", "/judgment/undt2017076")),
+                           ("Judgment No. UNDT-2017-76, para. 12", ("UNDT/2017/076", "/judgment/undt2017076")),
+                           ("2018-UNAT-843", ("2018-UNAT-843", "/judgment/2018-unat-843")),
+                           ("UNAT 2010-84", ("2010-UNAT-084", "/judgment/2010-unat-084")),
+                           ("2026-UNAT-1698", ("2026-UNAT-1698", "/judgment/2026-unat-1698")),
+                           ("2024-UNAT-1502-Corr.1", ("2024-UNAT-1502-Corr.1", "/judgment/2024-unat-1502-corr1")),
+                           ("UNDT/2020/139/Corr.1", ("UNDT/2020/139/Corr.1", "/judgment/undt2020139corr1")),
+                           ("Order No. 117 (NY/2024)", ("117 (NY/2024)", "/order/117-ny2024")),
+                           ("Order No. 66 (NY/2024)", ("066 (NY/2024)", "/order/066-ny2024")),
+                           ("Order No. 566 (2024)", ("566 (2024)", "/order/566-2024"))):
+            self.assertEqual(iat.number(text), want, text)
+        for text in ("Sanwidi", "AT/DEC/1000", "ILOAT Judgment 4000", "UNAT"):
+            self.assertIsNone(iat.number(text), text)
+
+    def test_other_tribunals(self):
+        self.assertIn("un-doc", iat.elsewhere("AT/DEC/1000"))
+        self.assertIn("does not cover", iat.elsewhere("ILOAT Judgment 4000"))
+        self.assertEqual(iat.elsewhere("Sanwidi"), "")
+
+
+class Page(unittest.TestCase):
+    def record(self):
+        return iat.Record(fixture("undt2017901.html"), "u")
+
+    def test_fields(self):
+        r = self.record()
+        self.assertEqual((r.title, r.name), ("UNDT/2017/901, Person-A", "Person-A"))
+        self.assertEqual(r.items("datejudgment"), ["13 Sep 2017"])
+        self.assertEqual(r.items("issuance"), ["Judgment"])
+        self.assertEqual(r.items("substantivebody"), ["UNDT"])
+        self.assertIn("Administrative Instructions: ST/AI/2000/12", r.items("applicable-law"))
+        self.assertIn("2010-UNAT-058", r.items("related-content"))
+        self.assertTrue(r.files[0].startswith("https://www.un.org/internaljustice/oaj/sites/default/files/") and len(r.files) == 1)
+
+    def test_summary_keeps_emphasis_and_lists(self):
+        r = self.record()
+        self.assertEqual(r.text("unatdt"), "The Tribunal held *this*.\nAnd that.")
+        self.assertEqual(r.text("legalprinciples"), "- One principle.\n- Another.")
+        self.assertIn("vacated by UNAT Judgment", r.text("exoutcome"))
+
+    def test_another_form_is_not_an_answer(self):
+        for markup in ("", "<html><h1>Log in</h1></html>", "<article><h1>Maintenance</h1></article>"):
+            with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
+                iat.Record(markup, "u")
+
+    def test_a_page_with_another_number(self):
+        with site({"/judgment/undt2017077": fixture("undt2017901.html")}), self.assertRaisesRegex(SystemExit, "is headed"):
+            iat.record("UNDT/2017/077")
+
+    def test_corrected_only(self):
+        page = fixture("undt2017901.html").replace("UNDT/2017/901, ", "UNDT/2017/901/corr.1, ")
+        with site({"/judgment/undt2017901corr1": page}):
+            self.assertIn("only as corrected", printed(iat.record, "UNDT/2017/901"))
+
+
+class Lists(unittest.TestCase):
+    PAGES = {"undt/judgments_2015.shtml": fixture("undt_2015.html"), "unat/judgments_2024.shtml": fixture("unat_2024.html")}
+
+    def test_appeal(self):
+        with site(self.PAGES):
+            self.assertEqual(iat.listed("UNDT/2015/001")[0].appeal, "")
+            self.assertEqual(iat.listed("UNDT/2015/061")[0].appeal, "2016-UNAT-648")
+            self.assertEqual(iat.listed("UNDT/2015/062")[0].appeal, "2016-UNAT-649")  # its row runs together with 061's
+            self.assertIn("decision date 22/03/2024, publication date 09/04/2024", iat.listed("2024-UNAT-1409")[0].told())
+
+    def test_corrected_and_second_versions(self):
+        page = fixture("undt_2015.html").replace("UNDT/2015/001<", "UNDT/2015/001 Corr.2<")
+        with site({"undt/judgments_2015.shtml": page}):
+            self.assertEqual(iat.listed("UNDT/2015/001")[0][0], "UNDT/2015/001 Corr.2")
+        self.assertEqual([iat.base(x) for x in ("2010-UNAT-026bis", "2010-UNAT-050/Corr.1", "2024-UNAT-1427-Corr1", "UNDT/2010/069")],
+                         ["2010-UNAT-026", "2010-UNAT-050", "2024-UNAT-1427", "UNDT/2010/069"])
+
+    def test_missing_from_the_portal(self):
+        with site(self.PAGES), mock.patch.object(iat, "ask", lambda *a: ([], 0)):
+            self.assertIn("IS on the UN's list", printed(iat.record, "UNDT/2015/001"))
+            self.assertIn("probably wrong", printed(iat.record, "UNDT/2015/900"))
+            self.assertIn("could not be read", printed(iat.record, "UNDT/2016/001"))
+            self.assertIn("only a few orders", printed(iat.record, "Order No. 5 (NY/2012)"))
+
+
+class Search(unittest.TestCase):
+    def ask(self, *answers, query="immunity", options=None, page=1):
+        """The hits, given the site's answers in turn; the addresses asked for."""
+        asked, left = [], list(answers)
+
+        def request(url):
+            asked.append(url)
+            return left.pop(0).encode() if len(left) > 1 else left[0].encode()
+        with mock.patch.object(reader, "request", request):
+            return iat.ask(query, options, page), asked
+
+    DATES = {"uw_oaj_datejudgment[min]": "2018-01-01", "uw_oaj_datejudgment[max]": "2018-12-31"}
+
+    def filtered(self):
+        x = SEARCH
+        for end, value in (("min", "2018-01-01"), ("max", "2018-12-31")):
+            x, n = re.subn(rf'(name="uw_oaj_datejudgment\[{end}\]" value=")"', rf'\g<1>{value}"', x)
+            self.assertEqual(n, 1)
+        return x
+
+    def test_hits(self):
+        (hits, total), asked = self.ask(SEARCH)
+        self.assertEqual((total, len(hits), len(asked)), (209, 2, 1))
+        self.assertEqual((hits[0]["number"], hits[0]["title"], hits[0]["date"], hits[0]["path"]),
+                         ("UNDT/2017/901", "UNDT/2017/901, Person-A", "13 Sep 2017", "/judgment/undt2017901"))
+        self.assertEqual(hits[0]["excerpts"], [("Full Judgment (PDF)", "… on his immunity from suit …")])
+
+    def test_the_cache_gives_the_answer_without_the_filter(self):
+        (_, total), asked = self.ask(SEARCH, self.filtered(), options=self.DATES)
+        self.assertEqual((total, len(asked)), (209, 2))
+        self.assertIn("page=0", asked[1])
+
+    def test_never_an_unfiltered_answer_to_a_filtered_search(self):
+        for answer, options in ((SEARCH, self.DATES), (SEARCH, {"tribunal[7111]": "7111"}), (self.filtered(), {})):
+            with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
+                self.ask(answer, options=options)
+        with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
+            self.ask(SEARCH, query="comity")
+        with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
+            self.ask(SEARCH, page=2)
+
+    def test_a_ticked_box(self):
+        box = re.search(r'<input[^>]*name="tribunal\[7111\]"[^>]*>', SEARCH).group(0)
+        page = SEARCH.replace(box, box.replace(' class=', ' checked="checked" class='))
+        (_, total), _ = self.ask(page, options={"tribunal[7111]": "7111"})
+        self.assertEqual(total, 209)
+
+    def test_nothing_found(self):
+        query = re.search(r'name="uw_search_string" value="([^"]*)"', NONE).group(1).replace("&quot;", '"')
+        self.assertEqual(self.ask(NONE, query=query)[0], ([], 0))
+        with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
+            self.ask(NONE.replace("no results that match", "a fault in"), query=query)
+
+    def test_any_of_the_words(self):
+        for q in ("immunity waiver", "immunity AND waiver comity", '"waiver of immunity" comity', "(a OR b) c"):
+            self.assertTrue(iat.loose(q), q)
+        for q in ("immunity", "immunity AND waiver", '"waiver of immunity"', "waiver WITHIN:5 immunity", "(a OR b) AND NOT c", 'x AND "a b"', ""):
+            self.assertFalse(iat.loose(q), q)
+
+    def test_refused_query(self):
+        def refuse(url):
+            raise SystemExit("BLOCKED: HTTP 403 for x")
+        with mock.patch.object(reader, "request", refuse):
+            with self.assertRaisesRegex(SystemExit, "simpler search"):
+                iat.ask("(a OR b) NOT c")
+            with self.assertRaisesRegex(SystemExit, "BLOCKED"):
+                iat.ask("immunity")
+
+    def test_days(self):
+        self.assertEqual([iat.day("2018", "01-01"), iat.day("2018-06-30", "12-31"), iat.day(None, "01-01")], ["2018-01-01", "2018-06-30", ""])
+        with self.assertRaises(SystemExit):
+            iat.day("30.6.2018", "01-01")
+
+
+def paras(first, last, about):
+    return "".join(f"{n}. This is paragraph {n} on {about}, long enough to be one.\n\n" for n in range(first, last + 1))
+
+
+JUDGMENT = ("UNITED NATIONS APPEALS TRIBUNAL\n\nJudgment No. 2018-UNAT-901\n\nJ UDGMENT\n\f"
+            + "Judge A, Presiding.\n\n1. The Tribunal has before it an appeal, and says so here.\n\nFacts and Procedure\n\n" + paras(2, 5, "facts")
+            + "Submissions\n\nThe Secretary-General\u2019s Appeal\n\n" + paras(6, 9, "arguments") + "\f"
+            + "Considerations\n\n" + paras(10, 12, "law") + "The Applicant\u2019s submissions\n\n" + paras(13, 15, "law")
+            + "Judgment\n\n16. The appeal is dismissed, and the judgment is affirmed.\n\n(Signed)\nJudge A, Presiding\n\f"
+            + "Judge B\u2019s dissenting opinion\n\n" + paras(1, 16, "dissent") + "\f")
+
+
+class Sections(unittest.TestCase):
+    def test_sections(self):
+        found, where = iat.sections(JUDGMENT)
+        self.assertEqual(found, [("", 1, 1), ("Facts and Procedure", 2, 5), ("Submissions", 6, 9), ("Considerations", 10, 15), ("Judgment", 16, 16)])
+        names = [x for _, x in where]
+        self.assertIn("para. 7, under 'Submissions'", names)
+        self.assertIn("NOT THE JUDGMENT, but Judge B\u2019s dissenting opinion, para. 3", names)
+
+    def test_grep_names_the_dissent(self):
+        out = printed(reader.grep_in, JUDGMENT, ["paragraph 3 on"], 9, iat.sections(JUDGMENT)[1])
+        self.assertIn("under 'Facts and Procedure'", out)
+        self.assertIn("NOT THE JUDGMENT", out)
+
+    def test_no_headings(self):
+        found, _ = iat.sections(paras(1, 9, "nothing"))
+        self.assertEqual(found, [])
+
+    def test_signatures_are_not_columns(self):
+        def word(x, y, w):
+            return f'<line xMin="{x}" yMin="{y}" xMax="{x + 40}" yMax="{y + 12}"><word xMin="{x}" yMin="{y}" xMax="{x + 40}" yMax="{y + 12}">{w}</word></line>'
+        rows = "".join(word(80, y, f"left{y}") + word(420, y, f"right{y}") for y in range(200, 400, 20))
+        text = columns.from_bbox(f'<page width="612" height="792">{rows}</page>')
+        self.assertIn("left200 right200", text)
+
+
+class Document(unittest.TestCase):
+    def test_number_on_the_first_pages(self):
+        self.assertTrue(iat.heads("Judgment No.: UNDT/2020/139\f", "UNDT/2020/139/corr.1"))
+        self.assertFalse(iat.heads("Judgment No.: UNDT/2020/138\f", "UNDT/2020/139"))
+
+    def test_closed_folder(self):
+        a = mock.Mock(file=None, target=["https://www.un.org/en/internaljustice/files/undt/judgments/undt-2015-001.pdf"])
+        self.assertIn("closes that folder", printed(iat.open_doc, a))
+
+    def test_the_pause_lasts_from_one_run_to_the_next(self):
+        slept = []
+        with mock.patch.object(iat, "_ask", lambda url: slept.append((reader.GAP, reader._last))):
+            stamp = reader.cache_dir() / "last_request"
+            reader.write(stamp, "1000.0")
+            reader._last = 0.0
+            iat.paced("u")
+        self.assertEqual(slept, [(10.0, 1000.0)])
+
+
+if __name__ == "__main__":
+    unittest.main()
