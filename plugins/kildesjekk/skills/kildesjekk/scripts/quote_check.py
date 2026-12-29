@@ -464,7 +464,7 @@ def _words(plain, a, b, wanted=()):
 
 
 def nearest(source, text):
-    """The stretch of the source most like the text, and the differences."""
+    """The stretch of the source most like the text, the differences, and where else the source is just as like it."""
     plain, text = source.same, text.translate(_SAME).replace(BREAK, "")
     mine = [(m.group(), m.start()) for m in re.finditer(r"\S+", text)]
     words = [w for w, _ in mine]
@@ -484,7 +484,7 @@ def nearest(source, text):
     if not votes and len(words) <= 3:
         for w in set(difflib.get_close_matches(max(words, key=len), set(re.findall(r"[^\s%s]+" % BREAK, plain)), 3, 0.6)):
             votes[(plain.find(w) - text.find(max(words, key=len))) // 80] += 1
-    best = None
+    best, places = None, []
     for bucket, _ in votes.most_common(5):
         slack = 120 + len(text) // 4
         a, b = max(0, bucket * 80 - slack), min(len(plain), bucket * 80 + 80 + len(text) + slack)
@@ -494,9 +494,14 @@ def nearest(source, text):
             b += 1
         theirs = _words(plain, a, b, words)
         got = _align(theirs, words)
+        if got:
+            places.append((sum(max(len(d["quotation"].split()), len(d["source"].split())) for d in got[3]), got[1]))
         if got and (best is None or got[0] > best[0]):
             best = got
-    return best
+    if not best:
+        return None
+    least = next(n for n, at in places if at == best[1])   # words that differ there
+    return best + (sorted({at for n, at in places if n <= least and at != best[1]}),)
 
 
 def _trimmed(run, words):
@@ -616,10 +621,13 @@ def compare(quotation, source):
         if not got:
             near = min((x for x in (nearest(source, t) for t in texts) if x), key=lambda x: len(x[3]), default=None)
             if near and any(_note_number(d) for d in near[3]):
-                near = near[:3] + ([d for d in near[3] if not _note_number(d)],)
+                near = near[:3] + ([d for d in near[3] if not _note_number(d)],) + near[4:]
                 result["notes"].append("footnote number in the source's text left out")
             if near and near[3]:
                 wrong[n] = near[3]
+                if near[4]:
+                    result["notes"].append("just as close at: %s. See which is the place cited" % ", ".join(
+                        "%s (last paragraph number before it: %s)" % (source.page(x) or "another place", source.paragraph(x) or "none") for x in near[4]))
             elif not near:
                 wrong[n] = [{"quotation": seg["text"], "source": "", "after": ""}]
             got = [[near[1:3]]] if near else []

@@ -30,7 +30,7 @@ import agreements as ag  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 WTO = "https://www.wto.org"
 DISPU = WTO + "/english/tratop_e/dispu_e/"
 AI = "/english/res_e/publications_e/ai17_e/"

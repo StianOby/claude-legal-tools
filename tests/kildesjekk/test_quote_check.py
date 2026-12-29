@@ -312,6 +312,14 @@ with tempfile.TemporaryDirectory() as tmp:
     check("the old row says it was not recorded", rows[0]["values"]["comparison"], worklist.EARLIER)
     check("and it can be finished", worklist.main(["finish", str(old)]), 0)
 
+print("a near match in several places")
+TWICE = "\f7. It was of such gravity as to give the detention an arbitrary character (category III).\n" + "8. The Government did not reply to the letter.\n" * 30 + "\f13. It was of such gravity as to give the detention an arbitrary character."
+got = one("«of such gravity as to give the detention an unlawful character»", TWICE)
+check("it differs", got["verdict"], "differs")
+check("both places are named", [p in " ".join(got["pages"] + got["notes"]) for p in ("PDF page 2", "PDF page 3")], [True, True])
+got = one("«of such gravity as to give the detention an unlawful character»", TWICE[:TWICE.rindex("\f")])
+check("one place, no note", got["notes"], [])
+
 print()
 if failures:
     print("%d failing check(s): %s" % (len(failures), ", ".join(failures)))

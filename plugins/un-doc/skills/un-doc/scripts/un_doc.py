@@ -29,7 +29,7 @@ import reader  # noqa: E402
 import symbols  # noqa: E402
 import wgad  # noqa: E402
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 MAX_SEARCHES = 20      # in an hour; no way past it
 MAX_PAGES = 10         # of ten hits each, in one search
 ODS = "https://documents.un.org/api/symbol/access"
@@ -109,8 +109,11 @@ def one_opinion(a, name: str, number: str, text: str) -> str:
         if here + 1 < len(found) and (after := found[here + 1][0]) not in (f"{n + 1}/{year}", f"1/{year + 1}"):
             print(f"The next heading recognised is that of {after}: see that what you cite still belongs to Opinion No. {number}.")
         a.span = span
+        alone = "\f" * (first - 1) + text[span[0]:span[1]] + "\f" * text.count("\f", span[1])  # the pages keep their numbers
+        a.text_file = reader.cache_dir() / "opinions" / f"{a.pdf.stem}-opinion-{number.replace('/', '-')}.txt"
+        reader.write(a.text_file, alone)
         if a.cmd == "grep":
-            text = "\f" * (first - 1) + text[span[0]:span[1]] + "\f" * text.count("\f", span[1])
+            text = alone
             a.where = [(0, f"Opinion No. {number}")] + [(p, f"para. {x}") for x, p in reader.in_turn(text, 0, len(text))]
         return text
     if number:
@@ -128,8 +131,10 @@ def one_opinion(a, name: str, number: str, text: str) -> str:
     a.collection = bool(found)
     if found:
         a.where = [(0, "before the first opinion")]
-        for (n, start), (_, end) in zip(found, found[1:] + [("", len(text))]):
+        for n, start, end in wgad.spans(text):
             a.where += [(start, f"Opinion No. {n}")] + [(p, f"Opinion No. {n}, para. {x}") for x, p in reader.in_turn(text, start, end)]
+        if text[end:].strip():
+            a.where.append((end, "after the last opinion"))
     return text
 
 
@@ -183,7 +188,8 @@ def open_doc(a) -> str:
     number = a.opinion or symbols.wgad_opinion(target)
     if number and name in wgad.RIGHT_PLACE and not wgad.place(text, number):
         other = wgad.RIGHT_PLACE[name]
-        if (got := reader.fetch(f"{other}-{a.lang}", ods_url(other, a.lang))) and wgad.place(got[1], number):
+        if (got := reader.fetch(f"{other}-{a.lang}", ods_url(other, a.lang))) and (
+                wgad.place(got[1], number) or wgad.mentions(got[1], number) and not wgad.mentions(text, number)):  # or only filed
             print(f"ANOTHER DOCUMENT: Opinion No. {number} is not in {name}, which OHCHR's database names, but in {other}. Cite that one.")
             name, url, (a.pdf, text) = other, ods_url(other, a.lang), got
     a.text_file = reader.text_file(a.pdf)
@@ -207,8 +213,11 @@ def open_doc(a) -> str:
 
 def cmd_get(a) -> None:
     text = open_doc(a)
-    print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
-    if getattr(a, "span", None):
+    span = getattr(a, "span", None)
+    alone = span and a.text_file.parent.name == "opinions"
+    print(f"PDF:  {a.pdf}\nText: {a.text_file}  (" + (f"this opinion alone, {len(text[slice(*span)].split())} words; pages numbered as in the PDF)"
+                                                     if alone else f"{text.count(chr(12))} pages, {len(text.split())} words)"))
+    if span:
         print("Paragraphs recognised: " + (", ".join(str(n) for n, _ in reader.in_turn(text, *a.span)) or "none, read it with `page`"))
     elif getattr(a, "collection", False):
         pass  # the numbers start again in each opinion: the list above says what to ask for
@@ -332,7 +341,7 @@ def cmd_detention(a) -> None:
     print(f"{total} opinion{'s' * (total != 1)} in OHCHR's database (wgad-opinions.ohchr.org)" + (" [from the cache]" if r["cached"] else ""))
     for i, h in enumerate(shown, 1):
         where = h["symbol"] or (f"{s} (from the number: the database has no link)" if (s := wgad.symbol(h["number"])) else "no symbol given")
-        print(f"[{i}] Opinion No. {h['number']} | {h['state']} | adopted {h['date']} | {h['category'] or 'no category given'} | {where}\n    "
+        print(f"[{i}] Opinion No. {h['number']} | {h['state']} | adopted {h['date']}{' (perhaps only the year is known: see the document)' if h['date'].endswith('-01-01') else ''} | {h['category'] or 'no category given'} | {where}\n    "
               + ("; ".join(h["people"]) or "no name given") + ("; and others, whom the opinion names" if h["more_people"] else ""))
         if a.summaries or a.number:
             print(f"    OHCHR's summary: {h['summary'] or 'none'}")
@@ -346,7 +355,7 @@ def cmd_detention(a) -> None:
     if any(" / " in h["category"] for h in shown):
         print("[note] Several States: the database can give each of them the categories of the whole opinion, also a State against which nothing was "
               "found, and it can leave a State out. Take each State's result from the opinion's disposition.")
-    if not a.until or a.until > r["newest"]:
+    if not (a.number and shown) and (not a.until or a.until > r["newest"]):
         print(coverage(r["newest"])
               + (f" Try `get \"{s}\"` as well." if a.number and not shown and (s := wgad.symbol(a.number)) else ""))
     if shown:

@@ -126,6 +126,8 @@ ordinary form (ASP.NET), 0.2-2 s a search, 1,852 opinions on 2026-12-28. Probed 
   has it (live test of 0.2.1, 2026-12-29: 31/1993 could not be reached by its number). 6, 7, 19, 29 and 37/1993 were only filed:
   a line in annex III of E/CN.4/1994/27, no text. The shared
   `pdf_text.py` missed opinions under 15 paragraphs and let `--part` run on into the next, so `para` refuses a collection's symbol without `--opinion`.
+  `get` saves the opinion alone in a text file of its own (the pages keep their numbers), because kildesjekk's quotation check found
+  the Working Group's stock phrases in another opinion of the same collection (live test, 2026-12-29).
 - The site writes `house arrest` back as it was or as `house AND arrest`; the hits are the same. `bare` accepts both.
 - **Annual reports rejected as a source:** their tables come out of the PDF with the columns apart from their rows, and
   one has a misprinted number.

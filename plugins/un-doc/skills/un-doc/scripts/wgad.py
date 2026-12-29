@@ -77,15 +77,23 @@ def headings(text: str) -> list[tuple[str, int]]:
     return found if len(found) > 1 else []
 
 
+_ANNEX = re.compile(r"(?m)(?:^|(?<=\f))[ ]*(?:Annex|ANNEX) [IVX]+[ ]*$")
+
+
+def spans(text: str) -> list[tuple[str, int, int]]:
+    """(number, start, end) of the opinions in a collection. The last ends where the next annex of the report begins."""
+    found, out = headings(text), []
+    for i, (number, start) in enumerate(found):
+        annex = _ANNEX.search(text, start) if i + 1 == len(found) else None
+        end = found[i + 1][1] if i + 1 < len(found) else annex.start() if annex else len(text)
+        top = text.rfind("\f", start, end)  # the next opinion begins at the top of a page: its running head is not this one's
+        out.append((number, start, top if top > 0 and len(text[top:end].strip()) < 60 else end))
+    return out
+
+
 def place(text: str, number: str) -> tuple[int, int] | None:
     """Where one opinion of a collection begins and ends; None when it was not told apart."""
-    found = headings(text)
-    at = next((i for i, (n, _) in enumerate(found) if n == number), None)
-    if at is None:
-        return None
-    start, end = found[at][1], found[at + 1][1] if at + 1 < len(found) else len(text)
-    top = text.rfind("\f", start, end)  # the next opinion begins at the top of a page: its running head is not this one's
-    return (start, top) if top > 0 and len(text[top:end].strip()) < 60 else (start, end)
+    return next(((start, end) for n, start, end in spans(text) if n == number), None)
 
 
 def mentions(text: str, number: str) -> list[int]:
