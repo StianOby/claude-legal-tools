@@ -299,6 +299,10 @@ def span_text(text: str, start: int, end: int, lo: int, hi: int) -> str:
         return "No numbered paragraph was recognised in it. It can have none: read it with `page`."
     have, printed, out = dict(found), pt.printed_pages(text), []
     lost = [n for n in range(lo, hi + 1) if n not in have]
+    if past := [n for n in lost if n > max(have)]:
+        lost = lost[:-len(past)]
+        out.append(f"[not recognised: para. {past[0]}{f'-{past[-1]}' if len(past) > 1 else ''}. The last one recognised is {max(have)}: in an old print "
+                   "a number can be misread, so see how the text ends before you say that there are no more]")
     if lost:
         out.append(f"[not recognised: para. {', '.join(map(str, lost[:20]))}. Recognised: {', '.join(map(str, have))}. In an old print a number "
                    "can be misread, so look at the page before you say that there is no such paragraph]")

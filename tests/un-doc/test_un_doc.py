@@ -811,6 +811,11 @@ class Collection(unittest.TestCase):
                 + f"{paras}. In the light of the foregoing, the detention was {result}.\n\nAdopted on 2 December 1999\n")
 
     def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env = mock.patch.dict(os.environ, {"UN_DOC_CACHE_DIR": tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
         head = f"{self.SYMBOL}   page %d\n\n"
         self.text = (f"{self.SYMBOL}\nCONTENTS\nOpinion No. 35/1999 (Turkey) .......... 2\nOpinion No. 36/1999 (Turkey)\n\f"
                      + head % 2 + self.one("OPINION No. 35/1999 (TURKEY)", "arbitrary", 14) + "\f"
@@ -877,6 +882,34 @@ class Collection(unittest.TestCase):
         out = self.run_it("get", "WGAD Opinion N/Y", number="6/1993")
         self.assertIn("stands on PDF page(s) 5", out)
         self.assertNotIn("does not occur", out)
+
+    def test_a_filed_case_in_the_other_document(self):
+        wrong, right = "E/CN.4/1995/31/Add.1", "E/CN.4/1994/27"
+        texts = {wrong: self.text, right: self.text + "Annex III\n\nDecision No. 6/1993 (Tunisia): Person A.\n\f"}
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(out, "reconfigure", create=True), mock.patch.object(un_doc, "old_opinion", return_value=wrong), \
+                mock.patch.object(reader, "fetch", side_effect=lambda key, url: (Path("x.pdf"), texts[key[:-3]])), mock.patch.object(reader, "warn_scan"):
+            un_doc.main(["get", "WGAD Opinion 6/1993"])
+        self.assertIn(f"but in {right}", out.getvalue())
+        self.assertIn("stands on PDF page(s) 5", out.getvalue())
+
+    def test_the_text_file_holds_the_opinion_alone(self):
+        out = self.run_it("get", "WGAD Opinion N/Y")
+        self.assertIn("this opinion alone", out)
+        alone = Path(re.search(r"(?m)^Text: (.+?)  \(", out)[1]).read_text(encoding="utf-8")
+        self.assertIn("the detention was not arbitrary", alone)
+        self.assertNotIn("was arbitrary", alone)
+        self.assertEqual(alone[:alone.index("OPINION")].count("\f"), 2)  # page 3 of the PDF
+        self.assertEqual(alone.count("\f"), self.text.count("\f"))
+
+    def test_the_last_opinion_ends_before_the_next_annex(self):
+        self.text += self.SYMBOL + "   page 5\n\nAnnex III\n\nLIST OF CASES\n\nThe detention was in a list.\n\f"
+        self.assertNotIn("in a list", self.run_it("para", "WGAD Opinion N/Y", "3", number="4/2000"))
+        self.assertIn("after the last opinion, PDF page 5", self.run_it("grep", self.SYMBOL, "was in a list"))
+
+    def test_past_the_last_paragraph(self):
+        out = self.run_it("para", "WGAD Opinion N/Y", "3-9")
+        self.assertIn("not recognised: para. 4-9. The last one recognised is 3", out)
 
     def test_get_does_not_count_across_opinions(self):
         for out in (self.run_it("get", self.SYMBOL), self.run_it("get", "WGAD Opinion N/Y", number="31/1993")):

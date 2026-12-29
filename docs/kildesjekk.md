@@ -351,6 +351,10 @@ it" read "22. juli" as paragraph 22, and missed the EFTA Court's numbers, which 
 full stop. Such numbers count only in an unbroken run of at least 25 from 1, so that
 chapter numbers are not taken for paragraphs.
 
+**Quotations from a collection** (live test of 1.22.3, 2026-12-29): a phrase that differed was placed in another opinion of the
+same file, and the script did not say that a second place was as close. Since 1.22.4 it names the others (`nearest`, by the
+number of words that differ), and un-doc gives a text file with the one opinion.
+
 **Measured** on real texts with poppler 24.02 (twelve texts from efta-court, esa, ets,
 hudoc, ilc, un-doc, stortinget and regjeringen):
 - Runs of 1 to 60 words from the same text: no false alarms in about 5,000. The same runs with

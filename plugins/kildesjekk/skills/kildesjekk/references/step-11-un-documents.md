@@ -6,13 +6,13 @@ Zotero first (§5), as for any source. For the rest:
 | Resolutions of the Security Council and the General Assembly; other documents with a UN symbol | /un-doc | `para "S/RES/1973 (2011)" 4` |
 | General comments and recommendations of the human rights treaty bodies | /un-doc | `para "CCPR General Comment 36" 62` |
 | Views and decisions on individual complaints; concluding observations | /un-doc | A decision cited without a symbol: `views --communication 2728/2016`, then `case N` |
-| Opinions of the Working Group on Arbitrary Detention | /un-doc | By number, also when the manuscript gives only the symbol of a collection (before 2011), where every opinion starts again from para. 1: `para "WGAD Opinion 36/1999" 11` |
+| Opinions of the Working Group on Arbitrary Detention | /un-doc | By number, also when the manuscript gives only the symbol of a collection (before 2011), where every opinion starts again from para. 1: `para "WGAD Opinion 36/1999" 11`. No number in the manuscript: `detention --state X --until YEAR --summaries` |
 | The International Law Commission: articles, conclusions and guidelines with commentaries, annual reports (A/56/10), A/CN.4/ documents, the Yearbook | /ilc | `article 9_6 4 --para 3`; a Yearbook page: `page "Yearbook 2001 vol II part 2" 40 --printed` |
 
 The conventions themselves are treaties (§12); awards in the RIAA are in §11a.
 
 For all of them:
-	- **The reference:** check the symbol, number, year or session, date and title against the document's first page. A symbol, a number or a year that belongs to another document is "Citation format error" if the right document is plain from the text, else "Wrong source".
+	- **The reference:** check the symbol, number, year or session, date and title against the document's first page. A symbol, a number or a year that belongs to another document is "Citation format error", severity medium, if the right document is plain from the text, else "Wrong source", severity high.
 	- **`NOT FOUND` does not show that the reference is wrong.** Look for a slip in the symbol or year first. If a neighbouring one is clearly the document cited, that is the discrepancy. Otherwise the row is "source unavailable". For an old decision on a complaint, try the committee's annual report, as the message says.
 	- **`CHECK THE DOCUMENT`:** open its first page before you use the text.
 	- **Emphasis:** these texts come from PDFs and show no italics, which resolutions and commentaries use often. If the manuscript's quotation has emphasis, or the words probably do (case names, Latin), look at the page image before you report or accept it.
@@ -33,6 +33,8 @@ Treaty bodies:
 	- A page of the compilation HRI/GEN/1/Rev.9 is not a page of the comment itself: check the page in the publication cited.
 
 The Working Group on Arbitrary Detention:
+	- **Quotations from a collection:** the Working Group repeats its phrases from opinion to opinion. Give `--text-file` the path that `get "WGAD Opinion 18/1997"` prints, which holds that opinion alone, never the whole collection's.
+	- **Some early cases were only filed**, with a line in a list and no text of their own. A claim about what the Working Group found in such a case is "Claim not supported".
 	- **Outcome:** take it from the opinion's disposition, for each State and each period, never from the database's category. In No. 57/2013 the database gives Sweden categories I and III, but the opinion filed the matter concerning Sweden. What "the source" (whoever brought the case) or the Government says is not the Working Group's finding.
 
 The ILC:

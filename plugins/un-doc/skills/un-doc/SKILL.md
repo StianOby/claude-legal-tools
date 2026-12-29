@@ -136,7 +136,8 @@ category, persons and UN symbol. `get`, `para`, `grep` and `page` take "WGAD Opi
 - **The year** in the number can differ from that of adoption: 72/2023 was adopted in February 2024.
 - **Opinions from before 2011** mostly stand in a collection, each numbered from paragraph 1 (the first years call them "Decision"). Ask by
   number: `para "WGAD Opinion 36/1999" 11` gives that opinion's paragraph alone (and uses one search). With the collection's
-  symbol at hand, add the number: `para "E/CN.4/1994/27" 7 --opinion 31/1993`.
+  symbol at hand, add the number: `para "E/CN.4/1994/27" 7 --opinion 31/1993`. The text file that `get` names then holds
+  that opinion alone. No number: `detention --state X --until YEAR --summaries`.
   `ANOTHER DOCUMENT`: the database names the wrong one; cite the one that the script names, and tell the user.
   `OPINION NOT TOLD APART`: look at the pages named; do not take a paragraph from the document unseen.
 - **The category is not the result.** With several States the database can give each one the categories of the whole opinion,
