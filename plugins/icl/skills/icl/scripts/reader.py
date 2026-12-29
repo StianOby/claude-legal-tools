@@ -317,6 +317,69 @@ def span_text(text: str, start: int, end: int, lo: int, hi: int) -> str:
     return "\n".join(out)
 
 
+_NOTES = re.compile(r"\n[^\S\n]*\n(?=(?:\*{1,3} [^\n]+\n(?:[^\n]+\n)*?)?\[fn (?:continued|[^\]\n]{1,6})\] )")  # "* Adopted by ..." can come first
+_NOTE_AT = re.compile(r"(?m)^(?:\[fn (continued|[^\]\n]{1,6})\]|(\*{1,3})) ")
+_REFERS = re.compile(r"\[fn ([^\]\n]{1,6})\]")
+_FOOT = re.compile(r"\n\s*(?:\d{1,4}|(?:\d{1,4}\s+)?GE\.\d\d-\d+(?:\s*\(E\))?(?:\s+\d{1,4})?)\s*$")
+
+
+def notes_in(x: str) -> tuple[int, list[tuple[str, str]]]:
+    """(where the footnotes at the foot of a page begin, [(number or "continued", the note)])."""
+    m = _NOTES.search(x)
+    if not m:
+        return len(x), []
+    at = [(n.start(), n.group(1) or n.group(2)) for n in _NOTE_AT.finditer(x, m.end())]
+    return m.start(), [(n, x[a:b].rstrip()) for (a, n), b in zip(at, [p for p, _ in at[1:]] + [len(x)])]
+
+
+def own_notes(shown: str, text: str, page: int = 0) -> str:
+    """The paragraphs shown, with the footnotes that they refer to and no
+    others: a page's notes stand at its foot, so those of a paragraph higher up
+    would be missing, and those of its neighbours come with the last one.
+    page: the PDF page that `shown` begins on, if it does not say so itself."""
+    sheets, pieces = text.split("\f"), []
+    for x in re.split(r"(?m)^(?=\[(?:PDF page|para\.|heading:|the last numbered))", shown):
+        if m := re.match(r"\[(?:para\.[^\]\n]*?, )?PDF page (\d+)", x):
+            page = int(m.group(1))
+        pieces.append((page, x, *notes_in(x)))
+    wanted = list(dict.fromkeys((k, n) for k, x, foot, _ in pieces for n in _REFERS.findall(x[:foot])))
+    last = lambda k: next((n for n, _ in reversed(notes_in(sheets[k - 1])[1]) if n != "continued"), "") if 0 < k <= len(sheets) else ""  # noqa: E731
+    out, left, seen = [], [], set()
+    for k, x, foot, notes in pieces:
+        kept = []
+        for n, note in notes:
+            key = (k - 1, last(k - 1)) if n == "continued" else (k, n)
+            if key in wanted:
+                kept.append(note)
+                seen.add((k, n))
+            elif re.search(r"[^\W\d_]", note.split(" ", 1)[1] if n[0] == "*" else note.split("]", 1)[1]):
+                left.append(f"the end of {key[1]}" if n == "continued" else n)
+        out.append(x[:foot] + ("\n\n" + "\n".join(kept) if kept else "") + ("\n" if notes and x.endswith("\n") else ""))
+    added, lost = [], []
+    for k, n in wanted:
+        if (k, n) in seen or not 0 < k <= len(sheets):
+            continue
+        for label, note in notes_in(sheets[k - 1])[1]:
+            if label == n:
+                on = notes_in(sheets[k])[1][:1] if n == last(k) and k < len(sheets) else []
+                on = [z for y, z in on if y == "continued" and re.search(r"[^\W\d_]", z[14:])]
+                added.append(_FOOT.sub("", note) + ("\n[the note goes on on the next page: see it with `page`]" if on else ""))
+                break
+        else:  # not in a block of its own, or an endnote
+            opens = re.compile(rf"(?m)^\[fn {re.escape(n)}\] (?=\S)")
+            here = list(opens.finditer(sheets[k - 1]))
+            if here and sheets[k - 1].count(f"[fn {n}]") > 1:
+                rest = sheets[k - 1][here[-1].start():]
+                after = _NOTE_AT.search(rest, 4)
+                added.append(_FOOT.sub("", rest[:after.start() if after else len(rest)].rstrip()))
+            else:
+                far = [i for i, x in enumerate(sheets, 1) if i != k and opens.search(x)]
+                lost.append(n + (f" (a note with that number stands on PDF page {far[-1]})" if far else ""))
+    return ("".join(out).rstrip() + ("\n\n" + "\n".join(added) if added else "")
+            + (f"\n[not recognised at the foot of the page: note {', '.join(lost)}. Look with `page`, also at the end of the document]" if lost else "")
+            + (f"\n[left out: footnotes on the same page that the text above does not refer to: {', '.join(dict.fromkeys(left))}. `page` shows them]" if left else ""))
+
+
 def cmd_para(a) -> None:
     spec = a.target.pop()
     text = OPEN(a)
@@ -324,14 +387,14 @@ def cmd_para(a) -> None:
     found = units(text) if not span else []
     if found and not a.part:
         for label in _labels(found, spec):
-            print("\n" + unit_text(text, found, label))
+            print("\n" + own_notes(unit_text(text, found, label), text))
         return
     if dotted:
-        print("\n" + pt.dotted_text(text, spec))
+        print("\n" + own_notes(pt.dotted_text(text, spec), text))
         return
     if span:  # one resolution or opinion of several on the pages
         for lo, hi in pt.ranges(spec):
-            print("\n" + span_text(text, *span, lo, hi))
+            print("\n" + own_notes(span_text(text, *span, lo, hi), text))
         return
     for i, (lo, hi) in enumerate(pt.ranges(spec)):
         out = pt.para_text(text, lo, hi, part=a.part, note=not i)
@@ -340,7 +403,7 @@ def cmd_para(a) -> None:
             out = out[:whole[-1].start()].rstrip() + f"\n[STOPPED before para. {whole[-1][1]}, enough for one answer: go on with {whole[-1][1]}-{hi}]"
         elif len(out) > MOST:
             out = out[:MOST].rsplit("\n", 1)[0] + "\n[CUT HERE: too long for a paragraph, so probably a text that it introduces. Go on with `page`.]"
-        print("\n" + out)
+        print("\n" + own_notes(out, text))
 
 
 def between(printed: list) -> dict[int, int]:

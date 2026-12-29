@@ -29,7 +29,7 @@ import reader  # noqa: E402
 import symbols  # noqa: E402
 import wgad  # noqa: E402
 
-VERSION = "0.2.3"
+VERSION = "0.2.4"
 MAX_SEARCHES = 20      # in an hour; no way past it
 MAX_PAGES = 10         # of ten hits each, in one search
 ODS = "https://documents.un.org/api/symbol/access"
@@ -70,6 +70,10 @@ def find_document(target: str, lang: str) -> tuple[str, str, Path, str]:
     for name, url in tries:
         if got := reader.fetch(f"{name}-{lang}", url):
             return name, url, *got
+    if re.match(r"(?i)ACCC/[CSMR]/\d{4}/\d+", target.strip()):
+        raise SystemExit(f"{target.strip()} is the number of a case before the Aarhus Convention Compliance Committee, not a document symbol. Its findings have a "
+                         "symbol of their own (ECE/MP.PP/C.1/... or ECE/MP.PP/...), which this skill cannot look up. Ask the user for the symbol, or take it from "
+                         "a source that cites the findings, and then `get` it. See that the document is about this case. Do not say that the case does not exist.")
     if number := symbols.wgad_opinion(target):
         raise SystemExit(f"NOT FOUND: no PDF in {lang} for {tries[0][0]}. Look the opinion up: `detention --number {number}`.")
     old = "\n" + symbols.COMPILED if symbols.general_comment(target) else ""
