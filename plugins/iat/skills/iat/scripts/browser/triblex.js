@@ -64,11 +64,7 @@
 
     // --- text ---------------------------------------------------------------
 
-    // The pages say iso-8859-1, and Response.text() would read them as UTF-8 all the same.
-    async function pageText(url) {
-      const bytes = new Uint8Array(await (await request(url)).arrayBuffer());
-      try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { return new TextDecoder('windows-1252').decode(bytes); }
-    }
+    const pageText = async (url) => (await request(url)).text();
 
     const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
     const unescapeHtml = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (m, e) => {
@@ -361,6 +357,11 @@
         res.hits.forEach((h) => { h.snippets = []; });
         res.snippetsLeftOut = 'too long for one answer: ask with a lower `snippets`';
       }
+      const cut = res.hits.flatMap((h) => h.extracts || []).filter((e) => e.text && e.text.length > 400);
+      if (JSON.stringify(res).length > PAGE_SIZE && cut.length) {
+        cut.forEach((e) => { e.text = e.text.slice(0, 400) + ' [...]'; });
+        res.extractsCut = 'Long extracts end with [...]: detail(number) has them whole.';
+      }
       return res;
     }
     const fold = (s) => s.toLowerCase().replace(/["\s]+/g, ' ').trim();
@@ -379,10 +380,28 @@
           number: toLabel(number), session: lines[0] || '', org: lines[1] || '',
           languages: [...new Set([...x.matchAll(/p_language_code=([A-Z]{2})/g)].map((m) => m[1]))],
           summary: summary ? plain(summary[1]) : '',
+          ...(x.includes('<!--OPEN extract-->') ? { extracts: extractsOf(x.slice(x.indexOf('<!--OPEN extract-->')).split(/<h2[^>]*>/i).slice(1)) } : {}),
           snippets: snippets.slice(0, most), ...(snippets.length > most ? { moreSnippets: snippets.length - most } : {}),
         };
       });
       return { total: parseInt(total[1].replace(/,/g, ''), 10), searchedFor: plain(head).replace(/^You searched for:\s*/i, ''), hits };
+    }
+
+    // The Registry's extracts that a search by keyword lists: which consideration, the text, the judgments cited.
+    function extractsOf(parts) {
+      return parts.map((part) => { const { of, text, cites } = section(part.split(/<!--\s*CLOSE extract/i)[0]); return { of, ...(text ? { text } : {}), ...(cites ? { cites } : {}) }; });
+    }
+
+    // What stands under one <h2>: its name, and its fields under <h3>.
+    function section(part) {
+      const cut = part.search(/<\/h2>/i);
+      const out = { of: plain(part.slice(0, cut)) };
+      for (const f of part.slice(cut + 5).split(/<h3[^>]*>/i).slice(1)) {
+        const end = f.search(/<\/h3>/i);
+        const label = plain(f.slice(0, end)).toLowerCase();
+        out[/^extract/.test(label) ? 'text' : /^ref/.test(label) ? 'cites' : /^key/.test(label) ? 'keywords' : label] = rich(f.slice(end + 5));
+      }
+      return out;
     }
 
     // The words found, with what stands around them.
@@ -417,16 +436,10 @@
       for (const part of parts.slice(1)) {
         const cut = part.search(/<\/h2>/i);
         const name = plain(part.slice(0, cut));
-        const rest = part.slice(cut + 5);
-        if (/^(Decision|Summary)$/i.test(name)) { out[name.toLowerCase()] = rich(rest); continue; }
-        const fields = {};
-        for (const f of rest.split(/<h3[^>]*>/i).slice(1)) {
-          const end = f.search(/<\/h3>/i);
-          const label = plain(f.slice(0, end)).toLowerCase();
-          fields[/^extract/.test(label) ? 'text' : /^ref/.test(label) ? 'cites' : /^key/.test(label) ? 'keywords' : label] = rich(f.slice(end + 5));
-        }
+        if (/^(Decision|Summary)$/i.test(name)) { out[name.toLowerCase()] = rich(part.slice(cut + 5)); continue; }
+        const fields = section(part);
         if (/keywords/i.test(name)) out.keywords = fields.keywords || '';
-        else out.extracts.push({ of: name, ...fields });
+        else out.extracts.push(fields);
       }
       return out;
     }

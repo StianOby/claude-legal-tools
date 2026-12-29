@@ -89,7 +89,7 @@ check that does not clear, ask the user to pass it. Never look for a way around 
 
 | Call | Gives |
 |---|---|
-| `await __tx.search('"abuse of authority"', {org: "EPO", year: 2018, page: 2})` | judgments with summary and the words found. Options: `org`, `keyword` (one or a list of up to six), `session`, `year`, `extractsOnly`, `match: "OR"` (any of the filters), `snippets`, `page` |
+| `await __tx.search('"abuse of authority"', {org: "EPO", year: 2018, page: 2})` | judgments with summary and the words found; with `keyword`, also the extracts with that keyword. Options: `org`, `keyword` (one or a list of up to six), `session`, `year`, `extractsOnly`, `match: "OR"` (any of the filters), `snippets`, `page` |
 | `await __tx.lists("keyword", "abuse")` | Triblex's own terms, with their number of extracts; also `"org"`, `"session"`, `"year"` |
 | `await __tx.detail("4000")` | organisation, date, original language, judges, decision, summary, and extracts by consideration |
 | `await __tx.pdf("4000", "EN")` | the judgment's PDF (or `"FR"`), as text for the next step |
