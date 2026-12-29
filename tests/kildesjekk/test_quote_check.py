@@ -166,7 +166,7 @@ check("both pages", r["pages"], ["p. 3", "p. 4"])
 check("the paragraph before", r["paragraph"], "77")
 check("a rule with a dotted number", one('"the words"', "59. A rule\n60.5 Another rule\n60.6.a Here are the words")["paragraph"], "60.6.a")
 check("a sum is no rule", one('"the words"', "7. The case\n1.5 million and here are the words")["paragraph"], "7")
-check("numbers that begin again", one('"the words"', "99. One\n100. Two\n1. The judiciary\nhere are the words")["paragraph"], "1, in a list or under a heading after 100")
+check("numbers that begin again", one('"the words"', "99. One\n100. Two\n1. The judiciary\nhere are the words")["paragraph"], "1, in a list, under a heading or in a separate opinion after 100")
 NOTES = ("1998. The panel met in the harbour town and\nheard the first cross-\n\n[fn continued] of the hearing.\n[fn 7] Statement, p. 4.\n[fn 8] Statement,"
          " paras 5-6, and the many pages that follow it in the bundle.\n12\nCase No.: X-1\fexamination of the pilot.[fn 9] It then rose for the day and\n"
          "went on\n\n[fn 9] Log, p. 2.\n2002. A year in a note.\n13\nCase No.: X-1\fwith the engineer in the morning.\n")
@@ -181,6 +181,8 @@ check("a note's own words", (lambda r: (r["verdict"], r["paragraph"]))(one('"the
 check("numbers at the foot of every page", one('"the words"', "\n".join("%d Case No.: X\n%d. Text\n%d. More" % (n, 2 * n - 1, 2 * n) for n in range(1, 40)) + "\nhere are the words")["paragraph"], "78")
 GOES = "7. The pilot must keep a de facto watch on the bridge at every hour (viz. day and night); alternatively, the owner may appoint a mate. New one."
 n = one('"The pilot must keep a de facto watch on the bridge at every hour"', GOES)
+check("how the sentence goes on: not past a final bracket", one('"one two three four five six seven eight"', "one two three four five six seven eight (see Judgment 3912, under 15).\n\n5\n\n7. The next one says something else.")["notes"][-1],
+      "the source's sentence goes on: «(see Judgment 3912, under 15).»")
 check("how the sentence goes on, past a semicolon and an abbreviation", n["notes"][-1], "the source's sentence goes on: «(viz. day and night); alternatively, the owner may appoint a mate.»")
 check("words that are often in italics", any("«de facto» is often in italics" in x for x in n["notes"]), True)
 TWICE = "7.48 The rule draws a line between the towns where the same trade is done, or hides a toll. More.\n7.49 It draws a line between the towns where the same trade is done and so falls outside the rule. More."
