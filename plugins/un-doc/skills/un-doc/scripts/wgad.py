@@ -62,6 +62,10 @@ def symbol(number: str) -> str:
 _HEADING = re.compile(r"(?mi)(?:^|(?<=\f))[ ]*(REVISED +)?(?:INTERIM +)?(?:OPINION|DECISION)(?: +N[O0º°]\.?|:) *(\d{1,3})/((?:19|20)\d\d)\b[^\n]*")
 
 
+# OHCHR's database names the first, but the opinions stand in the second (docs/un-doc.md)
+RIGHT_PLACE = {"E/CN.4/1995/31/Add.1": "E/CN.4/1994/27", "E/CN.4/1999/63/Add.1": "E/CN.4/1998/44"}
+
+
 def headings(text: str) -> list[tuple[str, int]]:
     """(number, position) of the opinions in a collection, in order; [] for another document."""
     found = []
@@ -82,6 +86,12 @@ def place(text: str, number: str) -> tuple[int, int] | None:
     start, end = found[at][1], found[at + 1][1] if at + 1 < len(found) else len(text)
     top = text.rfind("\f", start, end)  # the next opinion begins at the top of a page: its running head is not this one's
     return (start, top) if top > 0 and len(text[top:end].strip()) < 60 else (start, end)
+
+
+def mentions(text: str, number: str) -> list[int]:
+    """The PDF pages that name an opinion's number."""
+    n, year = number.split("/")
+    return sorted({text.count("\f", 0, m.start()) + 1 for m in re.finditer(rf"(?<![\d/]){n}/{year}\b", text)})
 
 
 class Site:

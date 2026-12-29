@@ -854,6 +854,41 @@ class Collection(unittest.TestCase):
             self.run_it("para", "WGAD Opinion N/Y", "3", number="31/1993")
         self.assertIn("NOT TOLD APART", self.run_it("get", "WGAD Opinion N/Y", number="31/1993"))
 
+    def test_the_opinions_number_beside_the_symbol(self):
+        out = self.run_it("para", self.SYMBOL, "3", "--opinion", "36/1999")
+        self.assertIn("the detention was not arbitrary", out)
+        self.assertNotIn("was arbitrary", out)
+
+    def test_the_database_names_the_wrong_document(self):
+        wrong, right = "E/CN.4/1995/31/Add.1", "E/CN.4/1994/27"
+        texts = {wrong: self.text.replace("/1999 ", "/1994 "), right: self.text}
+        for argv in (["WGAD Decision 36/1999", "3"], [wrong, "3", "--opinion", "36/1999"]):
+            out = io.StringIO()
+            with redirect_stdout(out), mock.patch.object(out, "reconfigure", create=True), mock.patch.object(un_doc, "old_opinion", return_value=wrong), \
+                    mock.patch.object(reader, "fetch", side_effect=lambda key, url: (Path("x.pdf"), texts[key[:-3]])), mock.patch.object(reader, "warn_scan"):
+                un_doc.main(["para", *argv])
+            self.assertIn(f"but in {right}", out.getvalue())
+            self.assertIn(f"docs.un.org/en/{right}", out.getvalue())
+            self.assertNotIn(f"docs.un.org/en/{wrong}", out.getvalue())
+            self.assertIn("the detention was not arbitrary", out.getvalue())
+
+    def test_a_case_that_was_only_filed(self):
+        self.text += "Annex III\n\nDecision No. 6/1993 (Tunisia): Person A.\n\f"
+        out = self.run_it("get", "WGAD Opinion N/Y", number="6/1993")
+        self.assertIn("stands on PDF page(s) 5", out)
+        self.assertNotIn("does not occur", out)
+
+    def test_get_does_not_count_across_opinions(self):
+        for out in (self.run_it("get", self.SYMBOL), self.run_it("get", "WGAD Opinion N/Y", number="31/1993")):
+            self.assertNotIn("Numbered paragraphs", out)
+            self.assertNotIn("--part", out)
+
+    def test_same_text_as_another_paragraph(self):
+        self.text = self.text.replace("1. A paragraph of its own.", "1. (Same text as paragraph 1 of Opinion No. 35/1999.)")
+        out = self.run_it("para", "WGAD Opinion N/Y", "1")
+        self.assertIn("[para. 1,", out)
+        self.assertNotIn("not recognised", out)
+
     def test_a_number_missing_after_it(self):
         self.assertIn("next heading recognised is that of 4/2000", self.run_it("get", "WGAD Opinion N/Y", number="1/2000"))
         self.assertNotIn("next heading", self.run_it("get", "WGAD Opinion N/Y"))
