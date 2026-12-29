@@ -1,0 +1,17 @@
+{
+  "name": "wto",
+  "version": "0.1.2",
+  "description": "WTO: panel and Appellate Body reports, arbitrations, case data, GATT 1947 reports and the WTO agreements",
+  "author": {
+    "name": "Stian Øby Johansen",
+    "url": "https://github.com/StianOby"
+  },
+  "homepage": "https://github.com/StianOby/claude-legal-tools/tree/main/plugins/wto",
+  "repository": "https://github.com/StianOby/claude-legal-tools",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "legal",
+    "law",
+    "research"
+  ]
+}
