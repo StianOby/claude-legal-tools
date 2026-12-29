@@ -129,14 +129,16 @@ the case page's address, from `--links`) for the symbol, articles and subjects.
 category, persons and UN symbol. `get`, `para`, `grep` and `page` take "WGAD Opinion 54/2015", also for older ones.
 
 - **Words** search OHCHR's entry (names, summary), **not the opinion's text**. All must occur; a phrase
-  goes in double quotation marks inside single ones: `detention '"house arrest"'`. Few hits do not mean that
+  goes in double quotation marks inside single ones: `detention '"house arrest"'`; without them the words can stand apart ("house" searched, "arrest" elsewhere). Few hits do not mean that
   the Working Group has said little: try other words, a category or an article.
 - **`COVERAGE WARNING`:** the database lags behind by months. Tell the user. For a newer opinion, try
   `get "WGAD Opinion N/YEAR"`, which reads the document system.
 - **The year** in the number can differ from that of adoption: 72/2023 was adopted in February 2024.
-- **Opinions from before 2011** mostly stand in a collection, each numbered from paragraph 1. Ask by number, never by the
-  collection's symbol: `para "WGAD Opinion 36/1999" 11` gives that opinion's paragraph alone (and uses one search).
-  `OPINION NOT TOLD APART`: the database may name the wrong document; do not take a paragraph from it unseen.
+- **Opinions from before 2011** mostly stand in a collection, each numbered from paragraph 1 (the first years call them "Decision"). Ask by
+  number: `para "WGAD Opinion 36/1999" 11` gives that opinion's paragraph alone (and uses one search). With the collection's
+  symbol at hand, add the number: `para "E/CN.4/1994/27" 7 --opinion 31/1993`.
+  `ANOTHER DOCUMENT`: the database names the wrong one; cite the one that the script names, and tell the user.
+  `OPINION NOT TOLD APART`: look at the pages named; do not take a paragraph from the document unseen.
 - **The category is not the result.** With several States the database can give each one the categories of the whole opinion,
   and leave a State out: in 57/2013 it gives Sweden categories I and III, but the opinion filed the matter concerning Sweden.
   A result can also be split: in 36/1999 only the later detention was arbitrary. **Take the result, for each State and

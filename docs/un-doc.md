@@ -121,8 +121,11 @@ ordinary form (ASP.NET), 0.2-2 s a search, 1,852 opinions on 2026-12-28. Probed 
   (57/2013: Sweden, whose matter was filed; 76/2023). It is so in the page's own HTML. Hence a note, and the rule in SKILL.md.
 - **Collections** (before 2011): `place` cuts out one opinion by the headings, in capitals or followed by "Communication ...". Compared with
   the opinions that the database places in each of 13 collections of 1994-2010 (those among the first 100 of a search): all told apart but
-  those whose document lacks them, since the database names the wrong one (31-42/1993, 16-21/1997 and others). The shared
-  `pdf_text.py` missed opinions under 15 paragraphs and let `--part` run on into the next, so `para` refuses a collection's symbol.
+  those whose document lacks them, since the database names the wrong one (E/CN.4/1995/31/Add.1 for 31-42/1993, which are in E/CN.4/1994/27; E/CN.4/1999/63/Add.1 for 16-21/1997, which are in
+  E/CN.4/1998/44). `RIGHT_PLACE` has these two; the script goes there only if the first lacks the opinion's heading and the second
+  has it (live test of 0.2.1, 2026-12-29: 31/1993 could not be reached by its number). 6, 7, 19, 29 and 37/1993 were only filed:
+  a line in annex III of E/CN.4/1994/27, no text. The shared
+  `pdf_text.py` missed opinions under 15 paragraphs and let `--part` run on into the next, so `para` refuses a collection's symbol without `--opinion`.
 - The site writes `house arrest` back as it was or as `house AND arrest`; the hits are the same. `bare` accepts both.
 - **Annual reports rejected as a source:** their tables come out of the PDF with the columns apart from their rows, and
   one has a misprinted number.

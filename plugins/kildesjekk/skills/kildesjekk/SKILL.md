@@ -190,7 +190,7 @@ Do this when the references are extracted. Sort them by what the citation looks 
 | "PCA Case No. 2013-19", UNCLOS Annex VII arbitration | /pca |
 | "ICSID Case No. ARB/03/9", "ARB(AF)/99/1", "UNCT/14/2" | /icsid |
 | RIAA, R.I.A.A., UNRIAA | /unriaa |
-| UN resolutions ("S/RES/1973 (2011)", "GA Res 56/83"), general comments, views of the human rights committees, other UN symbols ("CCPR/C/…") | /un-doc |
+| UN resolutions ("S/RES/1973 (2011)", "GA Res 56/83"), general comments, views of the human rights committees, opinions of the Working Group on Arbitrary Detention ("WGAD Opinion No. 54/2015"), other UN symbols ("CCPR/C/…") | /un-doc |
 | ILC, ARSIWA, draft articles or conclusions with commentaries, YILC, "A/CN.4/…", the ILC's report ("A/56/10") | /ilc |
 | CPT, ECRI, GRECO, GRETA, GREVIO, the Advisory Committee on national minorities, the Language Charter's experts ("CPT/Inf (2019) 1", "CRI(2026)29", "GrecoRC5(2025)4", "ACFC/OP/V(2021)7"); the European Committee of Social Rights ("Complaint No. 198/2021", "Conclusions 2023") | /coe-monitoring |
 | Venice Commission ("CDL-AD(2016)007"); recommendations of the Committee of Ministers ("CM/Rec(2010)5", "Rec(2006)2", "No. R (97) 20"), the European Prison Rules | /coe-docs |

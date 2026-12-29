@@ -29,7 +29,7 @@ import notes  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.8"
+VERSION = "0.1.9"
 KINDS = ["judicial_document", "judicial_summary"]
 MOST = 100  # what the site is asked for at a time
 

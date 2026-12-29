@@ -276,13 +276,14 @@ def places(text: str) -> list[tuple[int, str]]:
     return out
 
 
-_NUMBER = re.compile(rf"(?m){_TOP}([\dIlS]{{1,2}})[.,] +(?=[^\W\d_])")
+_NUMBER = re.compile(rf"(?m){_TOP}([\dIlS]{{1,2}})[.,] +(?=[^\W\d_]|\([A-Z])")
 
 
 def in_turn(text: str, start: int, end: int) -> list[tuple[int, int]]:
     """(number, position) of a resolution's paragraphs, which can be only one or
     two: each must follow the one before, with at most two missed. A scan can
-    have an S for a 5 and an I or l for a 1."""
+    have an S for a 5 and an I or l for a 1. "3. (Same text as paragraph 3 of
+    Decision No. 43/1992)." is a paragraph too."""
     out: list[tuple[int, int]] = []
     for m in _NUMBER.finditer(text, start, end):
         n = int(m.group(1).translate(str.maketrans("IlS", "115")))
