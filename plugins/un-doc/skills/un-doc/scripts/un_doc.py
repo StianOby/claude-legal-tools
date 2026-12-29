@@ -59,6 +59,10 @@ def find_document(target: str, lang: str) -> tuple[str, str, Path, str]:
     """(name, link, PDF, text) for a symbol or a citation."""
     if re.fullmatch(r"S/RES/\d+", target.strip()):
         raise SystemExit(f"Give the year too: \"{target.strip()} (2011)\". The document system needs it.")
+    if re.match(r"(?i)ACCC/[CSMR]/\d{4}/\d+", target.strip()):
+        raise SystemExit(f"{target.strip()} is the number of a case before the Aarhus Convention Compliance Committee, not a document symbol. Its findings have a "
+                         "symbol of their own (ECE/MP.PP/C.1/... or ECE/MP.PP/...), which this skill cannot look up. Ask the user for the symbol, or take it from "
+                         "a source that cites the findings, and then `get` it. See that the document is about this case. Do not say that the case does not exist.")
     tries = [(s, ods_url(s, lang)) for s in symbols.candidates(target)]
     if not tries and (number := symbols.wgad_opinion(target)):
         s = old_opinion(number)
@@ -70,10 +74,6 @@ def find_document(target: str, lang: str) -> tuple[str, str, Path, str]:
     for name, url in tries:
         if got := reader.fetch(f"{name}-{lang}", url):
             return name, url, *got
-    if re.match(r"(?i)ACCC/[CSMR]/\d{4}/\d+", target.strip()):
-        raise SystemExit(f"{target.strip()} is the number of a case before the Aarhus Convention Compliance Committee, not a document symbol. Its findings have a "
-                         "symbol of their own (ECE/MP.PP/C.1/... or ECE/MP.PP/...), which this skill cannot look up. Ask the user for the symbol, or take it from "
-                         "a source that cites the findings, and then `get` it. See that the document is about this case. Do not say that the case does not exist.")
     if number := symbols.wgad_opinion(target):
         raise SystemExit(f"NOT FOUND: no PDF in {lang} for {tries[0][0]}. Look the opinion up: `detention --number {number}`.")
     old = "\n" + symbols.COMPILED if symbols.general_comment(target) else ""
