@@ -1,0 +1,89 @@
+# iat: how the skill is built
+
+Issue #139. Probed and built 2026-12-29 (0.1.0: UNDT and UNAT). The name is the
+maintainer's. Not linked from kildesjekk; no Zotero route.
+
+## Sources
+
+Tested 2026-12-29 with the honest User-Agent, from a home connection and from the Cowork
+cloud sandbox (probe run by the maintainer in Desktop): the UN and the World Bank answer
+both, Triblex refuses both.
+
+| Tribunal | Site | Findings |
+|---|---|---|
+| UNDT, UNAT | www.un.org/internaljustice/oaj/en (CaseLaw Portal) | No challenge. 4,425 records |
+| the same | www.un.org/en/internaljustice/{undt,unat}/judgments_YYYY.shtml | Yearly lists, no challenge. Their PDFs lie in `/en/internaljustice/files/`, **which robots.txt closes**: never fetched; the user downloads, `--file` reads |
+| former UN Administrative Tribunal | documents.un.org, by `AT/DEC/N` | un-doc fetches 1, 114, 1000, 1100; not 1200, 1300, 1350, 1400, 1494, 1495 |
+| ILOAT | wwwex.ilo.org (Triblex) | Cloudflare challenge for scripts; opens in the built-in browser. See below |
+| World Bank | tribunal.worldbank.org | No challenge; search page and PDFs work. Not built |
+| Council of Europe | search.coe.int/tribunal, rm.coe.int | Both answer scripts, with full-text search over a JSON address (library `coetribunal`); www.coe.int is challenged. Not built |
+
+- robots.txt of www.un.org: `Crawl-delay: 10`. `paced()` keeps to it from one run to the
+  next with a time stamp in the cache. The portal's own paths are open.
+- **Terms.** UN: download and copy for "personal, non-commercial use", no redistribution
+  or compiling; so nothing from the portal lies in the repo but short cuts of markup
+  with names replaced (tests). ILO (<https://www.ilo.org/rights-and-permissions>):
+  publications and databases from 3 May 2023 on are CC BY 4.0 unless marked otherwise.
+  The maintainer (2026-12-29) takes Triblex, which is published continually, to be
+  covered by that licence.
+
+## The portal
+
+- Addresses: `/judgment/undt2017076`, `/judgment/2018-unat-843`, `/order/117-ny2024`,
+  `/order/566-2024`. Corrected versions vary: `undt2020139corr1`, `2024-unat-1502-corr1`,
+  `undt2010069-corr2`, `undt2010072-corr-1`. When the plain address gives 404, the script
+  tries `corr1`, then searches for the number.
+- **The cache leaves the filters out of account.** Its key holds the search words and the
+  page, not dates, tribunal, type or order. A filtered search can so give the unfiltered
+  answer to an earlier one (15 minutes). The form on the page repeats what it was made
+  for: `answers()` compares that with what was asked, and never shows another answer.
+  `page=0` and `page=00` are the first page too, with places of their own in the cache.
+- **Words side by side mean OR**, whatever the site's help file says: `immunity waiver` 590,
+  `immunity OR waiver` 590, `immunity AND waiver` 47. The script sends the words as they
+  are, as the site does, and says so.
+- `sort_by` did nothing when there were search words, so there is no such option.
+- The search reads the PDFs' full text (a phrase from the body of UNDT/2020/113 found it).
+- One search with brackets, OR and NOT got a 403 while simple ones went through.
+- **Dates can be wrong:** UNDT/2010/009 is dated 2009, 2013-UNAT-321 is dated 2010, and
+  several of UNAT's from 2010 are dated 2011. The script warns when the year does not fit the
+  number.
+- "Outcome Extra Text" can tell that UNAT vacated the judgment (UNDT/2017/076), though
+  "Related Judgments" does not name UNAT's.
+- **Coverage against the yearly lists:** every UNDT judgment of 2009 (97) and 2010 (218) and
+  every UNAT judgment of 2010 is there, some under another date or as corrected only. Later years are not compared one by one. A first
+  count by the word "judgment" gave too few: some records do not match it.
+- Orders: 49. The tribunals have given thousands.
+
+## The yearly lists
+
+They have the column "Appeal" with UNAT's judgment, the case name with the respondent, and for UNAT the
+dates of decision and of publication (2024). `case` takes the appeal from there, and searches the portal for UNAT
+judgments that mention the number only when none is entered. Rows can run together
+(UNDT/2015/061 and 062), so the script reads cell by cell. Numbers can carry "Corr.2" or
+"bis".
+
+## The text
+
+- One column. `columns.py` took the signatures for a second column and put the operative
+  part of 2018-UNAT-843 in the wrong order, so iat switches its column search off, as
+  icl-national changes it for its own needs. It still tells footnotes by their print.
+- `sections()` finds the usual headings (Facts, Submissions, Considerations, Judgment ...) and
+  the dissents, to show whose words a paragraph holds. Checked on ten judgments, 2010-2024. After
+  "Considerations", a heading like "The Applicant's submissions" does not count.
+- A dissent becomes a part of its own (`--part 2`) only from 15 paragraphs or 4 pages
+  (`pdf_text.py`); the script gives a shorter one's page.
+- Some judgments are translations (2010-UNAT-003: "Translated from French").
+
+## Triblex, for the next step (probe of 2026-12-29, nothing built)
+
+- Same-origin `fetch()` from an open Triblex page returns lists and PDFs without a
+  challenge. Whether a clean browser profile gets one is not tested.
+- Entry: `triblexmain.detail?p_judgment_no=4000` (organisation, date, original language, judges,
+  decision, summary, keywords, extracts by consideration). It lacks the session and the complainant.
+- Full text: PDF only, `triblexmain.fullText?p_lang=en&p_judgment_no=4000&p_language_code=EN` (or `FR`). Which
+  language is authoritative differs, and stands in each file.
+- Search: `triblexmain.showList?p_lang=en&p_and_or=AND&p_advanced=Y&p_word=%22abuse%20of%20authority%22&p_page=2`
+  reads the full judgments; quotation marks give a true phrase; 20 hits a page. Also
+  `p_org_id`, `p_judgment_year`, `p_session_id` (`0`: the League of Nations tribunal), `p_keyword_id`.
+- League judgments are decimals without a trailing zero: LON.03 is `.03`, LON.30 is `.3`.
+- robots.txt has a `Crawl-delay: 10` and does not close Triblex.
