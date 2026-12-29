@@ -107,6 +107,82 @@ class Citations(Base):
         self.assertIn("435_441abr_e.pdf", wto.file_names(self.by("WT/DS435/AB/R")[0]))
 
 
+INDEX = """1 ARTICLE XXI ............................ 1
+1.1 Article XXI(b) ........................ 3
+1.1.1 Jurisdiction ....................... 3
+1.1.1.1 General ........................... 3
+1.1.1.2 "essential security interests" .. 8
+1.1.1.3 "war or other emergency in
+international relations" .................. 11
+1 ARTICLE XXI
+
+1.1 Article XXI(b)
+
+1.1.1 Jurisdiction
+
+1.1.1.1 General
+
+22. The Panel found that it had jurisdiction.
+
+1.1.1.2 "essential security interests"
+
+23. The Panel stated that it is for the respondent.
+
+1.1.1.3 "war or other emergency in
+
+32. The Panel described "war" as follows.
+\f"""
+
+
+class Sections(Base):
+    def at(self, text, phrase):
+        return wto.section_at(text.index(phrase), wto.sections(text))
+
+    def test_headings_come_from_the_table_of_contents(self):
+        self.assertEqual(self.at(INDEX, "22. The"), "1.1.1.1 General")
+        self.assertEqual(self.at(INDEX, "23. The"), '1.1.1.2 "essential security interests"')
+        self.assertEqual(self.at(INDEX, "32. The"), '1.1.1.3 "war or other emergency in international relations"')
+
+    def test_no_name_after_a_heading_that_may_have_been_missed(self):
+        text = INDEX.replace('\n1.1.1.2 "essential security interests"\n\n23', "\n23")
+        self.assertEqual(self.at(text, "23. The"), "")
+        self.assertIn("war", self.at(text, "32. The"))
+
+    def test_no_name_where_the_contents_skip_a_number(self):
+        text = INDEX.replace('1.1.1.2 "essential security interests" .. 8\n', "")
+        self.assertEqual(self.at(text, "23. The"), "")
+
+    def test_outline_that_starts_again_under_each_letter(self):  # WT/DS207/R: "A.", "1.", "2.", "B.", "1."
+        self.assertEqual(wto.sections("1. General ........ 3\n2. Analysis ........ 5\n1. General\n\n2. Analysis\n"), [])
+
+    def test_place(self):
+        self.assertEqual(wto.place("7.32", {"7": "FINDINGS"}, "7.5.1 Main arguments of the parties"),
+                         "para. 7.32 (part 7, FINDINGS; under 7.5.1 Main arguments of the parties)")
+        self.assertEqual(wto.place("4.1", {}, "3.4.4 Conclusion"), "para. 4.1")
+        self.assertEqual(wto.place("7.1", {"7": "FINDINGS"}, "7 FINDINGS"), "para. 7.1 (part 7, FINDINGS)")
+
+    def test_printed_pages_beside_and_below_symbols(self):
+        heads = ("WT/DS8/AB/R\n\nWT/DS10/AB/R\nWT/DS11/AB/R\nPage {}", "WT/DS512/R   - {} -", "WT/DS400/R \u2022 WT/DS401/R   - {} -",
+                 "WT/DS437/ARB/Add.1   BCI omitted, as indicated [[***]]   - {} -")
+        for head in heads:
+            text = "\f".join(f"{head.format(n)}\n\nSome text\nof the report.\n" for n in range(20, 26)) + "\f"
+            self.assertEqual(wto.pt.printed_pages(text)[:6], list(range(20, 26)), head)
+
+    def test_only_the_paragraphs_own_notes(self):
+        page = "[para. 144, PDF page 50]\n144. In our view[fn 106] it is.\n\n[fn 105] Panel Report, para. 5.92.\nIts second line.\n[fn 106] Ibid."
+        shown = wto.own_notes(page)
+        self.assertNotIn("5.92", shown)
+        self.assertNotIn("second line", shown)
+        self.assertIn("[fn 106] Ibid.", shown)
+        self.assertIn("does not refer to: 105", shown)
+        whole = page.replace("In our view", "In our view[fn 105]")
+        self.assertEqual(wto.own_notes(whole), whole)
+
+    def test_a_mark_that_opens_a_line_is_not_a_note(self):
+        text = "[para. 7.1, PDF page 3]\n7.1. They said so,\n[fn 9] and went on."
+        self.assertEqual(wto.own_notes(text), text)
+
+
 class Files(Base):
     def database(self, page, e=None):
         with mock.patch.object(reader, "request", return_value=page.encode()) as asked:
@@ -162,6 +238,20 @@ class Files(Base):
             wto.open_doc(SimpleNamespace(file=None, target=["DS58 AB"]))
         self.assertIn("NOT FOUND", str(stop.exception))
         self.assertIn("docs.wto.org", str(stop.exception))
+
+    def test_report_from_the_database_is_not_looked_for_again(self):
+        page = fixture("database-294.html").replace("WT/DS294/R", "WT/DS58/R")
+        with mock.patch.object(wto, "exists", return_value=False), mock.patch.object(reader, "request", return_value=page.encode()), \
+                mock.patch.object(reader, "fetch", return_value=(Path("x.pdf"), REPORT)):
+            self.output(wto.open_doc, file=None, target=["DS58 panel"])
+            with mock.patch.object(wto, "exists", side_effect=AssertionError("asked again")):
+                self.assertIn("docs.wto.org", self.output(wto.open_doc, file=None, target=["DS58 panel"]))
+
+    def test_gatt_report_by_link_has_its_status(self):
+        link = wto.WTO + "/english/tratop_e/dispu_e/gatt_e/91tuna.pdf"
+        with mock.patch.object(wto, "gatt_reports", return_value=[("US | Tuna (Mexico) | DS21/R | Unadopted", link)]), \
+                mock.patch.object(reader, "fetch", return_value=(Path("x.pdf"), REPORT)):
+            self.assertIn("Unadopted", self.output(wto.open_doc, file=None, target=[link]))
 
     def test_links_to_the_document_database_are_not_opened(self):
         with self.assertRaises(SystemExit) as stop:

@@ -33,7 +33,7 @@ If it prints "SKILL.md not found", use the base directory given with this skill,
 
 Run everything as `python3 {SKILL_DIR}/scripts/wto.py <command>` in `Bash`
 (the cloud sandbox). Panel reports can be several hundred pages: give the first
-call on one 120 seconds.
+call on one 170 seconds.
 
 ## Recipes
 
@@ -64,10 +64,11 @@ matches give a list: choose from it by the symbol.
   `--agreement` (`--article`), `--since`, `--until`, `--reports`: the WTO's case
   data, not the texts of the reports.
 - **`get`** (paragraph ranges by part of the report), **`para <report> 7.53`** or
-  `7.53-7.60`, **`page <report> 34`** (`--printed` for the numbers on the pages),
+  `7.53-7.60`, **`page <report> 34`** (`page <report> 21 --printed` for the number on the page),
   **`grep <report> <words>`**. Put the report in quotation marks.
 - **`agreement <name> <article>`**: the article with its footnotes, and for GATT
-  its Ad Article. The name alone gives the text file; `--find PHRASE` searches
+  its Ad Article. `GATT "XX(h)"` gives the whole article, as its opening words
+  apply to each item. The name alone gives the text file; `--find PHRASE` searches
   it. `agreement` alone lists the agreements.
 - **`caselaw <agreement> <article>`**: the link to the Analytical Index.
 - **`gatt [words]`**: the GATT 1947 reports, with adopted or unadopted.
@@ -88,10 +89,13 @@ miss a phrase across lines; the `grep` command does not.
 ## Using what you find
 
 - **Whose words are they?** Panel reports, and the Appellate Body's, first set out
-  what the parties and third parties argued. The script names the part a paragraph
-  is in: quote "FINDINGS" or "ANALYSIS" as the panel's or the Appellate Body's
-  view, and check in the paragraph itself that it is not still reporting an
-  argument.
+  what the parties and third parties argued, and in newer reports they do so inside
+  "FINDINGS" too. The script names the part, and in reports with numbered headings
+  the section ("under 7.5.1 Main arguments of the parties"). Quote only the panel's
+  or the Appellate Body's own view as theirs, and check in the paragraph itself.
+- **Italics are not shown** in text from PDFs. Before an exact quotation, look at the
+  page (`pdftoppm -r 110 -png -f N -l N`) and put them in, or say that they are
+  left out.
 - **Was it appealed?** Before relying on a panel report, look at its citation in
   `case`: "as modified by" or "reversed by" means that the Appellate Body's report
   must be read too. Say so in the answer.

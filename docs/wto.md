@@ -25,7 +25,9 @@ page and the file. No full-text search there, no other documents, no pasted link
   the parts are fetched one by one and read as one.
 - Opened: WT/DS8/AB/R (no paragraph numbers in its text), WT/DS294/R (two parts), WT/DS344/RW, WT/L/616.
 
-**Not tested:** access from the Cowork cloud sandbox.
+**From the Cowork cloud sandbox** both sites answer without a challenge (live test,
+29 December 2026: ten questions, all answered rightly; its three faults and the unclear
+points were corrected in 0.1.3).
 
 ## What www.wto.org has
 
@@ -114,6 +116,17 @@ parts 1 and 3 of the DS583 award) and for DS529/R, whose PDF lacks the numbers i
   with up to four digits after the point (Tobacco Plain Packaging has 7.1025), so that
   headings, the table of contents and quoted paragraphs fall out. Reports with plain
   numbers go through `pdf_text`.
+- **Section names** (`sections()`) come from the table of contents: a line in the text is
+  a heading when the contents have the same number and title. Where the next heading on
+  the list was not found, or the list skips a number, no name is given. In the 40 newer
+  reports and awards checked, all but 46 of some 21,000 paragraphs got a name, always
+  one of their own part. Older reports number their
+  headings anew under each letter, so they get the part only. The Analytical Index gets
+  its headings the same way; the shared `headings()` missed those that open with a
+  quotation mark.
+- **Printed pages:** `_bare_heads()` takes the symbols at the top of a page away before the
+  shared `printed_pages()` looks ("Page 21" below three symbols, "- 42 -" beside one).
+- **Footnotes of other paragraphs** on the same page are left out of `para`, and named.
 - **Text** comes from `columns.py`, which marks footnotes by their print.
 - **A word in the report's name that fits no report stops the search.** Passing over "RW2"
   gave the original Bananas report.
