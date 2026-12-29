@@ -1,7 +1,7 @@
 {
   "name": "un-doc",
-  "version": "0.2.0",
-  "description": "UN documents by symbol: resolutions, general comments and views of the human rights treaty bodies",
+  "version": "0.2.1",
+  "description": "UN documents by symbol: resolutions, general comments, views of the human rights treaty bodies, opinions on arbitrary detention",
   "author": {
     "name": "Stian Øby Johansen",
     "url": "https://github.com/StianOby"

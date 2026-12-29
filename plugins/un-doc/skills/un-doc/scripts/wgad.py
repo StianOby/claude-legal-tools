@@ -32,6 +32,7 @@ MULTIPLE = ("Regions", "Countries", "OpinionCategories", "ArticlesSelected")
 
 class Unknown(Exception):
     """A filter that the site does not have."""
+    newest = ""  # the date of the database's newest opinion, when the State was not found
 
 
 class SearchError(Exception):
@@ -55,6 +56,32 @@ def symbol(number: str) -> str:
     """"54/2015" -> "A/HRC/WGAD/2015/54"; "" for the years of the collections."""
     n, year = (int(x) for x in number.split("/"))
     return f"A/HRC/WGAD/{year}/{n}" if year >= FIRST_OWN_SYMBOL else ""
+
+
+# An opinion's heading in a collection. The contents list has the same lines, but in small letters and without the "Communication" below.
+_HEADING = re.compile(r"(?mi)(?:^|(?<=\f))[ ]*(REVISED +)?(?:INTERIM +)?(?:OPINION|DECISION)(?: +N[O0º°]\.?|:) *(\d{1,3})/((?:19|20)\d\d)\b[^\n]*")
+
+
+def headings(text: str) -> list[tuple[str, int]]:
+    """(number, position) of the opinions in a collection, in order; [] for another document."""
+    found = []
+    for m in _HEADING.finditer(text):
+        capitals = re.match(r"\s*(?:REVISED +|INTERIM +)?(?:OPINION|DECISION)", m[0])
+        if (capitals or re.search(r"\n\s*Comm?unica", text[m.end():m.end() + 200])) and not re.search(r"\. ?\. ?\.", m[0]):
+            found.append((f"{'revised ' if m[1] else ''}{int(m[2])}/{m[3]}", m.start()))
+    found = [(n, p) for i, (n, p) in enumerate(found) if n not in {x for x, _ in found[i + 1:]}]  # the contents list comes first
+    return found if len(found) > 1 else []
+
+
+def place(text: str, number: str) -> tuple[int, int] | None:
+    """Where one opinion of a collection begins and ends; None when it was not told apart."""
+    found = headings(text)
+    at = next((i for i, (n, _) in enumerate(found) if n == number), None)
+    if at is None:
+        return None
+    start, end = found[at][1], found[at + 1][1] if at + 1 < len(found) else len(text)
+    top = text.rfind("\f", start, end)  # the next opinion begins at the top of a page: its running head is not this one's
+    return (start, top) if top > 0 and len(text[top:end].strip()) < 60 else (start, end)
 
 
 class Site:
@@ -120,6 +147,12 @@ def defaults(form: str) -> dict[str, str]:
     return got
 
 
+def bare(words: str) -> str:
+    """The words without the AND that the site puts between them, outside a phrase."""
+    parts = re.split(r'("[^"]*")', words)
+    return re.sub(r"\s+", " ", "".join(p if p.startswith('"') else re.sub(r"(?<=\s)AND(?=\s)", " ", p) for p in parts)).strip()
+
+
 def site_day(iso: str) -> str:
     d = date.fromisoformat(iso)
     return f"{d.day:02d} {'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()[d.month - 1]} {d.year}"
@@ -150,6 +183,8 @@ def check_repeated(page: str, sent: list[tuple[str, str]], standard: dict[str, s
         want = {v for k, v in sent if k == name and v}
         if name in standard:
             want, got[name] = {iso_day(v) for v in want}, {iso_day(v) for v in got.get(name, {standard[name]})}
+        if name == "Keyword":  # the site writes "house arrest" back as it was, or as "house AND arrest"
+            want, got[name] = {bare(v) for v in want}, {bare(v) for v in got.get(name, set())}
         if got.get(name, set()) != want:
             raise SearchError(f"the site did not take the search as sent ({name}: {sorted(want)}, but it says {sorted(got.get(name, set()))})")
 
@@ -190,7 +225,11 @@ def search(user_agent: str, words: str, filters: dict, pages: int, gap: float = 
     fields = [("command", "Search"), ("Keyword", words)]
     if filters.get("state"):
         states = options(form, "Countries")
-        fields += [("Countries", v) for v in dict.fromkeys(pick_state(states, s) for s in filters["state"])]
+        try:
+            fields += [("Countries", v) for v in dict.fromkeys(pick_state(states, s) for s in filters["state"])]
+        except Unknown as e:
+            e.newest = iso_day(standard["OpinionDateEnd"])
+            raise
     if filters.get("category"):
         known = set(options(form, "OpinionCategories").values())
         if lacking := [c for c in filters["category"] if CATEGORIES[c] not in known]:

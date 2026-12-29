@@ -59,7 +59,7 @@ Digital Library (digitallibrary.un.org); give the user its links.
 | "Article 9(3) ICCPR, merits, since 2015" | `views --committee CCPR --article "9(3)" --type merits --since 2015` |
 | "Views on climate change" | `views climate change --since 2010`, then read the likely hits |
 | "WGAD Opinion 54/2015, para. 85" | `para "WGAD Opinion 54/2015" 85` |
-| "WGAD opinions against Sweden" | `detention --state Sweden` |
+| "WGAD opinions against Sweden" | `detention --state Sweden`, then for each `grep "WGAD Opinion N/YEAR" disposition` and `para`: the database alone is not enough |
 | The user has the PDF | `get --file x.pdf`, `para --file x.pdf 12` |
 
 ## Documents
@@ -126,7 +126,7 @@ the case page's address, from `--links`) for the symbol, articles and subjects.
 
 `detention [words] [--number 54/2015] [--state] [--category I|II|III|IV|V|not-arbitrary|no-decision|uncategorised]
 [--article "ICCPR 9(3)"] [--since] [--until] [--pages N] [--summaries]` gives number, State, date,
-category, persons and UN symbol. From 2011 on, `get`, `para` and `grep` also take "WGAD Opinion 54/2015".
+category, persons and UN symbol. `get`, `para`, `grep` and `page` take "WGAD Opinion 54/2015", also for older ones.
 
 - **Words** search OHCHR's entry (names, summary), **not the opinion's text**. All must occur; a phrase
   goes in double quotation marks inside single ones: `detention '"house arrest"'`. Few hits do not mean that
@@ -134,9 +134,13 @@ category, persons and UN symbol. From 2011 on, `get`, `para` and `grep` also tak
 - **`COVERAGE WARNING`:** the database lags behind by months. Tell the user. For a newer opinion, try
   `get "WGAD Opinion N/YEAR"`, which reads the document system.
 - **The year** in the number can differ from that of adoption: 72/2023 was adopted in February 2024.
-- **Opinions from before 2011** mostly stand in a collection, each numbered from paragraph 1. Find the pages with `grep`,
-  read them with `page`, and see that the paragraph belongs to the right opinion.
-- **Several States:** the category stands for each. "Not Arbitrary" and "No Decision" are results too.
+- **Opinions from before 2011** mostly stand in a collection, each numbered from paragraph 1. Ask by number, never by the
+  collection's symbol: `para "WGAD Opinion 36/1999" 11` gives that opinion's paragraph alone (and uses one search).
+  `OPINION NOT TOLD APART`: the database may name the wrong document; do not take a paragraph from it unseen.
+- **The category is not the result.** With several States the database can give each one the categories of the whole opinion,
+  and leave a State out: in 57/2013 it gives Sweden categories I and III, but the opinion filed the matter concerning Sweden.
+  A result can also be split: in 36/1999 only the later detention was arbitrary. **Take the result, for each State and
+  period, from the disposition**, also when you use `--category`. "Not Arbitrary" and "No Decision" are results too.
 - **Names:** the database can give a name that the opinion withholds. Use the opinion's own form
   ("Mr. E."), and do not repeat the other.
 - Category and summary are OHCHR's words: quote the opinion. It opens with the parties' accounts; the
