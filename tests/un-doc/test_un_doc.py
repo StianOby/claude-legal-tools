@@ -2,6 +2,7 @@
 import io
 import os
 import queue
+import re
 import struct
 import sys
 import tempfile
@@ -19,6 +20,7 @@ import juris  # noqa: E402
 import reader  # noqa: E402
 import symbols  # noqa: E402
 import un_doc  # noqa: E402
+import wgad  # noqa: E402
 
 
 def batch(diffs, frames, gone=()):
@@ -600,6 +602,272 @@ class SplitWords(unittest.TestCase):
             with redirect_stdout(io.StringIO()) as out:
                 reader.grep_in(text, phrase.split(), 5)
             self.assertIn("1 occurrence", out.getvalue())
+
+
+def tick(name, value, label):
+    return f'<li><input type="checkbox"  id="{name}{value}" name="{name}" value="{value}" /><label for="{name}{value}">{label}</label></li>\n'
+
+
+FORM = ('<input data-val="true" id="OpinionDateStart" name="OpinionDateStart" style="width: 180px;" type="text" value="01 Jan 1992" />'
+        '<input data-val="true" id="OpinionDateEnd" name="OpinionDateEnd" type="text" value="06 Feb 2026" />'
+        + "".join(tick("Regions", n, f"Region {n}") for n in range(1, 7))
+        + tick("Countries", 168, "Sweden") + tick("Countries", 36, "China") + tick("Countries", 50, "Democratic People s Republic of Korea")
+        + tick("Countries", 142, "Republic of Korea") + tick("Countries", 60, "Congo") + tick("Countries", 61, "Democratic Republic of the Congo")
+        + "".join(tick("OpinionCategories", v, k) for k, v in wgad.CATEGORIES.items())
+        + tick("ArticlesSelected", 208, "├ ICCPR Article 9:") + tick("ArticlesSelected", 209, "│├ ICCPR Article 9(1): right to due process")
+        + tick("ArticlesSelected", 211, "│├ ICCPR Article 9(3): trial within reasonable time") + tick("ArticlesSelected", 173, "├ UDHR Article 9: x"))
+
+
+def opinion(number, link="", states="Sweden", extra=""):
+    a = f"<a href='https://daccess-ods.un.org/access.nsf/Get?Open&DS={link}&Lang=E' target='Com_1'>{number}</a>" if link else number
+    return (f'<tr data-id="1"></tr>\n<tr>\n<td>\n<div>\n 04 Dec 2015\n</div>\n<div style="font-weight:700">\n{states}\n</div>\n<div>\n{a}  </div>\n'
+            f'<div>\n<ul>\n<li style="word-wrap:break-word">Person A</li>\n{extra}</ul>\n</div>\n</td>\n<td>\n<b>Sweden</b>\n<ul>\n<li>Category I (Arbitrary)'
+            '</li>\n<li>Category III (Arbitrary)</li>\n</ul>\n<b> China</b>\n<ul>\n<li>Not Arbitrary</li>\n</ul>\n'
+            '<a onclick="ShowArticles(1);" href="javascript:void(0)">View articles</a>\n</td>\n<td style="max-width:300px;">\nA summary &amp; more.\n</td>\n</tr>')
+
+
+def results(sent, total, *found, page=1, of=1):
+    repeated = "".join(f'<input name="{k}" type="hidden" value="{v.replace(chr(34), "&quot;")}" />' for k, v in sent)
+    count = f"{total} opinions found\n page {page} of {of}" if total else "0\n   opinions found"
+    return f'<div id="resultsModify"><form action="/Search/Search" method="post">{repeated}</form></div>{count}' + "".join(found)
+
+
+class Detention(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        env = mock.patch.dict(os.environ, {"UN_DOC_CACHE_DIR": self.dir.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def search(self, answer, words="", filters=None, pages=1):
+        """wgad.search with answer(path, fields) for the site."""
+        self.sent = []
+
+        def get(_, path, fields=None):
+            if path == wgad.FORM:
+                return FORM
+            self.sent.append((path, fields))
+            return answer(path, fields)
+        with mock.patch.object(wgad.Site, "get", get):
+            return wgad.search("ua", words, filters or {}, pages, gap=0)
+
+    @staticmethod
+    def kept(fields):  # what the site repeats
+        return [(k, v) for k, v in fields if k != "command" and v and v != "01 Jan 1992"]
+
+    def test_a_row(self):
+        got = self.search(lambda p, f: results(self.kept(f), 1, opinion("54/2015", "A/HRC/WGAD/2015/54")), "asylum", {"state": ["sweden"]})
+        h = got["hits"][0]
+        self.assertEqual((h["number"], h["date"], h["symbol"], h["people"], h["summary"]),
+                         ("54/2015", "2015-12-04", "A/HRC/WGAD/2015/54", ["Person A"], "A summary & more."))
+        self.assertEqual(h["category"], "Sweden: Category I (Arbitrary); Category III (Arbitrary) / China: Not Arbitrary")
+        self.assertEqual(got["newest"], "2026-02-06")
+        self.assertIn(("Countries", "168"), self.sent[0][1])
+
+    def test_a_replayed_search_is_refused(self):
+        old = [("Keyword", "someone else"), ("OpinionDateEnd", "28 Dec 2026")]
+        with self.assertRaisesRegex(wgad.SearchError, "did not take the search"):
+            self.search(lambda p, f: results(old, 1, opinion("1/2015")), "asylum")
+
+    def test_a_filter_the_site_left_out(self):
+        with self.assertRaisesRegex(wgad.SearchError, "Countries"):
+            self.search(lambda p, f: results([x for x in self.kept(f) if x[0] != "Countries"], 1, opinion("1/2015")), "x", {"state": ["China"]})
+
+    def test_a_phrase_is_repeated_escaped(self):
+        self.assertEqual(self.search(lambda p, f: results(self.kept(f), 0), '"house arrest"')["total"], 0)
+
+    def test_dates_alone_take_every_region(self):
+        self.search(lambda p, f: results(self.kept(f), 0), "", {"since": "2013-01-01", "until": "2013-12-31"})
+        fields = self.sent[0][1]
+        self.assertEqual(len([1 for k, _ in fields if k == "Regions"]), 6)
+        self.assertIn(("OpinionDateStart", "01 Jan 2013"), fields)
+
+    def test_the_forms_own_end_date_is_not_repeated(self):
+        self.search(lambda p, f: results([("Keyword", "x")], 0), "x", {"until": "2026-02-06"})
+
+    def test_dates_repeated_in_the_other_form(self):
+        self.search(lambda p, f: results([("Keyword", "x"), ("OpinionDateStart", "2020-01-01"), ("OpinionDateEnd", "2020-12-31")], 0), "x",
+                    {"since": "2020-01-01", "until": "2020-12-31"})
+        with self.assertRaisesRegex(wgad.SearchError, "OpinionDateStart"):
+            self.search(lambda p, f: results([("Keyword", "x"), ("OpinionDateEnd", "2020-12-31")], 0), "x",
+                        {"since": "2020-01-01", "until": "2020-12-31"})
+
+    def test_pages(self):
+        def answer(path, fields):
+            n = int(path.rsplit("/", 1)[1]) if path[-1].isdigit() else 1
+            return results(self.kept(self.sent[0][1]), 12, *[opinion(f"{i}/2015") for i in range(1, 11 if n == 1 else 3)], page=n, of=2)
+        self.assertEqual(len(self.search(answer, "x", pages=3)["hits"]), 12)
+        self.assertEqual(len(self.sent), 2)
+
+    def test_rows_that_cannot_be_read(self):
+        with self.assertRaisesRegex(wgad.SearchError, "could be read"):
+            self.search(lambda p, f: results(self.kept(f), 3, opinion("1/2015")), "x")
+        with self.assertRaisesRegex(wgad.SearchError, "results page"):
+            self.search(lambda p, f: "<h1>Error</h1>", "x")
+
+    def test_states(self):
+        s = wgad.options(FORM, "Countries")
+        self.assertEqual(wgad.pick_state(s, "Sweden"), "168")
+        self.assertEqual(wgad.pick_state(s, "North Korea"), "50")
+        self.assertEqual(wgad.pick_state(s, "South Korea"), "142")
+        self.assertEqual(wgad.pick_state(s, "Congo"), "60")
+        with self.assertRaisesRegex(wgad.Unknown, "several"):
+            wgad.pick_state(s, "Democratic")
+        with self.assertRaisesRegex(wgad.Unknown, "lacks"):
+            wgad.pick_state(s, "Norway")
+
+    def test_articles(self):
+        a = wgad.options(FORM, "ArticlesSelected")
+        self.assertEqual(wgad.pick_articles(a, "ICCPR 9"), ["208", "209", "211"])
+        self.assertEqual(wgad.pick_articles(a, "iccpr article 9(3)"), ["211"])
+        for wrong in ("9(3)", "ICCPR 99"):
+            with self.assertRaises(wgad.Unknown):
+                wgad.pick_articles(a, wrong)
+
+    def test_citations(self):
+        for text in ("WGAD Opinion No. 54/2015", "Working Group on Arbitrary Detention, Opinion No. 54/2015, para. 85", "WGAD 054/2015"):
+            self.assertEqual(symbols.candidates(text), ["A/HRC/WGAD/2015/54"], text)
+        self.assertEqual(symbols.candidates("WGAD Opinion 36/1999"), [])
+        self.assertEqual(symbols.candidates("A/HRC/WGAD/2015/54"), ["A/HRC/WGAD/2015/54"])
+        with mock.patch.object(wgad, "search", return_value=self.answer({"number": "36/1999", "symbol": "E/CN.4/2001/14/Add.1"})), \
+                mock.patch.object(reader, "fetch", return_value=(Path("x.pdf"), "text")):
+            self.assertEqual(un_doc.find_document("WGAD Opinion 36/1999", "en")[0], "E/CN.4/2001/14/Add.1")
+        with mock.patch.object(wgad, "search", return_value=self.answer()), self.assertRaisesRegex(SystemExit, "NO SYMBOL FOUND"):
+            un_doc.find_document("WGAD Opinion 37/1999", "en")
+
+    def run_it(self, answer, *argv):
+        out = io.StringIO()
+        how = {"side_effect": answer} if isinstance(answer, Exception) else {"return_value": answer}
+        with redirect_stdout(out), mock.patch.object(out, "reconfigure", create=True), mock.patch.object(wgad, "search", **how) as self.asked:
+            un_doc.main(["detention", *argv])
+        return out.getvalue()
+
+    HIT = {"number": "54/2015", "date": "2015-12-04", "state": "Sweden", "people": ["Person A"], "more_people": False, "category": "Not Arbitrary",
+           "summary": "A summary.", "symbol": "A/HRC/WGAD/2015/54"}
+
+    def answer(self, *hits, total=None):
+        return {"total": len(hits) if total is None else total, "hits": [self.HIT | h for h in hits], "newest": "2026-02-06"}
+
+    def test_only_the_number_asked_for(self):
+        out = self.run_it(self.answer({}, {"number": "154/2015"}), "--number", "54/2015")
+        self.assertIn("1 opinion in", out)
+        self.assertNotIn("154/2015", out)
+
+    def test_a_number_not_there_points_to_the_document_system(self):
+        out = self.run_it(self.answer(), "--number", "5/2026")
+        self.assertIn("COVERAGE WARNING", out)
+        self.assertIn('get "A/HRC/WGAD/2026/5"', out)
+        with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
+            self.run_it(self.answer({"number": "15/2016"}, total=40), "--number", "5/2016")
+
+    def test_symbols_and_limits(self):
+        out = self.run_it(self.answer({"number": "71/2025", "symbol": ""}, {"number": "36/1999", "symbol": "E/CN.4/2001/14/Add.1"}, total=40), "x")
+        self.assertIn("A/HRC/WGAD/2025/71 (from the number", out)
+        self.assertIn("The first 2 of 40", out)
+        self.assertIn("in a collection", out)
+        self.assertNotIn("in a collection", self.run_it(self.answer({"number": "31/2010", "symbol": "A/HRC/WGAD/2010/31"}), "y"))
+
+    def test_no_warning_for_an_earlier_period(self):
+        self.assertNotIn("COVERAGE", self.run_it(self.answer({}), "--until", "2015"))
+
+    def test_kept_apart_from_views_and_by_the_words_as_typed(self):
+        self.run_it(self.answer({}), "house", "arrest")
+        self.assertIn("[from the cache]", self.run_it(self.answer({}), "house", "arrest"))
+        self.asked.assert_not_called()
+        self.run_it(self.answer({}), '"house arrest"')
+        self.asked.assert_called_once()
+
+    def test_the_sites_own_and(self):
+        for said in ("house AND arrest", "house arrest"):
+            self.search(lambda p, f: results([("Keyword", said), ("OpinionDateEnd", "28 Dec 2020")], 0), "house arrest", {"until": "2020-12-28"})
+        with self.assertRaisesRegex(wgad.SearchError, "Keyword"):
+            self.search(lambda p, f: results([("Keyword", "house"), ("OpinionDateEnd", "28 Dec 2020")], 0), "house arrest", {"until": "2020-12-28"})
+        self.assertNotEqual(wgad.bare('"house AND arrest"'), wgad.bare('"house arrest"'))
+
+    def test_no_such_state_has_the_warning(self):
+        with self.assertRaises(wgad.Unknown) as e:
+            self.search(None, "", {"state": ["Norway"]})
+        with self.assertRaisesRegex(SystemExit, "(?s)NO SUCH FILTER.*COVERAGE WARNING.*2026-02-06"):
+            self.run_it(e.exception, "--state", "Norway")
+
+    def test_several_states(self):
+        self.assertIn("Take each State's result", self.run_it(self.answer({"category": "Djibouti: Category I (Arbitrary) / Sweden: Category I (Arbitrary)"}), "x"))
+
+    def test_a_failure_is_not_no_opinions(self):
+        with self.assertRaisesRegex(SystemExit, "does not mean that there are no opinions"):
+            self.run_it(wgad.SearchError("changed"), "x")
+        with self.assertRaisesRegex(SystemExit, "BLOCKED"):
+            self.run_it(wgad.Blocked("HTTP 403"), "x")
+
+
+class Collection(unittest.TestCase):
+    """Opinions printed together, each numbered from paragraph 1."""
+    SYMBOL = "E/CN.4/2001/14/Add.1"
+
+    def one(self, heading, result, paras=3):
+        return (f"{heading}\n\nCommunication addressed to the Government on 1 May 1999\n\n"
+                + "".join(f"{i}. A paragraph of its own.\n\n" for i in range(1, paras))
+                + f"{paras}. In the light of the foregoing, the detention was {result}.\n\nAdopted on 2 December 1999\n")
+
+    def setUp(self):
+        head = f"{self.SYMBOL}   page %d\n\n"
+        self.text = (f"{self.SYMBOL}\nCONTENTS\nOpinion No. 35/1999 (Turkey) .......... 2\nOpinion No. 36/1999 (Turkey)\n\f"
+                     + head % 2 + self.one("OPINION No. 35/1999 (TURKEY)", "arbitrary", 14) + "\f"
+                     + head % 3 + self.one("OPINION No. 36/1999 (TURKEY)", "not arbitrary") + "\n" + self.one("Decision: 1/2000 (Kuwait)", "arbitrary", 5)
+                     + "\f" + head % 4 + self.one("DECISION N" + chr(0xBA) + " 4/2000 (PERU)", "arbitrary") + "\f")
+
+    def run_it(self, *argv, number="36/1999"):
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(out, "reconfigure", create=True), mock.patch.object(un_doc, "old_opinion", return_value=self.SYMBOL), \
+                mock.patch.object(reader, "fetch", return_value=(Path("x.pdf"), self.text)), mock.patch.object(reader, "warn_scan"):
+            un_doc.main([argv[0], *[x.replace("N/Y", number) for x in argv[1:]]])
+        return out.getvalue()
+
+    def test_headings(self):
+        self.assertEqual([n for n, _ in wgad.headings(self.text)], ["35/1999", "36/1999", "1/2000", "4/2000"])
+        self.assertEqual(wgad.headings("Opinion No. 54/2015 concerning Person A\n1. The Working Group\nOpinion No. 30/2017, para. 58."), [])
+
+    def test_the_paragraph_ends_with_its_opinion(self):
+        out = self.run_it("para", "WGAD Opinion N/Y", "3")
+        self.assertIn("the detention was not arbitrary", out)
+        self.assertIn("PDF page 3", out)
+        self.assertNotIn("was arbitrary", out)
+        self.assertNotIn("1/2000", out)
+        out = self.run_it("para", "WGAD Opinion N/Y", "14", number="35/1999")
+        self.assertIn("the detention was arbitrary", out)
+        self.assertNotIn("36/1999", out)
+
+    def test_grep(self):
+        out = self.run_it("grep", "WGAD Opinion N/Y", "the", "detention", "was")
+        self.assertIn("1 occurrence", out)
+        self.assertIn("para. 3, PDF page 3", out)
+        out = self.run_it("grep", self.SYMBOL, "was", "not", "arbitrary")
+        self.assertIn("Opinion No. 36/1999, para. 3", out)
+
+    def test_the_symbol_alone_gives_no_paragraph(self):
+        with self.assertRaisesRegex(SystemExit, "REFUSED"):
+            self.run_it("para", self.SYMBOL, "3")
+
+    def test_the_wrong_document(self):
+        with self.assertRaisesRegex(SystemExit, "REFUSED"):
+            self.run_it("para", "WGAD Opinion N/Y", "3", number="31/1993")
+        self.assertIn("NOT TOLD APART", self.run_it("get", "WGAD Opinion N/Y", number="31/1993"))
+
+    def test_a_number_missing_after_it(self):
+        self.assertIn("next heading recognised is that of 4/2000", self.run_it("get", "WGAD Opinion N/Y", number="1/2000"))
+        self.assertNotIn("next heading", self.run_it("get", "WGAD Opinion N/Y"))
+
+    def test_a_long_range_stops_between_paragraphs(self):
+        text = "".join(f"{i}. {'A sentence of the opinion. ' * 60}\n\n" for i in range(1, 31)) + "\f"
+        out = io.StringIO()
+        with redirect_stdout(out), mock.patch.object(out, "reconfigure", create=True), mock.patch.object(reader, "warn_scan"), \
+                mock.patch.object(reader, "fetch", return_value=(Path("x.pdf"), "A/HRC/WGAD/2026/5\n" + text)):
+            un_doc.main(["para", "A/HRC/WGAD/2026/5", "1-30"])
+        m = re.search(r"\[STOPPED before para\. (\d+), enough for one answer: go on with (\d+)-30\]", out.getvalue())
+        self.assertEqual(m[1], m[2])
+        self.assertIn(f"[para. {int(m[1]) - 1}", out.getvalue())
+        self.assertNotIn(f"[para. {m[1]},", out.getvalue())
 
 
 if __name__ == "__main__":

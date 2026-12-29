@@ -16,6 +16,8 @@ of reading, and no room for its triggers in one description.
 - **juris.ohchr.org** and **docstore.ohchr.org** (its files): `Disallow: /`.
   Searches are allowed with a cap above one at a time: 20 an hour, at most 10
   decisions opened from each.
+- **wgad-opinions.ohchr.org** (maintainer, 2026-12-28): also `Disallow: /`. Allowed, with the searches counted in the
+  same 20 an hour as those on juris.ohchr.org.
 - **UN Digital Library:** links only. Its terms are reported to bar automated
   downloads without the Library's approval (seen in a search summary; the page
   itself is behind a challenge).
@@ -96,6 +98,34 @@ Pitfalls, each met in testing:
   several communications.
 
 Not built: sorting, regions, sessions, exact phrase.
+
+## Opinions of the Working Group on Arbitrary Detention (0.2.0, #142)
+
+`wgad.py`. The old address, unwgaddatabase.org, redirects to Thomson Reuters; OHCHR now runs the database itself. An
+ordinary form (ASP.NET), 0.2-2 s a search, 1,852 opinions on 2026-12-28. Probed from a home connection only.
+
+- **The site keeps the last search in the session**, and answers a form without criteria with it. Hence a new
+  session for every search, and `check_repeated`: the results page repeats the filters in hidden fields (dates only when they are
+  not the form's own), and a result that does not is refused.
+  It writes those dates now as `01 Jan 2020`, now as `2020-01-01`.
+- **Dates alone give 0.** All six regions are ticked then, which gave 1,852 opinions for the whole period.
+- Words are joined with AND and search the entry, not the opinion; quotation marks make a phrase. Ticked States are joined with OR
+  (China 123, Sweden 3, both 126).
+- **Checked against the annual reports:** 60 of 60 opinions of 2013; 77 of 77 of 2023, one of them (72/2023) dated February 2024.
+- **It lags:** on 2026-12-28 the newest was of 6 February 2026, while the document system had 5/2026. The end date that the
+  form proposes is that of the newest opinion, and the `COVERAGE WARNING` gives it.
+- **Symbols:** each entry links to its document, the newest ones excepted. From 2011 on the symbol follows from the number
+  (checked: 1, 30 and 59-68/2011, and some of 2012-2026). 2010 is mixed: 1/2010 is in A/HRC/16/47/Add.1, 31/2010 has its own.
+- **Names:** one entry of 2025 gives a name that the opinion withholds. The script cannot tell, so SKILL.md has a rule.
+- **Its categories are not the result** (live test, 2026-12-29): several States can each get the categories of the whole opinion
+  (57/2013: Sweden, whose matter was filed; 76/2023). It is so in the page's own HTML. Hence a note, and the rule in SKILL.md.
+- **Collections** (before 2011): `place` cuts out one opinion by the headings, in capitals or followed by "Communication ...". Compared with
+  the opinions that the database places in each of 13 collections of 1994-2010 (those among the first 100 of a search): all told apart but
+  those whose document lacks them, since the database names the wrong one (31-42/1993, 16-21/1997 and others). The shared
+  `pdf_text.py` missed opinions under 15 paragraphs and let `--part` run on into the next, so `para` refuses a collection's symbol.
+- The site writes `house arrest` back as it was or as `house AND arrest`; the hits are the same. `bare` accepts both.
+- **Annual reports rejected as a source:** their tables come out of the PDF with the columns apart from their rows, and
+  one has a misprinted number.
 
 ## Documents by symbol
 

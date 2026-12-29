@@ -6,13 +6,16 @@ Lets Claude find, read and check UN documents, live from the UN's own sites:
   concluding observations and other documents, by symbol or ordinary citation,
 - pinpoints by paragraph and page, and phrase search in a document,
 - decisions on individual complaints to the human rights treaty bodies, by
-  subject, committee, article, state, date and full text (juris.ohchr.org).
+  subject, committee, article, state, date and full text (juris.ohchr.org),
+- opinions of the Working Group on Arbitrary Detention, by number, state, category,
+  article, date and words of OHCHR's summary (wgad-opinions.ohchr.org).
 
 Quick test:
 
 ```bash
 python3 scripts/un_doc.py para "CCPR General Comment 36" 62
 python3 scripts/un_doc.py views --issue non-refoulement --state Norway
+python3 scripts/un_doc.py detention --state Sweden
 ```
 
 ## Good to know
@@ -23,6 +26,8 @@ python3 scripts/un_doc.py views --issue non-refoulement --state Norway
 - The database of views has gaps in its index of subjects and articles, so a
   list can miss relevant decisions. Claude checks more than the index, but ask it
   how complete a list is.
+- The database of opinions on arbitrary detention lags behind by some months, and
+  its search covers OHCHR's summaries, not the opinions' text.
 - Full-text searches take 20-50 seconds.
 - Old resolutions are scans with recognition errors.
 - The UN allows downloads for personal, non-commercial use.
