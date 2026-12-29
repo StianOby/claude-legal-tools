@@ -162,6 +162,11 @@ Zotero export of WTO reports is deferred, as for the other case law skills (main
 quote so often that it mattered: of 427 passages across a page break in 151 cached WTO texts, with the inner marks changed, 138 were refused. Now 426 pass, as "marks" where the marks differ
 (the last has "[i]f" beside the break). With the marks unchanged 426 passed both before and after, and so did 1,101 of 1,102 passages within a page.
 
+**Live test (2026-12-29, 1.23.0):** a manuscript of nine notes, seven of them with an error or a document the skill lacks. All ten rows were right. Changes in 1.23.1: a word left out at the
+edge of a quotation is reported as left out, not as another word; where the words occur several times, the script says how the sentence goes on at each place (at most four); WTO documents the
+user must download are on the list of what to ask for at the start; and a rule for which text to compare with on a "Wrong source" row. wto 0.1.6 says that a ministerial declaration is
+not covered, and names the file and page of a report that is in several files.
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA
