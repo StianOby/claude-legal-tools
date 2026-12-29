@@ -131,3 +131,13 @@ Followed in 0.2.1:
 - `case` says when a PDF is a corrected version (or that `get` must find out), and gives the address of the UN's list.
 - A `javascript_tool` call is cut off after 45 seconds, so one function in each.
 - Hits come with the newest first, so "since 2018" is read page by page; `p_judgment_year` takes one year.
+
+## Retest of 0.2.1 (Cowork, 29 December 2026)
+
+All ten questions answered without a workaround: 73 organisations, 831 keywords, and the filters give the expected 174, 177 and 18. Followed in 0.2.2:
+
+- **Triblex serves Judgment 5213 (ITU) as the English 5313 (EPO).** An error for the ILO to correct, so the skill does nothing
+  special about it (maintainer, 2026-12-29); `get` compares the number, as before, and now names the one the document shows.
+- `detail` links only the French text of LON.30 and LON.3, though the English exists: `languageNote` says so.
+- `case` prints the addresses of the language versions from the UN's list, for the user only: they lie in the folder that robots.txt closes.
+- "Judgment keywords" is an extract without text; the same organisation twice is searched twice; no advice to look for hidden numbers in old judgments.

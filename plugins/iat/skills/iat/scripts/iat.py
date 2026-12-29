@@ -22,7 +22,7 @@ import reader  # noqa: E402
 import source_text as st  # noqa: E402
 from reader import plain  # noqa: E402
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 SITE = "https://www.un.org"
 PORTAL = SITE + "/internaljustice/oaj/en"
 LISTS = SITE + "/en/internaljustice/{}/judgments_{}.shtml"
@@ -217,6 +217,8 @@ def missing(wanted: str, url: str) -> str:
 class Row(list):
     """A judgment's row in the UN's list: number, languages, name, then type, date and appeal (UNDT) or the dates (UNAT)."""
 
+    links: list[tuple[str, str]] = []  # (language, address of the PDF)
+
     @property
     def appeal(self) -> str:
         return self[5] if self[0].startswith("UNDT") and len(self) > 5 else ""
@@ -232,13 +234,16 @@ def listed(wanted: str) -> tuple[Row | list | None, str]:
     which, year = "unat" if "UNAT" in wanted else "undt", re.search(r"20\d\d", wanted)[0]
     url = LISTS.format(which, year)
     own = re.compile(rf"UNDT/{year}/\d+" if which == "undt" else rf"{year}-UNAT-\d+")
-    cells = [plain(c) for c in re.findall(r"(?is)<td\b[^>]*>(.*?)</td>", reader.page(url) or "")]  # by cell: some rows run together
+    raw = re.findall(r"(?is)<td\b[^>]*>(.*?)</td>", reader.page(url) or "")  # by cell: some rows run together
+    cells = [plain(c) for c in raw]
     starts = [i for i, c in enumerate(cells) if own.match(c)]
     if not starts:
         return None, url
     for i, j in zip(starts, starts[1:] + [len(cells)]):
         if same(base(cells[i]), base(wanted)):
-            return Row(cells[i:min(j, i + 7)]), url
+            row = Row(cells[i:min(j, i + 7)])
+            row.links = [(plain(t), urllib.parse.urljoin(SITE, html.unescape(h))) for h, t in re.findall(r'(?is)<a\b[^>]*href="([^"]+\.pdf)"[^>]*>(.*?)</a>', "".join(raw[i:i + 2]))]
+            return row, url
     return [], url
 
 
@@ -418,7 +423,10 @@ def cmd_case(a) -> None:
     if "(" not in own:
         plainly = base(own)
         row, url = listed(plainly)
-        print(f"\nOn the UN's list: {row.told()}\n  The list, with the other language versions if any: {url}" if row else f"\n{'Not on' if row == [] else 'Could not read'} the UN's list: {url}")
+        print(f"\nOn the UN's list: {row.told()}\n  The list: {url}" if row else f"\n{'Not on' if row == [] else 'Could not read'} the UN's list: {url}")
+        if row and len(row.links) > 1:
+            print("  Language versions, for the user to download (the UN closes this folder to automated programs, so never fetch them): "
+                  + "; ".join(f"{t} {reader.link(h)}" for t, h in row.links))
         if row and row.appeal:
             print(f"APPEALED: {row.appeal}. Read that judgment before relying on this one.")
         elif own.startswith("UNDT"):
@@ -454,13 +462,13 @@ def named(r: Record, title: str) -> bool:
 
 def open_doc(a) -> str:
     """Fetch and introduce a judgment (or the user's own PDF); its text."""
-    a.target_iloat = False
     if a.file:
         a.pdf, a.text_file, text = reader.user_file(a.file)
         print(f"The user's file: {a.pdf}")
         reader.warn_scan(a.pdf, text, False)
         if iloat.is_iloat(text):
             iloat.language(text)
+            iloat.unnumbered(text)
             a.where = iloat.places(text) or None
             return text
         a.where = show_sections(text) or None
@@ -469,10 +477,9 @@ def open_doc(a) -> str:
     if not target:
         raise SystemExit("Give the judgment's number in quotation marks, e.g. \"UNDT/2017/076\", \"2018-UNAT-843\" or \"ILOAT 4000\".")
     if n := iloat.number(target):
-        a.target_iloat = True
         a.pdf, text = iloat.open_doc(n, a.lang)
         a.text_file = reader.text_file(a.pdf)
-        iloat.language(text)
+        iloat.unnumbered(text)
         a.where = iloat.places(text) or None
         return text
     if a.lang != "en":
@@ -603,10 +610,7 @@ def heads(text: str, own: str) -> bool:
 def cmd_get(a) -> None:
     text = open_doc(a)
     print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
-    if not pt.parts(text) and (iloat.is_iloat(text) or a.target_iloat):  # an old ILOAT judgment
-        print("The judgment has no numbered paragraphs: read it with `page`, and cite by page.")
-    else:
-        print(pt.numbering(text))
+    print(pt.numbering(text))
 
 
 def main(argv=None) -> None:

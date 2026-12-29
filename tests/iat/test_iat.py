@@ -131,6 +131,7 @@ class Lists(unittest.TestCase):
             self.assertEqual(iat.listed("UNDT/2015/001")[0].appeal, "")
             self.assertEqual(iat.listed("UNDT/2015/061")[0].appeal, "2016-UNAT-648")
             self.assertEqual(iat.listed("UNDT/2015/062")[0].appeal, "2016-UNAT-649")  # its row runs together with 061's
+            self.assertEqual(iat.listed("2024-UNAT-1409")[0].links, [("EN", "https://www.un.org/en/internaljustice/files/unat/judgments/2024-UNAT-1409.pdf")])
             self.assertIn("decision date 22/03/2024, publication date 09/04/2024", iat.listed("2024-UNAT-1409")[0].told())
 
     def test_corrected_and_second_versions(self):
@@ -377,7 +378,20 @@ class Iloat(unittest.TestCase):
         with mock.patch.object(reader, "text_of", lambda *a: "In re MAURETTE\n\nJudgment No. 3\n"):
             out = printed(iloat.open_doc, "LON.03", "en")
         self.assertIn("Judgment No. 3 (LON.03 on Triblex)", out)
-        self.assertNotIn("CHECK THE DOCUMENT", out)
+        self.assertNotIn("WRONG DOCUMENT", out)
+
+    def test_another_judgment_under_the_number(self):
+        out = iloat.other(ILOAT, "5001")
+        self.assertIn('but "Judgment No. 4901"', out)
+        self.assertEqual(iloat.other(ILOAT, "4901"), "")
+        self.assertEqual(iloat.other("", "4901"), "")  # a scan
+        data = b"%PDF-1.5" + b"x" * 99
+        with mock.patch.object(reader, "text_of", lambda *a: ILOAT):
+            iloat.files("5001", "en").parent.mkdir(parents=True, exist_ok=True)
+            iloat.files("5001", "en").write_bytes(data)
+            got = printed(iloat.open_doc, "5001", "en")
+        self.assertIn("WRONG DOCUMENT?", got)
+        self.assertNotIn("authoritative", got)
 
     def test_translation(self):
         self.assertIn("only the French text", printed(iloat.language, "Registry's translation, the French\n   text alone being authoritative."))

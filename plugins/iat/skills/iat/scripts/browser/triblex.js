@@ -11,7 +11,7 @@
 // file in the cloud workspace, and `iat.py add <file>` takes the PDF from it.
 // How the site behaves: docs/iat.md in the repo.
 (function (root) {
-  const HELPER_VERSION = '0.2.1';
+  const HELPER_VERSION = '0.2.2';
   if (root.window && root.window.__tx && root.window.__tx.VERSION === HELPER_VERSION) return;
 
   const api = (() => {
@@ -304,6 +304,7 @@
       const exact = list.filter((x) => bare(x.name) === w || bare(x.name).split(' - ')[0] === w);
       const found = exact.length ? exact : list.filter((x) => bare(x.name).includes(w));
       if (found.length === 1) return found[0];
+      if (found.length && new Set(found.map((x) => bare(x.name))).size === 1) throw new Failure(problem('several', 'Triblex lists the same name more than once: search once for each id and put the results together.', { choices: found }));
       throw new Failure(found.length ? problem('several', `Several match ${JSON.stringify(wanted)}: search again with the id of the right one, or once for each.`, { choices: found.slice(0, 40), more: Math.max(0, found.length - 40) })
         : problem('unknown_' + kind, `Nothing in Triblex's list matches ${JSON.stringify(wanted)}. lists(${JSON.stringify(kind)}, "word") shows what there is.`));
     }
@@ -342,7 +343,7 @@
       if (page > 1) q.push(['p_page', String(page)]);
       const url = `${BASE}showList?` + q.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
       const html = await pageText(url).catch((e) => {
-        if (e instanceof Failure && e.body.error === 'http_400' && /[^\x00-\x7f]/.test(text)) throw new Failure(problem('accents', 'Triblex refuses words with accents and other special characters, so this is not "no hits". Use words without them: English ones ("abuse of authority"), or a part of the French phrase that has none.', { url }));
+        if (e instanceof Failure && e.body.error === 'http_400' && /[^\x00-\x7f]/.test(text)) throw new Failure(problem('accents', 'Triblex refuses words with accents and other special characters, so this is not "no hits". Use the English words ("abuse of authority"), or a keyword: lists("keyword", "abuse"), then search("", {keyword: "abuse of power"}), which finds extracts in French too.', { url }));
         throw e;
       });
       const out = parseList(html, opts.snippets == null ? 1 : opts.snippets);
@@ -357,6 +358,7 @@
         res.hits.forEach((h) => { h.snippets = []; });
         res.snippetsLeftOut = 'too long for one answer: ask with a lower `snippets`';
       }
+      if (res.hits.some((h) => (h.extracts || []).some((e) => !e.text))) res.noText = 'An extract without text ("Judgment keywords"): the keyword is given for the judgment as a whole.';
       const cut = res.hits.flatMap((h) => h.extracts || []).filter((e) => e.text && e.text.length > 400);
       if (JSON.stringify(res).length > PAGE_SIZE && cut.length) {
         cut.forEach((e) => { e.text = e.text.slice(0, 400) + ' [...]'; });
@@ -422,6 +424,8 @@
       const out = parseDetail(html);
       if (!out) throw new Failure(problem('unexpected', '', { url }));
       if (ownParam(out.number) !== p) throw new Failure(problem('unexpected', `The page is headed ${JSON.stringify(out.number)}.`, { url }));
+      if (!out.decision) out.decision = '(Triblex gives none: see the judgment)';
+      if (out.languages.length === 1) out.languageNote = `Only ${out.languages[0]} is linked here, but the other version can exist all the same: try pdf(${JSON.stringify(toLabel(p))}, "${out.languages[0] === 'FR' ? 'EN' : 'FR'}").`;
       return fit({ ...out, number: toLabel(p), url, pdf: out.languages.map((l) => pdfUrl(p, l)) });
     }
 

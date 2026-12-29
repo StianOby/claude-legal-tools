@@ -1,6 +1,6 @@
 {
   "name": "kildesjekk",
-  "version": "1.23.1",
+  "version": "1.24.0",
   "description": "Source-check an academic legal text against all retrieval skills; produces an .xlsx worklist",
   "author": {
     "name": "Stian Øby Johansen",
@@ -24,6 +24,7 @@
     "eu-agreements-treaties",
     "eurlex",
     "hudoc",
+    "iat",
     "icj",
     "icl",
     "icl-national",

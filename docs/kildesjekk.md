@@ -167,6 +167,17 @@ edge of a quotation is reported as left out, not as another word; where the word
 user must download are on the list of what to ask for at the start; and a rule for which text to compare with on a "Wrong source" row. wto 0.1.6 says that a ministerial declaration is
 not covered, and names the file and page of a report that is in several files.
 
+## International administrative tribunals: iat (2026-12-29, 1.24.0)
+
+Step 11 has a sixth file, `step-11-administrative-tribunals.md` (11f), read only when a text cites these tribunals. The rules cover what a check can get wrong: a UNDT judgment
+vacated on appeal, UNDT for UNAT, a party's argument or a quoted staff rule given as the tribunal's words, UNAT's account of the judgment below, a dissent, considerations and pages in old
+ILO judgments, the Registry's extracts, and which language is authentic. The former UN Administrative Tribunal goes to un-doc, EU staff cases to eurlex.
+
+`quote_check.py` needed no change: of 101 passages laid across a page break in 20 cached texts, 101 were exact, and 239 of 240 within a page.
+
+**Incomplete references (maintainer, 2026-12-29):** a reference that is right but lacks what a reader needs to find the source is "Citation format error", severity low, for every kind of
+source. The live test of 1.22.3 had shown that there was no rule.
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA
