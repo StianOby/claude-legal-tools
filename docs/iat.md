@@ -5,17 +5,18 @@ maintainer's. Not linked from kildesjekk; no Zotero route.
 
 ## Sources
 
-Tested 2026-12-29 from a home connection with the honest User-Agent. Access from the
-Cowork cloud sandbox: not tested yet.
+Tested 2026-12-29 with the honest User-Agent, from a home connection and from the Cowork
+cloud sandbox (probe run by the maintainer in Desktop): the UN and the World Bank answer
+both, Triblex refuses both.
 
 | Tribunal | Site | Findings |
 |---|---|---|
 | UNDT, UNAT | www.un.org/internaljustice/oaj/en (CaseLaw Portal) | No challenge. 4,425 records |
 | the same | www.un.org/en/internaljustice/{undt,unat}/judgments_YYYY.shtml | Yearly lists, no challenge. Their PDFs lie in `/en/internaljustice/files/`, **which robots.txt closes**: never fetched; the user downloads, `--file` reads |
 | former UN Administrative Tribunal | documents.un.org, by `AT/DEC/N` | un-doc fetches 1, 114, 1000, 1100; not 1200, 1300, 1350, 1400, 1494, 1495 |
-| ILOAT | webapps.ilo.org, wwwex.ilo.org (Triblex) | Cloudflare challenge: needs the browser route |
+| ILOAT | wwwex.ilo.org (Triblex) | Cloudflare challenge for scripts; opens in the built-in browser. See below |
 | World Bank | tribunal.worldbank.org | No challenge; search page and PDFs work. Not built |
-| Council of Europe | www.coe.int/en/web/tribunal | Cloudflare challenge. Not built |
+| Council of Europe | search.coe.int/tribunal, rm.coe.int | Both answer scripts, with full-text search over a JSON address (library `coetribunal`); www.coe.int is challenged. Not built |
 
 - robots.txt of www.un.org: `Crawl-delay: 10`. `paced()` keeps to it from one run to the
   next with a time stamp in the cache. The portal's own paths are open.
@@ -72,3 +73,17 @@ judgments that mention the number only when none is entered. Rows can run togeth
 - A dissent becomes a part of its own (`--part 2`) only from 15 paragraphs or 4 pages
   (`pdf_text.py`); the script gives a shorter one's page.
 - Some judgments are translations (2010-UNAT-003: "Translated from French").
+
+## Triblex, for the next step (probe of 2026-12-29, nothing built)
+
+- Same-origin `fetch()` from an open Triblex page returns lists and PDFs without a
+  challenge. Whether a clean browser profile gets one is not tested.
+- Entry: `triblexmain.detail?p_judgment_no=4000` (organisation, date, original language, judges,
+  decision, summary, keywords, extracts by consideration). It lacks the session and the complainant.
+- Full text: PDF only, `triblexmain.fullText?p_lang=en&p_judgment_no=4000&p_language_code=EN` (or `FR`). Which
+  language is authoritative differs, and stands in each file.
+- Search: `triblexmain.showList?p_lang=en&p_and_or=AND&p_advanced=Y&p_word=%22abuse%20of%20authority%22&p_page=2`
+  reads the full judgments; quotation marks give a true phrase; 20 hits a page. Also
+  `p_org_id`, `p_judgment_year`, `p_session_id` (`0`: the League of Nations tribunal), `p_keyword_id`.
+- League judgments are decimals without a trailing zero: LON.03 is `.03`, LON.30 is `.3`.
+- robots.txt has a `Crawl-delay: 10` and does not close Triblex.
