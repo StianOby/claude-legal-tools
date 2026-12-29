@@ -1,0 +1,17 @@
+{
+  "name": "iacthr",
+  "version": "0.1.0",
+  "description": "IACtHR: judgments, advisory opinions, provisional measures and compliance orders of the Inter-American Court of Human Rights",
+  "author": {
+    "name": "Stian Øby Johansen",
+    "url": "https://github.com/StianOby"
+  },
+  "homepage": "https://github.com/StianOby/claude-legal-tools/tree/main/plugins/iacthr",
+  "repository": "https://github.com/StianOby/claude-legal-tools",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "legal",
+    "law",
+    "research"
+  ]
+}

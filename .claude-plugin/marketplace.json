@@ -135,6 +135,18 @@
       ]
     },
     {
+      "name": "iacthr",
+      "source": "./plugins/iacthr",
+      "description": "IACtHR: judgments, advisory opinions, provisional measures and compliance orders of the Inter-American Court of Human Rights",
+      "category": "legal-research",
+      "keywords": [
+        "iacthr",
+        "corte-idh",
+        "human-rights",
+        "american-convention"
+      ]
+    },
+    {
       "name": "iat",
       "source": "./plugins/iat",
       "description": "IAT: international administrative tribunals (UNDT, UNAT and the ILO Administrative Tribunal)",
