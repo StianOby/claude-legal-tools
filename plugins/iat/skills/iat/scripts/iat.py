@@ -22,7 +22,7 @@ import reader  # noqa: E402
 import source_text as st  # noqa: E402
 from reader import plain  # noqa: E402
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 SITE = "https://www.un.org"
 PORTAL = SITE + "/internaljustice/oaj/en"
 LISTS = SITE + "/en/internaljustice/{}/judgments_{}.shtml"
@@ -418,7 +418,7 @@ def cmd_case(a) -> None:
     if "(" not in own:
         plainly = base(own)
         row, url = listed(plainly)
-        print(f"\nOn the UN's list: {row.told()}" if row else f"\n{'Not on' if row == [] else 'Could not read'} the UN's list: {url}")
+        print(f"\nOn the UN's list: {row.told()}\n  The list, with the other language versions if any: {url}" if row else f"\n{'Not on' if row == [] else 'Could not read'} the UN's list: {url}")
         if row and row.appeal:
             print(f"APPEALED: {row.appeal}. Read that judgment before relying on this one.")
         elif own.startswith("UNDT"):
@@ -432,6 +432,13 @@ def cmd_case(a) -> None:
         slug = found[1] + ("corr1" if own.startswith("UNDT") else "-corr1")
         if reader.page(PORTAL + slug) is not None:
             print(f"\nCORRECTED: there is also {own}, Corr.1. Quote from the corrected text: {PORTAL + slug}")
+    if r.files and "(" not in own and not re.search(r"(?i)corr", own):
+        # the portal can have a corrected PDF under the plain number, without saying so
+        seen = next((reader.cache_dir() / "docs").glob(re.sub(r"[^\w.-]+", "_", own) + "-??????" + reader.TEXT), None)  # as reader.fetch() names it
+        if seen is None:
+            print(f"\nNOT KNOWN YET whether the PDF is a corrected version, for the portal does not always say so: get \"{own}\" tells. Run it before you cite the judgment.")
+        else:
+            versions(seen.read_text(encoding="utf-8"), own)
     if any(r.text(f) for f, _ in SUMMARY):
         print("\nTHE OFFICE'S SUMMARY (Office of Administration of Justice; not an official record, and not the tribunal's words, so never quote it as the judgment):")
         for field, label in SUMMARY:
@@ -447,6 +454,7 @@ def named(r: Record, title: str) -> bool:
 
 def open_doc(a) -> str:
     """Fetch and introduce a judgment (or the user's own PDF); its text."""
+    a.target_iloat = False
     if a.file:
         a.pdf, a.text_file, text = reader.user_file(a.file)
         print(f"The user's file: {a.pdf}")
@@ -461,6 +469,7 @@ def open_doc(a) -> str:
     if not target:
         raise SystemExit("Give the judgment's number in quotation marks, e.g. \"UNDT/2017/076\", \"2018-UNAT-843\" or \"ILOAT 4000\".")
     if n := iloat.number(target):
+        a.target_iloat = True
         a.pdf, text = iloat.open_doc(n, a.lang)
         a.text_file = reader.text_file(a.pdf)
         iloat.language(text)
@@ -594,7 +603,7 @@ def heads(text: str, own: str) -> bool:
 def cmd_get(a) -> None:
     text = open_doc(a)
     print(f"PDF:  {a.pdf}\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)")
-    if a.where and a.where[0][1].startswith("under '") and not pt.parts(text):  # an old ILOAT judgment
+    if not pt.parts(text) and (iloat.is_iloat(text) or a.target_iloat):  # an old ILOAT judgment
         print("The judgment has no numbered paragraphs: read it with `page`, and cite by page.")
     else:
         print(pt.numbering(text))

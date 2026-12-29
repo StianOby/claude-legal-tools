@@ -81,21 +81,21 @@ check that does not clear, ask the user to pass it. Never look for a way around 
 
 1. **Browser tools:** their prefix varies, and they are often deferred: run ToolSearch once with the query
    `Claude_Browser` and `max_results` 64. Below they are named by their ending (`tabs_context`, `javascript_tool`). If there are none, see "Without the helper".
-2. **A tab on Triblex:** use one that is open, else `preview_start` (or `tabs_create` and `navigate`, when another
-   skill's tab is open) with `https://wwwex.ilo.org/dyn/triblex/triblexmain.advancedSearch?p_lang=en`.
+2. **A tab on Triblex's search form:** `navigate` a Triblex tab that is open, else `preview_start` (or `tabs_create` and `navigate`, when another
+   skill's tab is open), to `https://wwwex.ilo.org/dyn/triblex/triblexmain.advancedSearch?p_lang=en`. Stay on that page: the helper reads the list of keywords from it.
 3. **The helper:** run `python3 {SKILL_DIR}/scripts/browser/paste.py {SKILL_DIR}/scripts/browser/triblex.js`,
    read the file it names, and send ALL of it through `javascript_tool`. Paste it again after the tab has navigated or reloaded.
-4. Call the functions with `await`, one at a time: each waits until ten seconds after the one before.
+4. Call the functions with `await`, one in each `javascript_tool` call: each waits until ten seconds after the one before, and a call is cut off after 45 seconds.
 
 | Call | Gives |
 |---|---|
-| `await __tx.search('"abuse of authority"', {org: "EPO", year: 2018, page: 2})` | judgments with summary and the words found. Options: `org`, `keyword` (one or a list of up to six), `session`, `year`, `extractsOnly`, `match: "OR"` (any of the filters), `snippets`, `page` |
+| `await __tx.search('"abuse of authority"', {org: "EPO", year: 2018, page: 2})` | judgments with summary and the words found; with `keyword`, also the extracts with that keyword. Options: `org`, `keyword` (one or a list of up to six), `session`, `year`, `extractsOnly`, `match: "OR"` (any of the filters), `snippets`, `page` |
 | `await __tx.lists("keyword", "abuse")` | Triblex's own terms, with their number of extracts; also `"org"`, `"session"`, `"year"` |
 | `await __tx.detail("4000")` | organisation, date, original language, judges, decision, summary, and extracts by consideration |
 | `await __tx.pdf("4000", "EN")` | the judgment's PDF (or `"FR"`), as text for the next step |
 
 **Reading a judgment.** The result of `__tx.pdf` is far too long for the chat, so it is saved as a file, and the
-message says where. Run `iat.py add <that file>`, then `get`, `para`, `page` and `grep` with `"ILOAT 4000"` (`--lang fr` for the French). `add` checks the
+message says where. It calls this an "Error" and can tell you to read the whole file: this is as intended, so do not read it. Run `iat.py add <that file>`, then `get`, `para`, `page` and `grep` with `"ILOAT 4000"` (`--lang fr` for the French). `add` checks the
 PDF. Fetch one judgment at a time, and never type or copy the text yourself. If no file was saved, do not try again: use the user's
 own download.
 
@@ -104,8 +104,12 @@ If only the pasting is refused, open `.../triblexmain.detail?p_judgment_no=4000`
 `.../triblexmain.showList?p_lang=en&p_and_or=AND&p_advanced=Y&p_word=WORDS` in the tab and read the page.
 
 - **Words side by side mean ALL of them** on Triblex, the opposite of the UN portal. `"Quotation marks"` make a phrase.
+  Singular and plural are separate searches (immunity, immunities). Words with accents are refused.
+- **A count** covers every judgment where the words occur, also in a party's pleas or a quoted rule. It is no count of what the Tribunal held.
+- **"Since 2018":** `year` takes one year. The newest judgments come first, so read page after page until they are older.
 - **Before "Considerations"** stand the facts and what each party pleaded. Only the considerations and the decision are the
-  Tribunal's, and there too it restates pleas first. Cite by consideration: *R. v. WIPO*, ILOAT Judgment No. 4000 (2018), consideration 7.
+  Tribunal's, and there too it restates pleas and quotes staff rules and manuals: those are not its own words. Cite by consideration: *R. v. WIPO*, ILOAT Judgment No. 4000 (2018), consideration 7.
+  Old judgments are named after the complainant and have no numbers, so cite the page: *In re Desgranges*, ILOAT Judgment No. 11 (1953), p. 2.
 - **The authentic text** is English in some judgments and French in others: `get` says when it is a translation.
 - **Extracts and keywords are the Registry's choice**, and many judgments have none. Find with them, but quote the judgment. In old judgments they
   count considerations that the judgment itself does not number.

@@ -66,13 +66,13 @@ def open_doc(n: str, lang: str) -> tuple[Path, str]:
     """(PDF, text) of a judgment that has been added; exits with how to fetch it."""
     pdf = files(n, lang)
     if not pdf.is_file():
-        raise SystemExit(f"NOT FETCHED YET: ILOAT Judgment {n} ({lang.upper()}). Triblex answers only the browser (SKILL.md, \"The ILO Administrative Tribunal\"):\n"
+        raise SystemExit(f"NOT FETCHED YET: ILOAT Judgment {n} ({lang.upper()}). Whether it exists is not known here. Triblex answers only the browser (SKILL.md, \"The ILO Administrative Tribunal\"):\n"
                          f"  1. in the Triblex tab: await __tx.pdf(\"{n}\", \"{lang.upper()}\")\n  2. here: iat.py add <the file that the result was saved in>\n"
                          f"Without the browser: give the user {link(n, lang)} and read their PDF with --file.")
     text = reader.text_of(pdf, reader.text_file(pdf))
-    print(f"ILO Administrative Tribunal, {'League of Nations period, ' if n.startswith('LON') else ''}Judgment No. {n}\nURL: {link(n, lang)}")
-    reader.warn_scan(pdf, text, False)
     own = n[4:].lstrip("0") if n.startswith("LON.") else n
+    print("ILO Administrative Tribunal, " + (f"League of Nations period, Judgment No. {own} ({n} on Triblex)" if own != n else f"Judgment No. {n}") + f"\nURL: {link(n, lang)}")
+    reader.warn_scan(pdf, text, False)
     if text.strip() and not re.search(rf"(?i)\b(?:judgment|jugement)\s+n\W{{0,2}}(?:o|os)?\W{{0,3}}{own}\b", "".join(text.split("\f")[:2])):
         print(f"CHECK THE DOCUMENT: its first pages do not show the number {own}.")
     return pdf, text
@@ -80,7 +80,8 @@ def open_doc(n: str, lang: str) -> tuple[Path, str]:
 
 def is_iloat(text: str) -> bool:
     """Whether a PDF that the user has is one of the Tribunal's."""
-    return bool(re.search(r"(?i)LEAGUE OF NATIONS ADMINISTRATIVE TRIBUNAL|International Labour Organization\s+Tribunal administratif|\bJugement n\W?o? \d+\b.{0,900}TRIBUNAL ADMINISTRATIF",
+    return bool(re.search(r"(?i)LEAGUE OF NATIONS ADMINISTRATIVE TRIBUNAL|International Labour Organization\s+Tribunal administratif|\bJugement n\W?o? \d+\b.{0,900}TRIBUNAL ADMINISTRATIF|"
+                          r"\bIn re\b.{0,300}\b(?:Judgment|Jugement) n\W?o\W{0,3}\d+\b.{0,200}\b(?:ADMINISTRATIVE TRIBUNAL|TRIBUNAL ADMINISTRATIF)",
                           text[:2500], re.S))
 
 
@@ -89,6 +90,8 @@ def language(text: str) -> None:
     if m:
         name = {"anglais": "English", "français": "French", "francais": "French"}.get((m.group(1) or m.group(2)).lower(), m.group(1) or m.group(2))
         print(f"A TRANSLATION BY THE REGISTRY: only the {name} text is authoritative. Say so when you quote this one, or fetch the {name} one.")
+    elif text.strip():
+        print("Not marked as a translation by the Registry, so this should be the authoritative text.")
 
 
 _BEGINS = re.compile(r"(?m)^[ ]*(CONSIDERATIONS?|CONSID[ÉE]RATIONS?|CONSID[ÈE]RE)[ ]*:?[ ]*$")
@@ -111,6 +114,7 @@ def places(text: str) -> list[tuple[int, str]]:
     out += [(p, f"consideration {n}") for run in pt.parts(text)[:1] for n, p in run if begins.start() < p < end]
     page = lambda at: text.count("\f", 0, at) + 1  # noqa: E731
     print(f"Before the considerations (PDF pages 1-{page(begins.start())}): the facts and what the parties pleaded, not the Tribunal's view. "
+          "In the considerations too it quotes rules and earlier judgments and restates pleas: say whose words they are. "
           + (f"Considerations {out[1][1].split()[1]}-{out[-1][1].split()[1]} from page {page(begins.start())}." if len(out) > 1 else "The considerations have no numbers that were recognised.")
           + (f" The decision: page {page(decides.start())}." if decides else ""))
     if len(out) == 1:

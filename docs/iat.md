@@ -114,3 +114,20 @@ the running head in the middle of a paragraph that crosses pages.
   `p_org_id`, `p_judgment_year`, `p_session_id` (`0`: the League of Nations tribunal), `p_keyword_id`.
 - League judgments are decimals without a trailing zero: LON.03 is `.03`, LON.30 is `.3`.
 - robots.txt has a `Crawl-delay: 10` and does not close Triblex.
+
+## Live test of 0.2.0 (Cowork, 29 December 2026)
+
+All 15 questions answered. **The transfer works:** ten PDFs of 28-628 KB, each result (135,000-838,000 characters) saved as a
+file and accepted by `add`. The tool's message calls it an "Error" and tells Claude to read the whole file; SKILL.md says not to.
+Followed in 0.2.1:
+
+- **Keywords.** The search form's keyword menus are filled in by a script (`triblexmain.keywordListWriterJS`), so a fetched
+  form has none. The fixture came from a page saved after the scripts had run, and hid it. The helper now reads the menus
+  in the open page, and asks for the form only from another page (then without keywords).
+- **Hits under a keyword** have an `<h2>` around the number, and the extracts with that keyword under it: `extracts` gives them.
+- **League of Nations:** the lists and entries write ".3" for LON.30; the helper dropped the point.
+- **Accents in the search words** give error 400, as UTF-8 and as Latin-1. The helper says what it means.
+- The pages declare iso-8859-1 in the markup but are sent as UTF-8.
+- `case` says when a PDF is a corrected version (or that `get` must find out), and gives the address of the UN's list.
+- A `javascript_tool` call is cut off after 45 seconds, so one function in each.
+- Hits come with the newest first, so "since 2018" is read page by page; `p_judgment_year` takes one year.
