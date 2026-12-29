@@ -55,9 +55,12 @@ never work around the wait.
   portal searches them. `--tribunal undt|unat`, `--type judgment|order`, `--since`,
   `--until` (`2018` or `2018-06-30`), `--page 2`.
   - **Words side by side mean ANY of them.** Use `--all` for all of them,
-    `--phrase "..."` for exact words (it can be repeated). The portal's operators work too:
+    `--phrase "..."` for a phrase (it can be repeated). The portal's operators work too:
     `AND`, `OR`, `NOT`, `WITHIN:5`, brackets, and quotation marks inside single
     ones: `search '"waiver of immunity" AND comity'`.
+  - **Other forms of the words count too**, also in a phrase: "waiver of immunity" finds
+    "waiver of immunities". `grep` is exact, so confirm a phrase with it in each judgment
+    before you say that the judgment uses it, or how many do.
   - The hits come in the portal's own order of relevance.
 - **`get <number>`**: the text file, the paragraph range and the judgment's sections.
 - **`para <number> 63-65`**, **`page <number> 17`**, **`grep <number> <words>`**. Put the
@@ -70,7 +73,7 @@ does not.
 
 - **Whose words are they?** Both tribunals set out what the parties argued before
   they decide. `get` and `para` print the sections: paragraphs under "Submissions"
-  are the parties'. An unusual heading is not recognised, and its paragraphs are then counted under the one before. In "Considerations" too the tribunal often restates an argument
+  are the parties'. An unusual heading can be missed, and its paragraphs then count under the one before. In "Considerations" too the tribunal often restates an argument
   first. Quote only its own view as the tribunal's.
 - **UNAT sums up the UNDT's judgment** in "Facts and Procedure". Do not cite that as
   UNAT's own finding.
@@ -82,6 +85,9 @@ does not.
 - **The Office's summary is not the judgment.** It is no official record. Use it to find
   the paragraph, and cite the judgment itself. A search hit marked "Full Judgment
   (PDF)" is from the judgment; the other labels are from the summary.
+- **Corrected versions:** when the script says that the PDF is a "Corr.", cite it so.
+- **Long lists are not complete:** the portal's order can shift between result pages, and a
+  hit can fall out. Narrow the search (tribunal, years) until all hits fit on one page.
 - **Dates:** the portal's are sometimes wrong, and for UNAT they can be the date of
   publication. Take the date from the judgment, and do not rest a complete list on
   `--since` and `--until` alone.

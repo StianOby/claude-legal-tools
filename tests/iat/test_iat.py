@@ -62,6 +62,9 @@ class Numbers(unittest.TestCase):
         self.assertIn("un-doc", iat.elsewhere("AT/DEC/1000"))
         self.assertIn("does not cover", iat.elsewhere("ILOAT Judgment 4000"))
         self.assertEqual(iat.elsewhere("Sanwidi"), "")
+        both = iat.elsewhere("ILOAT 4000 and AT/DEC/1000")
+        self.assertTrue("un-doc" in both and "Triblex" in both or "triblex" in both)
+        self.assertIn("have a year", iat.elsewhere("Judgment 4000"))
 
 
 class Page(unittest.TestCase):
@@ -96,7 +99,11 @@ class Page(unittest.TestCase):
     def test_corrected_only(self):
         page = fixture("undt2017901.html").replace("UNDT/2017/901, ", "UNDT/2017/901/corr.1, ")
         with site({"/judgment/undt2017901corr1": page}):
-            self.assertIn("only as corrected", printed(iat.record, "UNDT/2017/901"))
+            self.assertIn("only as UNDT/2017/901/Corr.1", printed(iat.record, "UNDT/2017/901"))
+        asked = []
+        with mock.patch.object(reader, "page", lambda url: asked.append(url) or page):  # and goes straight there the next time
+            self.assertIn("only as UNDT/2017/901/Corr.1", printed(iat.record, "UNDT/2017/901"))
+        self.assertEqual([x.rsplit("/", 1)[1] for x in asked], ["undt2017901corr1"])
 
 
 class Lists(unittest.TestCase):
@@ -223,6 +230,15 @@ class Sections(unittest.TestCase):
         self.assertIn("under 'Facts and Procedure'", out)
         self.assertIn("NOT THE JUDGMENT", out)
 
+    def test_a_heading_with_a_footnote(self):
+        found, _ = iat.sections(JUDGMENT.replace("Facts and Procedure\n", "Facts and Procedure[fn 3]\n"))
+        self.assertEqual(found[1], ("Facts and Procedure", 2, 5))
+
+    def test_reasoning_under_headings_of_its_own(self):
+        text = (paras(1, 4, "a") + "Facts\n\n" + paras(5, 9, "b") + "The correctness of the note\n\n" + paras(10, 14, "c") + "Conclusion\n\n" + paras(15, 17, "d"))
+        self.assertEqual(iat.sections(text)[0], [("", 1, 4), ("Facts", 5, 9), ("The correctness of the note", 10, 14), ("Conclusion", 15, 17)])
+        self.assertIn("NO HEADING FOR THE TRIBUNAL'S OWN", printed(iat.show_sections, text))
+
     def test_no_headings(self):
         found, _ = iat.sections(paras(1, 9, "nothing"))
         self.assertEqual(found, [])
@@ -239,6 +255,25 @@ class Document(unittest.TestCase):
     def test_number_on_the_first_pages(self):
         self.assertTrue(iat.heads("Judgment No.: UNDT/2020/139\f", "UNDT/2020/139/corr.1"))
         self.assertFalse(iat.heads("Judgment No.: UNDT/2020/138\f", "UNDT/2020/139"))
+
+    def test_corrected_version(self):
+        said = lambda text, own: printed(iat.versions, text, own)  # noqa: E731
+        self.assertIn("CORRECTED VERSION: the PDF calls itself UNDT/2017/901/Corr.1", said("Judgment No.: UNDT/2017/901/Corr. 1\n\f", "UNDT/2017/901"))
+        self.assertIn("Corr.2", said("UNDT/2017/901/Corr.2\f", "UNDT/2017/901/corr.1"))
+        self.assertIn("the PDF's first pages do not", said("UNDT/2017/901\f", "UNDT/2017/901 Corr. 1"))
+        for text, own in (("UNDT/2017/901\f", "UNDT/2017/901"), ("UNDT/2017/901/Corr.1\f", "UNDT/2017/901/corr.1"),
+                          ("UNDT/2017/901 cites UNDT/2015/001/Corr.1\f", "UNDT/2017/901")):
+            self.assertEqual(said(text, own), "", (text, own))
+
+    def test_language(self):
+        said = lambda text: printed(iat.language, text)  # noqa: E731
+        self.assertIn("CONTRADICTS ITSELF", said("Translated from French\n\fOriginal: English\n\f"))
+        self.assertIn("THE ORIGINAL IS IN FRENCH", said("Original and Authoritative Version: French\n\f"))
+        self.assertEqual(said("Original and Authoritative Version: English\n\fOriginal: English\f"), "")
+
+    def test_dates_that_do_not_fit(self):
+        self.assertTrue(iat.odd("2013-UNAT-901, Person", "27 Oct 2010"))
+        self.assertFalse(iat.odd("UNDT/2013/901, Person", "27 Oct 2013"))
 
     def test_closed_folder(self):
         a = mock.Mock(file=None, target=["https://www.un.org/en/internaljustice/files/undt/judgments/undt-2015-001.pdf"])
