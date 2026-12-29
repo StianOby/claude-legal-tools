@@ -108,13 +108,62 @@ class Citations(Base):
 
 
 class Files(Base):
-    def test_missing_report_gives_the_link_and_does_not_fetch_it(self):
-        with mock.patch.object(wto, "exists", return_value=False), self.assertRaises(SystemExit) as stop, redirect_stdout(io.StringIO()):
+    def database(self, page, e=None):
+        with mock.patch.object(reader, "request", return_value=page.encode()) as asked:
+            got = wto.database(e or wto.matching("DS58 panel")[0])
+        return got, asked
+
+    def test_files_in_the_document_database(self):
+        page = fixture("database-294.html")
+        self.assertEqual(wto.hits_in(page, "WT/DS294/R"), [["Q:/WT/DS/294R-00.pdf", "Q:/WT/DS/294R-01.pdf"]])
+        self.assertEqual(wto.hits_in(page, "WT/DS294/RW"), [])
+        for symbol in ("WT/DS8/R", "WT/DS11/R"):  # one document, three symbols
+            self.assertEqual(wto.hits_in(fixture("database-8.html"), symbol), [["Q:/WT/DS/8R.pdf"]])
+        self.assertEqual(wto.file_of(wto.DOL_FILE.format("Q:/WT/DS/294R-00.pdf")), "294R-00.pdf")
+
+    def test_database_answer_is_kept(self):
+        page = fixture("database-294.html").replace("WT/DS294/R", "WT/DS58/R")
+        self.assertEqual(self.database(page)[0], ["Q:/WT/DS/294R-00.pdf", "Q:/WT/DS/294R-01.pdf"])
+        self.database("")[1].assert_not_called()
+
+    def test_not_found_only_after_the_databases_own_answer(self):
+        self.assertEqual(self.database(fixture("database-none.html"))[0], [])
+        with self.assertRaises(SystemExit) as stop:
+            self.database("<html>Log in</html>")
+        self.assertIn("COULD NOT CHECK", str(stop.exception))
+
+    def test_several_documents_are_the_users_choice(self):
+        page = fixture("database-294.html").replace("WT/DS294/R", "WT/DS58/R")
+        with self.assertRaises(SystemExit) as stop:
+            self.database(page + page)
+        self.assertIn("2 documents", str(stop.exception))
+
+    def test_database_has_a_limit_of_its_own(self):
+        for _ in range(wto.DOL_MOST):
+            self.database(fixture("database-none.html"))
+        with self.assertRaises(SystemExit) as stop:
+            self.database(fixture("database-none.html"))
+        self.assertIn("STOPPED", str(stop.exception))
+
+    def test_database_is_asked_only_when_the_site_lacks_the_report(self):
+        got = (Path("x.pdf"), REPORT)
+        for there, asked in ((True, False), (False, True)):
+            with mock.patch.object(wto, "exists", return_value=there), mock.patch.object(wto, "locate", return_value=["58abr_e.pdf"] if there else []), \
+                    mock.patch.object(wto, "database", return_value=["Q:/WT/DS/58ABR.pdf"]) as database, \
+                    mock.patch.object(wto, "another", return_value=False), mock.patch.object(reader, "fetch", return_value=got) as fetch:
+                out = self.output(lambda a: wto.open_doc(a), file=None, target=["DS58 AB"])
+            self.assertEqual(database.called, asked)
+            self.assertEqual("docs.wto.org" in out, asked)
+            self.assertEqual("docs.wto.org" in fetch.call_args.args[1], asked)
+
+    def test_report_that_neither_has(self):
+        with mock.patch.object(wto, "exists", return_value=False), mock.patch.object(wto, "database", return_value=[]), \
+                self.assertRaises(SystemExit) as stop, redirect_stdout(io.StringIO()):
             wto.open_doc(SimpleNamespace(file=None, target=["DS58 AB"]))
-        self.assertIn("NOT ON www.wto.org", str(stop.exception))
+        self.assertIn("NOT FOUND", str(stop.exception))
         self.assertIn("docs.wto.org", str(stop.exception))
 
-    def test_document_database_is_never_fetched(self):
+    def test_links_to_the_document_database_are_not_opened(self):
         with self.assertRaises(SystemExit) as stop:
             wto.open_doc(SimpleNamespace(file=None, target=["https://docs.wto.org/dol2fe/Pages/x.pdf"]))
         self.assertIn("stay out", str(stop.exception))
@@ -141,9 +190,11 @@ class Files(Base):
 
     def test_a_file_that_is_another_document(self):
         with mock.patch.object(wto, "exists", lambda url: url.endswith("/58r.pdf")), redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stop, \
-                mock.patch.object(reader, "fetch", lambda n, u: (Path("x.pdf"), "WT/DS58/AB/R\n12 October 1998\nReport of the Appellate Body\n\f")):
+                mock.patch.object(reader, "fetch", lambda n, u: (Path("x.pdf"), "WT/DS58/AB/R\n12 October 1998\nReport of the Appellate Body\n\f")), \
+                mock.patch.object(wto, "database", return_value=[]) as database:
             wto.open_doc(SimpleNamespace(file=None, target=["DS58 panel"]))
-        self.assertIn("NOT ON www.wto.org", str(stop.exception))
+        database.assert_called_once()
+        self.assertIn("NOT FOUND", str(stop.exception))
 
     def test_annexes_alone_are_not_the_report(self):
         out = io.StringIO()

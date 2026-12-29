@@ -4,9 +4,10 @@ and their data, panel and Appellate Body reports, arbitral awards, GATT 1947
 reports, the agreements and the Analytical Index. Stdlib only, and `pdftotext`
 (poppler).
 
-Only www.wto.org is used. The WTO's document database, docs.wto.org, asks
-automated clients to stay out (robots.txt), so this script never fetches from
-it: it gives the user the link. How the site is built: docs/wto.md in the repo.
+www.wto.org comes first. The WTO's document database, docs.wto.org, asks
+automated clients to stay out (robots.txt). By the maintainer's decision this
+script asks it for one thing only: a single report that the user has named and
+www.wto.org lacks, at most ten an hour. How it all works: docs/wto.md in the repo.
 """
 from __future__ import annotations
 
@@ -29,11 +30,13 @@ import agreements as ag  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 WTO = "https://www.wto.org"
 DISPU = WTO + "/english/tratop_e/dispu_e/"
 AI = "/english/res_e/publications_e/ai17_e/"
 DOL = "https://docs.wto.org/dol2fe/Pages/FE_Search/FE_S_S006.aspx?DataSource=Cat&query=@Symbol={}&Language=English&Context=ScriptedSearches&languageUIChanged=true"
+DOL_FILE = "https://docs.wto.org/dol2fe/Pages/SS/directdoc2.aspx?filename={}&Open=True"
+DOL_MOST = 10  # reports looked up in the document database in an hour
 DAY = 86400
 
 
@@ -411,11 +414,62 @@ def matching(target: str) -> list[dict]:
     return hits
 
 
+_HIT = re.compile(r'<div class="hitContainer">')
+_HIT_SYMBOL = re.compile(r'(?s)class="FECatalogueSymbolPreviewCss".*?>([^<>]*)</a>')
+_HIT_FILES = re.compile(r'(?s)<div class="hitEnFileLink">.*?</div>')
+
+
+def hits_in(page: str, symbol: str) -> list[list[str]]:
+    """The English files of each document with exactly this symbol, from the
+    database's list of results. A document in parts has several files."""
+    out = []
+    for block in _HIT.split(page)[1:]:
+        m = _HIT_SYMBOL.search(block)
+        if not m:
+            raise SystemExit("COULD NOT CHECK: the WTO's document database answered in a form this skill does not know. This says nothing about the report.")
+        if symbol in re.split(r"\s*;\s*", html.unescape(m.group(1)).strip()):
+            links = _HIT_FILES.search(block)
+            out.append(list(dict.fromkeys(re.findall(r"(?i)\bQ:/[^;&\"]+?\.pdf", html.unescape(links.group(0)) if links else ""))))
+    return out
+
+
+def database(e: dict) -> list[str]:
+    """The report's files in the WTO's document database (docs.wto.org), or []."""
+    index = reader.cache_dir() / "site" / f"database-{VERSION}.json"
+    load = lambda: json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}  # noqa: E731
+    key = " ".join(symbols(e))
+    if key in (known := load()):
+        return known[key]
+    if not key:
+        return []
+    reader.brake("database.log", DOL_MOST, "reports looked up in the WTO's document database")
+    for symbol in symbols(e)[:2]:
+        data = reader.request(DOL.format(symbol))
+        page = (data or b"").decode("utf-8", "replace")
+        if not _HIT.search(page):
+            if "MainPlaceHolder_pnlErrorQuery" in page:  # its "nothing found"
+                continue
+            raise SystemExit("COULD NOT CHECK: the WTO's document database did not answer with a list of results. This says nothing about the report. "
+                             f"Give the user the link, and read the PDF they download with --file:\n  {reader.link(DOL.format(symbol))}")
+        found = [x for x in hits_in(page, symbol) if x]
+        if len(found) > 1:
+            raise SystemExit(f"{len(found)} documents in the WTO's document database have the symbol {symbol}. Let the user choose, and read the PDF they "
+                             f"download with --file:\n  {reader.link(DOL.format(symbol))}")
+        if found:
+            reader.write(index, json.dumps(load() | {key: found[0]}))
+            return found[0]
+    return []
+
+
 def not_there(e: dict) -> str:
-    return (f"NOT ON www.wto.org: {row(e)}\nIts citation: {e['cite']}\nwww.wto.org has no file for this report under any name this skill knows; many "
-            "reports from before 2001 are missing there. The WTO's document database has it, but asks automated clients to stay out, so this skill "
-            "does not fetch from it. Give the user the link, and read the PDF they download with --file:\n  "
-            + "\n  ".join(reader.link(DOL.format(s)) for s in symbols(e)[:4]))
+    return (f"NOT FOUND: {row(e)}\nIts citation: {e['cite']}\nThe report exists, but neither www.wto.org nor the WTO's document database gave an English "
+            "file for it. Do not fill the gap from memory. Give the user the link, and read the PDF they download with --file:\n  "
+            + "\n  ".join(reader.link(DOL.format(x)) for x in symbols(e)[:4]))
+
+
+def file_of(url: str) -> str:
+    """294R-00.pdf, from an address on either site."""
+    return re.sub(r"&Open=True$", "", url).rsplit("/", 1)[1]
 
 
 def shows(e: dict, text: str) -> bool:
@@ -442,8 +496,8 @@ def open_doc(a) -> str:
         return text
     target = a.target.pop(0) if a.target else ""
     if "docs.wto.org" in target or "docsonline" in target:
-        raise SystemExit("docs.wto.org asks automated clients to stay out, so this skill does not fetch from it. Ask the user to download the PDF, "
-                         "and read it with --file; or name the report (\"DS58 AB\") to see whether www.wto.org has it.")
+        raise SystemExit("This skill does not open links to docs.wto.org, which asks automated clients to stay out. For a panel or Appellate Body report or "
+                         "an award, give its symbol (\"WT/DS58/AB/R\"). For any other document, ask the user to download the PDF, and read it with --file.")
     if m := re.search(r"(?:www\.wto\.org)?(/?english/[\w/.-]+\.pdf)", target):
         e, urls = None, [WTO + "/" + m.group(1).lstrip("/")]
     else:
@@ -461,12 +515,17 @@ def open_doc(a) -> str:
             if not got or not another(e, names[0], got[1]):
                 break
             wrong += (names[0],)
-        if not names:
+        urls = [DISPU + x for x in names] or [DOL_FILE.format(x) for x in database(e)]
+        if not urls:
             raise SystemExit(not_there(e))
-        urls = [DISPU + x for x in names]
+        if not names:
+            reader.note("www.wto.org lacks this report. It is read from the WTO's document database, docs.wto.org.")
     texts = []
     for url in urls:
-        got = reader.fetch(url.rsplit("/", 1)[1][:-4], url)
+        got = reader.fetch(file_of(url)[:-4], url)
+        if not got and url.startswith("https://docs.wto.org"):
+            raise SystemExit(f"COULD NOT FETCH: the WTO's document database lists this file, but did not give a PDF: {url}\nGive the user the link, and read "
+                             "the PDF they download with --file. Do not fill the gap from memory.")
         if not got:
             raise SystemExit(f"NOT FOUND: {url}\nDo not fill the gap from memory.")
         pdf, text = got
@@ -478,15 +537,15 @@ def open_doc(a) -> str:
     if len(urls) > 1:
         text = "".join(t if t.endswith("\f") else t + "\f" for t in texts)
         a.pdf = reader.cache_dir() / "docs"
-        a.text_file = a.pdf / (re.sub(r"\W+", "_", urls[0].rsplit("/", 1)[1][:-4]) + "-all.txt")
+        a.text_file = a.pdf / (re.sub(r"\W+", "_", file_of(urls[0])[:-4]) + "-all.txt")
         reader.write(a.text_file, text)
         at, spans = 1, []
         for u, t in zip(urls, texts):
             n = max(t.count("\f"), 1)
-            spans.append(f"{at}-{at + n - 1} = {u.rsplit('/', 1)[1]}")
+            spans.append(f"{at}-{at + n - 1} = {file_of(u)}")
             at += n
         reader.note(f"the report is in {len(urls)} files, read here as one; PDF pages: " + "; ".join(spans))
-    if e and (span := next((WITHIN[k] for s in symbols(e) for u in urls if (k := (u.rsplit("/", 1)[1], s)) in WITHIN), None)):
+    if e and (span := next((WITHIN[k] for s in symbols(e) for u in urls if (k := (file_of(u), s)) in WITHIN), None)):
         sheets = text.split("\f")
         text = "\f".join(x if span[0] <= i <= span[1] else "" for i, x in enumerate(sheets, 1))
         reader.note(f"this file holds more than one report. Only the pages of {symbols(e)[0]} are read here: PDF pages {span[0]}-{min(span[1], len(sheets) - 1)}.")

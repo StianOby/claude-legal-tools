@@ -21,7 +21,7 @@ description: |
 
 **First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`).
 
-One CLI, `scripts/wto.py` (stdlib and `pdftotext`), reads www.wto.org live.
+One CLI, `scripts/wto.py` (stdlib and `pdftotext`), reads www.wto.org live, and single reports it lacks from docs.wto.org.
 
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
@@ -72,11 +72,13 @@ matches give a list: choose from it by the symbol.
 - **`caselaw <agreement> <article>`**: the link to the Analytical Index.
 - **`gatt [words]`**: the GATT 1947 reports, with adopted or unadopted.
 
-**`NOT ON www.wto.org`:** the site lacks many reports from before 2001 and a few
-later ones. The rest are in the WTO's document database, docs.wto.org, which asks
-automated clients to stay out. Do not fetch from it by any other route: give the
-user the link the script prints, and read the PDF they download with `--file`.
-Never fill the gap from memory.
+**Reports from docs.wto.org.** www.wto.org lacks many reports from before 2001 and
+a few later ones. The script then takes the report from the WTO's document
+database, and says so. That site asks automated clients to stay out, so this is for
+single reports that the user's question needs, at most ten an hour: never go
+through a list of reports there, and never fetch from it by any other route. For
+other documents there, or when the script stops, give the user the link and read
+the PDF they download with `--file`. Never fill the gap from memory.
 
 **In the text**, `[fn 144]` is a footnote marker, with the notes at the foot of
 each page. In the agreements, `[editorial note 3]` is the WTO Secretariat's, and

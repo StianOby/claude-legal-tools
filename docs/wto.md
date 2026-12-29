@@ -8,13 +8,22 @@ Zotero route.
 | Host | Used | Findings (28 December 2026, home connection, honest User-Agent) |
 |---|---|---|
 | www.wto.org | yes | No challenge. robots.txt allows all crawlers ("Claude, etc."), except some admin folders and the site search |
-| docs.wto.org (Documents Online) | **no** | robots.txt: `User-agent: * / Disallow: /`. It answers without a challenge (its search page was opened once, before robots.txt was read); nothing more was tried |
+| docs.wto.org (Documents Online) | single reports that www.wto.org lacks | robots.txt: `User-agent: * / Disallow: /`. It answers without a challenge |
 
-**Open question for the maintainer:** should a single document that a user names be
-fetched from docs.wto.org? In pca and regjeringen, a disallowed path was accepted for
-lookups on a user's request (`docs/pca.md`, `docs/regjeringen.md`), but there the
-rule covered some paths, here the whole host. Until decided, the script gives the
-user the link and reads the download with `--file`.
+**docs.wto.org, the maintainer's decision (29 December 2026):** the skill may fetch a
+single report that a user names, although robots.txt closes the whole host (in pca and
+regjeringen it closes some paths). So the script asks it only for a report on the
+WTO's list that `locate()` did not find, at most ten an hour (`DOL_MOST`), one search
+page and the file. No full-text search there, no other documents, no pasted links.
+
+- The search page (`FE_S_S006.aspx?...query=@Symbol=WT/DS8/R`) matches the exact symbol:
+  one hit for each of the five tried. A report for several disputes has all its
+  symbols in the hit. Nothing found: `pnlErrorQuery` in place of `dtlDocs`.
+- The hit links to `directdoc.aspx?filename=Q:/WT/DS/8R.pdf` (Q: English, R: French, S:
+  Spanish), a page whose script sends the browser on to `directdoc2.aspx`, which is
+  the PDF. A document in parts links to `MultiDDFDocuments/<id>/Q:/…-00.pdf;Q:/…-01.pdf/`;
+  the parts are fetched one by one and read as one.
+- Opened: WT/DS8/AB/R (no paragraph numbers in its text), WT/DS294/R (two parts), WT/DS344/RW, WT/L/616.
 
 **Not tested:** access from the Cowork cloud sandbox.
 
@@ -71,7 +80,8 @@ Every report and award on the list of 10 March 2026, looked up with `locate()` o
 | attached to a notice of appeal (Article 25) | 3 | 3 |
 | **All** | **529** | **444** |
 
-Missing from 2001 on: DS217/14, DS384/24, DS437/16, DS108/RW and RW2, DS141/RW, DS155/10, DS160/ARB25/1, DS177/R,
+The other 85 are looked up in docs.wto.org when asked for; only the ones named above
+were tried. Missing from www.wto.org from 2001 on: DS217/14, DS384/24, DS437/16, DS108/RW and RW2, DS141/RW, DS155/10, DS160/ARB25/1, DS177/R,
 DS245/RW, DS257/RW, DS277/RW, DS282/R, DS294/R, DS299/R, DS308/R, DS316/RW, DS344/RW,
 DS391/R, DS577/ARB, DS591/RW, DS623/R, WT/L/616 and 625. Some can be there under a name
 not found: the news page of a report (`/english/news_e/newsYY_e/..._e.htm`) links its
@@ -81,8 +91,9 @@ All arbitral awards, and every file that fits more than one report, were opened,
 symbol at the head compared. Panel and Appellate Body reports were not all opened; the
 script makes the same comparison each time it reads one.
 
-Paragraph numbers were checked in 20 reports from 1998 to 2023. The series are complete but
-for one number (DS222, 7.229) and for DS529/R, whose PDF lacks the numbers in its text
+Paragraph numbers were checked in over 20 reports from 1998 to 2023. The series are complete
+but for a few single numbers (DS222, 7.229; DS291, 8.16-8.18; one in part 7 of DS611; some in
+parts 1 and 3 of the DS583 award) and for DS529/R, whose PDF lacks the numbers in its text
 (the script says so). Biotech
 (DS291, 1,139 pages in eight files) runs to para. 7.3430.
 
@@ -107,10 +118,10 @@ for one number (DS222, 7.229) and for DS529/R, whose PDF lacks the numbers in it
 - **A word in the report's name that fits no report stops the search.** Passing over "RW2"
   gave the original Bananas report.
 - **No full-text search across reports:** the site's search is off limits in robots.txt.
-  The Analytical Index is the way to case law on an article.
+  The Analytical Index is the way to case law on an article (kept by the maintainer's
+  decision, 29 December 2026).
 
 ## Ideas not built
 
-Requests for consultations and other case documents (only in docs.wto.org), Add.1
-annexes (some are on the site: `435_441abr_a_e.pdf`), French and Spanish, Zotero,
-kildesjekk.
+French and Spanish, Zotero, kildesjekk. Decided against (29 December 2026): requests for
+consultations and other case documents (only in docs.wto.org), and Add.1 annexes.

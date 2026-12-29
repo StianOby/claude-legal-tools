@@ -22,9 +22,11 @@ python3 scripts/wto.py agreement SPS 5.7
 
 ## Good to know
 
-- www.wto.org lacks many reports from before 2001. They are in the WTO's document
-  database, [docs.wto.org](https://docs.wto.org), which asks automated tools to
-  stay out. Claude gives you the link; download the PDF, and Claude can read it.
+- www.wto.org lacks many reports from before 2001. The skill takes those from the
+  WTO's document database, [docs.wto.org](https://docs.wto.org). That site asks
+  automated tools to stay out, so the skill fetches only single reports that you
+  ask about, at most ten an hour. For its other documents, Claude gives you the
+  link; download the PDF, and Claude can read it.
 - The WTO's list of reports, which the citations come from, is updated a few
   times a year. Claude tells you its date.
 - The search covers the WTO's data on the disputes, not the full text of the
