@@ -406,10 +406,10 @@ def _skippable(text, limit):
     return len(text) <= limit and not text[0].islower()
 
 
-def across_pages(source, text, seg):
+def across_pages(source, text, seg, how="same"):
     """The text split over a page break, with whole lines (a running head, a
     page number, footnotes) between its two pieces."""
-    plain, text = source.same, text.translate(_SAME)
+    plain, text = getattr(source, how), text.translate(_SAME if how == "same" else _ANY)
     starts = {}
     for m in re.finditer(r"\w+", text):
         for k in range(m.start(), m.end()):
@@ -602,14 +602,18 @@ def compare(quotation, source):
             m = FINAL.search(seg["text"].translate(_SAME))
             texts.append(seg["text"][:m.start()] + seg["text"][m.start() + 1:])
         got = []
-        for how in ("same", "pages", "spaced", "any"):
+        for how in ("same", "pages", "spaced", "any", "any pages"):
             for k, text in enumerate(texts):
-                got = {"pages": across_pages, "spaced": spaced}[how](source, text, seg) if how in ("pages", "spaced") \
-                    else occurrences(source, text, seg, how)
+                if how == "spaced":
+                    got = spaced(source, text, seg)
+                elif how.endswith("pages"):
+                    got = across_pages(source, text, seg, "same" if how == "pages" else "any")
+                else:
+                    got = occurrences(source, text, seg, how)
                 if got:
                     if how == "spaced":
                         result["notes"].append("stray spaces inside words of the source's text ignored")
-                    marks = marks or how == "any"
+                    marks = marks or how.startswith("any")
                     if k:
                         result["notes"].append("the source has no %s there" % ("comma" if FINAL.search(
                             texts[0].translate(_SAME)).group()[0] == "," else "full stop"))

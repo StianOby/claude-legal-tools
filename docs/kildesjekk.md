@@ -151,6 +151,17 @@ nobody cites, and for which version of an ICC document to compare with. A rule f
 **Parts of step 11 (maintainer, 2026-12-28, 1.22.1):** 11a courts, 11b international criminal law, 11c UN and ILC, 11d Council of Europe, one file each. Not split into
 case law and documents: `coe-monitoring`, `un-doc` and `icl` all have both, so one skill would belong to two steps, and steps 12-16 would have to be renumbered.
 
+## WTO law: wto (2026-12-29, 1.23.0)
+
+Step 11 has a fifth file, `step-11-wto.md` (11e), read only when a text cites these sources. It also covers the text of the WTO agreements, which would otherwise belong in
+step 12: one skill has both, and /untc keeps the UNTS pages, parties and dates. The rules cover what a check can get wrong: panel for Appellate Body, a party's argument inside
+"FINDINGS", a panel finding reversed on appeal, a report never adopted, a page in the DSR (which the PDFs lack), and documents only on docs.wto.org, which the user downloads.
+Zotero export of WTO reports is deferred, as for the other case law skills (maintainer, 2026-12-29).
+
+**quote_check.py and marks inside a quotation.** The script accepted other quotation marks inside a quotation, and a quotation across a page break, but not both at once. WTO reports
+quote so often that it mattered: of 427 passages across a page break in 151 cached WTO texts, with the inner marks changed, 138 were refused. Now 426 pass, as "marks" where the marks differ
+(the last has "[i]f" beside the break). With the marks unchanged 426 passed both before and after, and so did 1,101 of 1,102 passages within a page.
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA
