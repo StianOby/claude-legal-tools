@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, UN documents, the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, the WTO, UN documents, the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -18,7 +18,7 @@ You will look up each and every reference in the text, check/assess it, and docu
 8) Check Norwegian case law
 9) Check EU legal sources
 10) Check EEA status, EEA texts and ESA documents
-11) Check international courts and bodies: case law, UN and ILC documents, Council of Europe documents
+11) Check international courts and bodies: case law, UN and ILC documents, Council of Europe documents, WTO law
 12) Check treaties
 13) Check books at Nasjonalbiblioteket (nb.no)
 14) Sources not found with the tools
@@ -65,6 +65,7 @@ See which of these tools you have:
 		- un-doc
 		- unriaa
 		- untc
+		- wto
 	
 No manuscript needs them all, so do not stop or ask for anything yet, and do not present the missing ones as a problem: which ones matter is settled once the references are extracted ("Which skills this text needs" below). The built-in browser is needed only for the lovdata-pro fallbacks in §§7–8, for the eea-lex fallback in §10 if efta.int ever challenges its script, for eu-agreements-treaties and /norges-traktater in §12, for ICJ decisions after 16 October 2023 that the user cannot download and for the hudoc fallback in §11a (HUDOC's Cloudflare check often blocks the script, above all for judgment texts).
 
@@ -92,7 +93,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 |---|---|
 | `scripts/word_manuscript.py`, `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
-| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, UN documents, ILC, Council of Europe documents, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, WTO, UN documents, ILC, Council of Europe documents, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
 | stortinget-historisk (§7, Storting documents before 1993–94 and printed pages to 2005) | cloud sandbox (`Bash`) |
@@ -190,6 +191,7 @@ Do this when the references are extracted. Sort them by what the citation looks 
 | "PCA Case No. 2013-19", UNCLOS Annex VII arbitration | /pca |
 | "ICSID Case No. ARB/03/9", "ARB(AF)/99/1", "UNCT/14/2" | /icsid |
 | RIAA, R.I.A.A., UNRIAA | /unriaa |
+| WTO panel and Appellate Body reports ("WT/DS58/AB/R", "DS58", DSR, *US – Shrimp*), GATT panel reports (*Tuna/Dolphin*), and the WTO agreements (GATT, GATS, TRIPS, SPS, TBT, DSU) | /wto |
 | UN resolutions ("S/RES/1973 (2011)", "GA Res 56/83"), general comments, views of the human rights committees, opinions of the Working Group on Arbitrary Detention ("WGAD Opinion No. 54/2015"), other UN symbols ("CCPR/C/…") | /un-doc |
 | ILC, ARSIWA, draft articles or conclusions with commentaries, YILC, "A/CN.4/…", the ILC's report ("A/56/10") | /ilc |
 | CPT, ECRI, GRECO, GRETA, GREVIO, the Advisory Committee on national minorities, the Language Charter's experts ("CPT/Inf (2019) 1", "CRI(2026)29", "GrecoRC5(2025)4", "ACFC/OP/V(2021)7"); the European Committee of Social Rights ("Complaint No. 198/2021", "Conclusions 2023") | /coe-monitoring |
@@ -502,7 +504,7 @@ Rows for decisions, letters and cases of the EFTA Surveillance Authority, and fo
 **Read `references/step-10-esa.md` before you check the first of these rows.**
 
 # 11) Check international courts and bodies
-Four parts, each with a file of its own: read only those that have rows. All are for rows not found in Zotero.
+Five parts, each with a file of its own: read only those that have rows. All are for rows not found in Zotero.
 
 ## 11a) International courts and arbitral tribunals
 Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals (PCA, ICSID, awards cited to the RIAA).
@@ -524,8 +526,13 @@ Rows for the Council of Europe's monitoring bodies, the Venice Commission and th
 
 **Read `references/step-11-council-of-europe.md` before you check the first of these rows.**
 
+## 11e) WTO law
+Rows for WTO and GATT panel reports, Appellate Body reports, WTO arbitration awards, and the text of the WTO agreements: /wto.
+
+**Read `references/step-11-wto.md` before you check the first of these rows.**
+
 # 12) Check treaties
-Rows for treaties not found in Zotero, and for the status of a treaty: /ets, /untc, /norges-traktater or /eu-agreements-treaties.
+Rows for treaties not found in Zotero, and for the status of a treaty: /ets, /untc, /norges-traktater or /eu-agreements-treaties. (The text of the WTO agreements: §11e.)
 
 **Read `references/step-12-treaties.md` before you check the first of these rows.**
 

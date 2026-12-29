@@ -118,6 +118,7 @@ For the skill to work you need:
 | [`stortinget-historisk`](../../../stortinget-historisk/skills/stortinget-historisk/README.md) | Storting documents before 1993–94, and scanned printed pages to 2005 |
 | [`un-doc`](../../../un-doc/skills/un-doc/README.md) | UN resolutions, general comments, and views of the human rights treaty bodies |
 | [`unriaa`](../../../unriaa/skills/unriaa/README.md) | Awards in the UN's Reports of International Arbitral Awards (RIAA) |
+| [`wto`](../../../wto/skills/wto/README.md) | WTO and GATT panel reports, Appellate Body reports, WTO arbitration awards, and the text of the WTO agreements |
 
 All skills are available in this repository (see below). You do not need all of
 them: kildesjekk reads the text first, and then names only the missing skills that

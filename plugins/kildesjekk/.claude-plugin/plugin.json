@@ -1,6 +1,6 @@
 {
   "name": "kildesjekk",
-  "version": "1.22.4",
+  "version": "1.23.0",
   "description": "Source-check an academic legal text against all retrieval skills; produces an .xlsx worklist",
   "author": {
     "name": "Stian Øby Johansen",
@@ -40,6 +40,7 @@
     "stortinget-historisk",
     "un-doc",
     "unriaa",
-    "untc"
+    "untc",
+    "wto"
   ]
 }

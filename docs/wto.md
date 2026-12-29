@@ -1,7 +1,8 @@
 # wto: how the skill is built
 
-Issue #84. Probed and built 2026-12-28 (0.1.0). Not linked into kildesjekk, no
-Zotero route.
+Issue #84. Probed and built 2026-12-28 (0.1.0). Linked from kildesjekk in
+its 1.23.0 (2026-12-29). No Zotero route (deferred by the maintainer, as for the other
+case law skills).
 
 ## Sources
 
@@ -136,5 +137,5 @@ parts 1 and 3 of the DS583 award) and for DS529/R, whose PDF lacks the numbers i
 
 ## Ideas not built
 
-French and Spanish, Zotero, kildesjekk. Decided against (29 December 2026): requests for
+French and Spanish, Zotero. Decided against (29 December 2026): requests for
 consultations and other case documents (only in docs.wto.org), and Add.1 annexes.
