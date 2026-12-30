@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,7 +39,7 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists, mark_superscr
 
 SITE = "https://www.eftasurv.int"
 API = SITE + "/cms/api/node"
-USER_AGENT = "esa-skill/0.2.0 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "esa-skill/0.2.1 (+https://github.com/StianOby/claude-legal-tools)"
 DOCS = "/esa-at-a-glance/publications/public-access-to-documents/public-documents"
 AID = "/state-aid/state-aid-register"
 COMP = "/competition/competition-cases"
@@ -653,25 +654,61 @@ STAR = ("(*) ESA has adopted the Commission's text by reference. Read both: ESA'
         "which it applies.")
 
 
+# Links on the list that do not lead to the guidelines' own text, and rows that
+# lack the original decision (December 2026). Tied to the link, so that a line
+# disappears when ESA changes the link.
+ELSEWHERE = {
+    "E2023C0152": 'only an amendment. The guidelines: eurlex_fetch with celex_id "E2014C0216" (216/14/COL), amended by "E2014C0302" (302/14/COL)',
+    "OJ:L_202502525": 'only ESA\'s decision. The framework is the Commission\'s: eurlex_fetch with celex_id "52025XC03602"',
+    "Consolidated-version_-R-R-Guidelines_0.pdf": 'the original decision is not on the list: eurlex_fetch with celex_id "E2014C0321" (321/14/COL)',
+    "Consolidated_version_-_Film_and_audiovisual_guidelines.pdf": 'the original decision is not on the list: eurlex_fetch with celex_id "E2014C0134" (134/14/COL)',
+}
+# What users call them, and a part of the name on the list.
+ALSO = {
+    "ipcei": "common european interest", "cisaf": "clean industrial", "ceeag": "climate", "eeag": "climate", "miljo": "environmental protection",
+    "klima": "climate", "energi": "energy", "r&d": "research and development", "r&d&i": "research and development", "rdi": "research and development",
+    "fou": "research and development", "forskning": "research and development", "r&r": "rescuing", "rescue": "rescuing", "aviation": "airports",
+    "luftfart": "airports", "airlines": "airports", "sgei": "general economic interest", "ets": "emission allowance", "co2": "emission allowance",
+    "film": "films", "cinema": "films", "bredband": "broadband", "regionalstotte": "regional", "kringkasting": "broadcasting", "rail": "railway",
+    "jernbane": "railway", "shipping": "maritime", "skipsfart": "maritime", "garanti": "guarantees", "guarantee": "guarantees", "banks": "bank",
+    "noa": "notion", "stottebegrepet": "notion", "sme": "smes", "smb": "smes",
+}
+
+
+def plain(s: str) -> str:
+    """Lower case, without accents: "bredb\xe5nd" is "bredband"."""
+    s = unicodedata.normalize("NFKD", norm(s)).translate({0xF8: "o", 0xE6: "ae"})
+    return "".join(c for c in s if not unicodedata.combining(c))
+
+
+def last_year(name: str) -> int:
+    """2026 for "... 2014-2026": the name says how long they apply."""
+    m = re.search(r"\b20\d\d ?[-\u2013] ?(20\d\d)\b", name)
+    return int(m.group(1)) if m else 0
+
+
 def cmd_guidelines(a: argparse.Namespace) -> None:
-    rows, words = guidelines(), [norm(w) for w in a.words]
-    hits = [r for r in rows if all(w in norm(r["name"] + " " + r["section"]) for w in words)] if words else []
+    rows, words = guidelines(), [plain(w) for w in " ".join(a.words).split()]
+    hits = [r for r in rows if all(any(x in plain(r["name"] + " " + r["section"]) for x in (w, ALSO.get(w, w))) for w in words)] if words else []
     print(f"ESA's state aid guidelines, as listed at {SITE}{GUIDELINES}\n")
     if not hits:
         if words:
-            print(f'No name on the list has "{" ".join(a.words)}". The whole list ({len(rows)}):')
+            print(f'No name on the list has "{" ".join(a.words)}". That does not mean that ESA has no such guidelines: look for the full name below.')
         section = None
         for r in rows:
             if r["section"] != section:
                 section = r["section"]
-                print(f"\n## {section}")
+                print(f"\n## {section} ({sum(x['section'] == section and not see_also(x) for x in rows)})")
             print(f"  {r['name']}{' (*)' if r['star'] else ''} | {r['adopted']}")
-        print("\n(*) adopted by reference to the Commission's text.\nThe texts of one: `guidelines <words of its name>`")
+        print(f"\n{sum(not see_also(r) for r in rows)} guidelines, links that begin with \"See also\" not counted.")
+        print("(*) adopted by reference to the Commission's text.\nThe texts of one: `guidelines <words of its name>`")
     refs = []
     for r in hits:
         print(f"{r['name']}\n  Section: {r['section']}\n  Adopted, according to the list: {r['adopted']}")
         if r["star"]:
             print(f"  {STAR}")
+        if 0 < (y := last_year(r["name"])) <= datetime.now(timezone.utc).year:
+            print(f"  CHECK WHETHER THEY STILL APPLY: the name ends with {y}. Look for a prolongation or new guidelines, and tell the user the last day.")
         for part, cell in zip(("Text", "Decision"), r["links"]):
             for u, label in cell:
                 host = urllib.parse.urlsplit(absolute(u))
@@ -683,6 +720,9 @@ def cmd_guidelines(a: argparse.Namespace) -> None:
                 else:
                     how = f"not read by this skill: {u}"
                 print(f"  {part}: {label or '(link without a name; can be an older version)'}\n    {how}")
+                for key, where in ELSEWHERE.items():
+                    if key in u:
+                        print(f"    NOTE: {where}")
         print()
     if hits:
         note("the dates on the list are sometimes wrong: cite the date in the decision itself.")
@@ -690,6 +730,10 @@ def cmd_guidelines(a: argparse.Namespace) -> None:
              "say what the guidelines contain (SKILL.md, \"State aid guidelines\").")
         if q := oj_query(refs):
             print(q)
+
+
+def see_also(r: dict) -> bool:
+    return r["name"].lower().startswith("see also")
 
 
 def guideline_line(url: str) -> str:
@@ -1063,9 +1107,24 @@ _PLAIN_NUMBER = re.compile(r"(?m)(?:(?<=\n\n)|(?<=\f))\d{1,2} [^\W\d_a-z](?:[^\n
 _SENTENCE_END = re.compile(r"[.?!:][\"”')\]]*\s?\d{0,3}$")
 
 
+_DATE_LINE = re.compile(r"\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4}")
+
+
+def _are_notes(text, run):
+    """Footnotes "(1) ..." look like paragraphs, but most of them have their
+    mark "... States (1)" above them on the same page."""
+    marked = 0
+    for n, p in run:
+        page = text[text.rfind("\f", 0, p) + 1:p]
+        marked += bool(re.search(rf"[^\s(][ \xa0]?\({n}\)", page) and re.match(r"\s*\(", text[p:p + 9]))
+    return 2 * marked > len(run)
+
+
 def _only_paragraphs(text, start, end):
     out, bare = _checked(text, start, end)
     if out:
+        if _are_notes(text, out):
+            return [], False
         between = len(text[out[0][1]:out[-1][1]].split()) / max(len(out) - 1, 1)
         if between > WORDS_PER_NUMBER or len(out) < 8 and len(text[start:end].split()) / len(out) > WORDS_PER_NUMBER:
             return [], False
@@ -1100,7 +1159,7 @@ def _with_sections(text, start, end, paras):
             if _SECTION.match(words):
                 found[begin] = " ".join(below)
                 below = []
-    return sorted(found.items())
+    return sorted((p, h) for p, h in found.items() if not _DATE_LINE.fullmatch(h.strip()))  # the date at the head of each page
 
 
 @lru_cache(maxsize=4)
@@ -1126,7 +1185,7 @@ pt._checked, pt.headings = _only_paragraphs, _with_sections
 def other_numbers(text: str) -> str:
     """What to say when the text has numbers, but not of paragraphs."""
     run = _checked(text, 0, None)[0]
-    return (f"NO NUMBERED PARAGRAPHS: the numbers {run[0][0]}-{run[-1][0]} that open lines here are section headings, questions, a list or the operative part. "
+    return (f"NO NUMBERED PARAGRAPHS: the numbers {run[0][0]}-{run[-1][0]} that open lines here are footnotes, section headings, questions, a list or the operative part. "
             "Never cite them as \"para.\"; cite by section or question and page (`page`)." if run else
             "No numbered paragraphs, as in most reasoned opinions and letters: cite by section and page (`page`).")
 
@@ -1323,7 +1382,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         a = ap.parse_args(argv)
     REFRESH = a.refresh
-    a.fn(a)
+    try:
+        a.fn(a)
+        sys.stdout.flush()
+    except BrokenPipeError:  # `| head` has read enough
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
     return 0
 
 

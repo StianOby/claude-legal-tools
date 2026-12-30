@@ -310,18 +310,14 @@ python {SKILL_DIR}/scripts/worklist.py coverage "Kildesjekk_<documentname>.xlsx"
 It lists the notes without a row and the quoted passages that no row has. Go through every one: add the missed references and quotations, and leave notes without a source, titles and terms as they are. A quotation missing on a row: correct `rows.json`, delete the worklist and run `init` again, before you fill in any result. Run `coverage` again before `finish`. Report the totals to the user, and then go through "Ask for everything at once" below before you start on §4.
 
 ## Ask for everything at once
-A check that waits for the user halfway through is lost time. When the worklist is made, go through its rows and find out what only the user can provide. For points 2–7, first read the files of the steps they name (`references/step-05-zotero.md`, `step-13-nbno.md`, `step-11-international-courts.md`, `step-10-esa.md`, `step-11-wto.md`, `step-11-administrative-tribunals.md`), if there are such rows:
+When the worklist is made, and before §4, find out what the check as a whole depends on. Only these three; for point 2, first read `references/step-05-zotero.md`:
 	1. **Connected folder:** needed if there are rows for Norwegian statutes, government documents or Norwegian books (**Local shell**, §1).
 	2. **Quick lookup in Zotero** (§5, "Finding the item"), only for the Norwegian books, the ICJ decisions after 16 October 2023 and the arbitral awards: is the item there, with a PDF? Do not read or check anything yet.
-	3. **Books that are not there:** look them up with nbno's `nb_search.py` (§13), and note those that need a loan (`NB`).
-	4. **ICJ decisions and arbitral awards that are not there:** find the links to download (§11a). For awards, first see whether /pca, /icsid or /unriaa has the document; the user is needed only for those that it lacks.
-	5. **ESA decisions published only in the *Official Journal*:** run `/esa decision` for each ESA decision cited, and note those that have no PDF on ESA's site. The user can download them (§10).
-	6. **WTO documents other than reports, awards and the agreements** (ministerial declarations, council and committee papers, requests for consultations): the user downloads them from docs.wto.org (§11e).
-	7. **Orders of UNDT and UNAT, judgments of the UNRWA Dispute Tribunal, judgments of the former UN Administrative Tribunal that /un-doc lacks, and judgments of administrative tribunals that no skill covers** (the World Bank's, the IMF's, the Council of Europe's …): see first whether /iat or /un-doc has the document; the user downloads the rest (§11f).
-	8. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
-	9. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take points 2–7 into account: a row whose source is in Zotero does not need the skill.
+	3. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take point 2 into account: a row whose source is in Zotero does not need the skill.
 
-Ask for all of it in one message, with the rows each item concerns; if nothing is needed, go straight on. A loan is short, so ask the user when it suits them to take it, and do those books first in §13, rather than having them take it now. Wait for the answer about the folder and about missing skills. For the rest, go on at once with every row that does not depend on the answer. A need can still turn up later (a Zotero PDF that proves to be only an excerpt): finish the steps that can be done without the user, then ask.
+Ask for all of it in one message, with the rows each item concerns; if nothing is needed, go straight on. Wait for the answer about the folder and about missing skills.
+
+**Do no other lookups now.** Single sources that only the user can provide turn up in the steps: a book that needs a loan (§13), a login to /lovdata-pro, a file to download (ICJ decisions, awards, ESA, WTO and tribunal documents that the skills do not have, §§10–11), a Zotero PDF that is only an excerpt. Do not stop for each: note the rows and what they need, with the link, and finish everything that can be done without the user. Then ask for all of it in one message. A loan is short, so ask the user when it suits them to take it, and do those books first when they have.
 
 ## The "footnote no./location in text" column
 **This column is the row's unique key.** Every row must have a different value, and you will use that value to find the row again when you fill in a result. If two rows share a location string, an update meant for one of them will silently land on the other — or on neither — so a duplicate is never acceptable, however natural it looks to describe seven references with the same words.
@@ -458,7 +454,7 @@ If a single reference contains more than one independent discrepancy, pick the m
 How to read them:
 	- **One file per command**, never several in one printout: a long printout is cut off, and the instructions at the end are lost.
 	- If the output is cut off all the same, read the rest before you go on.
-	- Read a step's file when you get to that step, not all of them at the start. The exceptions are the files that "Ask for everything at once" (§2) needs.
+	- Read a step's file when you get to that step, not all of them at the start. The exception is `step-05-zotero.md`, which "Ask for everything at once" (§2) needs.
 
 Proceed in the order set out in §§4–16 of the workflow: the internal cross-references first (§4, no tool needed), then the sources, tool by tool.
 
