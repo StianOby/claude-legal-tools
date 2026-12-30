@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import re
 import sys
 import time
@@ -22,7 +23,7 @@ import reader  # noqa: E402
 import source_text as st  # noqa: E402
 from reader import plain  # noqa: E402
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 SITE = "https://www.un.org"
 PORTAL = SITE + "/internaljustice/oaj/en"
 LISTS = SITE + "/en/internaljustice/{}/judgments_{}.shtml"
@@ -58,6 +59,19 @@ reader.request = paced
 
 # The judgments are printed in one column; a page of signatures looked like two.
 columns._gutter = columns._columns_in_part = lambda lines, width: None
+
+_numbered = pt._candidates
+
+
+def own_lines(text: str, start: int, end: int | None) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """The numbered lines, without a clause inside an open quotation when a line outside one has the same
+    number nearby (ILOAT 5222 quotes a clause 12 in its consideration 12)."""
+    sure, bare = _numbered(text, start, end)
+    inside = {x for x in sure if text.rfind("“", max(x[1] - 600, 0), x[1]) > text.rfind("”", max(x[1] - 600, 0), x[1])}
+    return [x for x in sure if x not in inside or not any(y[0] == x[0] and abs(y[1] - x[1]) < 12_000 for y in sure if y not in inside)], bare
+
+
+pt._candidates = own_lines
 reader.TEXT = f".{columns.LAYOUT}i1.txt"  # raise the last number when this skill's own reading changes: the cache keeps texts by this name
 
 
@@ -261,9 +275,10 @@ def by_name(name: str) -> None:
     """Exits with the judgments whose title has the name: never picks one."""
     hits, total = ask(f'"{name}"')
     own = [h for h in hits if pt.norm(name) in pt.norm(h["title"])]
-    raise SystemExit(f"{name!r} is not a judgment's number. " + ("Judgments with it in the title; use the number:\n" + "\n".join(
-        f"  {dated(h)}" for h in own) if own else "No judgment among the first hits has it in the title.")
+    print((f"Judgments with {name!r} in the title. Run the command again with the number:\n" + "\n".join(
+        f"  {dated(h)}" for h in own) if own else f"{name!r} is not a judgment's number, and no judgment among the first hits has it in the title.")
         + (f"\nOnly the first {len(hits)} of {total} hits were looked through: `search --phrase {name!r}` gives the rest." if total > len(hits) else ""))
+    raise SystemExit(0 if own else 1)
 
 
 # ---------------------------------------------------------------------------
@@ -280,8 +295,16 @@ def address(query: str, options: dict[str, str], page: int, zeros: int = 0) -> s
 
 def answers(markup: str, query: str, options: dict[str, str], page: int) -> bool:
     """Whether the page is the answer to this search. The site's cache leaves the
-    filters out of account, so it can give the answer to another one; but the form
-    on the page shows what it was made for."""
+    filters out of account, so it can give the answer to another one. The page's settings
+    repeat the query it was made for. Without them the form on the page shows it, but not
+    when there are no hits: then the boxes for the tribunal and the like are gone."""
+    made = made_for(markup)
+    if made is not None:
+        page_ = made.pop("page", "0")
+        return (re.sub(r"\s+", " ", made.pop("uw_search_string", "")).strip() == query and page_.isdigit() and int(page_) == page - 1
+                and {k: v for k, v in made.items() if v and not k.startswith("sort_")} == {k: v for k, v in options.items() if v})
+    if not re.search(r"Showing\s+[\d,]+", markup):
+        return False
     at = markup.find("views-exposed-form-oaj-search-page-block-1")
     form = markup[at:markup.find("</form>", at)] if at >= 0 else ""
     if not form:
@@ -298,10 +321,25 @@ def answers(markup: str, query: str, options: dict[str, str], page: int) -> bool
             and all(shown.get(k, "") == v for k, v in options.items()) and all(k in options or not shown[k] for k in filters))
 
 
+def made_for(markup: str) -> dict[str, str] | None:
+    """The query that the page answers, from its settings; None when they do not say."""
+    m = re.search(r'(?s)<script[^>]*drupal-settings-json[^>]*>(.*?)</script>', markup)
+    try:
+        q = json.loads(m.group(1))["path"]["currentQuery"] if m else None
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(q, dict):
+        return None
+    out = {}
+    for k, v in q.items():
+        out |= {f"{k}[{x}]": str(y) for x, y in v.items()} if isinstance(v, dict) else {k: str(v)}
+    return out
+
+
 def ask(query: str, options: dict[str, str] | None = None, page: int = 1) -> tuple[list[dict], int]:
     """(hits, how many there are). Never an answer that belongs to another search."""
     options, query = options or {}, re.sub(r"\s+", " ", query).strip()
-    for zeros in range(4 if options else 2):  # "page=0" and "page=00" are the first page too, but have an answer of their own in the cache
+    for zeros in range(4):  # "page=0" and "page=00" are the first page too, but have an answer of their own in the cache
         url = address(query, options, page, zeros)
         try:
             markup = (reader.request(url) or b"").decode("utf-8", "replace")

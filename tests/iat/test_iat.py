@@ -149,6 +149,12 @@ class Lists(unittest.TestCase):
             self.assertIn("only a few orders", printed(iat.record, "Order No. 5 (NY/2012)"))
 
 
+def made(**query):
+    """The page's settings, as the portal writes them: they repeat the query that the page answers."""
+    return ('<script type="application/json" data-drupal-selector="drupal-settings-json">'
+            + json.dumps({"path": {"currentPath": "node/22199", "currentQuery": query}, "pluralDelimiter": "x"}) + "</script>")
+
+
 class Search(unittest.TestCase):
     def ask(self, *answers, query="immunity", options=None, page=1):
         """The hits, given the site's answers in turn; the addresses asked for."""
@@ -181,6 +187,19 @@ class Search(unittest.TestCase):
         self.assertEqual((total, len(asked)), (209, 2))
         self.assertIn("page=0", asked[1])
 
+    def test_no_hits_with_a_filter(self):
+        unat, query = {"tribunal[7111]": "7111"}, "zebra"
+        filtered = NONE + made(tribunal={"7111": "7111"}, uw_search_string=query)
+        self.assertEqual(self.ask(filtered, query=query, options=unat)[0], ([], 0))
+        since = NONE + made(uw_oaj_datejudgment={"min": "2018-01-01", "max": ""}, uw_search_string=query)
+        self.assertEqual(self.ask(since, query=query, options={"uw_oaj_datejudgment[min]": "2018-01-01", "uw_oaj_datejudgment[max]": ""})[0], ([], 0))
+        # the cache gives the filtered, empty answer to a search without the filter: never "0 hits"
+        for answer, options in ((filtered, {}), (NONE, {}), (NONE, unat), (NONE + made(uw_search_string=query), unat)):
+            with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
+                self.ask(answer, query=query, options=options)
+        asked = self.ask(filtered, NONE + made(page="0", uw_search_string=query), query=query)[1]
+        self.assertEqual(len(asked), 2)
+
     def test_never_an_unfiltered_answer_to_a_filtered_search(self):
         for answer, options in ((SEARCH, self.DATES), (SEARCH, {"tribunal[7111]": "7111"}), (self.filtered(), {})):
             with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
@@ -198,7 +217,7 @@ class Search(unittest.TestCase):
 
     def test_nothing_found(self):
         query = re.search(r'name="uw_search_string" value="([^"]*)"', NONE).group(1).replace("&quot;", '"')
-        self.assertEqual(self.ask(NONE, query=query)[0], ([], 0))
+        self.assertEqual(self.ask(NONE + made(uw_search_string=query), query=query)[0], ([], 0))
         with self.assertRaisesRegex(SystemExit, "COULD NOT CHECK"):
             self.ask(NONE.replace("no results that match", "a fault in"), query=query)
 
@@ -392,6 +411,13 @@ class Iloat(unittest.TestCase):
             got = printed(iloat.open_doc, "5001", "en")
         self.assertIn("WRONG DOCUMENT?", got)
         self.assertNotIn("authoritative", got)
+
+    def test_a_clause_quoted_with_the_same_number(self):
+        lq, rq = chr(0x201c), chr(0x201d)
+        clause = f"In this respect, the reliance on Clause 7 is misconceived. Clause 7 read as follows:\n{lq}Unsatisfactory work\n7. In the event that the work is unsatisfactory it may be interrupted.{rq}\nThe Tribunal is satisfied.\n\n"
+        text = ILOAT.replace("8. ", clause + "8. ", 1)
+        at = dict(iat.pt.parts(text)[0])[7]
+        self.assertTrue(text[at:].startswith("7. ") and "In the event" not in text[at:at + 30])
 
     def test_translation(self):
         self.assertIn("only the French text", printed(iloat.language, "Registry's translation, the French\n   text alone being authoritative."))

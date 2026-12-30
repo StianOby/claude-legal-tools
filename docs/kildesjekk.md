@@ -128,7 +128,7 @@ only, 18 of them in the 2016 Checklist, whose comments are in italics throughout
 **Live test (2026-12-26, 1.21.0):** a Markdown manuscript of 12 notes with nine planted errors. All nine were found with the right correction, and the three correct notes
 passed. Missed: a recommendation described as binding ("reguleres") in a row that already had another discrepancy. Changes in 1.21.1: a rule for rows with
 more than one fault, severities for wrong numbers and grades, the language of the descriptions (the user's), `coverage` for Markdown, and a paragraph hint that knows
-rules (60.6.a, not 59) and says when the numbers begin again ("1, in a list or under a heading after 100").
+rules (60.6.a, not 59) and says when the numbers begin again ("1, in a list, under a heading or in a separate opinion after 100").
 
 ## International crimes: icl and icl-national (2026-12-28, 1.22.0)
 
@@ -174,6 +174,10 @@ vacated on appeal, UNDT for UNAT, a party's argument or a quoted staff rule give
 ILO judgments, the Registry's extracts, and which language is authentic. The former UN Administrative Tribunal goes to un-doc, EU staff cases to eurlex.
 
 `quote_check.py` needed no change: of 101 passages laid across a page break in 20 cached texts, 101 were exact, and 239 of 240 within a page.
+
+**Live test (2026-12-29, 1.24.0):** a manuscript of eleven notes, eight with an error and one judgment the skills lack. All eleven rows were right. Changes in 1.24.1: rules for a pinpoint that
+carries only part of the claim ("Wrong page/section/paragraph", low), a number that does not exist (high), a tribunal quoting its own case law, a failed search for an appeal, and judgments
+un-doc lacks; `quote_check.py` says that a number can belong to a separate opinion, and stops at the end of a sentence that ends in a bracket.
 
 **Incomplete references (maintainer, 2026-12-29):** a reference that is right but lacks what a reader needs to find the source is "Citation format error", severity low, for every kind of
 source. The live test of 1.22.3 had shown that there was no rule.

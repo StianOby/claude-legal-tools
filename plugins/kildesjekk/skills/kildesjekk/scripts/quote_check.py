@@ -189,7 +189,7 @@ class Text:
                     if int(n) > 20:
                         return n
                 elif int(n) > int(near) + 1 and int(n) > 20:
-                    return "%s, in a list or under a heading after %s" % (near, n)
+                    return "%s, in a list, under a heading or in a separate opinion after %s" % (near, n)
         return near
 
     def bare(self):
@@ -708,7 +708,7 @@ def _goes_on(source, end, seg):
     rest = source.plain[end:foot[0] if foot else end + 600].replace(BREAK, "")
     if re.match(r"[^\w ]*[.!?:;][^\w ]*(?: |$)", rest):
         return ""
-    stop = re.search(r"[^\W\d_]{3,}\W?[.!?][^\w ]*(?= [^a-zæøå]|$)", rest)
+    stop = re.search(r"(?:[^\W\d_]{3,}\W?|\w\))[.!?][^\w ]*(?= [^a-zæøå]|$)", rest)
     rest = rest[:stop.end()] if stop else rest
     if len(re.findall(r"\w+", rest)) < 3:
         return ""

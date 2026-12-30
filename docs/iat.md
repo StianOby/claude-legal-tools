@@ -141,3 +141,12 @@ All ten questions answered without a workaround: 73 organisations, 831 keywords,
 - `detail` links only the French text of LON.30 and LON.3, though the English exists: `languageNote` says so.
 - `case` prints the addresses of the language versions from the UN's list, for the user only: they lie in the folder that robots.txt closes.
 - "Judgment keywords" is an extract without text; the same organisation twice is searched twice; no advice to look for hidden numbers in old judgments.
+
+## Fixes from the first kildesjekk with iat (0.2.3, 29-30 December 2026)
+
+- **False "0 hits".** With no hits the search form loses its boxes for tribunal, type and registry, so `answers()` could not see the filter: a filtered
+  search without hits said "could not check" for ever, and an unfiltered one could get the cached empty answer to a filtered one and say "0 hits" ("Mutiso": 8).
+  The page's settings (`drupal-settings-json`, `path.currentQuery`) repeat the query in every case, and `answers()` now goes by them. An empty page without them is never believed.
+- **A quoted clause with the consideration's own number** (ILOAT 5222, clause 12 in consideration 12): `own_lines()` drops a numbered line inside an open quotation when one outside
+  has the same number nearby. In 26 cached texts it changed only that place.
+- Four searches on the same words within 15 minutes can fill the cache's places (`page` left out, `0`, `00`, `000`); then "could not check" is right.

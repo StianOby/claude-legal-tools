@@ -317,7 +317,7 @@ A check that waits for the user halfway through is lost time. When the worklist 
 	4. **ICJ decisions and arbitral awards that are not there:** find the links to download (§11a). For awards, first see whether /pca, /icsid or /unriaa has the document; the user is needed only for those that it lacks.
 	5. **ESA decisions published only in the *Official Journal*:** run `/esa decision` for each ESA decision cited, and note those that have no PDF on ESA's site. The user can download them (§10).
 	6. **WTO documents other than reports, awards and the agreements** (ministerial declarations, council and committee papers, requests for consultations): the user downloads them from docs.wto.org (§11e).
-	7. **Orders of UNDT and UNAT, judgments of the UNRWA Dispute Tribunal, and judgments of administrative tribunals that no skill covers** (the World Bank's, the IMF's, the Council of Europe's …): see for each order whether /iat has it; the user downloads the rest (§11f).
+	7. **Orders of UNDT and UNAT, judgments of the UNRWA Dispute Tribunal, judgments of the former UN Administrative Tribunal that /un-doc lacks, and judgments of administrative tribunals that no skill covers** (the World Bank's, the IMF's, the Council of Europe's …): see first whether /iat or /un-doc has the document; the user downloads the rest (§11f).
 	8. **/lovdata-pro:** does any row clearly need it (a repealed act, case law)? Then the user must be logged in.
 	9. **Missing skills or other tools that this text needs** (§1, "Which skills this text needs"): install, or go on without? Take points 2–7 into account: a row whose source is in Zotero does not need the skill.
 
@@ -400,7 +400,7 @@ A reference that is right as far as it goes, but **lacks an element that a reade
 
 For references with a pinpoint (page, section, or paragraph), it is important that you check that:
 	- any quotation appears on exactly the page/paragraph/etc referenced.
-	- the claim in the text that the reference is supposed to support is in fact supported by the particular page/paragraph/etc of the source to which reference is made.
+	- the claim in the text that the reference is supposed to support is in fact supported by the particular page/paragraph/etc of the source to which reference is made. If the pinpoint carries only part of the claim, and the rest stands elsewhere in the same source, it is "Wrong page/section/paragraph", severity low: give the fuller pinpoint.
 
 Where there is a direct quotation, you must:
 	- Check that the quotation is a *verbatim* restatement of what is stated in the source, on the exact page/paragraph/etc that is referred to. If there is a discrepancy, that is normally of "high severity". If the discrepancy consists only of different quotation marks being used for a quote-within-a-quote (e.g. "" instead of ''), it shall be classified as "low severity".
