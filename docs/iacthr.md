@@ -1,6 +1,6 @@
 # iacthr: how the skill is built
 
-Issue #86. Probed and built 2026-12-29 (0.1.0, PR #155); live test 2026-12-30, fixes in 0.1.1. The African Court comes next, as a skill
+Issue #86. Probed and built 2026-12-29 (0.1.0, PR #155); live test 2026-12-30, fixes in 0.1.1; retest the same day, fixes in 0.1.2. The African Court comes next, as a skill
 of its own; findings for it are at the end. Not linked from kildesjekk; no Zotero route.
 
 ## Decisions (maintainer, 2026-12-29)
@@ -60,9 +60,11 @@ pdf2htmlEX: lines placed by coordinates, sizes in the styles. `pages.py` writes 
 - **Footnotes** are told by size and height: 2,700 marks in 15 documents, all but one with their note.
 - **Checked word by word** against the Court's PDFs (poppler): C 23, C 172 identical; C 55, C 90, C 400, C 610
   and OC-32 differ in 0-5 words.
-- **The site's own losses:** it turns citations into links, and there words and spaces
-  disappear (C 531: 186 of 48,318 words, "casoLeite", "otrosVs"; C 567 has some 30 words with a
-  space inside). Not repaired, as it would be guessing: SKILL.md says to compare a quotation with the PDF.
+- **Links across the markup (0.1.2):** the site puts its links in afterwards, across lines and spans ("<a>... de</div><div>2005</a>.
+  Serie C"). Until 0.1.2 the parser took the stray `</a>` for the end of the line and lost the rest of it without a word: 176 words
+  in C 531, in 8 of 17 documents sampled at least a line with such markup. This was first put down to the site. Links are now passed over, and C 172, C 400 and C 531 lack no word that the PDFs have.
+- **The site's own losses:** in links a space can be missing (C 531: some 25 times, "casoLeite", "otrosVs"), and C 567 has some 30 words with a
+  space inside. Not repaired, as it would be guessing: SKILL.md says to compare a quotation with the PDF.
 - **Garbled fonts:** some separate opinions give letters as private Unicode signs (OC-32, Judge Pérez
   Goldberg). The script names the pages.
 - Italics exist only as embedded fonts (`ff4`), whose files lie on a signed S3 address. Reading them

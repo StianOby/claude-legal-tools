@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 from source_text import SPACES, clean_controls
 
-LAYOUT = 1  # raise it when this file changes what it writes: the cache keeps texts by this number
+LAYOUT = 2  # raise it when this file changes what it writes: the cache keeps texts by this number
 
 _MARK = re.compile(r"\d{1,4}|\*{1,3}")
 _UNIT = re.compile(r"\b(?:[kcmhd]?m)$")
@@ -82,7 +82,9 @@ class _Reader(HTMLParser):
         return next((table[c] for c in classes if c in table), other)
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("img", "br", "input", "meta", "link"):
+        # The site puts its links in afterwards, across the lines and spans: "<span>Caso A. <a>Fondo.</span> Sentencia" and, in the
+        # next line, "2005</a>. Serie C". A link changes nothing in the layout, so it is passed over.
+        if tag in ("img", "br", "input", "meta", "link", "a"):
             return
         a = dict(attrs)
         classes = (a.get("class") or "").split()
@@ -112,6 +114,10 @@ class _Reader(HTMLParser):
             self.lift += self._pick(self.vs, classes, 0.0)
 
     def handle_endtag(self, tag):
+        # As a browser does: an end tag without a start is nothing, and a span's does not close the line around it
+        open_tags = [x[0] for x in self.stack]
+        if tag not in open_tags or tag == "span" and "div" in open_tags[len(open_tags) - open_tags[::-1].index("span"):]:
+            return
         while self.stack:
             t, self.at, self.size, self.lift, self.silent, self.piece = self.stack.pop()
             if t == tag:

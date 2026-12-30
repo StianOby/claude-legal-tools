@@ -68,6 +68,13 @@ class Pages(unittest.TestCase):
         out = pages.text_of(document(first, second)).split("\f")[1]
         self.assertRegex(out, r"\n +una cita en letra pequeña\n\n\[fn continued\] continúa en esta página\.")
 
+    def test_a_link_across_lines_and_spans_loses_nothing(self):
+        # the database's own markup (id 883978181, footnote 36), with other words: "</a>" closes no line, "</span>" no link
+        out = pages.text_of(document(sheet(
+            t('<span class="ff8">Cfr. <a href="/vid/1">Caso Ejemplo Vs. Surinam. Fondo.</span> Sentencia de 11 de marzo de ', 800),
+            t('2005</a>. <a href="/vid/1">Serie C No. 999</a>, párr. 38, y <span class="ff8">Caso Otro Vs. Chile</span></span>. Fin.', 780))))
+        self.assertIn("Fondo. Sentencia de 11 de marzo de\n2005. Serie C No. 999, párr. 38, y Caso Otro Vs. Chile. Fin.", out)
+
     def test_an_exponent_is_no_footnote(self):
         out = pages.text_of(document(sheet(t("una superficie de 400 m", 800), t("2", 805, "x3", "fs1"), t("de tierra", 700))))
         self.assertIn("400 m²", out)
@@ -206,6 +213,10 @@ class Site(unittest.TestCase):
         self.assertEqual((q["q"], q["estado"], q["date"]), ('tierras "consulta previa"', iacthr.STATES["Brasil"], "2020-01-01.."))
         self.assertEqual(q["categoriaCorte"], iacthr.TYPES["judgment"][0])
 
+    def test_a_page_past_the_last_hit(self):
+        with mock.patch.object(reader, "request", lambda url: json.dumps({"count": 21, "results": [], "partial_results": False}).encode()):
+            self.assertIn("No hits on page 3: the last page is 2.", self.run_it("search", "tierras", "--page", "3"))
+
     def test_an_open_start_gets_a_date(self):
         # "..2010-12-31" is ignored by the database without a word (live test, 2026-12-30)
         out = self.run_it("search", "--type", "judgment", "--until", "2006")
@@ -266,6 +277,19 @@ class Runs(unittest.TestCase):
         self.assertIn("supervisa el cumplimiento", shown)
         self.assertNotIn("UNCERTAIN", shown)
         self.assertIn("Declarar que el Estado", pt.para_text(ORDER_TEXT, 1, 1, part=3))
+
+    def test_the_last_paragraph_of_a_part_goes_on_to_the_next_page(self):
+        text = ORDER_TEXT.replace("CONSIDERANDO QUE:", "Y la nota de 9 de agosto\n\f        3\nde 2017, allí citada.\nCONSIDERANDO QUE:").replace("POR TANTO:", "\f        4\nPOR TANTO:")
+        shown = pt.para_text(text, 11, 11, part=1)
+        self.assertIn("de 2017, allí citada.", shown)
+        self.assertNotIn("supervisa el cumplimiento", shown)
+        self.assertIn("Next: the reasoning (Considerando): --part 2]", shown)
+        shown = pt.para_text(text, 5, 6)
+        self.assertIn("6. La Corte la requiere.", shown)
+        self.assertIn("Next: the operative paragraphs (puntos resolutivos): --part 3]", shown)
+        self.assertNotIn("annexes, opinions", shown)
+        self.assertNotIn("[PDF page 3]", shown)
+        self.assertEqual(runs._cut, {})
 
     def test_a_section_ends_at_the_next_heading_not_at_a_citation(self):
         found, where = iacthr.sections(ORDER_TEXT)

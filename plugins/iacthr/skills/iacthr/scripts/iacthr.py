@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -22,7 +23,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 import runs  # noqa: E402
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 SITE = "https://jurisprudencia.corteidh.or.cr"
 FILES = "https://corteidh.or.cr/docs"  # the Court's own PDFs
 PAGE = 20        # hits shown at a time
@@ -352,7 +353,7 @@ def show_sections(a, text: str) -> list[tuple[int, str]] | None:
         if any(_PARTY.search(x) for x, _, _ in found):
             print("  Under arguments (argumentos, alegatos) stands what the parties and the Commission said, not what the Court held.")
         print("  Under the Court's considerations some paragraphs still report what the State, the representatives or the Commission said (\"El Estado indic\xf3 ...\"). "
-              "Only the usual headings are recognised: check in the text itself.")
+              "Only the usual headings are recognised: a paragraph outside these ranges can be anyone's words, so read it before you quote it.")
     return where or None
 
 
@@ -454,6 +455,8 @@ def cmd_search(a) -> None:
                     "The database goes by a date of its own.")
     if total > a.page * PAGE:
         print(f"\n[{total - a.page * PAGE} more: --page {a.page + 1}" + (f". Only the first {REACH} can be shown: divide the search by dates to see all" if total > REACH else "") + "]")
+    if total and not hits:
+        print(f"No hits on page {a.page}: the last page is {(total + PAGE - 1) // PAGE}.")
     if not total:
         print("Nothing with these words. The texts are in Spanish: search in Spanish, and try other forms of the words (singular and plural differ).")
     elif words:
@@ -573,4 +576,8 @@ def main(argv=None) -> None:
 reader.configure("iacthr", VERSION, open_doc)
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+        sys.stdout.flush()
+    except BrokenPipeError:  # `| head` has read enough
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
