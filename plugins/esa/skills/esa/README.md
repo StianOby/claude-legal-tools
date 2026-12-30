@@ -7,6 +7,7 @@ live from [eftasurv.int](https://www.eftasurv.int/):
   reasoned opinions, closures and correspondence, 1994 to now,
 - all documents in one case, in order of date,
 - the state aid register, with OJ references and EFTA Court cases,
+- ESA's state aid guidelines, with the way to each text,
 - the competition cases that ESA presents on its site,
 - the implementation status of EEA acts in Norway, Iceland and Liechtenstein,
 - paragraphs and pages on request ("para. 40 of decision 160/22/COL").
@@ -18,6 +19,7 @@ python3 scripts/esa.py decision 068/25/COL
 python3 scripts/esa.py find --type reasoned-opinion --country NO --since 2025
 python3 scripts/esa.py para 160/22/COL 99-100
 python3 scripts/esa.py acts 32004L0038
+python3 scripts/esa.py guidelines regional
 ```
 
 ## Good to know
@@ -30,6 +32,8 @@ python3 scripts/esa.py acts 32004L0038
   skill marks them, so that they are not cited as ESA's view.
 - The implementation status is what the States have notified, not ESA's
   assessment of whether the implementation is right.
+- Many guidelines, and some decisions, are only in the Official Journal. Claude reads those with
+  the `eurlex` skill and its MCP server (version 2.7.0 or newer), if you have installed them.
 - Zotero export is not covered yet.
 
 ## Requirements

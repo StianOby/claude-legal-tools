@@ -5,12 +5,11 @@ description: |
   Authority (ESA, EFTAs overvåkningsorgan, eftasurv.int): College decisions
   ("068/25/COL"), letters of formal notice (åpningsbrev), reasoned opinions
   (grunngitt uttalelse), closure decisions and complaints against Norway,
-  Iceland or Liechtenstein, state aid decisions (statsstøtte) and competition
-  cases; also whether an EEA act has been implemented in national law, from
+  Iceland or Liechtenstein, state aid decisions and guidelines (statsstøtte,
+  retningslinjer) and competition cases; also whether an EEA act has been implemented in national law, from
   ESA's Implementation Status Database. Triggers: "ESA Case 91314", "vedtak fra
-  ESA", "ESA's reasoned opinion on NAV", "state aid Hurtigruten", "Telenor
-  decision", "has Norway implemented Directive 2004/38?", "what did ESA say in
-  para. 40", "open ESA cases against Norway". Paragraph and page pinpoints.
+  ESA", "ESA's reasoned opinion on NAV", "state aid Hurtigruten", "has
+  Norway implemented Directive 2004/38?", "what did ESA say in para. 40". Paragraph and page pinpoints.
   Prefer it over recall. Do NOT use for: EFTA Court cases (efta-court); whether
   an EU act is part of the EEA Agreement (eea-lex); the EU act itself, or
   Commission decisions (eurlex); Norwegian law (lovdata-api); the European
@@ -46,6 +45,7 @@ Run everything as `python3 {SKILL_DIR}/scripts/esa.py <command>` in `Bash`
 | "The history of ESA Case 91314" | `case 91314` |
 | "State aid to Hurtigruten" | `stateaid Hurtigruten`, then `decision N` for each |
 | "ESA decisions that found unlawful aid" | `stateaid --decision negative --country NO` |
+| "ESA's guidelines on regional aid" | `guidelines regional`, then the texts it points to; see "State aid guidelines" |
 | "The Telenor case" | `competition Telenor` |
 | "Has Norway implemented Directive 2004/38?" | `acts 32004L0038`; then `find 2004/38`, `find residence` and `efta-court` for breaches |
 | "Acts Iceland has not implemented" | `acts --iceland NON` (`--year 2024`: EEA compliance date in 2024) |
@@ -68,6 +68,8 @@ Run everything as `python3 {SKILL_DIR}/scripts/esa.py <command>` in `Bash`
 - **`stateaid [phrase]`** `[--country] [--year] [--since] [--decision TYPE]`: the
   state aid register, all decisions since 1994. One hit shows its page: type,
   OJ reference, EFTA Court case, documents, press releases.
+- **`guidelines [words]`**: ESA's state aid guidelines, read live from its list. Without
+  words the whole list; with words of a name, how to read each text.
 - **`competition [words]`**: the cases that have a page of their own on ESA's site.
 - **`acts <CELEX | 2016/679 | words>`** `[--norway FUL|PAR|NON|NAN]` (also
   `--iceland`, `--liechtenstein`) `[--country NO|IS|LI] [--year Y] [--measures]`:
@@ -155,6 +157,46 @@ breach. Look up what happened next: `case N`, and `efta-court`, if installed.
 Correspondence can name private persons. Leave their names out unless the user's
 question is about them.
 
+## State aid guidelines
+
+`guidelines` shows ESA's own list. The texts are of two kinds: PDFs on ESA's site (`get`, `para`,
+`grep` with the link in quotes), and texts in the Official Journal, which the `eurlex` skill
+reads. For older OJ links the command prints a query that finds the CELEX numbers.
+
+- **Check that you have the guidelines, not only ESA's decision.** The list sometimes links to
+  a decision or an amendment without the text itself: the airport guidelines are in decision
+  216/14/COL (`E2014C0216`), while the list links to an extension from 2023, and the
+  Clean Industrial Deal framework is the Commission's own text (`eurlex`). The decision's articles and
+  footnotes say where the text is.
+- **(*) adopted by reference:** the rules are the Commission's text, read with the adaptations in
+  ESA's decision ("Article 61 of the EEA Agreement" for "Article 107 TFEU", and often other
+  dates). Quote the Commission's wording as it stands, and say what ESA reads differently.
+  The OJ text usually holds both, each with its own numbering from 1: cite "para. 40 of the
+  guidelines", never a number from the decision.
+- **Use the consolidated version if there is one**, and check the amendments: the row lists them, and
+  consolidated versions are only on ESA's site. They are for reading; cite the decisions too.
+- **Dates on the list can be wrong.** Take the date and number from the decision.
+- **The list has the guidelines now in use**, some of them old and written for the
+  financial crisis. For the ones that applied earlier, search the titles with
+  `eurlex_sparql`, and compare the date from which the new ones apply:
+
+  ```sparql
+  PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+  PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+  SELECT DISTINCT ?celex ?date ?title WHERE {
+    ?w cdm:resource_legal_id_sector "E"^^xsd:string ; cdm:resource_legal_id_celex ?celex ; cdm:work_date_document ?date .
+    ?e cdm:expression_belongs_to_work ?w ; cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/ENG> ; cdm:expression_title ?title .
+    FILTER(CONTAINS(LCASE(STR(?title)), "rules in the field of state aid"))
+  } ORDER BY DESC(?date) LIMIT 100
+  ```
+
+  With `truncated: true` the oldest are missing: repeat with `ORDER BY ?date`, or with a word of the subject in
+  place of the phrase ("regional", "environmental"). Old titles often do not name the subject.
+- **What they are:** ESA is bound by its guidelines when it assesses aid; the EFTA Court and national
+  courts are not. Never present them as the law itself. For the Commission's guidelines in the EU, use `eurlex`.
+- Cite: EFTA Surveillance Authority, *Guidelines on the notion of State aid*, Decision No 3/17/COL of
+  18 January 2017, OJ L 342, 21.12.2017, p. 35, para. 7.
+
 ## Implementation status
 
 `FUL` full, `PAR` partial, `NON` not notified, `NAN` no legislation needed.
@@ -202,14 +244,14 @@ offer to read the PDF they download (`--file`). If a command says that the site
 has changed, tell the user that the skill needs an update. Never fill the gap
 from memory or a web search without saying so.
 
-**A decision without a PDF** on ESA's site gets a link to the Official Journal.
-Neither this skill nor `eurlex` can read it there (`eurlex_search`
-may find its title and date, but `eurlex_fetch` rejects the E-numbers of EFTA documents). Give the user the link, say that you have not read
-the decision, and offer `--file` if they download it.
+**A decision without a PDF** on ESA's site can be read in the Official Journal with the
+`eurlex` skill: the command says how. **The OJ often has only a notice** of a few lines, above all
+for decisions not to raise objections: then say that you have read the notice and not
+the decision. Older notices do not give the decision's number, so compare the date, the State and the
+aid with the register. If `eurlex` is missing or does not have the text, give the user the link, say
+that you have not read the decision, and offer `--file` if they download it.
 
 ## Not covered
 
 EFTA Court cases (`efta-court`), the EEA Agreement and Joint Committee Decisions
-(`eea-lex`), the Commission's state aid decisions (`eurlex`). ESA's state aid
-guidelines are not searched; give the user the page
-https://www.eftasurv.int/state-aid/state-aid-guidelines. There is no Zotero export yet.
+(`eea-lex`), the Commission's state aid decisions (`eurlex`). There is no Zotero export yet.

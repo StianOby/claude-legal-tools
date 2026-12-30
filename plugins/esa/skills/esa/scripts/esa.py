@@ -38,11 +38,12 @@ from source_text import SPACES, finish, mark_emphasis, mark_lists, mark_superscr
 
 SITE = "https://www.eftasurv.int"
 API = SITE + "/cms/api/node"
-USER_AGENT = "esa-skill/0.1.10 (+https://github.com/StianOby/claude-legal-tools)"
+USER_AGENT = "esa-skill/0.2.0 (+https://github.com/StianOby/claude-legal-tools)"
 DOCS = "/esa-at-a-glance/publications/public-access-to-documents/public-documents"
 AID = "/state-aid/state-aid-register"
 COMP = "/competition/competition-cases"
 NEWS = "/newsroom/updates"
+GUIDELINES = "/state-aid/state-aid-guidelines"
 ACTS = "/internal-market/implementing-eea-law-national-law/implementation-status-database"
 PAGE_TTL = 6 * 3600
 GAP = 0.3            # seconds between requests
@@ -539,11 +540,170 @@ def show_related(o: dict) -> None:
             print(f"  {inline(x.get('title')) or 'file'}\n    {absolute(x['url'])}")
     if not rel and not att and not files:
         print("\nNo document on this page. Look for it with `find` or `decision`; otherwise tell the user that ESA has not put it "
-              "online here" + (", and give the link to the Official Journal above: only the user can open it." if oj_lines(o) else "."))
+              "online here." + (f"\n{oj_help(o)}" if oj_lines(o) else ""))
     more = [f"  {inline(x.get('title')) or 'link'} | {x['url']}" for x in o.get("relatedLinks") or [] if x.get("url") and (rel or att or x not in files)]
     more += [f"  {day(x)} {inline(x.get('title'))} | {SITE}{x['alias']}" for x in o.get("relatedContent") or [] if x.get("alias")]
     if more:
         print("\nPress releases and links:\n" + "\n".join(more))
+
+
+# Texts that are only in the Official Journal are read with the eurlex MCP
+# server, never from here. A link or a printed reference gives either an
+# identifier that `eurlex_fetch` takes, or the issue and page, which one query
+# turns into a CELEX number (docs/esa.md).
+
+
+def oj_ref(text: str, url: str = "") -> tuple[str, str] | tuple[str, str, int, int, int] | None:
+    """("celex_id", E...), ("oj_ref", OJ:...) or ("page", series, year, issue, page)."""
+    u = urllib.parse.unquote(url)
+    if m := re.search(r"(?i)CELEX:(E\d{4}[A-Z]\d{4,5}(?:\(\d\d\))?(?:R\(\d\d\))?)", u):
+        return "celex_id", m.group(1).upper()
+    if m := re.search(r"OJ:([LC])_(\d{9})", u):
+        return "oj_ref", f"OJ:{m.group(1)}_{m.group(2)}"
+    if m := re.search(r"OJ\.([LC])_?\.(\d{4})\.(\d+)\.\d\d\.(\d+)", u):
+        return "page", m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4))
+    if m := re.search(r"\b([LC])[ ,/]+(20[2-9]\d)/(\d{1,5})\b", text):  # one act, one number, since October 2023
+        return "oj_ref", f"OJ:{m.group(1)}_{m.group(2)}{int(m.group(3)):05d}"
+    issue = re.search(r"\b([LC])[ ,]*(\d{1,3})\b(?!\.)", text)
+    date = re.search(r"\b\d{1,2}[.,] ?\d{1,2}\.((?:19|20)\d\d)\b", text)
+    page = re.search(r"\bp\. ?(\d+)", text)
+    if m := re.search(r"OJ:JO([LC])_(\d{4})_(\d+)", u):
+        return "page", m.group(1), int(m.group(2)), int(m.group(3)), int(page.group(1)) if page else 0
+    if issue and date:
+        return "page", issue.group(1), int(date.group(1)), int(issue.group(2)), int(page.group(1)) if page else 0
+    return None
+
+
+def oj_name(ref: tuple) -> str:
+    if ref[0] != "page":
+        return f'eurlex_fetch with {ref[0]} "{ref[1]}"'
+    return f"OJ {ref[1]} {ref[3]}, {ref[2]}" + (f", p. {ref[4]}" if ref[4] else "") + " (CELEX number: see the query below)"
+
+
+OJ_QUERY = """PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT DISTINCT ?oj_issue ?page ?celex ?title WHERE {
+  VALUES (?series ?year ?no ?oj_issue) {
+%s
+  }
+  ?oj cdm:official-journal_part_of_collection_document ?series ; cdm:official-journal_year ?year ; cdm:official-journal_number ?n .
+  FILTER(xsd:integer(?n) = ?no)
+  ?w cdm:resource_legal_published_in_official-journal ?oj ; cdm:resource_legal_id_celex ?celex .
+  FILTER(STRSTARTS(STR(?celex), "E"))
+  OPTIONAL { ?e cdm:expression_belongs_to_work ?w ; cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/ENG> .
+    OPTIONAL { ?e cdm:expression_title ?title }
+    OPTIONAL { ?m cdm:manifestation_manifests_expression ?e ; cdm:manifestation_official-journal_part_page_first ?page } }
+} ORDER BY ?oj_issue ?page LIMIT 100"""
+
+
+def oj_query(refs: list[tuple]) -> str:
+    """How to get from issues and pages to CELEX numbers; "" if none needs it."""
+    issues = sorted({r[1:4] for r in refs if r[0] == "page"})
+    if not issues:
+        return ""
+    rows = "\n".join(f'    (<http://publications.europa.eu/resource/authority/document-collection/OJ-{s}> "{y}"^^xsd:gYear {n} "{s} {n}, {y}")'
+                     for s, y, n in issues)
+    return ("\nCELEX numbers for the OJ pages above: run this with eurlex_sparql, take the row with the right issue and page, and "
+            "fetch it with eurlex_fetch. No row: give the user the link or the OJ reference.\n\n" + OJ_QUERY % rows)
+
+
+def oj_help(o: dict) -> str:
+    """How to read a decision that is only in the Official Journal."""
+    v, urls = inline(o.get("decisionOjReference")), links(o.get("decisionOjReference"))
+    ref = next((r for u in urls or [""] if (r := oj_ref(v, u))), None)
+    if not ref:
+        return "Give the user the Official Journal reference; if they download the PDF, read it with --file."
+    return (f"Read it in the Official Journal with the eurlex skill: {oj_name(ref)}. Check that the text is this decision: the OJ often "
+            "has only a short notice of it, and a page can hold two. If eurlex does not have it, give the user the link; if they "
+            "download the PDF, read it with --file." + ("\n" + q if (q := oj_query([ref])) else ""))
+
+
+def guidelines() -> list[dict]:
+    """The rows of ESA's list of state aid guidelines: section, name, adopted,
+    star, and the links of the two cells as (label, url)."""
+    body = node(GUIDELINES).get("body") or ""
+    out, section = [], ""
+    for m in re.finditer(r"(?is)<h3\b[^>]*>(.*?)</h3>|<tr\b[^>]*>(.*?)</tr>", body):
+        if m.group(1) is not None:
+            section = inline(m.group(1))
+            continue
+        cells = re.findall(r"(?is)<td\b[^>]*>(.*?)</td>", m.group(2))
+        if len(cells) != 2:  # the head of the table
+            continue
+        found = []
+        for cell in cells:
+            these: dict[str, str] = {}
+            for u, label in re.findall(r'(?is)<a\b[^>]*?href="([^"]+)"[^>]*>(.*?)</a>', cell):
+                u, label = html.unescape(u), inline(label).replace("(*)", "").strip()
+                if label.count("(") != label.count(")"):  # a bracket that the link cuts off
+                    label = label.strip(" ()")
+                key = re.sub(r"[&?]qid=\d+", "", u)
+                these[key] = these.get(key) or label
+            found.append(list(these.items()))
+        name = inline(re.sub(r"(?i)<br\s*/?>", " ", cells[0]))
+        out.append({"section": section, "name": re.sub(r"\s*\(\*\)", "", name), "star": "(*)" in name,
+                    "adopted": inline(re.sub(r"(?i)<br\s*/?>", " ", cells[1])), "links": found})
+    if not out:
+        raise SystemExit(f"No guidelines were found on {SITE}{GUIDELINES}: has the page changed? Give the user the link, and tell them "
+                         "that the skill may need an update.")
+    return out
+
+
+STAR = ("(*) ESA has adopted the Commission's text by reference. Read both: ESA's decision has the adaptations and the date from "
+        "which it applies.")
+
+
+def cmd_guidelines(a: argparse.Namespace) -> None:
+    rows, words = guidelines(), [norm(w) for w in a.words]
+    hits = [r for r in rows if all(w in norm(r["name"] + " " + r["section"]) for w in words)] if words else []
+    print(f"ESA's state aid guidelines, as listed at {SITE}{GUIDELINES}\n")
+    if not hits:
+        if words:
+            print(f'No name on the list has "{" ".join(a.words)}". The whole list ({len(rows)}):')
+        section = None
+        for r in rows:
+            if r["section"] != section:
+                section = r["section"]
+                print(f"\n## {section}")
+            print(f"  {r['name']}{' (*)' if r['star'] else ''} | {r['adopted']}")
+        print("\n(*) adopted by reference to the Commission's text.\nThe texts of one: `guidelines <words of its name>`")
+    refs = []
+    for r in hits:
+        print(f"{r['name']}\n  Section: {r['section']}\n  Adopted, according to the list: {r['adopted']}")
+        if r["star"]:
+            print(f"  {STAR}")
+        for part, cell in zip(("Text", "Decision"), r["links"]):
+            for u, label in cell:
+                host = urllib.parse.urlsplit(absolute(u))
+                if host.hostname in ("www.eftasurv.int", "eftasurv.int") and host.path.startswith("/cms/sites/"):
+                    how = f'get "{absolute(u)}"'
+                elif ref := oj_ref("", u):
+                    refs.append(ref)
+                    how = oj_name(ref) + ("" if ref[0] != "page" else f" | {u}")
+                else:
+                    how = f"not read by this skill: {u}"
+                print(f"  {part}: {label or '(link without a name; can be an older version)'}\n    {how}")
+        print()
+    if hits:
+        note("the dates on the list are sometimes wrong: cite the date in the decision itself.")
+        note("a link can lead to ESA's decision alone, or to a later amendment, without the guidelines' own text. Check that before you "
+             "say what the guidelines contain (SKILL.md, \"State aid guidelines\").")
+        if q := oj_query(refs):
+            print(q)
+
+
+def guideline_line(url: str) -> str:
+    """What the list says about a PDF that was opened by its link."""
+    try:
+        rows = guidelines()
+    except SystemExit:  # only an extra: the document itself can be read
+        return ""
+    path = urllib.parse.unquote(urllib.parse.urlsplit(url).path)
+    for r in rows:
+        for u, _ in r["links"][0]:
+            if urllib.parse.unquote(urllib.parse.urlsplit(u).path) == path and "eftasurv" in absolute(u):
+                return f"On ESA's list of state aid guidelines, under \"{r['name']}\"." + (f" {STAR}" if r["star"] else "")
+    return ""
 
 
 def oj_lines(o: dict) -> list[str]:
@@ -770,7 +930,7 @@ def resolve(ref: str) -> dict:
             raise SystemExit("\nThe register links to these documents, but none names the decision's number in its title. Choose by doc number.")
         if pages and not files and (oj := [x for o in pages for x in oj_lines(o)]):
             raise SystemExit(f"ESA's site has no PDF of {c[0]:03d}/{c[1]}/COL, but the decision is in the Official Journal:\n  "
-                             + "\n  ".join(oj) + "\nThe eurlex skill cannot fetch ESA decisions. Give the user the link; if they download the PDF, read it with --file.")
+                             + "\n  ".join(oj) + "\n" + "\n".join(oj_help(o) for o in pages if oj_lines(o)))
         raise SystemExit((f"The register has {len(files)} files for it; open one by its link:\n"
                           + "\n".join("  " + absolute(x["url"]) for x in files)) if files else
                          f"No document found for {c[0]:03d}/{c[1]}/COL. Try `decision`. {NOT_COMPLETE}")
@@ -858,12 +1018,13 @@ def open_doc(a: argparse.Namespace, ref: str | None) -> tuple[Path, str]:
         print(inline(r["title"]))
         dec_no, head_date, head_doc = first_page(text, r.get("title") or "")
         dated = "" if r.get("date") else head_date
+        listed = guideline_line(url_of(r)) if r.get("from_url") and not dated else ""
         if not r.get("from_url"):
             print(" | ".join(x for x in (" ".join(r["type"].split()), "" if dated else day(r), f"case {inline(r['caseNumber'])}" if r.get("caseNumber") else "",
                                          f"Document No {number(r)}" if number(r) else "") if x))
         print(f"URL: {absolute(url_of(r))}\n"
               + (f"Decision of {dated}, from its first page. " if dated else "")
-              + AUTHOR_LINE[ESA if dec_no and author(r) in (ESA, UNKNOWN) or dated and author(r) == UNKNOWN else "letter" if author(r) == ESA and _LETTER.search(" ".join(r["type"].split())) else author(r)])
+              + (listed or AUTHOR_LINE[ESA if dec_no and author(r) in (ESA, UNKNOWN) or dated and author(r) == UNKNOWN else "letter" if author(r) == ESA and _LETTER.search(" ".join(r["type"].split())) else author(r)]))
         if dec_no and (x := record_differs(r, head_date, head_doc)):
             print(f"THE FIRST PAGE SAYS: {x}. Cite that; the database's own date and number can be those of the published version.")
         if x := disagrees(r):
@@ -1124,6 +1285,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = add("stateaid", cmd_stateaid, "the state aid register", when, limit=30)
     p.add_argument("words", nargs="*")
     p.add_argument("--decision", metavar="TYPE", help='part of the type of decision ("opening", "negative", "no objections")')
+    p = add("guidelines", cmd_guidelines, "ESA's state aid guidelines, and how to read each")
+    p.add_argument("words", nargs="*", help="words of the name, in any order")
     p = add("competition", cmd_competition, "ESA's pages on competition cases")
     p.add_argument("words", nargs="*")
     p = add("acts", cmd_acts, "implementation status of an EEA act in the three States", limit=10)
