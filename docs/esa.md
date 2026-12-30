@@ -9,7 +9,7 @@ approved the design below on 2026-12-24, before the build.
 1. **Scope:** the public document database, the state aid register, the
    competition cases and the Implementation Status Database. Press releases
    were at first left out; `news` was added after the first Desktop test, since some
-   formal steps are only announced there. State aid guidelines perhaps later.
+   formal steps are only announced there. State aid guidelines since 0.2.0.
 2. **Implementation status is here, not in eea-lex**, since the data is ESA's.
    eea-lex has a pointer.
 3. **The site's own filters, live, and no stored index.** An index would go stale,
@@ -95,7 +95,23 @@ no numbers, so they are cited by page. 4 of about 80 opened PDFs were scans with
 - Headings also count without a full stop after the number ("6 Conclusion"), with a figure first ("2.1.3.7 25% ..."),
   or without a number, right above a numbered paragraph ("Was a bidding procedure followed?").
 
-**Decisions only in the Official Journal** (215/06/COL, 721/07/COL): eurlex-mcp-server 2.5.4 refuses their
-CELEX numbers (`E2006C1221(04)`), since its pattern wants a digit first
-(reported as [issue #130](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/130)). If a later release takes them, change the message
-in `resolve` and "When it does not work" in SKILL.md.
+## State aid guidelines and the Official Journal (0.2.0, 2026-12-30)
+
+Issue [#101](https://github.com/StianOby/claude-legal-tools/issues/101). The maintainer's decision: texts on
+EUR-Lex are read through the eurlex MCP server, never by requests from `esa.py`. That needs
+eurlex-mcp-server 2.7.0, which takes CELEX numbers in sector E.
+
+- **The list** is one page, `/state-aid/state-aid-guidelines`, with HTML tables in `body`: an `h3` per section, two
+  cells per row. 39 rows on 2026-12-30.
+- **From a link to a text** (`oj_ref`): `CELEX:E…` and `OJ:L_202401181` go straight to `eurlex_fetch`. Older links
+  (`uriserv:OJ.L_.2012.082.01.0007.01.ENG`) and printed references ("C 314 21.12.2006 p. 115") give an issue and a
+  page. Cellar ties each act to its issue (`resource_legal_published_in_official-journal`) and has its first page
+  (`manifestation_official-journal_part_page_first`), so the script prints one SPARQL query for all of them.
+- **Checked through the server, 2026-12-30:** all 31 OJ links on the list lead to one text each (22 issues in one query,
+  0.7 s). Of the register's 723 OJ references, 334 have a CELEX number, 46 an `OJ:` number and about 340 an issue and page.
+  In a sample of 60, two were not found (112/14/COL, 298/14/COL); 44 texts name the decision's number, and
+  the other 14 do not print it: most are short notices, 9 of them of decisions from before 2005.
+- **Traps on the list:** airports links to an extension (E2023C0152), not to the guidelines (E2014C0216); the Clean
+  Industrial Deal's OJ text (E2025C0121) lacks the annexed framework. Three wrong dates seen: 12.1.2017 for 18 January 2017,
+  2.3.2009 for 2 March 2011, 16.12.2022 for 16 February 2022.
+- **ESA-hosted PDFs:** all 37 open. `get` says when a PDF is on the list, since the database gives no author for it.

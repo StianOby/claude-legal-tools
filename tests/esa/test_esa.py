@@ -84,6 +84,16 @@ ACTS = [
                                     'Act</div><div><strong> National measures - original language: </strong></div></div>',
      "eftasurvComplianceDate": "16.12.1999"},
 ]
+# the markup of ESA's page in December 2026, shortened
+GUIDELINES = """<p>ESA adopts guidelines (*).</p><h2>List of guidelines</h2><h3><strong>Procedural Rules</strong></h3><table><thead><tr><th>Document
+name</th><th>Date of adoption</th></tr></thead><tbody><tr><td><a class="external" href="http://eur-lex.europa.eu/legal-content/EN/TXT/?uri=uriserv:OJ.L_.2012.082.01.0007.01.ENG&amp;toc=OJ:L:2012:082:TOC">Guidelines
+on Best Practice</a></td><td>16.12.2009</td></tr><tr><td><a href="/cms/sites/default/files/documents/Recovery.pdf">Recovery of aid</a></td><td>17.12.2008</td></tr></tbody></table>
+<h3><strong>&nbsp;Horizontal Rules</strong></h3><table><thead><tr><th>Document name</th><th>Date of adoption</th></tr></thead><tbody>
+<tr><td><a href="https://www.eftasurv.int/cms/sites/default/files/documents/C_2022.pdf">Guidelines for broadband</a> <a href="https://www.eftasurv.int/cms/sites/default/files/documents/Annex.pdf">(Annex&nbsp;I - IV)</a>&nbsp;(*)</td>
+<td>8.2.2023&nbsp;(<a class="external" href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=uriserv%3AOJ.L_.2023.214.01.0177.01.ENG&amp;toc=OJ%3AL%3A2023%3A214%3ATOC">amended 31.8.2023</a>)</td></tr>
+<tr><td><a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:L_202502525"><span>Clean deal </span>(*)</a></td><td><a href="https://www.eftasurv.int/cms/sites/default/files/documents/D%20121.pdf">9.7.2025</a></td></tr>
+<tr><td><a class="external" href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3AE2023C0152&amp;qid=1">Airports</a><a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3AE2023C0152&amp;qid=2">&nbsp;</a></td><td>28.5.2014<br>(amended)</td></tr>
+<tr><td>See also: <a class="external" href="http://ec.europa.eu/grids.html">Grids</a></td><td>2016-2017</td></tr></tbody></table>"""
 asked = []
 
 
@@ -100,6 +110,8 @@ def answer(url, timeout=60, tries=3):
     q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
     s = dict(urllib.parse.parse_qsl(q.get("search", "")))
     path, size = q["url"], 4
+    if path == esa.GUIDELINES:
+        return json.dumps({"title": "State aid guidelines", "body": GUIDELINES}).encode()
     if path == "/r/widgets":
         return json.dumps(REGISTER[0] | {"decisionOjReference": '<a href="https://example.org/oj?a=1&amp;b=2">L 1 p. 1</a>', "country": {"name": "Norway"},
                                          "body": "<p>ESA <em>found</em> aid.</p>", "relatedDocuments": [DOCUMENTS[2]]}).encode()
@@ -269,9 +281,51 @@ check("--country shows one State", ("  Norway:" in one, "  Iceland:" in one, "  
 check("status filter", "31995D0467" in run("acts", "--iceland", "non")[0], False)
 check("nothing asked", "Give an act" in run("acts")[1], True)
 
+print("the Official Journal")
+for text, url, want in (
+        ("", "http://eur-lex.europa.eu/legal-content/EN/TXT/?qid=1513074522991&uri=CELEX:E2006C1221(04)", ("celex_id", "E2006C1221(04)")),
+        ("", "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=CELEX:E2021C0269&from=EN", ("celex_id", "E2021C0269")),
+        ("C 2025/4340, 31.7.2025", "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3AE2025C04340&qid=1", ("celex_id", "E2025C04340")),
+        ("C 2025/1424 6.3.2025", "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=OJ:C_202501494", ("oj_ref", "OJ:C_202501494")),
+        ("", "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=uriserv%3AOJ.L_.2022.277.01.0218.01.ENG&toc=x", ("page", "L", 2022, 277, 218)),
+        ("C 53, p.11, 18.2.2021", "https://eur-lex.europa.eu/legal-content/EN/TXT/PDF/?uri=OJ:JOC_2021_058_R_0009&from=EN", ("page", "C", 2021, 58, 11)),
+        ("C 64 19.3.2009 p. 37", "http://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:C2009/064/10", ("page", "C", 2009, 64, 37)),
+        ("C 241 8.10.2009 p. 16", "", ("page", "C", 2009, 241, 16)), ("L 82 22.3.2012 p.16", "", ("page", "L", 2012, 82, 16)),
+        ("C 262, p. 9-10, 7.7.2022", "", ("page", "C", 2022, 262, 9)), ("C, 123, p. 12, 5.4.2023", "", ("page", "C", 2023, 123, 12)),
+        ("C41 10.2.2011 p. 51", "", ("page", "C", 2011, 41, 51)), ("L/2026/740, 26.3.2026", "", ("oj_ref", "OJ:L_202600740")),
+        ("IS, NO", "https://www.efta.int/su-nr-29.pdf", None), ("-", "", None)):
+    check(f"{text} {url[-30:]}", esa.oj_ref(text, url), want)
+query = esa.oj_query([("page", "L", 2012, 82, 7), ("page", "L", 2012, 82, 16), ("page", "C", 2006, 314, 115), ("celex_id", "E2021C0269")])
+check("one line per issue in the query", (query.count("^^xsd:gYear"), 'OJ-C> "2006"^^xsd:gYear 314 "C 314, 2006"' in query), (2, True))
+check("no query when none is needed", esa.oj_query([("celex_id", "E2021C0269")]), "")
+check("a decision only in the OJ goes to eurlex", 'eurlex_fetch with celex_id "E2006C1221(04)"' in run("get", "215/06/COL")[1], True)
+check("also in `decision`", 'eurlex_fetch with celex_id "E2006C1221(04)"' in run("decision", "215/06/COL")[0], True)
+
+print("guidelines")
+rows = esa.guidelines()
+check("sections and names", [(r["section"], r["name"], r["star"]) for r in rows], [
+    ("Procedural Rules", "Guidelines on Best Practice", False), ("Procedural Rules", "Recovery of aid", False),
+    ("Horizontal Rules", "Guidelines for broadband (Annex I - IV)", True), ("Horizontal Rules", "Clean deal", True),
+    ("Horizontal Rules", "Airports", False), ("Horizontal Rules", "See also: Grids", False)])
+check("a link given twice is shown once", rows[4]["links"][0], [("https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:E2023C0152&qid=1".replace("CELEX:", "CELEX%3A").split("&qid")[0], "Airports")])
+out, _ = run("guidelines")
+check("the whole list", ("## Horizontal Rules" in out, "Clean deal (*) | 9.7.2025" in out, "PREFIX" in out), (True, True, False))
+out, _ = run("guidelines", "broadband")
+check("a PDF at ESA and an OJ page", ('get "https://www.eftasurv.int/cms/sites/default/files/documents/C_2022.pdf"' in out, "OJ L 214, 2023, p. 177" in out,
+                                       "adopted the Commission's text by reference" in out, 'gYear 214 "L 214, 2023"' in out), (True,) * 4)
+check("words in any order, also of the section", "Clean deal\n" in run("guidelines", "deal", "horizontal")[0], True)
+check("another site", "not read by this skill: http://ec.europa.eu/grids.html" in run("guidelines", "grids")[0], True)
+out, _ = run("guidelines", "IPCEI")
+check("no hit gives the whole list", ('No name on the list has "IPCEI"' in out, "Airports" in out), (True, True))
+out, _ = run("get", "https://www.eftasurv.int/cms/sites/default/files/documents/C_2022.pdf")
+check("a PDF on the list is introduced as such", ("On ESA's list of state aid guidelines" in out, "AUTHOR NOT GIVEN" in out), (True, False))
+check("another PDF is not", "On ESA's list" in run("get", "https://www.eftasurv.int/cms/sites/default/files/documents/other.pdf")[0], False)
+
 print("the site has changed")
 esa.request = lambda *a, **k: b"<html></html>"
 check("not JSON", "did not answer in its usual form" in run("find", "new words")[1], True)
+esa.request = lambda *a, **k: json.dumps({"title": "t", "body": "<p>Moved</p>"}).encode()
+check("no guidelines on the page", "has the page changed?" in run("guidelines", "--refresh")[1], True)
 
 print("annexes to the EEA Agreement, short numbers, impossible dates")
 check("a decision on an act in Annex XVIII is no annex", [esa.annexed({"title": x}) for x in (
