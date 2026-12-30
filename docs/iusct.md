@@ -1,0 +1,63 @@
+# iusct: how the skill is built
+
+Issue #141. Probed and built 2026-12-30 (0.1.0). Not linked from kildesjekk; no Zotero route.
+
+## Decisions (maintainer, 2026-12-30)
+
+- The skill is called `iusct`.
+- The table of cases of the Reports is read live from Cambridge's open front matter, not bundled. The volumes are
+  in copyright, and copying the whole table into this repo could also touch the database right.
+
+## Sources
+
+Tested with the honest User-Agent, from a home connection and from the Cowork cloud sandbox (2026-12-30): both sites are open there.
+
+| Site | State |
+|---|---|
+| iusct.com | Open, no login. robots.txt closes only `/wp-admin/` and one plugin file; no terms of use found on the pages checked |
+| assets.cambridge.org | Front matter of single volumes, open |
+| cambridge.org/core | **Not used.** Volume 40's consolidated table of cases (volumes 1-40) is behind the paywall. A direct address of its PDF turns up in web searches; it is left alone |
+| italaw.com, jusmundi.com | **Not used:** robots.txt disallows ClaudeBot; italaw answers 403 |
+
+## iusct.com (WordPress)
+
+- `/cases/` is one page (0.6 MB) with every document: award number, title, date. 1,407 on 2026-12-30; the sitemap
+  `wp-sitemap-posts-cases-1.xml` has 7 more. Kept for a day.
+- A document's page has the rest: parties, arbitrators, chamber, document number, PDF. About 15 pages have no such data.
+- `main-search/?awardno=&case_no=&claimant=&respondent=&documentnumber=&arbitrators=&chamber=&do_search=Search` matches parts of
+  words, 15 at a time (`/main-search/page/2/`). Its `free_text_search` does not search the PDFs.
+- `/?s=` searches the PDFs, 10 at a time (`/page/2/?s=`). It gives files, not documents: the file's name has the case and
+  document number, and `main-search` finds the page from those.
+- **Quotation marks change the number of hits, but do not make a phrase:** of 35 hits for "effective control" that could be read,
+  2 had it. Hence `--check`.
+- An award in joint cases is listed once for each case, with the same PDF. `unique()` keeps one.
+- In some 30 documents the title has another award number than the number field ("Final Award No 57", 46-57-2). Both are found, with a warning.
+
+## From the Reports to a document
+
+- Volume 34's front matter has the whole alphabetical table for volumes 1-34 (some 770 entries). In the other volumes tried
+  it stops halfway. Volumes 35, 36, 37 and 39 show their own cases. Volume 40 stops before that; volume 38 gave 403.
+- The table has names, not award numbers. The volume decides: the Reports follow the dates closely. `KNOWN` in `ctr.py` has
+  the first and last decision found for each volume, taken from "Award No. X, reprinted in N Iran-U.S. C.T.R. P" in the Tribunal's own
+  decisions, and from volume 29 on from the volumes' editorial notes. A few awards are printed out of order.
+- **Measured** on 171 such citations from 84 decisions. For the 154 where a case begins on the page in the table: 124 PROBABLE MATCH, all
+  right; 24 a short list with the right one, 3 a short list without it, 3 not found. For the other 17 (pinpoints, and pages that the table lacks): POSSIBLE MATCH
+  in 13, of which 11 right, and 4 short lists. One of the two wrong ones is a slip in the citation (11 for 17 C.T.R. 114). The same citations gave the
+  volumes' periods, so new ones may do slightly worse.
+- MISSING FROM THE LIST: an opinion or a correction of the period belongs to an award that is not listed for that period.
+- Looking a citation up through the site's full-text search failed in ten of ten tests.
+
+## The PDFs
+
+- All 24 documents in a random sample had a text layer. Most are scans read by a machine.
+- Scans use pdftotext's `-layout` with the aligning spaces removed. `columns.py` breaks lines apart in pages that lie askew
+  (25 loose ends against 1 in one opinion). Files with real text use `columns.py`, which knows footnotes by their print.
+
+- Award 605 (2,521 pages) numbers its paragraphs by chapter, up to 5.1000 and more; `units()` in `iusct.py` follows them, as the shared
+  reader stops at two digits after the point. Award 604 runs from 1 to 2611.
+- All of this was tested with poppler 24.02. A false CHECK THE DOCUMENT came up in none of 154 documents.
+
+## Not built
+
+- The Farsi texts, and the site's other documents (rules, annual reports).
+- An index of award numbers to volume and page made from the Tribunal's own citations: possible, 171 came from 84 decisions.

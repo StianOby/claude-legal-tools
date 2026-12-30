@@ -1,0 +1,305 @@
+"""Offline tests of the iusct skill. The pages have the markup of iusct.com and
+the table that of Cambridge's front matter through poppler 24.02 (seen
+2026-12-30), with invented names."""
+import io
+import os
+import re
+import sys
+import tempfile
+import unittest
+import urllib.parse
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+os.environ["IUSCT_CACHE_DIR"] = tempfile.mkdtemp()
+SCRIPTS = Path(__file__).resolve().parents[2] / "plugins" / "iusct" / "skills" / "iusct" / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import ctr  # noqa: E402
+import iusct  # noqa: E402
+import reader  # noqa: E402
+import sources as src  # noqa: E402
+
+UP = "https://iusct.com/wp-content/uploads/2020/09"
+# slug: (award number, title, claimant, respondent, document number, file)
+DOCS = {
+    "final-award-no-117-19-march-1984": ("117-199-3", "Final Award No 117 (19 March 1984)", "Alfa Housing International, Inc.", "Beta Society", "101", "C199-Doc-101.pdf"),
+    "dissenting-opinion-no-117-20-march-1984": ("117-199-3", "Dissenting Opinion No 117 (20 March 1984)", "Alfa Housing International, Inc.", "Beta Society", "102", "C199-Doc-102.pdf"),
+    "correction-to-award-no-117-9-april-1984": ("117-199-3", "Correction to Award No 117 (9 April 1984)", "Alfa Housing International, Inc.", "Beta Society", "103", "C199-Doc-103.pdf"),
+    "decision-no-117-20-october-1993": ("DEC 117-967-2", "Decision No 117 (20 October 1993)", "Person Gamma", "The Islamic Republic of Iran", "90", "C967-Doc-90.pdf"),
+    "a3-partial-award-no-601-17-july-2009": ("601-A3/A8/861-FT", "A3 Partial Award No 601 (17 July 2009)", "The Islamic Republic of Iran", "The United States of America", "915", "B61-Doc-915.pdf"),
+    "a8-partial-award-no-601-17-july-2009": ("601-A3/A8/861-FT", "A8 Partial Award No 601 (17 July 2009)", "The Islamic Republic of Iran", "The United States of America", "915", "B61-Doc-915.pdf"),
+    "final-award-no-57-25-may-1983": ("46-57-2", "Final Award No 57 (25 May 1983)", "Delta Corp.", "Bank Markazi Iran", "71", "C57-Doc-71.pdf"),
+    "award-on-agreed-terms-no-262-24-october-1986": ("262-18-1", "Award on Agreed Terms No 262 (24 October 1986)", "Epsilon, Inc.", "Iran", "80", "C18-Doc-80.pdf"),
+    "declaration-no-260-27-october-1986": ("260-18-1", "Declaration No 260 (27 October 1986)", "Epsilon, Inc.", "Iran", "81", "C18-Doc-81.pdf"),
+}
+TABLE = """Cambridge University Press
+978-0-521-83302-8 — Iran-U.S. Claims Tribunal Reports
+Frontmatter
+More Information
+
+                CONSOLIDATED TABLE OF CASES 1
+                                                   ALPHABETICAL
+
+            Alfa Housing International, Inc. v. Beta Society, 5, 235
+            Zeta Overseas Services, Inc. v. The Air Force of the Islamic Republic of Iran, 1, 483; 7,
+              217; 8, 75; 11, 223
+            Zeta, see Alfa v. Beta Society
+            Delta Corp. v. Bank Markazi Iran, 2, 334
+            Epsilon, Inc. v. Iran, 13, 3
+            International (EKA), Inc. v. Iran, 3, 176, 192
+            Iran–United States, Case A/18, 5, 251
+            United States v. Iran, Case No. 86, 3, 77; 25, 327
+
+            1 References are to Volume number and page.
+            This is not a case v. anything, 9, 9
+
+                                                     xiv
+\f            CONSOLIDATED TABLE OF CASES1
+              ARRANGED ACCORDING TO CATEGORY: DECISIONS
+            Never Read v. Iran 25, 188
+\f"""
+OWN36 = "\f                  TABLE OF CASES - VOLUME 36\n                     ALPHABETICAL\n\n          Iran v. United States, A3 and A8, 84\n          United States v. Iran, A28, 5, 283\n\f"
+
+
+def listing():
+    return "".join(f"""<li>
+        <a href="https://iusct.com/cases/{u}/">Award number:
+            <b> {x[0]} </b> | {x[1]} </a>
+        </li><hr>""" for u, x in DOCS.items())
+
+
+def own_page(u):
+    no, title, a, b, doc, file = DOCS[u]
+    rows = {"Case number": no.split("-")[1], "Award number": no, "Document number": doc, "Description": title, "Claimant": a, "Respondent": b, "Chamber": "Three", "Arbitrators": "Judge Eta"}
+    return ("<div class=\"infobox\">" + "".join(f"<b>{k}:</b> {v}   <hr>" for k, v in rows.items()) + "</div><!-- End of info box -->"
+            f'<a class="iusct-pdf-btn" href="{UP}/{file}" download>Download</a><a href="{UP}/{file}" target="_blank">Open</a>')
+
+
+def results(slugs):
+    if not slugs:
+        return "<p>Sorry! No result found.</p>"
+    return "<h4>Results:</h4>" + "".join(f'<a href="https://iusct.com/cases/{u}/">{DOCS[u][1]}</a>' for u in slugs) + f"<p>{len(slugs)} results</p>"
+
+
+ASKED = []
+
+
+def request(url):
+    ASKED.append(url)
+    u = urllib.parse.urlsplit(url)
+    q = dict(urllib.parse.parse_qsl(u.query))
+    if u.path == "/cases/":
+        return (listing() * 1).encode()
+    if u.path.startswith("/wp-sitemap"):
+        return b"<loc>https://iusct.com/cases/a15-doc-291-t-award-1-february-1984/</loc>"
+    if u.path.startswith("/cases/"):
+        slug = u.path.split("/")[2]
+        return own_page(slug).encode() if slug in DOCS else b"<html>nothing known</html>"
+    if u.path.startswith("/main-search"):
+        want = {k: v.lower() for k, v in q.items() if v and k != "do_search"}
+        at = {"claimant": 2, "respondent": 3, "documentnumber": 4}
+        return results([s for s, x in DOCS.items() if all(v in (x[at[k]] if k in at else x[0]).lower() for k, v in want.items())]).encode()
+    if q.get("s"):
+        if q["s"] == "nowhere":
+            return b"<div class='search-container'></div>"
+        return (f"<div class='search-container'></div><h2>1 Results</h2><div class='category-list-block'><span class='category-title'><a href=\"{UP}/C199-Doc-101.pdf\">"
+                "<sup>[PDF]</sup> C199 Doc 101</a></span></div>").encode()
+    raise AssertionError(url)
+
+
+TEXT = "IRAN-UNITED STATES CLAIMS TRIBUNAL\nAWARD NO. 117-199-3\nALFA HOUSING INTERNATIONAL, INC., Claimant,\n" + "and words of the first page here " * 20 + "".join(
+    f"\n{n}. The Tribunal finds in paragraph {n} that the effective control of the company was taken.\n" for n in range(1, 13)) + "\f"
+
+
+class Offline(unittest.TestCase):
+    def setUp(self):
+        for f in (reader.cache_dir()).rglob("*"):
+            if f.is_file():
+                f.unlink()
+        src._docs.clear()
+        ASKED.clear()
+        front = lambda isbn: ((TABLE if isbn == ctr.CONSOLIDATED[1] else OWN36 if isbn == ctr.OWN[36] else ""), "x")  # noqa: E731
+        pdf = reader.cache_dir() / "x.pdf"
+        real = src._read_list
+        rows = src.rows
+        for p in (mock.patch.object(reader, "request", request), mock.patch.object(ctr, "front", front), mock.patch.object(iusct.pt, "is_ocr", lambda p, t: False),
+                  mock.patch.object(reader, "fetch", lambda name, url: (pdf, TEXT)),
+                  # the lists here are short: fill them to the length that the scripts demand
+                  mock.patch.object(src, "rows", lambda m: rows(m) + [[f"filler-{i}", "-", f"Filler {i}"] for i in range(1000)] if real else []),
+                  mock.patch.object(ctr, "entries", lambda t, e=ctr.entries: e(t) + ([(f"Filler{i} v. Iran", [(20, 999)]) for i in range(600)] if t is TABLE else []))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def run_(self, *argv):
+        out = io.StringIO()
+        real, sys.stdout = sys.stdout, out
+        out.reconfigure = lambda **k: None
+        try:
+            iusct.main(list(argv))
+        except SystemExit as e:
+            out.write(f"\n{e}")
+        finally:
+            sys.stdout = real
+        return out.getvalue()
+
+    # --- the list
+
+    def test_numbers_as_the_site_writes_them(self):
+        for number, title, want in (
+                ("429-370-1", "Final Award No 429 (28 July 1989)", ("AWD", 429, ["370"], "main", "1989-07-28")),
+                ("ITL32-24-1", "Interlocutory Award No ITL32 (19 December 1983)", ("ITL", 32, ["24"], "main", "1983-12-19")),
+                ("ITM/ITL 52-382-3", "Interim and Interlocutory Award No 52 (21 June 1985)", ("ITL", 52, ["382"], "main", "1985-06-21")),
+                ("DEC.32-A18-FT", "A18 Decision No 32 (6 April 84)", ("DEC", 32, ["A18"], "main", "1984-04-06")),
+                ("D·E·C·9-12-1", "Decision No 9 (1 May 1983)", ("DEC", 9, ["12"], "main", "1983-05-01")),
+                ("135-33··1", "Final Award No 135 (22 June 1984)", ("AWD", 135, ["33"], "main", "1984-06-22")),
+                ("247-B-59/B-69-l", "B59 Award (15-Aug-1986)", ("AWD", 247, ["B59", "B69"], "main", "1986-08-15")),
+                ("DEC 135-A3/AI4/861-FT", "A3 Decision No 135 (1 July 2011)", ("DEC", 135, ["A3", "A14", "B61"], "main", "2011-07-01")),
+                ("604", "A15 (II:A)/ A26 (IV)/ B43 Separate Opinion No 604 (10 March 2020)", ("", 604, ["A15", "A26", "B43"], "opinion", "2020-03-10")),
+                ("-", "B22 doc 122-T-Award on Agreed Terms-Chamber One (1 July 1988)", ("", 0, ["B22"], "main", "1988-07-01")),
+                ("217-99-2", "Correction to Dissenting Opinion No 217 (5 November1986)", ("AWD", 217, ["99"], "correction", "1986-11-05"))):
+            d = src.parsed("x", number, title)
+            self.assertEqual((d.series, d.no, d.cases, d.role, d.date), want, number)
+
+    def test_a_short_list_is_not_an_answer(self):
+        with mock.patch.object(src, "rows", lambda m: [["a", "1-2-3", "Award No 1"]]):
+            self.assertIn("COULD NOT CHECK", self.run_("get", "117-199-3"))
+
+    def test_the_sitemap_adds_what_the_list_lacks(self):
+        d = src.by_slug("a15-doc-291-t-award-1-february-1984")
+        self.assertEqual((d.no, d.cases, d.date), (0, ["A15"], "1984-02-01"))
+
+    # --- finding
+
+    def test_a_full_number_is_the_award_and_not_the_decision(self):
+        out = self.run_("get", "117-199-3")
+        self.assertIn("id final-award-no-117-19-march-1984", out)
+        self.assertIn("CORRECTION, 1984-04-09", out)
+        self.assertIn("Dissenting Opinion, id dissenting-opinion-no-117", out)
+        self.assertIn("5 Iran-U.S. C.T.R. 235", out)
+        self.assertIn("id decision-no-117", self.run_("get", "DEC 117-967-2"))
+
+    def test_a_bare_number_gives_a_list(self):
+        out = self.run_("get", "117")
+        self.assertIn("2 documents fit", out)
+        self.assertIn("id decision-no-117-20-october-1993", out)
+        self.assertNotIn("documents fit", self.run_("get", "Award No. 117"))
+        self.assertIn("id decision-no-117", self.run_("get", "Decision No. 117"))
+
+    def test_joint_cases_are_one_award(self):
+        out = self.run_("get", "601")
+        self.assertIn("Cases decided together: A3, A8, B61", out)
+        self.assertIn("in the list 2 times", self.run_("search", "--since", "2009"))
+
+    def test_title_against_number(self):
+        for target in ("Award No. 57", "46-57-2"):
+            self.assertIn("THE SITE DISAGREES WITH ITSELF", self.run_("get", target))
+
+    def test_not_found_is_not_there_is_none(self):
+        self.assertIn("does not show that there is none", self.run_("get", "999-1-1"))
+        self.assertIn("no party with 'Nobody'", self.run_("case", "Nobody"))
+
+    def test_case(self):
+        out = self.run_("case", "Case 199")
+        self.assertIn("3 documents", out)
+        self.assertNotIn("decision-no-117", out)
+        self.assertIn("Alfa Housing International, Inc. v. Beta Society: 5 Iran-U.S. C.T.R. 235", out)
+
+    # --- the Reports
+
+    def test_the_table(self):
+        got = dict(ctr.reports())
+        self.assertEqual(got["Zeta Overseas Services, Inc. v. The Air Force of the Islamic Republic of Iran"], [(1, 483), (7, 217), (8, 75), (11, 223)])
+        self.assertEqual(got["International (EKA), Inc. v. Iran"], [(3, 176), (3, 192)])
+        self.assertEqual(got["United States v. Iran, Case No. 86"], [(3, 77), (25, 327)])
+        self.assertEqual(got["Iran–United States, Case A/18"], [(5, 251)])
+        self.assertEqual(got["United States v. Iran, A28"], [(36, 5), (36, 283)])
+        self.assertFalse([n for n in got if "Never" in n or "anything" in n or "see" in n])
+
+    def test_names_turned_round(self):
+        self.assertEqual(ctr.searches("International (EKA), Inc. v. Iran")[0], ("claimant", "EKA International"))
+        self.assertEqual(ctr.searches("Person, Some Name v. Iran"), [("claimant", "Person")])
+        self.assertEqual(ctr.searches("United States v. Iran, Claims of less than US $250,000"), [])
+        self.assertEqual(ctr.own_numbers("Iran v. United States, Cases B-59 and B-69"), ["B59", "B69"])
+        self.assertEqual(ctr.own_numbers("Iran v. United States, A15 (II:A), A26 (IV) and B43"), ["A15", "A26", "B43"])
+
+    def test_citation_to_award(self):
+        out = self.run_("ctr", "5 Iran-U.S. C.T.R. 235")
+        self.assertIn("PROBABLE MATCH", out)
+        self.assertIn("No. 117-199-3; id final-award", out)
+        for form in ("5 Iran-US CTR 235", "5 IRAN-U.S. C.T.R. at 235", "5 Iran–U.S. Cl. Trib. Rep. 235", "5, 235"):
+            self.assertIn("PROBABLE MATCH", self.run_("ctr", form), form)
+
+    def test_a_page_inside_a_decision(self):
+        out = self.run_("ctr", "5 Iran-U.S. C.T.R. 240")
+        self.assertIn("begins on p. 235", out)
+        self.assertIn("the next on p. 251", out)
+        self.assertIn("POSSIBLE MATCH", out)
+        self.assertNotIn("PROBABLE MATCH", out)
+
+    def test_an_award_that_the_site_lacks(self):
+        out = self.run_("ctr", "13 Iran-U.S. C.T.R. 3")
+        self.assertIn("MISSING FROM THE LIST", out)
+        self.assertIn("No. 260-18-1", out)
+        self.assertNotIn("PROBABLE MATCH", out)
+
+    def test_volume_without_a_table(self):
+        out = self.run_("ctr", "38 Iran-U.S. C.T.R. 77")
+        self.assertIn("NOT MATCHED", out)
+        self.assertIn("601-A3", out)
+
+    def test_volumes_follow_each_other(self):
+        for v in range(1, 41):
+            lo, hi = ctr.window(v)
+            self.assertLess(lo, hi, v)
+
+    # --- search and reading
+
+    def test_text_search_finds_the_document(self):
+        out = self.run_("search", "effective", "control", "--check", "1")
+        self.assertIn("id final-award-no-117-19-march-1984", out)
+        self.assertRegex(out, r"CHECKED: 12 occurrences")
+        self.assertIn("0 documents", self.run_("search", "nowhere"))
+        self.assertIn("DOES NOT SEARCH FOR EXACT PHRASES", self.run_("search", "effective control"))
+
+    def test_an_unknown_answer_is_not_no_hits(self):
+        with mock.patch.object(reader, "request", lambda u: b"<html>Log in</html>" if "?s=" in u or "main-search" in u else request(u)):
+            self.assertIn("COULD NOT CHECK", self.run_("search", "word"))
+            self.assertIn("COULD NOT CHECK", self.run_("search", "--party", "Alfa"))
+
+    def test_data_search(self):
+        out = self.run_("search", "--party", "Alfa", "--type", "opinion")
+        self.assertIn("1 documents", out)
+        self.assertIn("run them apart", self.run_("search", "word", "--party", "Alfa"))
+
+    def test_reading(self):
+        out = self.run_("para", "117-199-3", "7")
+        self.assertIn("in paragraph 7 that", out)
+        self.assertNotIn("in paragraph 8 that", out)
+        self.assertIn("A MEMBER'S OWN TEXT", self.run_("get", "dissenting-opinion-no-117-20-march-1984"))
+        self.assertIn("records the parties' settlement", self.run_("get", "262-18-1"))
+
+    def test_paragraphs_numbered_by_chapter(self):
+        text = "\f".join("".join(f"\n{c}.{n}. The Tribunal finds point{n} of chapter{c}.\n\n1. A list item.\n" for n in range(1, 131)) for c in (4, 5, 6)) + "\f"
+        text = "IRAN-UNITED STATES CLAIMS TRIBUNAL AWARD NO. 117 Alfa\n1.1. Opening words.\n2.1. More.\n3.1. Yet more.\n" + text
+        with mock.patch.object(reader, "fetch", lambda n, u: (Path("x.pdf"), text)):
+            self.assertIn("1.1 to 6.130", self.run_("get", "117-199-3"))
+            out = self.run_("para", "117-199-3", "5.125-5.126")
+            self.assertIn("point125 of chapter5", out)
+            self.assertIn("point126 of chapter5", out)
+            self.assertNotIn("point127 of chapter5", out)
+            self.assertIn("para. 5.125", self.run_("grep", "117-199-3", "point125", "of", "chapter5"))
+
+    def test_the_wrong_file(self):
+        with mock.patch.object(reader, "fetch", lambda n, u: (Path("x.pdf"), "Quite another matter altogether, about something else. " * 40 + "\f")):
+            self.assertIn("CHECK THE DOCUMENT", self.run_("get", "117-199-3"))
+        self.assertNotIn("CHECK THE DOCUMENT", self.run_("get", "117-199-3"))
+
+    def test_version(self):
+        import json
+        manifest = json.loads((SCRIPTS.parents[2] / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"], iusct.VERSION)
+
+
+if __name__ == "__main__":
+    unittest.main()
