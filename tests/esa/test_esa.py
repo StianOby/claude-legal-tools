@@ -249,6 +249,14 @@ plain = "Text.\n\n6 Conclusion\n\nThe State has failed.\n\n7 Case C-1/14, para. 
 check("a heading with a number and no full stop", [h for _, h in esa.pt.headings(plain, 0, len(plain), [])], ["6 Conclusion"])
 check("the heading is not in the paragraph", "bidding" in esa.pt.para_text(real, 5, 5).split("[heading")[0], False)
 
+notes = ("The States (1) and the framework (2) are meant.\n\n(1) Iceland and Norway.\n(2) OJ L 73, p. 23.\n\f"
+         "ESA will apply (3) the rules (4) to aid.\nArticle 1\n(3) OJ C 101, p. 3.\n(4) Not yet published.\n\f")
+check("footnotes are not paragraphs", (esa.pt.paragraphs(notes), "footnotes" in esa.other_numbers(notes)), ([], True))
+real = "(1) ESA opened the case.\n(2) See paragraph (1) above.\n(3) Norway replied.\n(4) ESA assesses the aid.\n\f"
+check("paragraphs that refer to one another are", len(esa.pt.paragraphs(real)), 4)
+dated = "1. The Authority finds aid.\n\f15 October 2025\n2. It is new aid.\n\f15 October 2025\n3. It is unlawful.\n\f"
+check("the date at the head of a page is no heading", [h for _, h in esa.pt.headings(dated, 0, len(dated), esa.pt.paragraphs(dated))], [])
+
 print("news")
 out, _ = run("news", "reasoned opinion")
 check("a list", ("widgets" in out, "/updates/old" in out), (True, True))
@@ -315,8 +323,12 @@ check("a PDF at ESA and an OJ page", ('get "https://www.eftasurv.int/cms/sites/d
                                        "adopted the Commission's text by reference" in out, 'gYear 214 "L 214, 2023"' in out), (True,) * 4)
 check("words in any order, also of the section", "Clean deal\n" in run("guidelines", "deal", "horizontal")[0], True)
 check("another site", "not read by this skill: http://ec.europa.eu/grids.html" in run("guidelines", "grids")[0], True)
-out, _ = run("guidelines", "IPCEI")
-check("no hit gives the whole list", ('No name on the list has "IPCEI"' in out, "Airports" in out), (True, True))
+out, _ = run("guidelines", "xyz")
+check("no hit gives the whole list, and is not proof", ('No name on the list has "xyz"' in out, "does not mean" in out, "Airports" in out), (True,) * 3)
+check("counted without 'See also'", ("## Horizontal Rules (3)" in out, "5 guidelines" in out), (True, True))
+check("short and Norwegian names", ["Airports\n" in run("guidelines", w)[0] for w in ("aviation", "Luftfart")] + ["for broadband" in run("guidelines", "bredb\xe5nd")[0]], [True] * 3)
+check("a link that is not the text", 'NOTE: only an amendment. The guidelines: eurlex_fetch with celex_id "E2014C0216"' in run("guidelines", "airports")[0], True)
+check("the last year in a name", [esa.last_year(n) for n in ("Aid 2014-2026", "Aid 2022" + chr(0x2013) + "2027 (Annex)", "Aid post 2021")], [2026, 2027, 0])
 out, _ = run("get", "https://www.eftasurv.int/cms/sites/default/files/documents/C_2022.pdf")
 check("a PDF on the list is introduced as such", ("On ESA's list of state aid guidelines" in out, "AUTHOR NOT GIVEN" in out), (True, False))
 check("another PDF is not", "On ESA's list" in run("get", "https://www.eftasurv.int/cms/sites/default/files/documents/other.pdf")[0], False)

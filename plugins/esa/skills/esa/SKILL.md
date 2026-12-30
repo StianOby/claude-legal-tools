@@ -163,11 +163,10 @@ question is about them.
 `grep` with the link in quotes), and texts in the Official Journal, which the `eurlex` skill
 reads. For older OJ links the command prints a query that finds the CELEX numbers.
 
-- **Check that you have the guidelines, not only ESA's decision.** The list sometimes links to
-  a decision or an amendment without the text itself: the airport guidelines are in decision
-  216/14/COL (`E2014C0216`), while the list links to an extension from 2023, and the
-  Clean Industrial Deal framework is the Commission's own text (`eurlex`). The decision's articles and
-  footnotes say where the text is.
+- **Check that you have the guidelines, not only ESA's decision.** Some links lead to
+  a decision or an amendment without the text itself. A `NOTE` says so for those known in December 2026
+  (airports, Clean Industrial Deal), and gives the right CELEX number; there can be new ones. The decision's
+  articles and footnotes say where the text is.
 - **(*) adopted by reference:** the rules are the Commission's text, read with the adaptations in
   ESA's decision ("Article 61 of the EEA Agreement" for "Article 107 TFEU", and often other
   dates). Quote the Commission's wording as it stands, and say what ESA reads differently.
@@ -175,10 +174,14 @@ reads. For older OJ links the command prints a query that finds the CELEX number
   guidelines", never a number from the decision.
 - **Use the consolidated version if there is one**, and check the amendments: the row lists them, and
   consolidated versions are only on ESA's site. They are for reading; cite the decisions too.
+  The row can lack an amendment: the footnotes of the latest amending decision name the earlier ones.
+- **ESA's PDF and the OJ text of the same decision can differ** in details such as a date. Quote the OJ text if there is one.
+- **Do they still apply?** Guidelines can have a last day, given in the text or in a prolongation. Tell the user if it has
+  passed or is near.
 - **Dates on the list can be wrong.** Take the date and number from the decision.
-- **The list has the guidelines now in use**, some of them old and written for the
-  financial crisis. For the ones that applied earlier, search the titles with
-  `eurlex_sparql`, and compare the date from which the new ones apply:
+- **Which ones applied before?** The list has only those now in use, some of them written for the financial
+  crisis. The articles of the present decision often name the ones it replaces and from when. Otherwise search the
+  titles with `eurlex_sparql`, first with a word of the subject:
 
   ```sparql
   PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
@@ -186,12 +189,12 @@ reads. For older OJ links the command prints a query that finds the CELEX number
   SELECT DISTINCT ?celex ?date ?title WHERE {
     ?w cdm:resource_legal_id_sector "E"^^xsd:string ; cdm:resource_legal_id_celex ?celex ; cdm:work_date_document ?date .
     ?e cdm:expression_belongs_to_work ?w ; cdm:expression_uses_language <http://publications.europa.eu/resource/authority/language/ENG> ; cdm:expression_title ?title .
-    FILTER(CONTAINS(LCASE(STR(?title)), "rules in the field of state aid"))
+    FILTER(CONTAINS(LCASE(STR(?title)), "regional"))
   } ORDER BY DESC(?date) LIMIT 100
   ```
 
-  With `truncated: true` the oldest are missing: repeat with `ORDER BY ?date`, or with a word of the subject in
-  place of the phrase ("regional", "environmental"). Old titles often do not name the subject.
+  Old titles often do not name the subject: then use "rules in the field of state aid". With `truncated: true`
+  rows are missing: repeat with `ORDER BY ?date`.
 - **What they are:** ESA is bound by its guidelines when it assesses aid; the EFTA Court and national
   courts are not. Never present them as the law itself. For the Commission's guidelines in the EU, use `eurlex`.
 - Cite: EFTA Surveillance Authority, *Guidelines on the notion of State aid*, Decision No 3/17/COL of
@@ -227,12 +230,12 @@ reads. For older OJ links the command prints a query that finds the CELEX number
    before you quote the decision.
 5. **Citing:** EFTA Surveillance Authority, Decision No 160/22/COL of 6 July 2022,
    Case 85218 (*Sandnes Ulf*), para. 100. Take the date from the document: the
-   database's date can differ. Add the OJ reference if the register has one, but
+   dates in the database and the state aid register can be wrong (215/06/COL: 28 June 2006 in the register, 5 July in the decision). Add the OJ reference if the register has one, but
    compare it with its link: the two can disagree. For
    letters give the document number: Reasoned opinion of 16 September 2026, Case
    93059, Document No 1601636, p. 4. If the first page prints another document
    number than the database, cite the printed one and give the link.
-6. `NO NUMBERED PARAGRAPHS`: the numbers in the document are sections, questions
+6. `NO NUMBERED PARAGRAPHS`: the numbers in the document are footnotes, sections, questions
    or a list. Never write "para. 3"; cite "section 3" or "question 3", and the page.
 7. `SCAN WITHOUT TEXT` or `PAGES WITHOUT TEXT`: render those pages (`pdftoppm`)
    and read them as images, or give the user the link.

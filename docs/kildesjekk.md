@@ -188,8 +188,13 @@ Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFT
 Surveillance Authority. It is in step 10, not 11, since ESA is not a court. The rules cover what a check can get wrong: the State's or complainant's
 argument given as ESA's, a provisional step given as a finding, `FUL` given as
 correct implementation, section or question numbers cited as paragraphs, and errors in ESA's
-own database. Decisions that are only in the Official Journal are read from PDFs the user
-downloads, until eurlex-mcp-server takes E-numbers (its issue #130).
+own database. Decisions that are only in the Official Journal are read with /eurlex since 1.24.2
+(2026-12-30; esa 0.2.0 and eurlex-mcp-server 2.7.0, `docs/esa.md`); before that the user downloaded the PDFs.
+The OJ often has only a notice, which cannot show what the decision's reasoning says.
+
+**Asked up front (maintainer, 2026-12-30, 1.24.2):** only the folder, the quick Zotero lookup and missing skills. The list had grown to nine
+points, with lookups at nb.no, the ICJ, ESA, the WTO and the tribunals before the check began, and so done twice. What single
+sources need from the user is now collected during the steps and asked for in one message.
 
 A Desktop run of 1.18.1 (not 1.19.0) on seven ESA references found all the planted errors by using
 /esa outside the instructions. Its other findings went into 1.19.0: "Visible without the source:" in

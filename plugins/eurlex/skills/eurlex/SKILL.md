@@ -108,8 +108,8 @@ EEA once published in the EEA Supplement) comes from `eea-lex`.
   Commission notice (five digits). Older notices
   (`52016XC0719(05)`) cannot be worked out from the OJ page: search the title.
 - **EFTA documents in the OJ** (sector E): a decision of the EFTA Surveillance Authority
-  in the L series is `E` + year + `C` + its number in four digits (3/17/COL is `E2017C0003`).
-  Otherwise search the title. Many decisions are not there: see `esa`.
+  in the L series is usually `E` + year + `C` + its number in four digits (3/17/COL is `E2017C0003`), but some
+  have the OJ number instead (19/26/COL is `E2026C1693`). If it is not found, and for the C series, search the title. Many decisions are not there: see `esa`.
 
 ## Cases on a particular article
 
@@ -293,7 +293,7 @@ SELECT DISTINCT ?celex ?date ?title WHERE {
 - **Check for a newer version.** Guidelines are replaced, and the old ones stay
   in the results (horizontal co-operation: 2011 and 2023). Use the
   newest unless the user asks about an earlier time, and say which one it is.
-- Notices usually have no outline: read on by offset, and cite their own
+- Notices and guidelines, ESA's too, usually have next to no outline: read on by offset, and cite their own
   numbered paragraphs.
 - Guidelines do not bind the Court. Never present them as the law itself.
 - **Not covered:** guidelines from the European Data Protection Board and EU

@@ -6,6 +6,7 @@ Zotero first (§5): one search for all of these rows, `"Surveillance Authority"`
 | College decisions, state aid decisions included ("Decision No 160/22/COL") | `decision`, then `para 160/22/COL 100` | The register gives the type of decision and the OJ reference |
 | Letters of formal notice, reasoned opinions, closures, correspondence | `case 91314`, `find`, then `page` | Mostly without paragraph numbers |
 | Competition cases | `competition`, `case` | |
+| State aid guidelines | `guidelines <words of the name>` | See "State aid guidelines" in /esa: some links lead only to the adopting decision or an amendment. Check that the version cited is the one that applied at the time in question |
 | Whether a State has implemented an act, according to ESA | `acts 32004L0038 --country NO` | |
 | Press releases | `news` | Only when the manuscript cites the press release itself |
 
@@ -27,5 +28,7 @@ The claim:
 
 When it is not there:
 	- **Not found is not wrong.** ESA's database holds only what ESA has published or released. Look for a slip in the number or year first; otherwise the row is "source unavailable". A press release about a document that is not public does not replace it. If the claim goes further than the stage allows (above), open the description with "Visible without the source:" and say so.
-	- **No PDF, only a link to the *Official Journal*:** ask the user for the PDFs, for all of these rows together ("Ask for everything at once", §2), and read them with `--file`. Without them the rows are "source unavailable".
-	- `BLOCKED`: the same. Do not search the web.
+	- **No PDF, only a reference to the *Official Journal*:** read the text there with /eurlex; `decision` and `get` say how (a CELEX or OJ number for `eurlex_fetch`, or a query that finds it). Make sure that it is the right decision: number, or date, State and aid. Check quotations with `quote_check.py --found`.
+	- **The *Official Journal* often has only a notice** of a few lines. It can confirm the number, date, State, aid and outcome, and a wrong one is an error as usual. For a claim about the reasoning, a quotation or a pinpoint that the notice does not have, the row is "source unavailable", and the description says that only the notice was read.
+	- **/eurlex is missing or does not have the text:** ask the user for the PDFs, for all of these rows together (§2, last paragraph of "Ask for everything at once"), and read them with `--file`. Without them the rows are "source unavailable".
+	- `BLOCKED`: ask for the PDFs in the same way. Do not search the web.

@@ -115,3 +115,13 @@ eurlex-mcp-server 2.7.0, which takes CELEX numbers in sector E.
   Industrial Deal's OJ text (E2025C0121) lacks the annexed framework. Three wrong dates seen: 12.1.2017 for 18 January 2017,
   2.3.2009 for 2 March 2011, 16.12.2022 for 16 February 2022.
 - **ESA-hosted PDFs:** all 37 open. `get` says when a PDF is on the list, since the database gives no author for it.
+
+**Live test in Desktop** (2026-12-30, 0.2.0 with eurlex 1.8.0, ten questions): all right, by the tester's own reading of the sources. Fixed after it (0.2.1):
+
+- **Footnotes "(1) ..." passed for paragraphs.** `_are_notes` now rejects a run when most of its numbers have a mark "word (1)" above
+  them on the same page. In 121 documents with poppler 24.02: the share was 86-100 % in the four with footnotes and at most 11 % in the others.
+  Decision 108/24/COL had 283 footnotes reported as paragraphs 1-286. No other document lost its paragraphs.
+- **The date at the head of each page passed for a heading** (consolidated rescue and restructuring guidelines): a line with only a date is
+  no heading. Repeated lines are kept, since real headings repeat ("Necessity of the aid").
+- `ELSEWHERE` corrects four rows of the list. It is tied to the links, so a line goes when ESA changes its link. `ALSO` has the usual short names (IPCEI, CEEAG).
+- The register's date for 215/06/COL is wrong. CELEX numbers in the L series can have the OJ number (E2026C1693, E2026C1748).
