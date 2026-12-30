@@ -70,7 +70,7 @@ Name a document `"C 172"` (or "Series C No. 172"), `"OC-23/17"`, or by the id th
   or opinion: the paragraphs, then the operative paragraphs (puntos resolutivos, `--part 2`),
   then separate opinions. In an order: the preamble (Visto, `--part 1`), the reasoning
   (Considerando, read without `--part`), the operative paragraphs (`--part 3`). Say which
-  when you cite: "operative para. 5", "considerando 27".
+  when you cite: "operative para. 5", "considerando 32".
 - **`--lang en`**: the Court's English PDF. **`--pdf`**: its Spanish PDF.
 
 **A list of cases on a subject.** One phrase never finds them all, since the Court varies its
@@ -90,7 +90,8 @@ does not.
   representatives and the State argued before it decides. `get` and `para` name the
   section: quote only "Consideraciones de la Corte" ("Considerations of the Court")
   as the Court's, and check in the paragraph itself: also there, and in the reasoning of an
-  order, the Court reports what the State, the representatives or the Commission said.
+  order, the Court reports what the State, the representatives or the Commission said. A
+  paragraph that the script puts in no section can be anyone's words: read it before you quote.
 - **Separate opinions** (votos) are the judge's own. Name the judge when you quote one.
 - **The official summary** (Resumen) is not the judgment. Cite the judgment.
 - **Which language?** `--lang en` for an English quotation. When there is no English
@@ -99,15 +100,17 @@ does not.
   output is the decision's own words on its languages: in *Saramaka* the English text is
   the authentic one, so there the database's Spanish is a translation. "In the Spanish language" means that
   Spanish is the original. Without a LANGUAGE line, do not say which text is authentic:
-  see whether the other version states it (`--pdf`, `--lang en`).
+  see whether the other version states it (`--pdf`, `--lang en`). Orders often say nothing of
+  it: leave the question open.
 - **When the script cannot get the English PDF,** that does not show that there is none.
   Give the user the link: it opens in their browser. If they download it, read it with
   `--file`. Never fetch it by another route, and never write an "official" English text
   from memory.
 - **An exact quotation from the database:** compare it with the Court's PDF (`--pdf`)
-  first. The database's links to other cases sometimes swallow letters, spaces or words in
-  a citation ("SerieC", a missing "supra"). A few documents have garbled passages, which
-  the script reports.
+  first. In links to other cases the database sometimes lacks a space ("SerieC"). A few
+  documents have garbled passages, which the script reports. Only Series A and C can be
+  compared: for an order (compliance, provisional measures) `--pdf` and `--lang en` do not
+  work, so quote the database, say that it was not compared with the Court's PDF, and give the link.
 - **Italics are not shown.** Look at the page of the PDF
   (`pdftoppm -r 110 -png -f N -l N`), or say that they are left out.
 - **What followed?** Before relying on a judgment, look in `case` for a later judgment
@@ -122,7 +125,7 @@ does not.
   2007, Series C No. 172, para. 134. Take the English name from the English PDF's
   first page. Spanish: the title that the script prints, with "párr. 134".
   An order: I/A Court H.R., *Case of the Saramaka People v. Suriname*, Monitoring Compliance with
-  Judgment, Order of the Court of September 26, 2018, considerando 27 (or "Visto 3", "operative
+  Judgment, Order of the Court of September 26, 2018, considerando 32 (or "Visto 3", "operative
   para. 1"); in Spanish "Considerando 27", "Visto 3", "punto resolutivo 1". Orders by the
   President alone say so in the title.
 - **The Inter-American Commission** is another body, and its reports are not here. For

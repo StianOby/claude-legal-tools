@@ -37,9 +37,11 @@ class Found(NamedTuple):
     main: int
     names: dict[int, str]  # {place of a run's first number: what the run is}
     opens: int             # the place of "RESUELVE" or the like, before the operative paragraphs; -1 without
+    reasons: int = -1      # the place of "CONSIDERANDO QUE"; -1 without
 
 
-_parts, _main, _whose = pt.parts, pt._main, pt._whose
+_parts, _main, _whose, _para_text = pt.parts, pt._main, pt._whose, pt.para_text
+_cut: dict[str, Found] = {}  # a text that ends where a part does, while para_text() reads it
 
 
 def _in_turn(text: str, start: int, end: int) -> list[Run]:
@@ -67,8 +69,12 @@ def _own(text: str, start: int, end: int) -> list[Run]:
     return [run] if run else _in_turn(text, start, end)[:1]
 
 
-@lru_cache(maxsize=4)
 def found(text: str) -> Found:
+    return _cut.get(text) or _found(text)
+
+
+@lru_cache(maxsize=4)
+def _found(text: str) -> Found:
     names: dict[int, str] = {}
     before: list[Run] = []
     reasons = _REASONS.search(text)
@@ -100,7 +106,8 @@ def found(text: str) -> Found:
         after = ordered[-1][-1][1]
     if names.get(runs[k][0][1]) == REASONS or not rest:
         rest = pt._other_parts(text, after + 1, len(text))
-    return Found(runs + ordered + [r for r in rest if r[0][1] > after], k, names, decides.start() if decides and ordered else -1)
+    return Found(runs + ordered + [r for r in rest if r[0][1] > after], k, names, decides.start() if decides and ordered else -1,
+                 reasons.start() if names.get(runs[k][0][1]) == REASONS else -1)
 
 
 def _whole(text: str, start: int, end: Optional[int]) -> bool:
@@ -121,6 +128,30 @@ def whose(text: str, at: int) -> str:
     return f", {name}" if name else _whose(text, at)
 
 
+def para_text(text: str, lo: int, hi: int, start: int = 0, end: Optional[int] = None, printed: Optional[list[Optional[int]]] = None,
+              part: int = 0, note: bool = True, tidy: bool = False) -> str:
+    """pdf_text's, but the last paragraph before the reasoning or the operative part goes to where that opens, also on the
+    next page, and the note after it names what follows: it stopped at the page's end and spoke of annexes."""
+    got = found(text)
+    k = part - 1 if part else got.main
+    following = got.names.get(got.runs[k + 1][0][1]) if 0 <= k < len(got.runs) - 1 else None
+    limit = {REASONS: got.reasons, OPERATIVE: got.opens}.get(following or "", -1)
+    if not _whole(text, start, end) or not got.runs[k:] or limit <= got.runs[k][-1][1] or not lo <= got.runs[k][-1][0] <= hi:
+        return _para_text(text, lo, hi, start, end, printed, part, note, tidy)
+    heads = pt._thin(text, 0, None, got.runs[k]) + pt._list_parts(text, got.runs, k) if note else []
+    short = re.sub(r"\f[\s\d-]*$", "\f", text[:limit])  # without a last page of which only the number is left
+    _cut[short] = Found(got.runs[:k + 1], min(got.main, k), got.names, -1)
+    try:
+        out = _para_text(short, lo, hi, 0, None, printed or pt.printed_pages(text), k + 1, False, tidy)
+    finally:
+        del _cut[short]
+    body, _, closing = out.rpartition("\n[the last numbered paragraph")
+    left = re.search(r"; (\d+) more pages", closing)
+    out = (f"{body}\n[the last numbered paragraph of this part" + (f"; {left[1]} more pages of it are left out: `page`" if left else "")
+           + f". Next: {following}: --part {k + 2}]")
+    return "\n".join(heads + ["", out] if heads else [out])
+
+
 def install() -> None:
     """The shared reader asks pdf_text.py for the parts: let it have these."""
-    pt.parts, pt._main, pt._whose = parts, main_of, whose
+    pt.parts, pt._main, pt._whose, pt.para_text = parts, main_of, whose, para_text
