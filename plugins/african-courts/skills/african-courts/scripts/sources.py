@@ -22,7 +22,7 @@ import reader
 
 COURT = "https://ajudata.african-court.org"
 IHRDA = "https://caselaw.ihrda.org"
-AFRICAN, ECOWAS = "African Court", "ECOWAS Court"
+AFRICAN, ECOWAS, EACJ = "African Court", "ECOWAS Court", "East African Court of Justice"
 KINDS = {AFRICAN: "59fb1f73c01ffe324453baed", ECOWAS: "5a0424a43fd6452f890c3f69"}  # IHRDA's own ids
 LANGUAGES = {"en": "English", "fr": "French", "pt": "Portuguese", "ar": "Arabic"}
 MOST = 300   # hits in one answer; more than either court has with a sensible search
@@ -70,7 +70,7 @@ class Doc:
     @property
     def main(self) -> bool:
         """A judgment or a ruling that can end a case; not an order, an opinion or a correction."""
-        return not self.of and (self.court == ECOWAS or self.kind == "Advisory opinion" or bool(re.match(r"Judgment|Rulings \((?:Juris|Admiss)", self.kind)))
+        return not self.of and (self.court in (ECOWAS, EACJ) or self.kind == "Advisory opinion" or bool(re.match(r"Judgment|Rulings \((?:Juris|Admiss)", self.kind)))
 
     @property
     def title(self) -> str:

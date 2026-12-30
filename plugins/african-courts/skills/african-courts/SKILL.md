@@ -2,26 +2,26 @@
 name: african-courts
 description: |
   Use whenever the user needs the case law of the African Court on Human and
-  Peoples' Rights (AfCHPR, Cour africaine des droits de l'homme et des
-  peuples, Den afrikanske menneskerettsdomstolen, african-court.org) or the
-  ECOWAS Community Court of Justice (ECOWAS Court, CCJ, CEDEAO, ØKOWAS):
-  judgments, rulings, advisory opinions, provisional measures, separate
-  opinions. Triggers: "Application No. 006/2012", "ECW/CCJ/JUD/06/08", a case
-  name (Ogiek, Ajavon, Zongo, Ally Rajabu, APDH v. Côte d'Ivoire, Hadijatou
-  Mani Koraou, SERAP v. Nigeria), "the African Charter, Article 7", "African
-  Court on the death penalty, elections, exhaustion of local remedies". Gives
-  full-text search, search by article, finding, subject and State, paragraphs
-  with footnotes, who said what, and which language is authoritative. Prefer
-  it over recall. Do NOT use for: the African Commission's decisions; the
-  Inter-American Court (iacthr); the European Court (hudoc); UN treaty bodies
-  (un-doc); the ICJ (icj).
+  Peoples' Rights (AfCHPR, Cour africaine, Den afrikanske
+  menneskerettsdomstolen, african-court.org), the ECOWAS Community Court of
+  Justice (ECOWAS Court, CCJ, CEDEAO) or the East African Court of Justice
+  (EACJ, eacj.org): judgments, rulings, advisory opinions, provisional
+  measures, separate opinions. Triggers: "Application No. 006/2012",
+  "ECW/CCJ/JUD/06/08", "EACJ Reference No. 1 of 2007", a case name (Ogiek,
+  Ajavon, Zongo, Ally Rajabu, Hadijatou Mani Koraou, SERAP v. Nigeria,
+  Katabazi, Anyang' Nyong'o), "the African Charter, Article 7", "African Court
+  on the death penalty", "EAC Treaty, Article 6(d)". Gives search by words,
+  article, finding, subject and State, paragraphs with footnotes, who said
+  what, and which language is authoritative. Prefer it over recall. Do NOT use
+  for: the African Commission's decisions; the Inter-American Court (iacthr);
+  the European Court (hudoc); UN treaty bodies (un-doc); the ICJ (icj).
 ---
 
-# African Court and ECOWAS Court
+# African Court, ECOWAS Court and East African Court
 
 **First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`).
 
-One CLI, `scripts/african_courts.py` (stdlib and `pdftotext`). The African Court is read live from its own database. IHRDA, an NGO, has a Case Law Analyser that searches the full text of both courts and is the only source for the ECOWAS Court.
+One CLI, `scripts/african_courts.py` (stdlib and `pdftotext`). The African Court is read live from its own database. IHRDA, an NGO, has a Case Law Analyser that searches the full text of these two and is the only source for the ECOWAS Court. The East African Court of Justice (EACJ) is read from its own site.
 
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
@@ -43,25 +43,30 @@ cloud sandbox). The first call of a session fetches the courts' lists: give it 1
 | "Violations of Article 7 by Tanzania" | `search --article 7 --finding violation --state Tanzania` |
 | "ECOWAS Court on slavery" | `search --phrase slavery --court ecowas` |
 | "Koraou v. Niger" | `case Koraou`, then `para "ECW/CCJ/JUD/06/08" 75-89` |
+| "The East African Court on the rule of law" | `search rule of law --court eacj`, then `case <id>` for summary and verdict, then the judgment |
+| "Katabazi" | `case Katabazi`, then `page "EACJ Reference No. 1 of 2007" 14-20` |
 | "Advisory opinions on elections" | `search --type advisory` |
 | The user has the PDF | `para --file x.pdf 12` |
 
 ## Commands
 
-Name a document by its number in quotation marks, `"007/2015"` or `"ECW/CCJ/JUD/06/08"`, or by the
+Name a document by its number in quotation marks, `"007/2015"`, `"ECW/CCJ/JUD/06/08"` or `"EACJ Reference
+No. 1 of 2007"` (always with EACJ: "Application No. 16 of 2020" alone is the African Court's), or by the
 id that `case` and `search` show. A case with several decisions gives a list: choose by the id.
 
 - **`case <number or name>`**: parties, status, articles and findings, every decision
   and separate opinion with its languages. The names are the applicants': "Ogiek" and
   other popular names are not there, so `search` for them. An application for review
   or interpretation has a number of its own; `case` lists it under the same applicant.
-- **`search <words>`**: the full text of both courts, through IHRDA. All words are required;
+- **`search <words>`**: the full text of the African Court and the ECOWAS Court, through IHRDA,
+  and the EACJ's case pages. All words are required;
   `--phrase "..."` takes exact words (it can be repeated); `OR` and `NOT` work. `--state`,
-  `--since`, `--until` (`2018` or `2018-06-30`), `--court african|ecowas`, `--sort date`, `--page 2`.
+  `--since`, `--until` (`2018` or `2018-06-30`), `--court african|ecowas|eacj`, `--sort date`, `--page 2`.
   `--lang fr` or `pt` searches the French or Portuguese texts, with words in that language.
 - **`search` without words**: the databases' own data. `--article 7` (of the African
   Charter), `--finding violation|none|undecided`, `--subject "fair trial"`, `--type
-  judgment|provisional|advisory`, `--state`, `--since`, `--until`.
+  judgment|provisional|advisory`, `--state`, `--since`, `--until`. The EACJ can only be filtered by
+  State, dates and `--division first|appeal`; `--pending` lists its cases without a date of delivery.
 - **`get`**: the text file, the paragraph range, and whose words stand where.
 - **`para "007/2015" 98-101`**, **`page`**, **`grep "007/2015" <words>`**. `--part 2`
   reads the next run of numbers from 1.
@@ -86,6 +91,9 @@ does not.
   or three phrases.
 - **Tags miss cases too.** Some judgments that find a violation of an article are tagged "none" or
   "undecided". The output says how many others are tagged with the article.
+- **EACJ:** no search sees the judgments themselves, only the title, the parties and the site's own
+  summary, which many cases lack. So "the EACJ has not said anything on X" can never be concluded.
+  Its list gives no number for most decided cases: when a number is not found, search the parties.
 - **"All cases on X":** use both ways, words and tags. Then plan for the limit of 40 documents an hour, where each
   language version counts as one: first the operative part of the tagged judgments, then those
   under `--unsearched` (alone or with `--state` and dates), then the other findings. When the limit stops
@@ -98,6 +106,9 @@ does not.
   read the African Court's own PDF with `para`. For the ECOWAS Court, IHRDA's copy is all there
   is: say where the text is from, and ask the user to compare an exact quotation with the
   Court's PDF.
+- **The EACJ's summary and verdict** are the site's texts. They help you choose a case and find the place, but
+  quote the judgment. A case can stand there two or three times (the reference, an appeal, the taxation of costs, or the
+  same judgment twice): open the one you mean. Its judgments since about 2015 are nearly all scans.
 - **Tags are not findings.** The African Court says that its tags for articles and
   subjects are provisional and under review, and those of ECOWAS decisions are IHRDA's. Many
   decisions have none. Confirm a violation in the operative part before you state it. If the
@@ -132,7 +143,10 @@ does not.
 - **Cite** the African Court: *African Commission on Human and Peoples' Rights v. Republic of
   Kenya* (Merits), AfCHPR, Application No. 006/2012, Judgment of 26 May 2017, para. 107. The ECOWAS
   Court: *Hadijatou Mani Koraou v. Republic of Niger*, ECOWAS Court of Justice, Judgment No.
-  ECW/CCJ/JUD/06/08 of 27 October 2008, para. 75. Take the parties' names from the first
+  ECW/CCJ/JUD/06/08 of 27 October 2008, para. 75. The EACJ: *James Katabazi and 21 Others v. Secretary
+  General of the East African Community and Attorney General of Uganda*, EACJ, Reference No. 1 of 2007, Judgment of
+  1 November 2007, p. 16 (older judgments have no paragraph numbers); name the division, First Instance or
+  Appellate. Take the parties' names from the first
   page. An advisory opinion can have the same number as a case: say which it is.
 - **The sites:** never fetch from courtecowas.org or africanlii.org. Their robots.txt asks
   Claude's crawlers to stay away. Give the user the link instead.
