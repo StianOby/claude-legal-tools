@@ -19,6 +19,7 @@ import iacthr  # noqa: E402
 import pages  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
+import runs  # noqa: E402
 
 CSS = (".m0{transform:matrix(0.319444,0.000000,0.000000,0.319444,0,0);-ms-transform:matrix(0.319444,0,0,0.319444,0,0);}"
        "._0{width:5.020640px;}._1{margin-left:-5.059680px;}._3{width:19.692640px;}.v1{vertical-align:13.920000px;}.v0{vertical-align:0.000000px;}"
@@ -205,6 +206,20 @@ class Site(unittest.TestCase):
         self.assertEqual((q["q"], q["estado"], q["date"]), ('tierras "consulta previa"', iacthr.STATES["Brasil"], "2020-01-01.."))
         self.assertEqual(q["categoriaCorte"], iacthr.TYPES["judgment"][0])
 
+    def test_an_open_start_gets_a_date(self):
+        # "..2010-12-31" is ignored by the database without a word (live test, 2026-12-30)
+        out = self.run_it("search", "--type", "judgment", "--until", "2006")
+        self.assertIn("date=1979-01-01..2006-12-31", self.asked[-1])
+        self.assertIn("are dated outside the range by their own titles (2007-11-28", out)
+
+    def test_the_judges_in_the_record_are_not_called_the_bench(self):
+        real = self.answer
+
+        def with_judge(url):
+            return real(url).replace(b'"label": "Estado"', b'"label": "Juez"') if "/vid/" in url else real(url)
+        with mock.patch.object(reader, "request", with_judge):
+            self.assertIn("NOT THE BENCH", self.run_it("case", "C 172"))
+
     def test_search_stops_where_the_database_does(self):
         self.assertIn("no more than 500", self.run_it("search", "derechos", "--page", "26"))
         self.assertFalse(self.asked)
@@ -212,6 +227,66 @@ class Site(unittest.TestCase):
     def test_an_answer_in_another_form_is_not_no_hits(self):
         with mock.patch.object(reader, "request", lambda url: b"<html>login</html>"):
             self.assertIn("COULD NOT CHECK", self.run_it("search", "derechos"))
+
+
+ORDER_TEXT = """RESOLUCIÓN DE LA CORTE
+VISTO:
+""" + "".join(f"{n}. El escrito presentado por el Estado en la fecha número {n} del año en curso.\n" for n in range(1, 12)) + """CONSIDERANDO QUE:
+1. La Corte supervisa el cumplimiento de sus decisiones.
+A. Primera medida
+A.1. Argumentos de las partes
+2. El Estado indicó que ha cumplido con la medida ordenada.
+A.2. Consideraciones de la Corte
+3. La Corte considera cumplida la medida, según el Caso Ejemplo, Serie
+C No. 52, párr. 207, y la jurisprudencia allí citada.
+4. La Corte toma nota de ello.
+B. Otras medidas
+5. Los representantes solicitaron más información.
+6. La Corte la requiere.
+POR TANTO:
+LA CORTE INTERAMERICANA DE DERECHOS HUMANOS,
+en ejercicio de sus atribuciones,
+RESUELVE:
+1. Declarar que el Estado ha cumplido.
+2. Requerir al Estado que presente un informe.
+\f"""
+
+
+def judgment(closing):
+    return "".join(f"{n}. La Corte examina el punto número {n} de este caso.\n" for n in range(1, 21)) + closing
+
+
+class Runs(unittest.TestCase):
+    def test_an_order_has_three_runs_and_the_reasoning_is_its_own(self):
+        got = runs.found(ORDER_TEXT)
+        self.assertEqual([[n for n, _ in r] for r in got.runs], [list(range(1, 12)), list(range(1, 7)), [1, 2]])
+        self.assertEqual(got.main, 1)
+        self.assertEqual([got.names[r[0][1]] for r in got.runs], [runs.SEEN, runs.REASONS, runs.OPERATIVE])
+        shown = pt.para_text(ORDER_TEXT, 1, 1)
+        self.assertIn("supervisa el cumplimiento", shown)
+        self.assertNotIn("UNCERTAIN", shown)
+        self.assertIn("Declarar que el Estado", pt.para_text(ORDER_TEXT, 1, 1, part=3))
+
+    def test_a_section_ends_at_the_next_heading_not_at_a_citation(self):
+        found, where = iacthr.sections(ORDER_TEXT)
+        self.assertEqual([x[1:] for x in found], [(2, 2), (3, 4)])
+        self.assertIn("the opening of the operative part, before its para. 1", [x for _, x in where])
+
+    def test_a_short_operative_part_of_a_judgment(self):
+        for head in ("Por tanto,\nLa Corte\nDeclara,\n", "THE COURT\nDECIDES,\n", "T HE C OURT\n\nD ECLARES ,\n"):
+            got = runs.found(judgment(head + "por unanimidad:\n1. Que es competente.\n2. Que procede.\n\f"))
+            self.assertEqual([len(r) for r in got.runs], [20, 2], head)
+            self.assertEqual(got.names[got.runs[1][0][1]], runs.OPERATIVE)
+
+    def test_a_dissent_is_not_the_operative_part(self):
+        dissent = "".join(f"{n}. No comparto lo decidido por la mayoría en el punto {n}.\n" for n in range(1, 21))
+        got = runs.found(judgment("POR TANTO,\nLA CORTE\nRESUELVE:\nDeclarar improcedente el recurso.\n\f        7\nVOTO DISIDENTE DEL JUEZ PERSONA A\n" + dissent + "\f"))
+        self.assertEqual((len(got.runs), got.names), (2, {}))
+
+    def test_the_language_when_it_comes_last(self):
+        self.assertEqual(iacthr.authentic("Done, at San José, Costa Rica, on September 4, 2023, in the Spanish language.\n"),
+                         "Done, at San José, Costa Rica, on September 4, 2023, in the Spanish language")
+        self.assertEqual(iacthr.authentic("What was done at the hearing. The text is in English.\n"), "")
 
 
 class Names(unittest.TestCase):

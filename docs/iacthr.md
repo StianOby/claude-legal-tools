@@ -1,6 +1,6 @@
 # iacthr: how the skill is built
 
-Issue #86. Probed and built 2026-12-29 (0.1.0). The African Court comes next, as a skill
+Issue #86. Probed and built 2026-12-29 (0.1.0, PR #155); live test 2026-12-30, fixes in 0.1.1. The African Court comes next, as a skill
 of its own; findings for it are at the end. Not linked from kildesjekk; no Zotero route.
 
 ## Decisions (maintainer, 2026-12-29)
@@ -12,8 +12,8 @@ of its own; findings for it are at the end. Not linked from kildesjekk; no Zoter
 
 ## Sources
 
-Tested with the honest User-Agent from a home connection. **Not yet tested from the
-Cowork cloud sandbox.**
+Tested with the honest User-Agent from a home connection, and in the Cowork cloud sandbox
+(live test 2026-12-30): both court sites answer there too.
 
 | Site | State |
 |---|---|
@@ -33,7 +33,8 @@ The pages look empty without JavaScript, but the interface reads open addresses:
 
 - `search.json?jurisdiction=EA&content_type=79&type=document&q=...`, with `title`, `estado`
   (ids in `STATES`), `categoriaCorte` and `tipoDeDocumento` (ids in `TYPES`, from the front
-  page's own links), `date=2020-01-01..2020-12-31` (open ends work), `sort=score|date|date_asc`,
+  page's own links), `date=2020-01-01..2020-12-31` (an open end works, but with an open start the whole filter is
+  ignored without a word, so the script fills in 1979-01-01), `sort=score|date|date_asc`,
   `per_page`, `page`. Unknown parameters are ignored without a word.
 - 500 hits at most: the page after that gives 404.
 - Words are joined by AND; quotation marks, `OR` and `NOT` work. Accents do not count,
@@ -69,6 +70,23 @@ pdf2htmlEX: lines placed by coordinates, sizes in the styles. `pages.py` writes 
 - **English names** of PDFs: `seriec_172_ing.pdf`, two digits at least (`seriec_04_ing`);
   `seriea_23_ing.pdf`, but `_ing1` for OC-1 and OC-10, `_en` for OC-30 and OC-32. Not found under any of the
   three names: OC-3, 4, 6, 9, 11, 12, 13, 15, 21, 26, 28, 29.
+
+## The numbers in an order (`runs.py`, 0.1.1)
+
+An order counts from 1 three times: Visto, Considerando, Resuelve. `pdf_text.py` looks for the longest
+run and wants 8 numbers for another part, so it gave paragraphs of the Visto as the order's own in at least
+10 of 24 orders sampled (1995-2025), and lost short operative parts, also of some judgments.
+`runs.py` divides by the printed headings instead, and takes the place of `pdf_text`'s `parts`, `_main` and
+`_whose` in this skill only. After it, all 24 orders divide rightly, and so do the judgments and opinions sampled.
+
+- Without `--part`, an order gives the Considerando.
+- The operative part ends at the closing formula ("Redactada en ...") or at an opinion's title at the head of a page:
+  an operative part without numbers (Genie Lacayo, 1997) was else given the dissent's.
+- English PDFs print headings in small capitals, which come out as "T HE C OURT", "D ECLARES ,".
+- A named section ("B.2. Consideraciones de la Corte") ends at the next heading in turn of its own level or above ("C. ..."). "Serie / C
+  No. 52" over two lines is a citation, not a heading.
+
+**"Juez" in the database's record** is often only those who wrote an opinion (C 63: two of six), so `case` says so.
 
 ## The African Court (probe of 2026-12-29, nothing built)
 

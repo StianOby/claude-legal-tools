@@ -42,9 +42,9 @@ PDFs, read with `--lang en`; not every decision has one.
 |---|---|
 | "Saramaka v. Suriname, para. 134" | `case Saramaka`, then `para "C 172" 134 --lang en` |
 | "What did OC-32/25 say about the right to a healthy climate?" | `grep "OC-32/25" clima sano`, then `para "OC-32/25" 300-303` |
-| "Cases on free, prior and informed consent" | `search --phrase "consentimiento libre, previo e informado" --type judgment` |
+| "Cases on free, prior and informed consent" | several searches, see "A list of cases on a subject" |
 | "Judgments against Brazil since 2020" | `search --type judgment --state Brazil --since 2020 --sort date` |
-| "Has Suriname complied with Saramaka?" | `case "C 172"`, then `get` the newest order on compliance |
+| "Has Suriname complied with Saramaka?" | `case "C 172"`, then `get` the newest order on compliance and read its operative part (`--part`) |
 | "Judge Vio Grossi's opinion in Lhaka Honhat" | `case "C 400"` gives its id, then `get 883977847` |
 | The user has the PDF | `para --file x.pdf 12` |
 
@@ -53,22 +53,33 @@ PDFs, read with `--lang en`; not every decision has one.
 Name a document `"C 172"` (or "Series C No. 172"), `"OC-23/17"`, or by the id that
 `case` and `search` show. Put it in quotation marks.
 
-- **`case <number or name>`**: with a number, the decision's date, State, judges,
+- **`case <number or name>`**: with a number, the decision's date, State,
   separate opinions, official summary, and the case's other documents:
   interpretation, compliance, provisional measures. With a name, all documents that
   have it in the title. The titles are in Spanish and use the victims' names: one
   surname is safest. A popular name may be missing ("Street Children" is Villagrán Morales).
+  The judges it names are not the bench: that is on the decision's first page (`page "C 63" 1`).
 - **`search <words>`**: the full text. `--type judgment|advisory|provisional|compliance`,
   `--state`, `--since`, `--until` (`2018` or `2018-06-30`), `--title`, `--sort
   score|date|date_asc`, `--page 2`. All the words are required; `--phrase "..."` takes exact
   words (it can be repeated); `OR` and `NOT` work. Accents make no difference, but
   singular and plural do: try both. It gives no excerpts, so go on with `grep`.
 - **`get`**: the text file, the paragraph range and the sections.
-- **`para "C 400" 201-203`**, **`page "C 400" 71`**, **`grep "C 400" <words>`**. `--part 2`
-  reads the next run of numbers from 1: usually the operative paragraphs (puntos
-  resolutivos, "The Court decides"), then annexes or separate opinions. See which before
-  you cite: "operative para. 5", not "para. 5".
+- **`para "C 400" 201-203`**, **`page "C 400" 71`**, **`grep "C 400" <words>`**. A document
+  has several runs of numbers from 1, and `get` lists them with what each is. In a judgment
+  or opinion: the paragraphs, then the operative paragraphs (puntos resolutivos, `--part 2`),
+  then separate opinions. In an order: the preamble (Visto, `--part 1`), the reasoning
+  (Considerando, read without `--part`), the operative paragraphs (`--part 3`). Say which
+  when you cite: "operative para. 5", "considerando 27".
 - **`--lang en`**: the Court's English PDF. **`--pdf`**: its Spanish PDF.
+
+**A list of cases on a subject.** One phrase never finds them all, since the Court varies its
+words. For consent, search at least `--phrase "consentimiento libre, previo e informado"`,
+`"consentimiento previo, libre e informado"`, `"consentimiento libre e informado"`, `"consulta previa, libre e
+informada"`, each with `--type judgment`. Then `grep` every hit and sort it by who speaks and
+on what: the words can stand in a party's argument, a footnote or a separate opinion, or
+concern something else (consent to sterilisation, not indigenous land). Tell the user which
+phrases you searched, and that the list may lack cases.
 
 A plain `grep` in the text file can miss a phrase across lines; the `grep` command
 does not.
@@ -78,14 +89,17 @@ does not.
 - **Whose words are they?** The Court sets out what the Commission, the
   representatives and the State argued before it decides. `get` and `para` name the
   section: quote only "Consideraciones de la Corte" ("Considerations of the Court")
-  as the Court's, and check in the paragraph itself.
+  as the Court's, and check in the paragraph itself: also there, and in the reasoning of an
+  order, the Court reports what the State, the representatives or the Commission said.
 - **Separate opinions** (votos) are the judge's own. Name the judge when you quote one.
 - **The official summary** (Resumen) is not the judgment. Cite the judgment.
 - **Which language?** `--lang en` for an English quotation. When there is no English
   text, quote the Spanish and mark any translation as your own. The paragraph numbers
   nearly always agree between the languages, the pages do not. "LANGUAGE" in the script's
   output is the decision's own words on its languages: in *Saramaka* the English text is
-  the authentic one, so there the database's Spanish is a translation.
+  the authentic one, so there the database's Spanish is a translation. "In the Spanish language" means that
+  Spanish is the original. Without a LANGUAGE line, do not say which text is authentic:
+  see whether the other version states it (`--pdf`, `--lang en`).
 - **When the script cannot get the English PDF,** that does not show that there is none.
   Give the user the link: it opens in their browser. If they download it, read it with
   `--file`. Never fetch it by another route, and never write an "official" English text
@@ -107,5 +121,9 @@ does not.
   Suriname*, Preliminary Objections, Merits, Reparations, and Costs, Judgment of November 28,
   2007, Series C No. 172, para. 134. Take the English name from the English PDF's
   first page. Spanish: the title that the script prints, with "párr. 134".
+  An order: I/A Court H.R., *Case of the Saramaka People v. Suriname*, Monitoring Compliance with
+  Judgment, Order of the Court of September 26, 2018, considerando 27 (or "Visto 3", "operative
+  para. 1"); in Spanish "Considerando 27", "Visto 3", "punto resolutivo 1". Orders by the
+  President alone say so in the title.
 - **The Inter-American Commission** is another body, and its reports are not here. For
   them give the user <https://www.oas.org/en/iachr/>.
