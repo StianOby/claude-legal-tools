@@ -1,6 +1,6 @@
 # african-courts: how the skill is built
 
-Issue #86, after iacthr. Probed and built 2026-12-30 (0.1.0). Not linked from kildesjekk; no
+Issue #86, after iacthr. Probed and built 2026-12-30 (0.1.0, PR #162); lighter on the servers in 0.1.1. Not linked from kildesjekk; no
 Zotero route.
 
 ## Decisions (maintainer, 2026-12-30)
@@ -39,6 +39,15 @@ cloud sandbox.**
 - The records have fields for applicants' addresses. The script does not read them.
 - Wrong names occur: 014/2026 is listed as FIDH v. Mali, and its file is *Lourenco v. Malawi*. Hence
   CHECK THE DOCUMENT, which compares the State and the number with the first pages.
+
+### The load on the servers (measured 2026-12-30)
+
+- A session fetches the lists once and keeps them a day: 6 requests to the African Court, 8 more for a
+  search by article, finding or subject; 2 or 3 to IHRDA. The Court's server takes 2-3 seconds for a page of
+  150 decisions, and ignores `full_search` there, so one case cannot be asked for alone.
+- Since 0.1.1 the answers come compressed: 1.1 MB becomes 0.14 (a page of decisions), 2.0 becomes 0.4 (the ECOWAS list).
+  A search in one court fetches that court's list only.
+- The lists name applicants, so they are not kept in the repo.
 
 ## The African Court's PDFs
 

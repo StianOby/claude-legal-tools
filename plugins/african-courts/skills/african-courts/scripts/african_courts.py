@@ -20,7 +20,7 @@ import reader  # noqa: E402
 import sources as src  # noqa: E402
 from sources import AFRICAN, ECOWAS, Doc  # noqa: E402
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 PAGE = 15  # hits shown at a time
 
 # The judgments are printed in one column; a page of signatures could look like two.
@@ -445,8 +445,9 @@ def cmd_search(a) -> None:
             raise SystemExit(f"Give a date as 2018 or 2018-06-30, not {x!r}.")
     if a.article and not re.fullmatch(r"\d{1,2}", a.article):
         raise SystemExit("Give the article of the African Charter as a number only: --article 7. The tags do not divide it further with any certainty.")
-    if a.state and not any(a.state_ok(d.states) for d in src.african() + src.ecowas()):
-        raise SystemExit(f"Neither court's list has a respondent {a.state!r}. Give the State's English name, such as Tanzania, Benin, \"Burkina Faso\", \"Ivory Coast\".")
+    # only the list of the court asked about: the African Court's server takes seconds to make each page of its own
+    if a.state and not any(a.state_ok(d.states) for court, docs in (("african", src.african), ("ecowas", src.ecowas)) if a.court in (None, court) for d in docs()):
+        raise SystemExit(f"{'Neither court’s list has' if not a.court else 'That court’s list does not have'} a respondent {a.state!r}. Give the State's English name, such as Tanzania, Benin, \"Burkina Faso\", \"Ivory Coast\".")
     if a.words or a.phrase:
         if a.article or a.finding or a.subject or a.type:
             raise SystemExit("--article, --finding, --subject and --type search the databases' tags, words search the text: run them apart.")

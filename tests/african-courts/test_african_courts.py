@@ -1,5 +1,6 @@
 """Offline tests of the african-courts skill. The records have the form that the
 two databases give (seen 2026-12-30), with invented names and texts."""
+import gzip
 import io
 import json
 import os
@@ -174,6 +175,22 @@ class Site(unittest.TestCase):
     def test_the_language_goes_in_the_header(self):
         self.run_it("search", "peine", "--lang", "fr", "--court", "ecowas")
         self.assertIn("fr", self.languages)
+
+    def test_a_compressed_answer_and_one_cut_off(self):
+        packed = lambda url: gzip.compress(self.answer(url))  # noqa: E731
+        with mock.patch.object(reader, "request", packed):
+            self.assertIn("Judgments (Merits and reparations); id 1", self.run_it("case", "007/2015"))
+        for f in (reader.cache_dir() / "lists").glob("*"):
+            f.unlink()
+        with mock.patch.object(reader, "request", lambda url: packed(url)[:-30]):
+            self.assertIn("COULD NOT CHECK", self.run_it("case", "007/2015"))
+
+    def test_one_court_asked_about_one_server_asked(self):
+        self.assertIn("Ddd v. Niger", self.run_it("search", "--state", "Niger", "--court", "ecowas"))
+        self.assertFalse([u for u in self.asked if "ajudata" in u])
+        self.asked.clear()
+        self.assertIn("Person Aaa", self.run_it("search", "--state", "Tanzania", "--court", "african"))
+        self.assertFalse([u for u in self.asked if "ihrda" in u])
 
     def test_search_by_article_and_finding(self):
         out = self.run_it("search", "--article", "7", "--finding", "violation")

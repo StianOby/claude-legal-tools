@@ -6,6 +6,7 @@ repo.
 from __future__ import annotations
 
 import datetime
+import gzip
 import hashlib
 import html
 import json
@@ -13,6 +14,7 @@ import re
 import time
 import urllib.parse
 import urllib.request
+import zlib
 from dataclasses import asdict, dataclass, field
 
 import pdf_text as pt
@@ -64,10 +66,25 @@ def kept(name: str, make):
     return got
 
 
-def ask(url: str) -> dict:
-    data = reader.request(url)
+def _raw(url: str, lang: str = "en") -> bytes:
+    """The answer, sent compressed: the lists are megabytes, and this makes them an eighth (docs/african-courts.md).
+    lang: IHRDA has a record and an index for each language, and goes by this header alone."""
+    opener = urllib.request.build_opener()
+    opener.addheaders = [("Accept-Encoding", "gzip"), ("Accept-Language", lang)]
+    urllib.request.install_opener(opener)
     try:
-        got = json.loads(data or b"")
+        data = reader.request(url) or b""
+    finally:
+        urllib.request.install_opener(urllib.request.build_opener())
+    try:
+        return gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+    except (OSError, EOFError, zlib.error):  # cut off on the way
+        return b""
+
+
+def ask(url: str, lang: str = "en") -> dict:
+    try:
+        got = json.loads(_raw(url, lang))
     except ValueError:
         got = None
     if not isinstance(got, dict):
@@ -142,7 +159,7 @@ def _read_advisory() -> list[dict]:
     """The lists of advisory proceedings are pages, not data; without the files, which stand on a page for each."""
     out = []
     for page in ("advisory-finalised", "advisory-pending"):
-        rows = _plain_rows((reader.request(f"{COURT}/{page}") or b"").decode("utf-8", "replace"), "advisory")
+        rows = _plain_rows(_raw(f"{COURT}/{page}").decode("utf-8", "replace"), "advisory")
         if not rows:
             raise SystemExit(COULD_NOT.format("the Court's list of advisory opinions was not in the form expected.", f"{COURT}/{page}"))
         for r in rows:
@@ -159,7 +176,7 @@ def _read_advisory() -> list[dict]:
 def advisory_files(doc: Doc) -> list[Doc]:
     """The documents of one advisory proceeding, from its page."""
     def make() -> list[dict]:
-        rows = _plain_rows((reader.request(f"{COURT}/details-advisory/{doc.id[1:]}") or b"").decode("utf-8", "replace"), "advisory-details")
+        rows = _plain_rows(_raw(f"{COURT}/details-advisory/{doc.id[1:]}").decode("utf-8", "replace"), "advisory-details")
         if not rows:
             raise SystemExit(COULD_NOT.format("the page of the advisory opinion was not in the form expected.", f"{COURT}/details-advisory/{doc.id[1:]}"))
         out = []
@@ -221,17 +238,6 @@ def day_of(meta: dict) -> str:
     return (datetime.date(1970, 1, 1) + datetime.timedelta(seconds=v)).isoformat() if v else ""
 
 
-def _ask_in(lang: str, url: str) -> dict:
-    """IHRDA has a record and an index for each language, and goes by this header alone."""
-    opener = urllib.request.build_opener()
-    opener.addheaders = [("Accept-Language", lang)]
-    urllib.request.install_opener(opener)
-    try:
-        return ask(url)
-    finally:
-        urllib.request.install_opener(urllib.request.build_opener())
-
-
 def ihrda(court: str, words: str = "", lang: str = "en") -> list[dict]:
     """IHRDA's records of one court, all of them or those with the words, reduced to what is used."""
     def make() -> list[dict]:
@@ -240,7 +246,7 @@ def ihrda(court: str, words: str = "", lang: str = "en") -> list[dict]:
             q |= {"searchTerm": words}
         rows, total = [], 1
         while len(rows) < total:
-            got = _ask_in(lang, f"{IHRDA}/api/search?" + urllib.parse.urlencode(q | {"from": len(rows)}))
+            got = ask(f"{IHRDA}/api/search?" + urllib.parse.urlencode(q | {"from": len(rows)}), lang)
             if not isinstance(got.get("rows"), list) or not isinstance(got.get("totalRows"), int):
                 raise SystemExit(COULD_NOT.format("IHRDA's search did not answer in the form expected.", IHRDA))
             total = got["totalRows"]
