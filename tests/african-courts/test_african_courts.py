@@ -19,6 +19,7 @@ os.environ["AFRICAN_COURTS_CACHE_DIR"] = tempfile.mkdtemp()
 SCRIPTS = Path(__file__).resolve().parents[2] / "plugins" / "african-courts" / "skills" / "african-courts" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import african_courts as ac  # noqa: E402
+import comesa  # noqa: E402
 import eacj  # noqa: E402
 import reader  # noqa: E402
 import sources as src  # noqa: E402
@@ -69,6 +70,10 @@ EA_PAGE = """<div class="entry-content"><table><tr><td>Case Number </td><td>{no}
 <h4>First Instance Judgment</h4><table><tr><td>Verdict</td><td>The reference succeeds.</td></tr><tr><td>PDF document</td><td><a href="https://www.eacj.org/a.pdf">x</a></td></tr>
 <tr><td>Date delivered</td><td>November 27, 2024</td></tr></table>
 <h4>Appeal Judgment</h4><table><tr><td>Verdict</td><td></td></tr><tr><td>PDF document</td><td></td></tr></table></div><!-- .entry-content -->""" + " " * 2000
+
+
+COMESA_PAGE = """<table><tr class="row-1"><th>Case</th></tr><tr class="row-2"><td><a href="https://comesacourt.org/c.pdf">Judgment \u2013 Person Mu &amp; Co Vs the Republic of X</a></td>
+<td>Ref. No. 1 of 2012</td><td>---</td><td>2012</td></tr></table>"""
 
 
 def ea_list(rows, page):
@@ -123,9 +128,14 @@ class Site(unittest.TestCase):
         self.asked.append(url)
         u = urllib.parse.urlsplit(url)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        if u.netloc == "comesacourt.org":
+            return COMESA_PAGE.encode()
         if u.netloc == "www.eacj.org":
             if "cases" in q:
                 return EA_PAGE.replace("{no}", "REFERENCE NO. 1 OF 2019" if "kappa" in q["cases"] else "APPEAL NO. 4 OF 2018").encode()
+            if "keywords" in q:
+                rows = [EA[2]] if q["keywords"] == "rule-of-law" and q["paged"] == "1" else []
+                return "".join(f'<h2 class="entry-title"><a href="https://www.eacj.org/?cases={r[0]}">{r[1]}</a></h2>' for r in rows).encode()
             words = q.get("fwp_textsearch", "").lower().split()
             return ea_list([r for r in EA if all(w in (r[1] + " rule of law").lower() for w in words)], int(q["fwp_paged"])).encode()
         if "details-advisory" in u.path:
@@ -300,7 +310,7 @@ class EastAfrica(unittest.TestCase):
 
     def test_a_number_leads_from_the_pending_entry_to_the_judgment(self):
         out = self.run_it("get", "EACJ Reference No. 1 of 2019")
-        self.assertIn("First Instance Judgment, 2024-11-27", out)
+        self.assertIn("Decision of the First Instance Division, 2024-11-27", out)
         self.assertIn("https://www.eacj.org/a.pdf", out)
 
     def test_a_number_that_is_not_in_the_list(self):
@@ -316,11 +326,35 @@ class EastAfrica(unittest.TestCase):
 
     def test_search_says_that_the_judgments_were_not_searched(self):
         out = self.run_it("search", "rule", "of", "law", "--court", "eacj")
-        self.assertIn("2 decisions, newest first", out)
-        self.assertLess(out.index("KAPPA V."), out.index("LAMBDA & OTHERS"))
+        self.assertIn("2 decisions, those with the site's keyword first", out)
+        self.assertLess(out.index("LAMBDA & OTHERS"), out.index("KAPPA V."))  # older, but it has the keyword
+        self.assertIn('has the site\'s keyword "rule of law"', out)
+        self.assertNotIn("CUT ITS SEARCH OFF", out)
         self.assertIn("1 more have no date of delivery", out)
-        self.assertIn("NOT in the judgments", out)
+        self.assertIn("NOT in its verdicts or in the judgments", out)
         self.assertFalse([u for u in self.asked if "eacj" not in u])
+
+    def test_a_search_that_the_site_cuts_off(self):
+        many = [[f"kappa-{i}", f"PERSON KAPPA {i} v. X", "3rd, March 2020"] for i in range(100)]
+        lost = [["the-kappa-that-the-site-left-out", "THE OTHER KAPPA v. X", "3rd, March 2021"]]
+        full = self.answer
+
+        def cut(url):
+            rows = many if "textsearch" in url else many + lost
+            return ea_list(rows, 1).encode() if "fwp_" in url else full(url)
+        with mock.patch.object(reader, "request", cut):
+            out = self.run_it("search", "Kappa", "--court", "eacj")
+        self.assertIn("THE OTHER KAPPA", out)
+        self.assertIn("CUT ITS SEARCH OFF", out)
+
+    def test_a_number_in_a_search(self):
+        self.assertIn("its search does not find numbers", self.run_it("search", "14", "of", "2022", "--court", "eacj"))
+
+    def test_comesa(self):
+        self.assertIn("Judgment; id co", self.run_it("search", "--court", "comesa"))
+        for argv in (("get", "COMESA Reference No. 1 of 2012"), ("get", comesa.decisions()[0].id)):
+            self.assertIn("COMESA Court of Justice: Ref. No. 1 of 2012 Person Mu & Co Vs the Republic of X", self.run_it(*argv))
+        self.assertIn("The COMESA Court's list has no reference no. 9 of 2012", self.run_it("get", "COMESA Reference No. 9 of 2012"))
 
     def test_an_answer_in_another_form(self):
         with mock.patch.object(reader, "request", lambda url: b"<html>maintenance</html>"):
@@ -352,6 +386,11 @@ class Names(unittest.TestCase):
         self.assertEqual([src.language("other", x) for x in ("JUD-57-23-ENG.pdf", "ARRÊT-Eee-c.-Togo.pdf", "x.pdf")], ["en", "fr", "?"])
         self.assertEqual(src.language("por", "x"), "pt")
 
+    def test_common_words_are_left_out_but_not_of_phrases(self):
+        self.assertEqual(ac.boolean(["right", "to", "life"], ["rule of law"]), 'right AND life AND "rule of law"')
+        self.assertEqual(ac.boolean(["peine", "de", "mort"], []), "peine AND mort")
+        self.assertEqual(ac.boolean(["not", "of"], []), "not AND of")
+
     def test_words_are_all_required_unless_the_user_says_otherwise(self):
         self.assertEqual(ac.boolean(["legal", "aid"], ["fair trial"]), 'legal AND aid AND "fair trial"')
         self.assertEqual(ac.boolean(["counsel", "OR", "lawyer"], ["fair trial"]), '(counsel OR lawyer) AND "fair trial"')
@@ -360,7 +399,7 @@ class Names(unittest.TestCase):
         # before 3.12 an f-string could not hold its own quotation mark, or a backslash, in its braces
         if not hasattr(tokenize, "FSTRING_START"):
             self.skipTest("needs 3.12")
-        for name in ("african_courts.py", "eacj.py", "sources.py"):
+        for name in ("african_courts.py", "comesa.py", "eacj.py", "sources.py"):
             inside = []
             with open(SCRIPTS / name, "rb") as f:
                 for t in tokenize.tokenize(f.readline):

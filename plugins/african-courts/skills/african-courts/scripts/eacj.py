@@ -77,7 +77,7 @@ def ask(**filters) -> list[list[str]]:
     return got
 
 
-_NO = re.compile(r"(?i)\b(ref(?:erence)?s?|applications?|appeals?|taxation(?: (?:causes?|references?|rulings?))?|claims?|case stated|advisory opinion|petition)\s*(?:request\s*)?"
+_NO = re.compile(r"(?i)\b(ref(?:erence)?s?\b\.?|applications?|appeals?|taxation(?: (?:causes?|references?|rulings?))?|claims?|case stated|advisory opinion|petition)\s*(?:request\s*)?"
                  r"(?:nos?\b\.?)?\s*(\d{1,3})(?:\s*(?:&|and|,)\s*\d{1,3})*\s*(?:of|/)\s*(20\d\d)")
 
 
@@ -123,7 +123,8 @@ def documents(d: Doc) -> list[Doc]:
     m = src.kept(f"eacj-{d.id}", make)
     out = []
     for i, (what, files, date, verdict, quorum) in enumerate(m["judgments"], 1):
-        out.append(Doc(id=d.id if i == 1 else f"{d.id}.{i}", court=EACJ, numbers=[], date=date or d.date, kind=what, name=d.name,
+        kind = {"First Instance Judgment": "Decision of the First Instance Division", "Appeal Judgment": "Decision of the Appellate Division"}.get(what, what)
+        out.append(Doc(id=d.id if i == 1 else f"{d.id}.{i}", court=EACJ, numbers=[], date=date or d.date, kind=kind, name=d.name,
                        files={"en" if not k else f"en{k + 1}": x for k, x in enumerate(files)}, states=[m["respondent"]], more={**d.more, **m, "verdict": verdict, "quorum": quorum}))
     return out or [Doc(id=d.id, court=EACJ, numbers=[], date=d.date, kind="No judgment on the case's page", name=d.name, files={}, states=[m["respondent"]], more={**d.more, **m, "verdict": "", "quorum": ""})]
 
@@ -170,6 +171,43 @@ def by_number(no: tuple[str, int, str]) -> list[Doc]:
 
 
 _COMMON = set("attorney general republic uganda kenya tanzania rwanda burundi south sudan united east african community secretary others other another limited company state".split())
+
+
+CUT = 100  # the site's text search keeps its 200 best, drafts included, and applies the other filters afterwards
+
+
+def _slug(words: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", pt.norm(words)).strip("-")
+
+
+def tagged(words: str) -> list[str]:
+    """The page names of the cases that have these words as a keyword of the site's, such as "Rule of Law"; empty when it has no such keyword."""
+    def make() -> list[str]:
+        out: list[str] = []
+        for page in range(1, 13):  # five on each
+            text = src._raw(f"{SITE}/?keywords={_slug(words)}&paged={page}").decode("utf-8", "replace")
+            new = [c for c in re.findall(r"(?s)<h2 class=\"entry-title\"><a href=\"[^\"]*[?&]cases=([\w%-]+)\"", text) if c not in out]
+            out += new
+            if not new or "paged=" not in text:
+                break
+        return out
+    return src.kept(f"eacj-tag-{_slug(words)[:60]}", make) if _slug(words) else []
+
+
+def search(words: str, where: str = "", division: str = "", tags_only: bool = False) -> tuple[list[Doc], set[str], bool]:
+    """(cases, the ids of those that have the words as a keyword, whether the site cut its hits off)."""
+    limits = {"countrydropdown": where, "courttype": division}
+    if not words:
+        return [brief(r) for r in ask(**limits)], set(), False
+    tags = set(tagged(words))
+    hits = [] if tags_only else ask(textsearch=words, **limits)
+    cut = not tags_only and len(ask(textsearch=words) if where or division else hits) >= CUT
+    rows = {r[0]: r for r in hits}
+    if tags or cut:  # the filters without words are not cut off: so titles and keywords can be searched in full
+        for r in ask(**limits):
+            if r[0] in tags or cut and src.same_words(words, r[1]):
+                rows[r[0]] = r
+    return [brief(r) for r in rows.values()], {key(c) for c in tags}, cut
 
 
 def by_words(words: str) -> list[Doc]:

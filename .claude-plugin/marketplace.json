@@ -137,12 +137,13 @@
     {
       "name": "african-courts",
       "source": "./plugins/african-courts",
-      "description": "AfCHPR, ECOWAS Court and EACJ: judgments, rulings, advisory opinions and orders of the African Court on Human and Peoples' Rights, and judgments of the ECOWAS Court of Justice and the East African Court of Justice",
+      "description": "AfCHPR, ECOWAS Court and EACJ: judgments, rulings, advisory opinions and orders of the African Court on Human and Peoples' Rights, and judgments of the ECOWAS Court of Justice, the East African Court of Justice and the COMESA Court of Justice",
       "category": "legal-research",
       "keywords": [
         "african-court",
         "ecowas-court",
         "eacj",
+        "comesa",
         "human-rights",
         "african-charter"
       ]
