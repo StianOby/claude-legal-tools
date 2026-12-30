@@ -192,6 +192,41 @@ class Site(unittest.TestCase):
         self.assertIn("Person Aaa", self.run_it("search", "--state", "Tanzania", "--court", "african"))
         self.assertFalse([u for u in self.asked if "ihrda" in u])
 
+    def test_the_files_name_shows_wrong_parties_without_a_download(self):
+        with mock.patch.dict(DECISIONS[2]["en_decision_file"], {"file_name": "EN Ruling 014-2026 Person Lll v. Malawi.pdf"}):
+            for argv in (["case", "014/2026"], ["case", "Lll"], ["search", "--state", "Malawi", "--since", "2026"]):
+                out = self.run_it(*argv)
+                self.assertIn("THE PARTIES ARE DOUBTFUL", out, argv)
+                self.assertIn("id 3", out)
+        self.assertFalse([u for u in self.asked if u.endswith(".pdf")])
+
+    def test_a_press_summary_is_not_the_judgment(self):
+        short = record("a4", "014/2026 Bbb v. Mali", "2026-12-08", text=["JUDGMENT SUMMARY"])
+        short["snippets"]["fullText"][0]["page"] = 1
+        with mock.patch.object(sys.modules[__name__], "IH_AFRICAN", IH_AFRICAN + [short]):
+            out = self.run_it("search", "penalty", "--court", "african")
+        self.assertIn("ONLY THE PRESS SUMMARY", out)
+        self.assertIn("NOT SEARCHED: 3 of the African Court's 4", out)
+
+    def test_other_findings_are_counted(self):
+        out = self.run_it("search", "--article", "7", "--finding", "none", "--court", "african")
+        self.assertIn("1 more within these limits are tagged with article 7 but another finding", out)
+        self.assertIn("2 have no article tagged at all", out)
+
+    def test_unsearched_alone(self):
+        out = self.run_it("search", "--unsearched")
+        self.assertIn("NOT SEARCHED: 3 of the African Court's 4", out)
+        self.assertIn("id 3", out)
+
+    def test_inserted_articles_and_a_covered_clause(self):
+        self.pdf = TEXT + "\u00d7 Prohibition of torture 1. No one\n" * 3
+        self.assertIn("TEXT INSERTED BY IHRDA in 3 places", self.run_it("get", "ECW/CCJ/JUD/06/08"))
+        self.pdf = TEXT.replace("English and French, the French text being authoritative", "Englis e")
+        self.assertIn("LANGUAGE: no clause was recognised", self.run_it("get", "007/2015"))
+
+    def test_a_hit_in_a_heading(self):
+        self.assertIn("in a heading above para. 6", self.run_it("grep", "007/2015", "right to life"))
+
     def test_search_by_article_and_finding(self):
         out = self.run_it("search", "--article", "7", "--finding", "violation")
         self.assertIn("tagged (007/2015): African Charter art. 7: Found violation", out)

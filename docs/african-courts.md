@@ -1,6 +1,6 @@
 # african-courts: how the skill is built
 
-Issue #86, after iacthr. Probed and built 2026-12-30 (0.1.0, PR #162); lighter on the servers in 0.1.1. Not linked from kildesjekk; no
+Issue #86, after iacthr. Probed and built 2026-12-30 (0.1.0, PR #162); live test the same day; fixes, and less load on the servers, in 0.1.1. Not linked from kildesjekk; no
 Zotero route.
 
 ## Decisions (maintainer, 2026-12-30)
@@ -16,8 +16,8 @@ wanted later: 298 English PDFs, 650 MB, some 15 MB as text, about 25 minutes.
 
 ## Sources
 
-Tested with the honest User-Agent from a home connection. **Not yet tested from the Cowork
-cloud sandbox.**
+Tested with the honest User-Agent from a home connection, and in the Cowork cloud sandbox
+(live test 2026-12-30): both databases answer there.
 
 | Site | State |
 |---|---|
@@ -38,7 +38,10 @@ cloud sandbox.**
   the script says so with every use. Articles are given for 253 of 262 finalised cases, subjects for 170.
 - The records have fields for applicants' addresses. The script does not read them.
 - Wrong names occur: 014/2026 is listed as FIDH v. Mali, and its file is *Lourenco v. Malawi*. Hence
-  CHECK THE DOCUMENT, which compares the State and the number with the first pages.
+  CHECK THE DOCUMENT, which compares the State and the number with the first pages. The list also has the
+  file's own name, and `case` and `search` compare its State with the list's (6 of 497 differ), so that nothing need be fetched.
+- Wrong tags occur as well (live test): *Noriega* (013/2018) is tagged "no violation" of Article 7, while its operative part
+  finds two. So a search by finding says how many more have the article with another finding.
 
 ### The load on the servers (measured 2026-12-30)
 
@@ -68,7 +71,11 @@ scans, where up to a fifth of the numbers are lost.
 - **Words are joined with OR**, so the script puts AND between them. The English index reduces words to their stem.
 - Records are matched to the Court's decisions by case number and date (5 days' leeway), else the only judgment
   or ruling in the case. Numbers are written in many ways ("13/11", "007 12").
-- **Coverage of the African Court** is counted live after each search in English. On 2026-12-30: 178 of 313.
+- **Press summaries:** 11 records, the judgments of 2026 against Tanzania, hold only the Court's "JUDGMENT SUMMARY" of 5-9 pages, and are called
+  judgments. The script finds them by those words on the first pages, and counts them as not searched.
+- **Insertions:** *Koraou* (id mu1dun...) has the text of each cited article set in after a "×", 23 times. Where such a text ends cannot be told with
+  certainty, so it is not removed, only announced.
+- **Coverage of the African Court** is counted live after each search in English. On 2026-12-30: 169 of 313.
 - **ECOWAS:** 394 records. Text could be searched in 222 (counted with "court", "cour" and "tribunal"): all or most of
   2010-2020, 4 of 27 for 2021, 16 of 21 for 2022, 1 of 120 since. These figures stand in the script, dated, as
   counting them takes too many requests.

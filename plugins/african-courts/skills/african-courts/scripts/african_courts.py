@@ -27,8 +27,8 @@ PAGE = 15  # hits shown at a time
 columns._gutter = columns._columns_in_part = lambda lines, width: None
 reader.TEXT = f".{columns.LAYOUT}a1.txt"  # raise the last number when this skill's own reading of PDFs changes
 
-TAGS = ("THE COURT'S TAGS ARE PROVISIONAL: it says itself that articles and subjects are under review and are not to be taken as definitive. Many cases "
-        "lack them. Confirm a finding in the operative part of the judgment.")
+TAGS = ("THE COURT'S TAGS ARE PROVISIONAL: it says itself that articles and subjects are under review and are not to be taken as definitive. Some are wrong, "
+        "and many cases lack them. Confirm a finding in the operative part of the judgment.")
 IHRDA_TAGS = "Articles, subjects and outcomes of ECOWAS decisions are IHRDA's own, not the Court's: confirm them in the judgment. Many decisions lack them."
 # Counted 2026-12-30 by searching for "court", "cour" and "tribunal": docs/african-courts.md
 ECOWAS_GAPS = ("ECOWAS: IHRDA's list is not the Court's own, and can lack decisions. A search sees only files with text: some 220 of 390 when counted in December 2026, "
@@ -46,6 +46,15 @@ def tongues(d: Doc) -> str:
 def show(d: Doc, say_court: bool = False) -> None:
     what = d.kind + (f" by {d.judges}" if d.judges else "")
     print(f"  {d.date or 'no date'}  {d.title}\n      {what}" + (f" ({d.court})" if say_court else "") + f"; id {d.id}; {tongues(d) if d.files or d.id[0] != 'a' else '`case` lists its files'}")
+    doubts(d)
+
+
+def doubts(d: Doc) -> None:
+    """What makes the parties in the list doubtful, for every command that names them."""
+    if d.doubt:
+        print(f"      THE PARTIES ARE DOUBTFUL: the Court's file is named \"{d.doubt}\". See page 1 (`page {d.id} 1`) before you name them.")
+    elif (reader.cache_dir() / "doubtful" / d.id).is_file():
+        print(f"      THE PARTIES ARE DOUBTFUL: the first pages of the file do not fit the list. See `page {d.id} 1` before you name them.")
 
 
 def number(target: str) -> tuple[str, str] | None:
@@ -80,7 +89,7 @@ def candidates(target: str) -> list[Doc]:
         if n[0] == AFRICAN:
             return [d for d in src.african() if n[1] in d.numbers and not d.of and ("dvisory" in d.kind or "dvisory" not in target)]
         return [d for d in src.ecowas() if f"ECW/CCJ/{n[1]}" in d.numbers or n[1] in {y for x in d.more["app"] for y in src.ecowas_no(x)}]
-    return [d for d in src.african() + src.ecowas() if not d.of and src.same_words(target, d.name + " " + " ".join(d.states))]
+    return [d for d in src.african() + src.ecowas() if not d.of and (src.same_words(target, d.name + " " + " ".join(d.states)) or d.doubt and src.same_words(target, d.doubt))]
 
 
 def nothing(target: str) -> str:
@@ -186,6 +195,11 @@ def whose(a, text: str) -> list[tuple[int, str]] | None:
     runs = pt.parts(text)
     k = pt._main(text, 0, runs)
     where = [(p, f"para. {n}" + next((f", {side(late)}" for x, y, late in found if x <= n <= y), "")) for n, p in runs[k]]
+    # a hit in a heading belongs to what follows it, not to the paragraph before
+    for m in _HEAD.finditer(text, runs[k][0][1], runs[k][-1][1]):
+        after = next(((n, p) for n, p in runs[k] if p > m.start()), None)
+        if after and after[1] - m.end() < 400 and not re.search(r"[;,]$", m.group(1).strip()) and re.match(r"[IVXA-Z]", m.group(1)):
+            where.append((m.start(1), f"in a heading above para. {after[0]}"))
     where += [(p, f"part {j + 1} (not the main numbering), para. {n}") for j, r in enumerate(runs) if j != k for n, p in r]
     return sorted(where)
 
@@ -215,6 +229,7 @@ def check(d: Doc, text: str) -> None:
             print(f"CHECK THE DOCUMENT: the Court's list calls it {d.title}, but the first pages of the file "
                   + ("do not name these parties" if numbered else "do not give this number" + (f" (they give {', '.join(sorted(there)[:3])})" if there else ""))
                   + ". The list or the file can be wrong: take the parties and the number from page 1.")
+            reader.write(reader.cache_dir() / "doubtful" / d.id, "")  # for `case` and `search`
     elif d.numbers and (there := {f"ECW/CCJ/{n}" for n in src.ecowas_no(first)}) and not there & set(d.numbers) and not any(x.startswith("ECW/CCJ/APP") for x in there):
         print(f"CHECK THE DOCUMENT: IHRDA calls it {d.numbers[0]}, and its first pages say {', '.join(sorted(there)[:3])}. See page 1.")
 
@@ -249,6 +264,7 @@ def open_doc(a) -> str:
         parts = src.advisory_files(d)
         d = next((x for x in parts if not x.of), None) or d
     print(f"{d.court}: {d.title}\n{d.kind}{f' by {d.judges}' if d.judges else ''}, {d.date or 'no date'}; id {d.id}")
+    doubts(d)
     if d.of and "pinion" in d.kind:
         print("A JUDGE'S OWN OPINION, not the Court's words.")
     lang, url = choose_file(d, a.lang)
@@ -272,12 +288,23 @@ def open_doc(a) -> str:
     check(d, text)
     if said := authentic(text):
         print(f"LANGUAGE: \"{said}\"")
+    elif d.court == AFRICAN and d.main and lang != "ar" and a.cmd in ("get", "para"):
+        print("LANGUAGE: no clause was recognised. A stamp or a signature can cover it: look at the last page as an image before you say which text is authoritative.")
+    if d.court == ECOWAS and (n := len(re.findall(r"(?m)^\s*\u00d7 ", text))) > 2:
+        others = [x for x in src.ecowas() if x.id != d.id and set(x.numbers) & set(d.numbers)]
+        print(f"TEXT INSERTED BY IHRDA in {n} places: after an article that the judgment cites comes a line that begins with \"\u00d7\" and the article's whole text, often to a "
+              "line with \")\". It is NOT in the judgment. Leave it out of a quotation, and compare"
+              + (" with the other record: " + ", ".join(f"id {x.id} ({tongues(x)})" for x in others) if others else " with the Court's PDF") + ".")
     a.where = whose(a, text)
     return text
 
 
 # ---------------------------------------------------------------------------
 # Commands
+
+
+def short_of(r: dict) -> bool:
+    return r["id"] in src.summaries()
 
 
 def state_filter(want: str | None):
@@ -325,14 +352,14 @@ def more(a, items: list) -> None:
 def coverage(a, docs: list[Doc]) -> None:
     """What a full-text search did not see of the African Court."""
     have = src.covered(docs)
-    should = [d for d in docs if d.main and "pending" not in d.kind and a.state_ok(d.states) and in_time(d.date, a)]
+    should = [d for d in docs if d.main and "pending" not in d.kind and a.state_ok(d.against) and in_time(d.date, a)]
     lost = [d for d in should if d.id not in have]
     if not lost:
         print(f"\nIHRDA has all of the African Court's {len(should)} judgments, rulings and advisory opinions within these limits.")
         return
     years = Counter(d.date[:4] for d in lost)
     print(f"\nNOT SEARCHED: {len(lost)} of the African Court's {len(should)} judgments, rulings and advisory opinions"
-          + (" within these limits" if a.state or a.since or a.until else "") + " are not in IHRDA's database (most: "
+          + (" within these limits" if a.state or a.since or a.until else "") + " are not in IHRDA's database, or only as a press summary (most: "
           + ", ".join(f"{y}: {n}" for y, n in years.most_common(4)) + "). Tell the user. " + ("" if a.unsearched else "--unsearched lists them."))
     if a.unsearched:
         for d in sorted(lost, key=lambda d: d.date, reverse=True):
@@ -347,7 +374,7 @@ def text_search(a) -> None:
         hits, seen = [], {}
         for r in src.ihrda(AFRICAN, words, a.lang):
             mine = src.court_docs(r, docs)
-            if a.state_ok([s for d in mine for s in d.states] or r["states"]) and in_time((mine[0].date if len(mine) == 1 else r["date"]) or r["date"], a):
+            if a.state_ok([s for d in mine for s in d.against] or r["states"]) and in_time((mine[0].date if len(mine) == 1 else r["date"]) or r["date"], a):
                 one = (mine[0].id if len(mine) == 1 else r["title"]) + (" opinion " + r["title"] if src.is_opinion(r) else "")
                 if one in seen:  # IHRDA can have a decision twice
                     seen[one]["excerpts"] = seen[one]["excerpts"] or r["excerpts"]
@@ -368,6 +395,8 @@ def text_search(a) -> None:
                 print(f"  {r['date'] or 'no date'}  {r['title']}\n      IHRDA's date fits none of the Court's decisions in the case: " + ", ".join(f"id {d.id} ({d.kind}, {d.date})" for d in mine[:6]))
             else:
                 print(f"  {r['date'] or 'no date'}  {r['title']}\n      not found in the Court's own list; IHRDA's page: {src.IHRDA}/entity/{r['id']}")
+            if short_of(r):
+                print("      IHRDA HAS ONLY THE PRESS SUMMARY of this one: the judgment itself was not searched")
             excerpts(r)
         more(a, hits)
         if a.lang == "en" or a.unsearched:
@@ -401,7 +430,7 @@ def data_search(a) -> None:
     about = ", ".join(x for x in (a.article and f"article {a.article} of the African Charter", a.finding and f"finding: {a.finding}", a.subject and f"subject: {a.subject}", a.state,
                                   a.since and f"from {a.since}", a.until and f"to {a.until}") if x)
     if a.court != "ecowas":
-        docs, notes = [d for d in src.african() if not d.of and a.state_ok(d.states) and in_time(d.date, a)], {}
+        docs, notes = [d for d in src.african() if not d.of and a.state_ok(d.against) and in_time(d.date, a)], {}
         if a.type:
             docs = [d for d in docs if (d.main if a.type == "judgment" else "Provisional" in d.kind if a.type == "provisional" else "dvisory" in d.kind if a.type == "advisory" else True)]
         if tagged:
@@ -419,14 +448,21 @@ def data_search(a) -> None:
                     print(f"      tagged ({n}): {notes[n]}")
         more(a, docs)
         if tagged:
-            print(f"\n{TAGS} The tags are the case's, not the single decision's.")
+            within = [d for d in src.african() if d.main and "dvisory" not in d.kind and a.state_ok(d.against) and in_time(d.date, a)]
+            by = {c["number"]: c for c in src.cases()}
+            other = [d for d in within if d not in docs and a.article and any(x[0] == "African Charter" and x[1] == a.article for n in d.numbers for x in by.get(n, {}).get("articles", []))]
+            bare = [d for d in within if not any(by.get(n, {}).get("subjects" if a.subject else "articles") for n in d.numbers)]
+            print("\nJUDGMENTS CAN BE MISSING FROM THIS LIST: " + (f"{len(other)} more within these limits are tagged with article {a.article} but another finding (--finding none, --finding undecided), "
+                  "and the tag can be wrong; " if a.finding and a.article else "") + f"{len(bare)} have no {'subject' if a.subject else 'article'} tagged at all. For a complete answer read the "
+                  "operative part of these too, and tell the user what you did not check.")
+            print(f"{TAGS} The tags are the case's, not the single decision's.")
     if a.court != "african" and a.type not in ("provisional", "advisory"):
         rx = re.compile(rf"ACHPR\s*{re.escape(a.article)}(?![\d])") if a.article else None
         key = {"violation": ("violated",), "none": ("not_violated",), "undecided": ()}.get(a.finding or "", ("violated", "not_violated", "alleged"))
         found = []
         for d in src.ecowas():
             tags = [(k, x) for k in key for x in d.more[k] if not rx or rx.search(x)]
-            if (not (rx or a.finding) or tags) and (not a.subject or src.same_words(a.subject, " ".join(d.more["subjects"]))) and a.state_ok(d.states) and in_time(d.date, a):
+            if (not (rx or a.finding) or tags) and (not a.subject or src.same_words(a.subject, " ".join(d.more["subjects"]))) and a.state_ok(d.against) and in_time(d.date, a):
                 found.append((d, tags if rx or a.finding else []))
         found.sort(key=lambda x: x[0].date, reverse=True)
         print(f"\nECOWAS COURT, by IHRDA's data ({about or 'all'}): {len(found)} decisions, newest first:")
@@ -446,12 +482,16 @@ def cmd_search(a) -> None:
     if a.article and not re.fullmatch(r"\d{1,2}", a.article):
         raise SystemExit("Give the article of the African Charter as a number only: --article 7. The tags do not divide it further with any certainty.")
     # only the list of the court asked about: the African Court's server takes seconds to make each page of its own
-    if a.state and not any(a.state_ok(d.states) for court, docs in (("african", src.african), ("ecowas", src.ecowas)) if a.court in (None, court) for d in docs()):
+    if a.state and not any(a.state_ok(d.against) for court, docs in (("african", src.african), ("ecowas", src.ecowas)) if a.court in (None, court) for d in docs()):
         raise SystemExit(f"{'Neither court’s list has' if not a.court else 'That court’s list does not have'} a respondent {a.state!r}. Give the State's English name, such as Tanzania, Benin, \"Burkina Faso\", \"Ivory Coast\".")
     if a.words or a.phrase:
         if a.article or a.finding or a.subject or a.type:
             raise SystemExit("--article, --finding, --subject and --type search the databases' tags, words search the text: run them apart.")
         text_search(a)
+    elif a.unsearched and not (a.article or a.finding or a.subject or a.type):
+        if a.court == "ecowas":
+            raise SystemExit("--unsearched is for the African Court only: IHRDA's list is the only one there is for the ECOWAS Court.")
+        coverage(a, src.african())
     elif any((a.article, a.finding, a.subject, a.state, a.since, a.until, a.type)):
         data_search(a)
     else:
@@ -464,19 +504,25 @@ def show_african_case(n: str, but_first: str = "") -> bool:
     adv = [d for d in docs if "dvisory" in d.kind]
     if not c and not docs:
         return False
+    own = [d for d in docs if d not in adv]
+    if own and not c:  # it can lack a case that has decisions
+        c = {"name": own[0].name, "received": "", "status": "", "carried_out": "", "articles": [], "subjects": []}
     if c:
         print(f"{AFRICAN}: {n} {c['name']}\nReceived: {c['received'] or 'not given'}; status: {c['status'] or 'not given'}; implementation, by the Court's data: {c['carried_out'] or 'not given'}")
         by: dict[str, list[str]] = {}
         for t, art, _, f in c["articles"]:
             by.setdefault(f or "no finding given", []).append(f"{t} art. {art}")
+        for d in docs:
+            if not d.of and d.doubt:
+                doubts(d)
+                break
         for f, arts in by.items():
             print(f"{f}: {', '.join(dict.fromkeys(arts))}")
         if c["subjects"]:
             print(f"Subjects: {', '.join(c['subjects'])}")
         if c["articles"] or c["subjects"]:
             print(TAGS)
-        own = [d for d in docs if d not in adv]
-        print("\nDecisions, newest first:" if own else "\nNo decision yet.")
+        print("\nDecisions, newest first (the list can lack a separate opinion: the last page of the decision names those appended):" if own else "\nNo decision yet.")
         for d in sorted((d for d in own if not d.of), key=lambda d: d.date, reverse=True):
             show(d)
             for o in (o for o in own if o.of == d.id):
@@ -491,6 +537,7 @@ def show_african_case(n: str, but_first: str = "") -> bool:
         print(f"{chr(10) if c else ''}ADVISORY PROCEEDING {n}: {d.name}\n{d.kind}{f', {d.date}' if d.date else ''}")
         for x in src.advisory_files(d):
             print(f"  {x.date}  {x.kind}; id {x.id}; {tongues(x)}")
+        print("  The list can lack a separate opinion: the last page of the opinion names those appended.")
     if c and adv:
         print("\nTWO MATTERS HAVE THIS NUMBER, a case and an advisory proceeding: say which one you mean when you cite.")
     return True

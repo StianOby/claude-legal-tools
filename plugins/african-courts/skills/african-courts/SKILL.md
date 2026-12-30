@@ -37,12 +37,12 @@ cloud sandbox). The first call of a session fetches the courts' lists: give it 1
 
 | User asks | Run |
 |---|---|
-| "The Ogiek case, on Article 21" | `search Ogiek --court african`, then `grep "006/2012"` with the id of the judgment, then `para` |
+| "The Ogiek case, on Article 21" | `search Ogiek --court african`, then with the id it shows: `grep 5 indigenous`, `para 5 103-113` |
 | "Ally Rajabu, para. 98" | `para "007/2015" 98` |
-| "African Court on the mandatory death penalty" | `search --phrase "mandatory death penalty"`, then `grep` and `para` in each hit |
+| "African Court on the mandatory death penalty" | `search mandatory death penalty` (without `--phrase`), then other wordings, then `grep` and `para` in each hit |
 | "Violations of Article 7 by Tanzania" | `search --article 7 --finding violation --state Tanzania` |
 | "ECOWAS Court on slavery" | `search --phrase slavery --court ecowas` |
-| "Koraou v. Niger" | `case Koraou`, then `para "ECW/CCJ/JUD/06/08" 75-80` |
+| "Koraou v. Niger" | `case Koraou`, then `para "ECW/CCJ/JUD/06/08" 75-89` |
 | "Advisory opinions on elections" | `search --type advisory` |
 | The user has the PDF | `para --file x.pdf 12` |
 
@@ -79,7 +79,17 @@ does not.
 - **ECOWAS:** IHRDA's list is not the Court's own. The text of nearly all decisions after 2022 is
   not searchable, since they are scans. Search them by `--article`, `--subject` and `--state`
   as well, and say that the text was not searched.
-- **Use both ways** for "all cases on X": words and tags find different cases.
+- **IHRDA has only the press summary** of the 2026 judgments against Tanzania. Such hits are marked, and
+  counted under NOT SEARCHED.
+- **A phrase misses other wordings.** The leading case on the mandatory death penalty, *Ally Rajabu*, says
+  "mandatory imposition of the death penalty". Search the words without `--phrase` first, then two
+  or three phrases.
+- **Tags miss cases too.** Some judgments that find a violation of an article are tagged "none" or
+  "undecided". The output says how many others are tagged with the article.
+- **"All cases on X":** use both ways, words and tags. Then plan for the limit of 40 documents an hour, where each
+  language version counts as one: first the operative part of the tagged judgments, then those
+  under `--unsearched` (alone or with `--state` and dates), then the other findings. When the limit stops
+  you, say which decisions you did not check.
 - Never say that a decision does not exist because a search did not find it.
 
 ## Using what you find
@@ -90,23 +100,32 @@ does not.
   Court's PDF.
 - **Tags are not findings.** The African Court says that its tags for articles and
   subjects are provisional and under review, and those of ECOWAS decisions are IHRDA's. Many
-  decisions have none. Confirm a violation in the operative part before you state it.
+  decisions have none. Confirm a violation in the operative part before you state it. If the
+  operative part and the reasoning disagree (*Reuben Juma*, 015/2017, para. 94 and para. 119 (vii)), compare
+  with the other language and report both.
+- **THE PARTIES ARE DOUBTFUL, CHECK THE DOCUMENT:** the list and the file disagree. Take the parties and
+  the number from the PDF's first page, and never from the list.
+- **TEXT INSERTED BY IHRDA** (in *Koraou*, for one): lines that begin with "×" hold articles that IHRDA
+  added. They are not the judgment. Quote from the scan of the signed judgment where there is one.
 - **Whose words are they?** Judgments of the African Court from about 2018 on set out what
   the parties submit under each heading, then a line "***", then the Court's reasoning. `get`,
   `para` and `grep` say on which side a paragraph stands. Where they say nothing, and in all older and
   ECOWAS judgments, read the paragraph and those around it before you call it the Court's.
 - **The operative part** of an African Court judgment is its last numbered paragraph, with
   roman numerals: cite "para. 171 (iii)". Look at who voted for what.
-- **Separate opinions** are the judge's own. Name the judge when you quote one.
+- **Separate opinions** are the judge's own. Name the judge when you quote one. The list can
+  lack one: the last page of the decision names those appended.
 - **Which language?** LANGUAGE in the output is the judgment's own words on which text is
   authoritative; it is often the French one. Then an English quotation is from a version that is
-  not authoritative: say so where the wording matters, and compare with `--lang fr`.
+  not authoritative: say so where the wording matters, and compare with `--lang fr`. When no clause
+  was recognised, look at the last page as an image: a stamp can cover it.
 - **MACHINE-READ SCAN:** most African Court judgments before 2020. Letters are misread ("1g7" for
-  197) and paragraph numbers missing. Look at the page before you quote it, and correct only what the page shows:
+  197), above all in footnotes and document symbols, and paragraph numbers missing. Look at the page before you quote it, and correct only what the page shows:
   `pdftoppm -r 110 -png -f N -l N <pdf> page`.
 - **SCAN WITHOUT TEXT:** read the pages as images in the same way. Begin with the first pages and
-  the last ones (the operative part), and tell the user which pages you read.
-- **CHECK THE DOCUMENT:** the list and the file disagree. Go by the PDF's first page.
+  the last ones (the operative part), and tell the user which pages you read. For a long one, find the place
+  with OCR (`tesseract page-07.png - -l fra`, if `tesseract --list-langs` has the language), then quote
+  from the image, not from the OCR.
 - **Italics are not shown.** Look at the page, or say that they are left out.
 - **What followed?** Look in `case` for a later judgment on reparations, an application for review or
   interpretation, and an order on compliance.
