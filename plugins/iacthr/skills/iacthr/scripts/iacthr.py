@@ -20,13 +20,15 @@ import columns  # noqa: E402
 import pages  # noqa: E402
 import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
+import runs  # noqa: E402
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 SITE = "https://jurisprudencia.corteidh.or.cr"
 FILES = "https://corteidh.or.cr/docs"  # the Court's own PDFs
 PAGE = 20        # hits shown at a time
 REACH = 500      # the database gives no hits past this
 WEEK = 7 * 86400
+FIRST = "1979-01-01"  # the Court's first year: the database ignores a range without a start
 COULD_NOT = "COULD NOT CHECK: {} This does not mean that there is nothing. Try once more later, or give the user this link: {}"
 
 # The site's own filters: (category, kind of document)
@@ -45,6 +47,7 @@ ENGLISH_A = {1: "ing1", 10: "ing1", 30: "en", 32: "en"}
 
 # Judgments are printed in one column; a page of signatures could look like two.
 columns._gutter = columns._columns_in_part = lambda lines, width: None
+runs.install()
 reader.TEXT = f".{columns.LAYOUT}a1.txt"  # raise the last number when this skill's own reading of PDFs changes
 
 
@@ -267,16 +270,37 @@ _PARTY = re.compile(r"(?i)argument|alega|posici|pleading|allegation|submission")
 _NEW_CHAPTER = re.compile(r"(?m)(?:^|(?<=\f))[ ]*([IVX]{1,5}(?:[.\-]\d+)?)[.)]?(?:[ ]+[A-ZÁÉÍÓÚÑ][^\n]*)?$")
 
 
+# "Serie / C No. 52", a citation over two lines, is no heading
+_LETTERED = re.compile(r"(?m)(?:^|(?<=\f))[ ]*([A-Z])((?:\.\d+)*)[.)]*[ ]+(?!Nos?\b)[A-Z\xc1\xc9\xcd\xd3\xda\xd1\xbf\"\u201c][^\n]{3,110}$")
+
+
+def _ends(text: str, first: int, last: int, marks: list[tuple[int, str]]) -> list[int]:
+    """Where a heading of the same or a higher level ("C. ..." after "B.2. ...") ends a named section. It must be the
+    next letter or number in turn, so that a line of text that opens with an initial does not pass for one."""
+    out = []
+    for at, name in marks:
+        m = re.match(r"([A-Z])((?:\.\d+)*)[.)]*[ ]+", name)
+        if not m:
+            continue
+        nexts = {(chr(ord(m.group(1)) + 1), "")}
+        if m.group(2):
+            head, _, n = m.group(2).rpartition(".")
+            nexts.add((m.group(1), f"{head}.{int(n) + 1}"))
+        out += [x.start(1) for x in _LETTERED.finditer(text, at + len(name), last) if x.groups() in nexts and not re.search(r"[.,;]$", x.group(0).strip())][:1]
+    return out
+
+
 def sections(text: str) -> tuple[list[tuple[str, int, int]], list[tuple[int, str]]]:
     """([(heading, first, last paragraph)] for the parties' arguments and the Court's considerations, [(position, name)] of every paragraph)."""
-    runs = pt.parts(text)
-    k = pt._main(text, 0, runs) if runs else -1
+    numbered = pt.parts(text)
+    k = pt._main(text, 0, numbered) if numbered else -1
     if k < 0:
         return [], []
-    own, first, last = runs[k], runs[k][0][1], runs[k][-1][1]
+    own, first, last = numbered[k], numbered[k][0][1], numbered[k][-1][1]
     marks = [(m.start(1), "") for m in _NEW_CHAPTER.finditer(text, first, last)]
     marks += [(m.start(1), re.sub(r"\s*\[fn [^\]]*\]|\s+", " ", m.group(1)).strip()) for m in _HEADING.finditer(text, first, last)
               if not re.search(r"[.,;:]$|\.{3}", m.group(1).strip())]
+    marks += [(p, "") for p in _ends(text, first, last, marks)]
     marks.sort()
     found: list[tuple[str, int, int]] = []
     where: list[tuple[int, str]] = []
@@ -288,13 +312,17 @@ def sections(text: str) -> tuple[list[tuple[str, int, int]], list[tuple[int, str
             else:
                 found.append((name, n, n))
         where.append((p, f"para. {n}" + (f", under {name!r}" if name else "")))
-    for j, run in enumerate(runs):
+    for j, run in enumerate(numbered):
         if j != k:
-            where += [(p, f"part {j + 1} (not the main numbering), para. {n}") for n, p in run]
+            what = runs.found(text).names.get(run[0][1], "not the main numbering")
+            where += [(p, f"part {j + 1}, {what}, para. {n}") for n, p in run]
+    if (opens := runs.found(text).opens) >= 0:
+        where.append((opens, "the opening of the operative part, before its para. 1"))
     return found, sorted(where)
 
 
-_DRAFTED = re.compile(r"(?:Redactad[ao]|Drafted|Done|Written) (?:at [^\n]{3,40}? )?(?:en|in) (?:el )?(?:idioma )?(?:espa|ingl|portug|franc|Spanish|English|Portug|French)[^.]{0,220}")
+_DRAFTED = re.compile(r"\b(?:Redactad[ao]|Drafted|Written|D(?:one|ONE)),? (?:at|in|en)\b(?=[^.]{0,200}?(?:espa\xf1ol|ingl\xe9s|portugu\xe9s|franc\xe9s|Spanish|English|Portuguese|French))"
+                      r"[^.]{10,260}")
 
 
 def authentic(text: str) -> str:
@@ -307,6 +335,9 @@ def show_sections(a, text: str) -> list[tuple[int, str]] | None:
     """`get` lists the sections, `para` names those of the paragraphs asked for. Also says which language is authentic."""
     if said := authentic(text):
         print(f"LANGUAGE: \"{said}\"")
+    elif a.cmd == "get" and runs.OPERATIVE in (kinds := runs.found(text).names.values()) and runs.REASONS not in kinds:
+        print("LANGUAGE: the script finds no statement of the languages in this text. Do not say which text is authentic from this alone; the other version "
+              "(--pdf, --lang en) may state it.")
     found, where = sections(text)
     if a.cmd == "para" and not a.part:
         try:
@@ -319,8 +350,9 @@ def show_sections(a, text: str) -> list[tuple[int, str]] | None:
     if found:
         print("WHOSE WORDS: " + "; ".join(f"para. {x[1]}" + (f"-{x[2]}" if x[2] > x[1] else "") + f" under {x[0]!r}" for x in found))
         if any(_PARTY.search(x) for x, _, _ in found):
-            print("  Under arguments (argumentos, alegatos) stands what the parties and the Commission said, not what the Court held. Only the usual headings "
-                  "are recognised, and a section can end before the script sees it, so check in the text itself.")
+            print("  Under arguments (argumentos, alegatos) stands what the parties and the Commission said, not what the Court held.")
+        print("  Under the Court's considerations some paragraphs still report what the State, the representatives or the Commission said (\"El Estado indic\xf3 ...\"). "
+              "Only the usual headings are recognised: check in the text itself.")
     return where or None
 
 
@@ -404,7 +436,7 @@ def cmd_search(a) -> None:
     words = " ".join(a.words + [f'"{x.strip(chr(34))}"' for x in a.phrase or []])
     options = dict(q=words, title=a.title, categoriaCorte=category[0], tipoDeDocumento=category[1], estado=STATES.get(state), sort=sort)
     if a.since or a.until:
-        options["date"] = f"{day(a.since, '01-01')}..{day(a.until, '12-31')}"
+        options["date"] = f"{day(a.since, '01-01') or FIRST}..{day(a.until, '12-31')}"
     if not any(options[k] for k in ("q", "title", "categoriaCorte", "estado")) and "date" not in options:
         raise SystemExit("Give words to search for, or --title, --type, --state, --since, --until.")
     if a.page * PAGE > REACH:
@@ -416,6 +448,10 @@ def cmd_search(a) -> None:
           + (f"; page {a.page}" if a.page > 1 else "") + ":")
     for r in hits:
         show(r)
+    since, _, until = (options.get("date") or "..").partition("..")
+    if out := [own for r in hits if (own := date_in(r["title"])) and not (since <= own <= (until or "9999"))]:
+        reader.note(f"{len(out)} of these are dated outside the range by their own titles ({', '.join(out[:5])}): leave them out. "
+                    "The database goes by a date of its own.")
     if total > a.page * PAGE:
         print(f"\n[{total - a.page * PAGE} more: --page {a.page + 1}" + (f". Only the first {REACH} can be shown: divide the search by dates to see all" if total > REACH else "") + "]")
     if not total:
@@ -459,6 +495,11 @@ def listing(name: str, but: int = 0) -> int:
     return total
 
 
+def english(letter: str, n: int) -> str:
+    here = any((reader.cache_dir() / "docs").glob(f"series{letter}_{n:03}_en-*.pdf"))
+    return f'(it exists: the script has fetched it; get "{letter} {n}" --lang en)' if here else f'(not certain to exist: get "{letter} {n}" --lang en)'
+
+
 def cmd_case(a) -> None:
     target = " ".join(a.target)
     if not (by_id(target) or named(target)):
@@ -473,10 +514,12 @@ def cmd_case(a) -> None:
     for p in r.get("properties") or []:
         label = (p.get("property") or {}).get("label", "")
         values = [tidy(v if isinstance(v, str) else str(v.get("value", ""))) for v in p.get("values") or []]
-        if values and label not in ("Categoría",):
+        if label == "Juez" and any(values):
+            print(f"Judges named in the database's record: {'; '.join(values)}\n  NOT THE BENCH: often only those who wrote an opinion. The bench is on the decision's first page: `page`.")
+        elif any(values) and label not in ("Categoría",):
             print(f"{label}: {'; '.join(values)}")
     if n:
-        print(f"The Court's PDFs: Spanish {pdf_url(*n, 'es')}\n                  English {pdf_url(*n, 'en')} (not certain to exist: get \"{n[0]} {n[1]}\" --lang en)")
+        print(f"The Court's PDFs: Spanish {pdf_url(*n, 'es')}\n                  English {pdf_url(*n, 'en')} {english(*n)}")
     show_parts(r)
     if name := case_name(r["title"]):
         print(f"\nOTHER DOCUMENTS with {name!r} in the title:")
