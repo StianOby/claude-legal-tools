@@ -135,6 +135,18 @@
       ]
     },
     {
+      "name": "african-courts",
+      "source": "./plugins/african-courts",
+      "description": "AfCHPR and ECOWAS Court: judgments, rulings, advisory opinions and orders of the African Court on Human and Peoples' Rights, and human rights judgments of the ECOWAS Court of Justice",
+      "category": "legal-research",
+      "keywords": [
+        "african-court",
+        "ecowas-court",
+        "human-rights",
+        "african-charter"
+      ]
+    },
+    {
       "name": "iacthr",
       "source": "./plugins/iacthr",
       "description": "IACtHR: judgments, advisory opinions, provisional measures and compliance orders of the Inter-American Court of Human Rights",

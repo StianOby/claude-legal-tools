@@ -28,14 +28,14 @@ SHARED = {
         "scripts/norwegian_bill.py",
     ),
     "shared/source-text/source_text.py": (
-        ["coe-docs", "coe-monitoring", "efta-court", "esa", "ets", "hudoc", "hudoc-exec", "iacthr", "iat", "icj", "icl", "icl-national", "icsid", "ilc", "itlos", "kildesjekk", "lovdata-api", "nem-vedtak", "pca", "regjeringen", "stortinget", "un-doc", "unriaa", "wto"],
+        ["african-courts", "coe-docs", "coe-monitoring", "efta-court", "esa", "ets", "hudoc", "hudoc-exec", "iacthr", "iat", "icj", "icl", "icl-national", "icsid", "ilc", "itlos", "kildesjekk", "lovdata-api", "nem-vedtak", "pca", "regjeringen", "stortinget", "un-doc", "unriaa", "wto"],
         "scripts/source_text.py",
     ),
-    "shared/pdf-text/pdf_text.py": (["coe-docs", "coe-monitoring", "esa", "hudoc-exec", "iacthr", "iat", "icl", "icl-national", "icsid", "ilc", "itlos", "pca", "un-doc", "unriaa", "wto"], "scripts/pdf_text.py"),
+    "shared/pdf-text/pdf_text.py": (["african-courts", "coe-docs", "coe-monitoring", "esa", "hudoc-exec", "iacthr", "iat", "icl", "icl-national", "icsid", "ilc", "itlos", "pca", "un-doc", "unriaa", "wto"], "scripts/pdf_text.py"),
     "shared/coe-html/coe_html.py": (["coe-docs", "coe-monitoring", "hudoc-exec"], "scripts/coe_html.py"),
     "shared/coe-html/coe_reader.py": (["coe-docs", "coe-monitoring"], "scripts/coe_reader.py"),
-    "shared/un-documents/reader.py": (["iacthr", "iat", "icl", "icl-national", "ilc", "un-doc", "wto"], "scripts/reader.py"),
-    "shared/un-documents/columns.py": (["coe-docs", "coe-monitoring", "iacthr", "iat", "icl", "icl-national", "ilc", "un-doc", "wto"], "scripts/columns.py"),
+    "shared/un-documents/reader.py": (["african-courts", "iacthr", "iat", "icl", "icl-national", "ilc", "un-doc", "wto"], "scripts/reader.py"),
+    "shared/un-documents/columns.py": (["african-courts", "coe-docs", "coe-monitoring", "iacthr", "iat", "icl", "icl-national", "ilc", "un-doc", "wto"], "scripts/columns.py"),
     "shared/legal-tools/legal_tools.py": (["icl", "icl-national"], "scripts/legal_tools.py"),
     "shared/legal-tools/notes.py": (["icl", "icl-national"], "scripts/notes.py"),
     "shared/browser-paste/paste.py": (

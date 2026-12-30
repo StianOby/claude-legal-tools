@@ -1,7 +1,7 @@
 # iacthr: how the skill is built
 
-Issue #86. Probed and built 2026-12-29 (0.1.0, PR #155); live test 2026-12-30, fixes in 0.1.1; retest the same day, fixes in 0.1.2. The African Court comes next, as a skill
-of its own; findings for it are at the end. Not linked from kildesjekk; no Zotero route.
+Issue #86. Probed and built 2026-12-29 (0.1.0, PR #155); live test 2026-12-30, fixes in 0.1.1; retest the same day, fixes in 0.1.2. The African Court
+has a skill of its own: `docs/african-courts.md`. Not linked from kildesjekk; no Zotero route.
 
 ## Decisions (maintainer, 2026-12-29)
 
@@ -89,13 +89,3 @@ run and wants 8 numbers for another part, so it gave paragraphs of the Visto as 
   No. 52" over two lines is a citation, not a heading.
 
 **"Juez" in the database's record** is often only those who wrote an opinion (C 63: two of six), so `case` says so.
-
-## The African Court (probe of 2026-12-29, nothing built)
-
-- `ajudata.african-court.org` (the old `/cpmt` pages close on 31 December 2026). Open JSON:
-  `apidata/decisions?start=0&length=150` (150 at most; 497 decisions, by date, with files in each language)
-  and `apidata/all?full_search=...` (377 cases; searches case data only, not the texts).
-- Cases at `/details-case/0062012`, advisory opinions at `/details-advisory/0012013`.
-- 34 PDFs sampled: all have text, older ones OCR. No full-text search anywhere: AfricanLII is challenged.
-- Sub-regional courts: ECOWAS (9 of 9 judgments scans without text), EACJ (6 of 7 with text), CCJ (text). All
-  sites open.
