@@ -6,6 +6,7 @@ repo.
 from __future__ import annotations
 
 import datetime
+import gzip
 import hashlib
 import html
 import json
@@ -13,6 +14,7 @@ import re
 import time
 import urllib.parse
 import urllib.request
+import zlib
 from dataclasses import asdict, dataclass, field
 
 import pdf_text as pt
@@ -20,11 +22,22 @@ import reader
 
 COURT = "https://ajudata.african-court.org"
 IHRDA = "https://caselaw.ihrda.org"
-AFRICAN, ECOWAS = "African Court", "ECOWAS Court"
+AFRICAN, ECOWAS, EACJ = "African Court", "ECOWAS Court", "East African Court of Justice"
 KINDS = {AFRICAN: "59fb1f73c01ffe324453baed", ECOWAS: "5a0424a43fd6452f890c3f69"}  # IHRDA's own ids
 LANGUAGES = {"en": "English", "fr": "French", "pt": "Portuguese", "ar": "Arabic"}
 MOST = 300   # hits in one answer; more than either court has with a sensible search
 COULD_NOT = "COULD NOT CHECK: {} This does not mean that there is nothing. Try once more later, or give the user this link: {}"
+
+
+# The respondents that the Court's list has had, for reading the names of files
+_STATES = ["Algeria", "Benin", "Burkina Faso", "Cabo Verde", "Cameroon", "Cote d'Ivoire", "Gabon", "Gambia", "Ghana", "Guinea", "Guinea-Bissau", "Kenya", "Liberia", "Libya",
+           "Malawi", "Mali", "Morocco", "Mozambique", "Niger", "Nigeria", "Rwanda", "Senegal", "Sierra Leone", "South Africa", "Sudan", "Tanzania", "Togo", "Tunisia"]
+
+
+def _core(names: list[str]) -> set[str]:
+    """The words that tell one State from another."""
+    words = {w for x in names for w in re.findall(r"[a-z]+", pt.norm(x.replace("_", " ")))}
+    return {"togo" if w == "togolese" else w for w in words if len(w) > 3} - {"republic", "united", "federal", "democratic", "people", "peoples", "african", "africa", "union", "south"}
 
 
 @dataclass
@@ -41,11 +54,23 @@ class Doc:
     of: str = ""                             # an opinion's or a correction's decision
     judges: str = ""
     more: dict = field(default_factory=dict)  # IHRDA's data on an ECOWAS decision
+    label: str = ""                          # the name that the Court gave the file
+
+    @property
+    def doubt(self) -> str:
+        """The file's name, when it names another State than the list does (014/2026: Mali in the list, Malawi in the file)."""
+        mine, there = _core(self.states), _core([self.label])
+        return self.label if self.label and mine and not mine & there and there & _core(_STATES) else ""
+
+    @property
+    def against(self) -> list[str]:
+        """The States to search by: the list's, and in doubt the file name's too."""
+        return self.states + ([x for x in _STATES if _core([x]) & _core([self.label])] if self.doubt else [])
 
     @property
     def main(self) -> bool:
         """A judgment or a ruling that can end a case; not an order, an opinion or a correction."""
-        return not self.of and (self.court == ECOWAS or self.kind == "Advisory opinion" or bool(re.match(r"Judgment|Rulings \((?:Juris|Admiss)", self.kind)))
+        return not self.of and (self.court in (ECOWAS, EACJ) or self.kind == "Advisory opinion" or bool(re.match(r"Judgment|Rulings \((?:Juris|Admiss)", self.kind)))
 
     @property
     def title(self) -> str:
@@ -64,10 +89,25 @@ def kept(name: str, make):
     return got
 
 
-def ask(url: str) -> dict:
-    data = reader.request(url)
+def _raw(url: str, lang: str = "en") -> bytes:
+    """The answer, sent compressed: the lists are megabytes, and this makes them an eighth (docs/african-courts.md).
+    lang: IHRDA has a record and an index for each language, and goes by this header alone."""
+    opener = urllib.request.build_opener()
+    opener.addheaders = [("Accept-Encoding", "gzip"), ("Accept-Language", lang)]
+    urllib.request.install_opener(opener)
     try:
-        got = json.loads(data or b"")
+        data = reader.request(url) or b""
+    finally:
+        urllib.request.install_opener(urllib.request.build_opener())
+    try:
+        return gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+    except (OSError, EOFError, zlib.error):  # cut off on the way
+        return b""
+
+
+def ask(url: str, lang: str = "en") -> dict:
+    try:
+        got = json.loads(_raw(url, lang))
     except ValueError:
         got = None
     if not isinstance(got, dict):
@@ -121,7 +161,7 @@ def _read_decisions() -> list[dict]:
         name = (_name(legals[0]) if legals else "") + (f" and {len(legals) - 1} more" if len(legals) > 1 else "")
         date = str(d.get("decision_date") or "")[:10]
         out.append(asdict(Doc(id=str(d["id"]), date=date, kind=tidy((d.get("decision_type") or {}).get("en_designation")) or "Decision",
-                              name=name, files=_files(d, "decision"), **one)))
+                              name=name, files=_files(d, "decision"), label=tidy((d.get("en_decision_file") or {}).get("file_name")), **one)))
         for o in d.get("opinions") or []:
             judges = ", ".join(tidy(j.get("name")) for j in o.get("judges") or [])
             kind = tidy((o.get("opinion_type") or {}).get("en_designation") or (o.get("opinion_type") or {}).get("en_title")) or "Opinion"
@@ -142,7 +182,7 @@ def _read_advisory() -> list[dict]:
     """The lists of advisory proceedings are pages, not data; without the files, which stand on a page for each."""
     out = []
     for page in ("advisory-finalised", "advisory-pending"):
-        rows = _plain_rows((reader.request(f"{COURT}/{page}") or b"").decode("utf-8", "replace"), "advisory")
+        rows = _plain_rows(_raw(f"{COURT}/{page}").decode("utf-8", "replace"), "advisory")
         if not rows:
             raise SystemExit(COULD_NOT.format("the Court's list of advisory opinions was not in the form expected.", f"{COURT}/{page}"))
         for r in rows:
@@ -159,7 +199,7 @@ def _read_advisory() -> list[dict]:
 def advisory_files(doc: Doc) -> list[Doc]:
     """The documents of one advisory proceeding, from its page."""
     def make() -> list[dict]:
-        rows = _plain_rows((reader.request(f"{COURT}/details-advisory/{doc.id[1:]}") or b"").decode("utf-8", "replace"), "advisory-details")
+        rows = _plain_rows(_raw(f"{COURT}/details-advisory/{doc.id[1:]}").decode("utf-8", "replace"), "advisory-details")
         if not rows:
             raise SystemExit(COULD_NOT.format("the page of the advisory opinion was not in the form expected.", f"{COURT}/details-advisory/{doc.id[1:]}"))
         out = []
@@ -183,7 +223,7 @@ def _long_date(s: str) -> str:
 
 
 def african() -> list[Doc]:
-    return [Doc(**x) for x in kept("decisions", _read_decisions) + kept("advisory", _read_advisory)]
+    return [Doc(**x) for x in kept("decisions-2", _read_decisions) + kept("advisory", _read_advisory)]
 
 
 def _read_cases() -> list[dict]:
@@ -221,17 +261,6 @@ def day_of(meta: dict) -> str:
     return (datetime.date(1970, 1, 1) + datetime.timedelta(seconds=v)).isoformat() if v else ""
 
 
-def _ask_in(lang: str, url: str) -> dict:
-    """IHRDA has a record and an index for each language, and goes by this header alone."""
-    opener = urllib.request.build_opener()
-    opener.addheaders = [("Accept-Language", lang)]
-    urllib.request.install_opener(opener)
-    try:
-        return ask(url)
-    finally:
-        urllib.request.install_opener(urllib.request.build_opener())
-
-
 def ihrda(court: str, words: str = "", lang: str = "en") -> list[dict]:
     """IHRDA's records of one court, all of them or those with the words, reduced to what is used."""
     def make() -> list[dict]:
@@ -240,7 +269,7 @@ def ihrda(court: str, words: str = "", lang: str = "en") -> list[dict]:
             q |= {"searchTerm": words}
         rows, total = [], 1
         while len(rows) < total:
-            got = _ask_in(lang, f"{IHRDA}/api/search?" + urllib.parse.urlencode(q | {"from": len(rows)}))
+            got = ask(f"{IHRDA}/api/search?" + urllib.parse.urlencode(q | {"from": len(rows)}), lang)
             if not isinstance(got.get("rows"), list) or not isinstance(got.get("totalRows"), int):
                 raise SystemExit(COULD_NOT.format("IHRDA's search did not answer in the form expected.", IHRDA))
             total = got["totalRows"]
@@ -346,11 +375,17 @@ def court_docs(r: dict, docs: list[Doc]) -> list[Doc]:
     return same or mine
 
 
+def summaries() -> set[str]:
+    """The records that hold only the Court's press summary: IHRDA has those of 2026 in the judgment's place, called judgments."""
+    return {r["id"] for r in ihrda(AFRICAN, '"JUDGMENT SUMMARY"') if r["files"] and all(f[3] <= 12 for f in r["files"]) and any(e[0] in (1, 2) for e in r["excerpts"])}
+
+
 def covered(docs: list[Doc]) -> set[str]:
     """The ids of the Court's judgments, rulings and advisory opinions whose text IHRDA has."""
     out: set[str] = set()
+    short = summaries()
     for r in ihrda(AFRICAN):
-        if is_opinion(r) or not r["files"]:
+        if is_opinion(r) or not r["files"] or r["id"] in short:
             continue
         found = [d for d in court_docs(r, docs) if d.main]
         if len(found) == 1 or any(_apart(d.date, r["date"]) <= 5 for d in found):

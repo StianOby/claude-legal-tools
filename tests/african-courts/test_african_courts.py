@@ -1,5 +1,6 @@
 """Offline tests of the african-courts skill. The records have the form that the
 two databases give (seen 2026-12-30), with invented names and texts."""
+import gzip
 import io
 import json
 import os
@@ -18,6 +19,7 @@ os.environ["AFRICAN_COURTS_CACHE_DIR"] = tempfile.mkdtemp()
 SCRIPTS = Path(__file__).resolve().parents[2] / "plugins" / "african-courts" / "skills" / "african-courts" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import african_courts as ac  # noqa: E402
+import eacj  # noqa: E402
 import reader  # noqa: E402
 import sources as src  # noqa: E402
 
@@ -59,6 +61,20 @@ IH_AFRICAN = [record("a1", "007/2015 – Aaa & Ors v. Tanzania", "2019-11-28", t
 IH_ECOWAS = [record("e1abcdefghij", "ECW/CCJ/JUD/06/08 Ddd v. Niger", "2008-10-27", text=["penalty"], country=["Niger"], african_charter_rights_violated=["ACHPR 5: Torture"]),
              record("e2abcdefghij", "ECW/CCJ:JUD/57/23 - Eee v. Nigeria", "2023-12-15", files=(("other", "ARRET-Eee-c.-Nigeria.pdf"),), country=["Nigeria"],
                     african_charter_rights_violated=[" ACHPR 15: Work"])]
+
+EA = [["reference-no-1-of-2019-person-kappa-v-the-attorney-general-of-uganda", "REFERENCE NO. 1 OF 2019 PERSON KAPPA v. THE ATTORNEY GENERAL OF UGANDA", ""],
+      ["kappa-v-ag-uganda", "PERSON KAPPA V. THE ATTORNEY GENERAL OF UGANDA", "27th, November 2024"], ["lambda-v-sg", "LAMBDA &#038; OTHERS v. THE SECRETARY GENERAL", "3rd, March 2020"]]
+EA_PAGE = """<div class="entry-content"><table><tr><td>Case Number </td><td>{no}</td></tr><tr><td>Summary</td><td><p>About the rule of law.</p></td></tr>
+<tr><td>Respondent</td><td>The Attorney General</td></tr><tr><td>Treaty Article</td><td><a href="x">Article 6</a></td></tr></table>
+<h4>First Instance Judgment</h4><table><tr><td>Verdict</td><td>The reference succeeds.</td></tr><tr><td>PDF document</td><td><a href="https://www.eacj.org/a.pdf">x</a></td></tr>
+<tr><td>Date delivered</td><td>November 27, 2024</td></tr></table>
+<h4>Appeal Judgment</h4><table><tr><td>Verdict</td><td></td></tr><tr><td>PDF document</td><td></td></tr></table></div><!-- .entry-content -->""" + " " * 2000
+
+
+def ea_list(rows, page):
+    cells = "".join(f'<tr> <td>{i}</td> <td width=80%> <a href="https://www.eacj.org/?cases={c}">{t} </a> </td> <td width=20%> {d} </td> </tr>' for i, (c, t, d) in enumerate(rows, 1))
+    return f'<div class="facetwp-template" data-name="allcases"><table><tr><th></th></tr>{cells if page == 1 else ""}</table></div><script>{{"pager":{{"total_rows":{len(rows)}}}}}</script>'
+
 
 TEXT = """AFRICAN COURT ON HUMAN AND PEOPLES' RIGHTS
 THE MATTER OF PERSON AAA AND OTHERS V. UNITED REPUBLIC OF TANZANIA
@@ -107,6 +123,11 @@ class Site(unittest.TestCase):
         self.asked.append(url)
         u = urllib.parse.urlsplit(url)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+        if u.netloc == "www.eacj.org":
+            if "cases" in q:
+                return EA_PAGE.replace("{no}", "REFERENCE NO. 1 OF 2019" if "kappa" in q["cases"] else "APPEAL NO. 4 OF 2018").encode()
+            words = q.get("fwp_textsearch", "").lower().split()
+            return ea_list([r for r in EA if all(w in (r[1] + " rule of law").lower() for w in words)], int(q["fwp_paged"])).encode()
         if "details-advisory" in u.path:
             return DETAILS.encode()
         if "/advisory-" in u.path:
@@ -175,6 +196,57 @@ class Site(unittest.TestCase):
         self.run_it("search", "peine", "--lang", "fr", "--court", "ecowas")
         self.assertIn("fr", self.languages)
 
+    def test_a_compressed_answer_and_one_cut_off(self):
+        packed = lambda url: gzip.compress(self.answer(url))  # noqa: E731
+        with mock.patch.object(reader, "request", packed):
+            self.assertIn("Judgments (Merits and reparations); id 1", self.run_it("case", "007/2015"))
+        for f in (reader.cache_dir() / "lists").glob("*"):
+            f.unlink()
+        with mock.patch.object(reader, "request", lambda url: packed(url)[:-30]):
+            self.assertIn("COULD NOT CHECK", self.run_it("case", "007/2015"))
+
+    def test_one_court_asked_about_one_server_asked(self):
+        self.assertIn("Ddd v. Niger", self.run_it("search", "--state", "Niger", "--court", "ecowas"))
+        self.assertFalse([u for u in self.asked if "ajudata" in u])
+        self.asked.clear()
+        self.assertIn("Person Aaa", self.run_it("search", "--state", "Tanzania", "--court", "african"))
+        self.assertFalse([u for u in self.asked if "ihrda" in u])
+
+    def test_the_files_name_shows_wrong_parties_without_a_download(self):
+        with mock.patch.dict(DECISIONS[2]["en_decision_file"], {"file_name": "EN Ruling 014-2026 Person Lll v. Malawi.pdf"}):
+            for argv in (["case", "014/2026"], ["case", "Lll"], ["search", "--state", "Malawi", "--since", "2026"]):
+                out = self.run_it(*argv)
+                self.assertIn("THE PARTIES ARE DOUBTFUL", out, argv)
+                self.assertIn("id 3", out)
+        self.assertFalse([u for u in self.asked if u.endswith(".pdf")])
+
+    def test_a_press_summary_is_not_the_judgment(self):
+        short = record("a4", "014/2026 Bbb v. Mali", "2026-12-08", text=["JUDGMENT SUMMARY"])
+        short["snippets"]["fullText"][0]["page"] = 1
+        with mock.patch.object(sys.modules[__name__], "IH_AFRICAN", IH_AFRICAN + [short]):
+            out = self.run_it("search", "penalty", "--court", "african")
+        self.assertIn("ONLY THE PRESS SUMMARY", out)
+        self.assertIn("NOT SEARCHED: 3 of the African Court's 4", out)
+
+    def test_other_findings_are_counted(self):
+        out = self.run_it("search", "--article", "7", "--finding", "none", "--court", "african")
+        self.assertIn("1 more within these limits are tagged with article 7 but another finding", out)
+        self.assertIn("2 have no article tagged at all", out)
+
+    def test_unsearched_alone(self):
+        out = self.run_it("search", "--unsearched")
+        self.assertIn("NOT SEARCHED: 3 of the African Court's 4", out)
+        self.assertIn("id 3", out)
+
+    def test_inserted_articles_and_a_covered_clause(self):
+        self.pdf = TEXT + "\u00d7 Prohibition of torture 1. No one\n" * 3
+        self.assertIn("TEXT INSERTED BY IHRDA in 3 places", self.run_it("get", "ECW/CCJ/JUD/06/08"))
+        self.pdf = TEXT.replace("English and French, the French text being authoritative", "Englis e")
+        self.assertIn("LANGUAGE: no clause was recognised", self.run_it("get", "007/2015"))
+
+    def test_a_hit_in_a_heading(self):
+        self.assertIn("in a heading above para. 6", self.run_it("grep", "007/2015", "right to life"))
+
     def test_search_by_article_and_finding(self):
         out = self.run_it("search", "--article", "7", "--finding", "violation")
         self.assertIn("tagged (007/2015): African Charter art. 7: Found violation", out)
@@ -223,6 +295,46 @@ class Site(unittest.TestCase):
         self.assertIn("without one", self.run_it("get", "099/2021"))
 
 
+class EastAfrica(unittest.TestCase):
+    setUp, fetch, answer, run_it = Site.setUp, Site.fetch, Site.answer, Site.run_it
+
+    def test_a_number_leads_from_the_pending_entry_to_the_judgment(self):
+        out = self.run_it("get", "EACJ Reference No. 1 of 2019")
+        self.assertIn("First Instance Judgment, 2024-11-27", out)
+        self.assertIn("https://www.eacj.org/a.pdf", out)
+
+    def test_a_number_that_is_not_in_the_list(self):
+        self.assertIn("does not show that it does not exist", self.run_it("get", "EACJ Reference No. 9 of 2010"))
+
+    def test_a_case_with_the_sites_summary_and_verdict(self):
+        out = self.run_it("case", "Kappa")
+        self.assertIn("Run `case` on one of them", out)
+        out = self.run_it("case", eacj.key("kappa-v-ag-uganda"))
+        self.assertIn("The site's summary: About the rule of law.", out)
+        self.assertIn("The verdict, as the site gives it: The reference succeeds.", out)
+        self.assertIn("Articles, by the site: Article 6", out)
+
+    def test_search_says_that_the_judgments_were_not_searched(self):
+        out = self.run_it("search", "rule", "of", "law", "--court", "eacj")
+        self.assertIn("2 decisions, newest first", out)
+        self.assertLess(out.index("KAPPA V."), out.index("LAMBDA & OTHERS"))
+        self.assertIn("1 more have no date of delivery", out)
+        self.assertIn("NOT in the judgments", out)
+        self.assertFalse([u for u in self.asked if "eacj" not in u])
+
+    def test_an_answer_in_another_form(self):
+        with mock.patch.object(reader, "request", lambda url: b"<html>maintenance</html>"):
+            self.assertIn("COULD NOT CHECK", self.run_it("search", "law", "--court", "eacj"))
+
+    def test_names_of_numbers_and_dates(self):
+        self.assertEqual(ac.number("EACJ Application No. 16 of 2020"), (src.EACJ, ("application", 16, "2020")))
+        self.assertEqual(ac.number("Reference No. 1 of 2007"), (src.EACJ, ("reference", 1, "2007")))
+        self.assertEqual(ac.number("Application No. 16 of 2020"), (src.AFRICAN, "016/2020"))
+        self.assertEqual(eacj.numbers("APPLICATION NO. 9 OF 2007 (ARISING FROM REFERENCE NO.3 OF 2007)"), [("application", 9, "2007")])
+        self.assertEqual(eacj.numbers("REF NO. 1 of 2007"), [("reference", 1, "2007")])
+        self.assertEqual([eacj.day(x) for x in ("27th, November 2026", "March 23, 2016", "")], ["2026-11-27", "2016-03-23", ""])
+
+
 class Names(unittest.TestCase):
     def test_numbers(self):
         for x in ("007/2015", "Application No. 007/2015", "App. No. 7/2015", "007-2015", "Application No. 007 of 2015"):
@@ -248,7 +360,7 @@ class Names(unittest.TestCase):
         # before 3.12 an f-string could not hold its own quotation mark, or a backslash, in its braces
         if not hasattr(tokenize, "FSTRING_START"):
             self.skipTest("needs 3.12")
-        for name in ("african_courts.py", "sources.py"):
+        for name in ("african_courts.py", "eacj.py", "sources.py"):
             inside = []
             with open(SCRIPTS / name, "rb") as f:
                 for t in tokenize.tokenize(f.readline):
