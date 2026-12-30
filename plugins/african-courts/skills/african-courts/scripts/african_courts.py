@@ -1,0 +1,596 @@
+#!/usr/bin/env python3
+"""african_courts.py - the African Court on Human and Peoples' Rights, from its
+own database, and the ECOWAS Court of Justice, from IHRDA's Case Law Analyser,
+which also searches the full text of both. Stdlib only, and `pdftotext`
+(poppler). How the sites behave: docs/african-courts.md in the repo.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import columns  # noqa: E402
+import pdf_text as pt  # noqa: E402
+import reader  # noqa: E402
+import sources as src  # noqa: E402
+from sources import AFRICAN, ECOWAS, Doc  # noqa: E402
+
+VERSION = "0.1.0"
+PAGE = 15  # hits shown at a time
+
+# The judgments are printed in one column; a page of signatures could look like two.
+columns._gutter = columns._columns_in_part = lambda lines, width: None
+reader.TEXT = f".{columns.LAYOUT}a1.txt"  # raise the last number when this skill's own reading of PDFs changes
+
+TAGS = ("THE COURT'S TAGS ARE PROVISIONAL: it says itself that articles and subjects are under review and are not to be taken as definitive. Many cases "
+        "lack them. Confirm a finding in the operative part of the judgment.")
+IHRDA_TAGS = "Articles, subjects and outcomes of ECOWAS decisions are IHRDA's own, not the Court's: confirm them in the judgment. Many decisions lack them."
+# Counted 2026-12-30 by searching for "court", "cour" and "tribunal": docs/african-courts.md
+ECOWAS_GAPS = ("ECOWAS: IHRDA's list is not the Court's own, and can lack decisions. A search sees only files with text: some 220 of 390 when counted in December 2026, "
+               "nearly all up to 2020, few from 2021 and almost none after 2022. The rest are scans, found only by name, State, subject or article.")
+
+
+# ---------------------------------------------------------------------------
+# Finding a document
+
+
+def tongues(d: Doc) -> str:
+    return ", ".join(d.files) or "no file"
+
+
+def show(d: Doc, say_court: bool = False) -> None:
+    what = d.kind + (f" by {d.judges}" if d.judges else "")
+    print(f"  {d.date or 'no date'}  {d.title}\n      {what}" + (f" ({d.court})" if say_court else "") + f"; id {d.id}; {tongues(d) if d.files or d.id[0] != 'a' else '`case` lists its files'}")
+
+
+def number(target: str) -> tuple[str, str] | None:
+    """("African Court", "007/2015") or ("ECOWAS Court", "JUD/05/08") from what the user calls it."""
+    t = target.strip()
+    if found := src.ecowas_no(t):
+        return ECOWAS, found[0]
+    if m := re.fullmatch(r"(?i)\W*(?:(?:app(?:lication|l)?s?|case|request|advisory opinion|requ[eê]te)\b\W*)*(?:n[o°º]s?\b)?\W*0*(\d{1,3})\s*(?:/|-|\bof\b)\s*(20\d\d)\W*", t):
+        return AFRICAN, f"{int(m[1]):03}/{m[2]}"
+    return None
+
+
+def by_id(target: str) -> Doc | None:
+    t = re.sub(r"(?i)^id\s+", "", target.strip())
+    if re.fullmatch(r"[oe]?\d{1,5}", t):
+        if d := next((d for d in src.african() if d.id == t), None):
+            return d
+        raise SystemExit(f"The Court's list has no document with the id {t}.")
+    if m := re.fullmatch(r"(a\d{3}-?\d{4})(?:\.(\d+))?", t):
+        parent = next((d for d in src.african() if d.id == m[1]), None)
+        if not parent:
+            raise SystemExit(f"The Court's list has no advisory proceeding with the id {m[1]}.")
+        return parent if not m[2] else next((d for d in src.advisory_files(parent) if d.id == t), None)
+    if re.fullmatch(r"[a-z0-9]{8,30}", t):  # IHRDA's, but it can also be a name
+        return next((d for d in src.ecowas() if d.id == t), None)
+    return None
+
+
+def candidates(target: str) -> list[Doc]:
+    """Every document that the number or the name can mean, opinions left out."""
+    if n := number(target):
+        if n[0] == AFRICAN:
+            return [d for d in src.african() if n[1] in d.numbers and not d.of and ("dvisory" in d.kind or "dvisory" not in target)]
+        return [d for d in src.ecowas() if f"ECW/CCJ/{n[1]}" in d.numbers or n[1] in {y for x in d.more["app"] for y in src.ecowas_no(x)}]
+    return [d for d in src.african() + src.ecowas() if not d.of and src.same_words(target, d.name + " " + " ".join(d.states))]
+
+
+def nothing(target: str) -> str:
+    if n := number(target):
+        if n[0] == AFRICAN:
+            return f"The African Court's list has no decision in {n[1]}. A case can be registered and still be without one: run `case \"{n[1]}\"`."
+        return (f"IHRDA's list has no ECW/CCJ/{n[1]}. This does not show that it does not exist: the list is not the Court's own. Judgments (JUD), rulings (RUL) and "
+                "applications (APP) have numbers of their own: try the parties' names. For the user: https://courtecowas.org (its robots.txt asks Claude not to fetch it).")
+    return (f"No case name has all these words: {target!r}. Try one surname only (spellings differ), or `search` in the full text.")
+
+
+def find(target: str) -> Doc:
+    """The one document that target names; with several, a list and an end."""
+    if d := by_id(target):
+        return d
+    all_of_them = candidates(target)
+    if not all_of_them:
+        raise SystemExit(nothing(target))
+    own = [d for d in all_of_them if d.main] or all_of_them
+    if len(own) > 1 and len({(d.court, d.date, *d.numbers) for d in own}) == 1 and own[0].court == ECOWAS and own[0].numbers and own[0].date:
+        own.sort(key=lambda d: len(d.files), reverse=True)
+        print("IHRDA has this judgment more than once; this is the record with the most files. The other: " + ", ".join(f"id {d.id} ({tongues(d)})" for d in own[1:]))
+        return own[0]
+    if len(own) == 1:
+        if left := len(all_of_them) - 1:
+            print(f"[the case has {left} order{'s' * (left > 1)} too: `case` lists {'them' if left > 1 else 'it'}]")
+        return own[0]
+    print(f"{len(own)} decisions fit {target!r}. Choose by the id:")
+    for d in own[:40]:
+        show(d, True)
+    if len(own) > 40:
+        print(f"  [{len(own) - 40} more: give more words, or the number]")
+    raise SystemExit(1)
+
+
+# ---------------------------------------------------------------------------
+# Reading a document
+
+
+_DONE = re.compile(r"(?:Done|DONE|Given|Delivered|Fait|FAIT|D[ée]lib[ée]r[ée]|Rendu)\b[^\f]{0,300}?\b(?:English|French|anglais|fran[çc]ais)\b[^\f]{0,160}?(?:authoritative|authentic|faisant foi|fait foi|font foi)")
+
+
+def authentic(text: str) -> str:
+    """"Done at Arusha, ..., in English and French, the French text being authoritative"."""
+    found = [re.sub(r"\s+", " ", m) for m in _DONE.findall(text)]
+    return found[0] if found else ""
+
+
+_STARS = re.compile(r"(?m)^[^\S\n]*(?:[*\u2217\uf02a][^\S\n]*){3}$")
+_HEAD = re.compile(r"(?m)(?:^|(?<=\f))[^\S\n]*((?:[IVX]{1,6}|[A-Z]|[ivx]{1,5})[.)][^\S\n]+(?=[^\W\d_])[^\n]{3,140})$")
+
+
+_SUBMITS = re.compile(r"\W*\d+\s*\.?\s*(?:The\s+(?:Applicants?|Respondents?)\b[^.;]{0,60}?\b(?:submits?|alleges?|contends?|argues?|avers?|asserts?|maintains?|claims?|requests?|prays?|disputes?|objects?)\b|"
+                      r"(?:Les?|L['\u2019])\s*(?:Requ[ée]rants?|[ÉE]tat\s+d[ée]fendeur)\b[^.;]{0,60}?\b(?:soutien\w+|all[èe]gue\w*|affirme\w*|fait\s+valoir|font\s+valoir|conteste\w*|demande\w*|conclu\w*)\b)")
+
+
+def sections(text: str) -> list[tuple[int, int, bool]]:
+    """[(first, last paragraph, whether after the asterisks)]. In judgments from about 2018 on, a line "***" parts what
+    the parties submit under a heading from what the Court says; only headings with such a line are given."""
+    runs = pt.parts(text)
+    k = pt._main(text, 0, runs) if runs else -1
+    if k < 0:
+        return []
+    own = runs[k]
+    stars = [m.start() for m in _STARS.finditer(text, own[0][1], own[-1][1])]
+    heads = [m.start() for m in _HEAD.finditer(text, own[0][1], own[-1][1]) if not re.search(r"[;,.]$", m.group(1).strip())]
+    out = []
+    for i, s in enumerate(stars):
+        # A stretch from one *** to the next without a heading holds both the Court's words and the next submissions
+        a = max((h for h in heads if (stars[i - 1] if i else 0) < h < s), default=None)
+        b = min((h for h in heads if h > s), default=own[-1][1] + 1)
+        if i + 1 < len(stars) and b > stars[i + 1]:
+            b = s
+        before = [n for n, p in own if a is not None and a < p < s]
+        after = []
+        for n, p in own:
+            if s < p < b:
+                if _SUBMITS.match(text, p):  # a heading or a *** was not recognised
+                    break
+                after.append(n)
+        out += [(ns[0], ns[-1], late) for ns, late in ((before, False), (after, True)) if ns]
+    return out
+
+
+def whose(a, text: str) -> list[tuple[int, str]] | None:
+    """Prints whose words the paragraphs asked for are, as far as the asterisks tell. For `grep`: the places by name."""
+    found = sections(text)
+    if not found:
+        return None
+    side = lambda late: "after the ***: the Court's reasoning" if late else "before the ***: the parties' submissions"  # noqa: E731
+    if a.cmd == "get":
+        print("WHOSE WORDS, by the lines \"***\": the Court's reasoning in para. " + ", ".join(f"{x}-{y}" if y > x else str(x) for x, y, late in found if late)
+              + "; the parties' submissions in para. " + (", ".join(f"{x}-{y}" if y > x else str(x) for x, y, late in found if not late) or "none")
+              + ". The rest is not divided so: read it before you say whose words they are.")
+    elif a.cmd == "para" and not a.part:
+        try:
+            asked = pt.ranges(a.asked)
+        except (SystemExit, ValueError):
+            asked = []
+        for x, y, late in found:
+            if any(lo <= y and hi >= x for lo, hi in asked):
+                print(f"WHOSE WORDS: para. {x}" + (f"-{y}" if y > x else "") + f" stand {side(late)}. Check in the paragraph itself.")
+    runs = pt.parts(text)
+    k = pt._main(text, 0, runs)
+    where = [(p, f"para. {n}" + next((f", {side(late)}" for x, y, late in found if x <= n <= y), "")) for n, p in runs[k]]
+    where += [(p, f"part {j + 1} (not the main numbering), para. {n}") for j, r in enumerate(runs) if j != k for n, p in r]
+    return sorted(where)
+
+
+def _numbers_in(text: str) -> set[str]:
+    """The application numbers on the first pages; a machine reads the stroke as 1, l or I."""
+    return {f"{int(n):03}/{y}" for n, y in re.findall(r"(?<!\d)(\d{3})\s*[/1lI|\\-]?\s*(20[012]\d)(?!\d)", text)}
+
+
+_COMMON = set("""others other another more african africa africaine africains international internationale human rights droits homme peuples peoples union republic
+republique united federal democratic islamic state states lawyers association organisation organization commission court national people""".split())
+
+
+def check(d: Doc, text: str) -> None:
+    """The databases can have the wrong file at a record, or the wrong names (014/2026: Mali for Malawi, seen 2026-12-30)."""
+    first = "\f".join(text.split("\f")[:3])
+    if len(re.findall(r"[a-zA-Z]{3,}", first)) < 40:  # a scan, or Arabic
+        return
+    if d.court == AFRICAN:
+        flat, there = set(re.findall(r"\w+", pt.norm(first))), _numbers_in(first)
+        known = lambda names: {w for x in names for w in re.findall(r"\w+", pt.norm(x)) if len(w) > 3 and w not in _COMMON}  # noqa: E731
+        who, state = known([d.name.split(" v. ")[0]]), known(d.states)
+        numbered = bool(there & set(d.numbers))
+        # the State is on every first page; "Tanzanie" in French. An applicant's name can share a word with another's
+        named = any(x.startswith(w[:5]) for w in state for x in flat) if state else bool(who & flat)
+        if not numbered and (who and not who & flat or not named) or not named and (who or state):
+            print(f"CHECK THE DOCUMENT: the Court's list calls it {d.title}, but the first pages of the file "
+                  + ("do not name these parties" if numbered else "do not give this number" + (f" (they give {', '.join(sorted(there)[:3])})" if there else ""))
+                  + ". The list or the file can be wrong: take the parties and the number from page 1.")
+    elif d.numbers and (there := {f"ECW/CCJ/{n}" for n in src.ecowas_no(first)}) and not there & set(d.numbers) and not any(x.startswith("ECW/CCJ/APP") for x in there):
+        print(f"CHECK THE DOCUMENT: IHRDA calls it {d.numbers[0]}, and its first pages say {', '.join(sorted(there)[:3])}. See page 1.")
+
+
+def choose_file(d: Doc, lang: str) -> tuple[str, str]:
+    """(language, address), and a word about it when it is not the language asked for."""
+    if not d.files:
+        raise SystemExit(f"{d.title}: the database has no file for it." + (" It is pending." if "pending" in d.kind else ""))
+    if lang in d.files:
+        if again := [f"{url}" for x, url in d.files.items() if x[:2] == lang and x != lang]:
+            print("ANOTHER FILE in this language, perhaps a revised one: " + ", ".join(again))
+        return lang, d.files[lang]
+    got = next((x for x in ("en", "fr", "pt", "?") if x in d.files), next(iter(d.files)))
+    print(f"NO {src.LANGUAGES[lang].upper()} FILE is known. " + (f"This is the {src.LANGUAGES[got[:2]]} one" if got[:2] in src.LANGUAGES else
+          "The language of this one is not known: see page 1") + f" (there are: {tongues(d)}).")
+    return got, d.files[got]
+
+
+def open_doc(a) -> str:
+    """Fetch and introduce a document (or the user's own PDF); its text."""
+    if a.file:
+        a.pdf, a.text_file, text = reader.user_file(a.file)
+        print(f"The user's file: {a.pdf}")
+        reader.warn_scan(a.pdf, text, False)
+        a.where = whose(a, text)
+        return text
+    target = a.target.pop(0) if a.target else ""
+    if not target:
+        raise SystemExit("Give the document in quotation marks: \"007/2015\", \"ECW/CCJ/JUD/05/08\", or its id.")
+    d = find(target)
+    if d.id.startswith("a") and "." not in d.id and d.court == AFRICAN:
+        parts = src.advisory_files(d)
+        d = next((x for x in parts if not x.of), None) or d
+    print(f"{d.court}: {d.title}\n{d.kind}{f' by {d.judges}' if d.judges else ''}, {d.date or 'no date'}; id {d.id}")
+    if d.of and "pinion" in d.kind:
+        print("A JUDGE'S OWN OPINION, not the Court's words.")
+    lang, url = choose_file(d, a.lang)
+    got = reader.fetch(f"{'ecowas' if d.court == ECOWAS else 'african'}_{d.id}_{lang.strip('?') or 'x'}", url)
+    if not got:
+        raise SystemExit(src.COULD_NOT.format("the address of the file did not give a PDF.", url))
+    a.pdf, text = got
+    a.text_file = reader.text_file(a.pdf)
+    print(f"{'From IHRDA, not the Court itself' if d.court == ECOWAS else 'The Court’s own PDF'}: {url}")
+    if d.court == ECOWAS:
+        print("IHRDA'S COPY: the Court's own site is not open to Claude. For an exact quotation, ask the user to compare it with the Court's PDF.")
+    if len(re.findall(r"[^\W\d_]{2,}", text)) < 15 * max(text.count("\f"), 1):
+        print(f"SCAN WITHOUT TEXT, {text.count(chr(12))} pages: `para`, `page` and `grep` find nothing here. Read the pages as images: "
+              f"pdftoppm -r 110 -png -f 1 -l 5 \"{a.pdf}\" page, and look at the PNG files. The operative part is on the last pages.")
+        a.scan = True
+        if a.cmd != "get":
+            raise SystemExit(1)
+    elif pt.is_ocr(a.pdf, text):
+        print("MACHINE-READ SCAN: letters and paragraph numbers can be wrong or missing. Check a quotation against the page "
+              f"(pdftoppm -r 110 -png -f N -l N \"{a.pdf}\" page).")
+    check(d, text)
+    if said := authentic(text):
+        print(f"LANGUAGE: \"{said}\"")
+    a.where = whose(a, text)
+    return text
+
+
+# ---------------------------------------------------------------------------
+# Commands
+
+
+def state_filter(want: str | None):
+    if not want:
+        return lambda states: True
+    words = {"ivory coast": "ivoire", "cote d'ivoire": "ivoire", "the gambia": "gambia", "cape verde": "verde"}.get(pt.norm(want), pt.norm(want))
+    # "Republic of Niger" is not "Federal Republic of Nigeria", nor "Guinea" "Guinea-Bissau"
+    rx = re.compile(rf"(?<!\w){re.escape(words)}(?![\w-])(?! bissau)")
+    return lambda states: any(rx.search(pt.norm(s)) for s in states)
+
+
+def in_time(date: str, a) -> bool:
+    return (not a.since or date >= a.since) and (not a.until or date[:len(a.until)] <= a.until) if date else not (a.since or a.until)
+
+
+def boolean(words: list[str], phrases: list[str]) -> str:
+    """IHRDA puts OR between words: "legal aid Rwanda" would give nearly every case. Unless the user says otherwise, all are required."""
+    parts = [w for x in words for w in re.findall(r'"[^"]*"|\S+', x if " " not in x or '"' in x or re.search(r"\b(?:OR|AND|NOT)\b", x) else x)]
+    if not re.search(r"\b(?:OR|AND|NOT)\b", " ".join(parts)):
+        parts = [x for i, w in enumerate(parts) for x in (["AND", w] if i else [w])]
+    joined = " ".join(parts)
+    if phrases and re.search(r"\bOR\b", joined):
+        joined = f"({joined})"
+    return " AND ".join(([joined] if joined else []) + [f'"{x.strip(chr(34))}"' for x in phrases])
+
+
+def excerpts(r: dict) -> None:
+    for page, text in r["excerpts"][:2]:
+        print(f"      IHRDA's copy, p. {page}: ...{text[:260]}...")
+    if not r["excerpts"]:
+        print("      only in IHRDA's own data or summary, not in the text")
+
+
+def paged(a, items: list) -> list:
+    if items and (a.page - 1) * PAGE >= len(items):
+        print(f"  No hits on page {a.page}: the last page is {(len(items) + PAGE - 1) // PAGE}.")
+    return items[(a.page - 1) * PAGE:a.page * PAGE]
+
+
+def more(a, items: list) -> None:
+    if len(items) > a.page * PAGE:
+        print(f"  [{len(items) - a.page * PAGE} more: --page {a.page + 1}]")
+
+
+def coverage(a, docs: list[Doc]) -> None:
+    """What a full-text search did not see of the African Court."""
+    have = src.covered(docs)
+    should = [d for d in docs if d.main and "pending" not in d.kind and a.state_ok(d.states) and in_time(d.date, a)]
+    lost = [d for d in should if d.id not in have]
+    if not lost:
+        print(f"\nIHRDA has all of the African Court's {len(should)} judgments, rulings and advisory opinions within these limits.")
+        return
+    years = Counter(d.date[:4] for d in lost)
+    print(f"\nNOT SEARCHED: {len(lost)} of the African Court's {len(should)} judgments, rulings and advisory opinions"
+          + (" within these limits" if a.state or a.since or a.until else "") + " are not in IHRDA's database (most: "
+          + ", ".join(f"{y}: {n}" for y, n in years.most_common(4)) + "). Tell the user. " + ("" if a.unsearched else "--unsearched lists them."))
+    if a.unsearched:
+        for d in sorted(lost, key=lambda d: d.date, reverse=True):
+            show(d)
+
+
+def text_search(a) -> None:
+    words = boolean(a.words, a.phrase or [])
+    print(f"Full text in {src.LANGUAGES[a.lang]}, through IHRDA's Case Law Analyser: {words}")
+    if a.court != "ecowas":
+        docs = src.african()
+        hits, seen = [], {}
+        for r in src.ihrda(AFRICAN, words, a.lang):
+            mine = src.court_docs(r, docs)
+            if a.state_ok([s for d in mine for s in d.states] or r["states"]) and in_time((mine[0].date if len(mine) == 1 else r["date"]) or r["date"], a):
+                one = (mine[0].id if len(mine) == 1 else r["title"]) + (" opinion " + r["title"] if src.is_opinion(r) else "")
+                if one in seen:  # IHRDA can have a decision twice
+                    seen[one]["excerpts"] = seen[one]["excerpts"] or r["excerpts"]
+                    continue
+                seen[one] = r
+                hits.append((r, mine))
+        hits.sort(key=lambda x: not x[0]["excerpts"])  # what stands in the text before what only IHRDA's data say
+        if a.sort == "date":
+            hits.sort(key=lambda x: x[0]["date"], reverse=True)
+        print(f"\nAFRICAN COURT: {len(hits)} documents" + (f", page {a.page}" if a.page > 1 else "") + (", most relevant first:" if a.sort != "date" else ", newest first:"))
+        for r, mine in paged(a, hits):
+            if src.is_opinion(r):
+                print(f"  {r['date'] or 'no date'}  {r['title']}\n      A JUDGE'S OPINION, not the Court; the Court's file: "
+                      + (", ".join(f"id {d.id} ({d.judges or d.kind})" for d in src.opinions(r, docs, mine)) or "not found in its list"))
+            elif len(mine) == 1:
+                show(mine[0])
+            elif mine:
+                print(f"  {r['date'] or 'no date'}  {r['title']}\n      IHRDA's date fits none of the Court's decisions in the case: " + ", ".join(f"id {d.id} ({d.kind}, {d.date})" for d in mine[:6]))
+            else:
+                print(f"  {r['date'] or 'no date'}  {r['title']}\n      not found in the Court's own list; IHRDA's page: {src.IHRDA}/entity/{r['id']}")
+            excerpts(r)
+        more(a, hits)
+        if a.lang == "en" or a.unsearched:
+            coverage(a, docs)
+        else:
+            print("\nNOT SEARCHED: IHRDA lacks many of the Court's decisions, and has fewer in this language than in English. Tell the user. --unsearched lists those it lacks altogether.")
+    if a.court != "african":
+        docs = {d.id: d for d in src.ecowas()}
+        hits = [r for r in src.ihrda(ECOWAS, words, a.lang) if a.state_ok(r["states"]) and in_time(r["date"], a)]
+        hits.sort(key=lambda r: not r["excerpts"])
+        if a.sort == "date":
+            hits.sort(key=lambda r: r["date"], reverse=True)
+        print(f"\nECOWAS COURT: {len(hits)} documents" + (f", page {a.page}" if a.page > 1 else "") + (", most relevant first:" if a.sort != "date" else ", newest first:"))
+        for r in paged(a, hits):
+            if r["id"] in docs:
+                show(docs[r["id"]])
+            else:
+                print(f"  {r['date']}  {r['title']}; id {r['id']}")
+            excerpts(r)
+        more(a, hits)
+        print(f"\n{ECOWAS_GAPS} Tell the user.")
+    print("\nIHRDA is only for finding: read and cite the decision itself (`grep`, `para`). A hit can be in a footnote or in what a party argued.")
+
+
+FINDINGS = {"violation": "Found violation", "none": "Found no violation", "undecided": "Did not interpret and apply"}
+
+
+def data_search(a) -> None:
+    """By article, finding, subject, State, date and kind: no full text, so it covers the scans and what IHRDA lacks."""
+    tagged = bool(a.article or a.finding or a.subject)
+    about = ", ".join(x for x in (a.article and f"article {a.article} of the African Charter", a.finding and f"finding: {a.finding}", a.subject and f"subject: {a.subject}", a.state,
+                                  a.since and f"from {a.since}", a.until and f"to {a.until}") if x)
+    if a.court != "ecowas":
+        docs, notes = [d for d in src.african() if not d.of and a.state_ok(d.states) and in_time(d.date, a)], {}
+        if a.type:
+            docs = [d for d in docs if (d.main if a.type == "judgment" else "Provisional" in d.kind if a.type == "provisional" else "dvisory" in d.kind if a.type == "advisory" else True)]
+        if tagged:
+            for c in src.cases():
+                arts = [x for x in c["articles"] if (not a.article or x[0] == "African Charter" and x[1] == a.article) and (not a.finding or x[3] == FINDINGS[a.finding])]
+                if (arts or not (a.article or a.finding)) and (not a.subject or any(src.same_words(a.subject, s) for s in c["subjects"])):
+                    notes[c["number"]] = ("; ".join(f"{t} art. {n}: {f or 'no finding given'}" for t, n, _, f in arts[:6]) if a.article or a.finding else ", ".join(c["subjects"]))
+            docs = [d for d in docs if d.main and "dvisory" not in d.kind and set(d.numbers) & set(notes)]
+        docs.sort(key=lambda d: d.date, reverse=True)
+        print(f"AFRICAN COURT, by its own data ({about or 'all'}): {len(docs)} decisions, newest first:")
+        for d in paged(a, docs):
+            show(d)
+            for n in d.numbers:
+                if notes.get(n):
+                    print(f"      tagged ({n}): {notes[n]}")
+        more(a, docs)
+        if tagged:
+            print(f"\n{TAGS} The tags are the case's, not the single decision's.")
+    if a.court != "african" and a.type not in ("provisional", "advisory"):
+        rx = re.compile(rf"ACHPR\s*{re.escape(a.article)}(?![\d])") if a.article else None
+        key = {"violation": ("violated",), "none": ("not_violated",), "undecided": ()}.get(a.finding or "", ("violated", "not_violated", "alleged"))
+        found = []
+        for d in src.ecowas():
+            tags = [(k, x) for k in key for x in d.more[k] if not rx or rx.search(x)]
+            if (not (rx or a.finding) or tags) and (not a.subject or src.same_words(a.subject, " ".join(d.more["subjects"]))) and a.state_ok(d.states) and in_time(d.date, a):
+                found.append((d, tags if rx or a.finding else []))
+        found.sort(key=lambda x: x[0].date, reverse=True)
+        print(f"\nECOWAS COURT, by IHRDA's data ({about or 'all'}): {len(found)} decisions, newest first:")
+        for d, tags in paged(a, found):
+            show(d)
+            if tags:
+                print("      tagged: " + "; ".join(dict.fromkeys(f"{k.replace('_', ' ')}: {x}" for k, x in tags[:6])))
+        more(a, found)
+        print(f"\n{IHRDA_TAGS} IHRDA's list is not the Court's own, and can lack decisions.")
+
+
+def cmd_search(a) -> None:
+    a.state_ok = state_filter(a.state)
+    for x in (a.since, a.until):
+        if x and not re.fullmatch(r"\d{4}(-\d\d-\d\d)?", x):
+            raise SystemExit(f"Give a date as 2018 or 2018-06-30, not {x!r}.")
+    if a.article and not re.fullmatch(r"\d{1,2}", a.article):
+        raise SystemExit("Give the article of the African Charter as a number only: --article 7. The tags do not divide it further with any certainty.")
+    if a.state and not any(a.state_ok(d.states) for d in src.african() + src.ecowas()):
+        raise SystemExit(f"Neither court's list has a respondent {a.state!r}. Give the State's English name, such as Tanzania, Benin, \"Burkina Faso\", \"Ivory Coast\".")
+    if a.words or a.phrase:
+        if a.article or a.finding or a.subject or a.type:
+            raise SystemExit("--article, --finding, --subject and --type search the databases' tags, words search the text: run them apart.")
+        text_search(a)
+    elif any((a.article, a.finding, a.subject, a.state, a.since, a.until, a.type)):
+        data_search(a)
+    else:
+        raise SystemExit("Give words to search for, or --article, --finding, --subject, --state, --since, --until, --type.")
+
+
+def show_african_case(n: str, but_first: str = "") -> bool:
+    docs = [d for d in src.african() if n in d.numbers]
+    c = src.case_data(n)
+    adv = [d for d in docs if "dvisory" in d.kind]
+    if not c and not docs:
+        return False
+    if c:
+        print(f"{AFRICAN}: {n} {c['name']}\nReceived: {c['received'] or 'not given'}; status: {c['status'] or 'not given'}; implementation, by the Court's data: {c['carried_out'] or 'not given'}")
+        by: dict[str, list[str]] = {}
+        for t, art, _, f in c["articles"]:
+            by.setdefault(f or "no finding given", []).append(f"{t} art. {art}")
+        for f, arts in by.items():
+            print(f"{f}: {', '.join(dict.fromkeys(arts))}")
+        if c["subjects"]:
+            print(f"Subjects: {', '.join(c['subjects'])}")
+        if c["articles"] or c["subjects"]:
+            print(TAGS)
+        own = [d for d in docs if d not in adv]
+        print("\nDecisions, newest first:" if own else "\nNo decision yet.")
+        for d in sorted((d for d in own if not d.of), key=lambda d: d.date, reverse=True):
+            show(d)
+            for o in (o for o in own if o.of == d.id):
+                print(f"      with it: {o.kind}{f' by {o.judges}' if o.judges else ''}; id {o.id}; {tongues(o)}")
+        who = pt.norm(c["name"].split(" v. ")[0])
+        others = {(m, d.name) for d in src.african() if not d.of and d.kind != "Advisory opinion" and pt.norm(d.name.split(" v. ")[0]) == who for m in d.numbers if m != n}
+        if who and others:
+            print("\nOther cases by the same applicant (an application for review, interpretation or reparations can have a number of its own):")
+            for m, name in sorted(others)[:20]:
+                print(f"  {m} {name}")
+    for d in adv:
+        print(f"{chr(10) if c else ''}ADVISORY PROCEEDING {n}: {d.name}\n{d.kind}{f', {d.date}' if d.date else ''}")
+        for x in src.advisory_files(d):
+            print(f"  {x.date}  {x.kind}; id {x.id}; {tongues(x)}")
+    if c and adv:
+        print("\nTWO MATTERS HAVE THIS NUMBER, a case and an advisory proceeding: say which one you mean when you cite.")
+    return True
+
+
+def show_ecowas(d: Doc) -> None:
+    r = d.more
+    print(f"{ECOWAS}: {d.title}\n{d.kind}, {d.date or 'no date'}; against {', '.join(d.states) or 'not given'}; application {', '.join(r['app']) or 'not given'}; id {d.id}")
+    for k, name in (("outcome", "Outcome"), ("subjects", "Subjects"), ("alleged", "Alleged"), ("violated", "Violated"), ("not_violated", "Not violated")):
+        if r[k]:
+            print(f"{name}: {'; '.join(r[k])}")
+    print(IHRDA_TAGS)
+    if r["summary"]:
+        print(f"IHRDA's summary (not the Court's words): {r['summary'][:1500]}{' ...' if len(r['summary']) > 1500 else ''}")
+    for lang, url in d.files.items():
+        print(f"File, {src.LANGUAGES.get(lang[:2], 'language not known')}: {url}")
+    print(f"IHRDA's page: {src.IHRDA}/entity/{d.id}")
+
+
+def cmd_case(a) -> None:
+    target = " ".join(a.target)
+    n = number(target)
+    d = None if n else by_id(target)
+    if n and n[0] == AFRICAN or d and d.court == AFRICAN and len(d.numbers) == 1:
+        one = n[1] if n else d.numbers[0]
+        if not show_african_case(one):
+            raise SystemExit(f"The African Court's database has no case {one}. Is it the application's number (three digits and the year: 007/2015)?")
+        return
+    if d and d.court == AFRICAN:
+        show(d)
+        print("It decides several cases together. Run `case` on one of the numbers: " + ", ".join(d.numbers))
+        return
+    found = [d] if d else candidates(target)
+    if not found:
+        raise SystemExit(nothing(target))
+    if len(found) == 1 and found[0].court == ECOWAS:
+        show_ecowas(found[0])
+        return
+    african = [x for x in found if x.court == AFRICAN]
+    numbers = list(dict.fromkeys(m for x in african for m in x.numbers if src.same_words(target, x.name) or len(x.numbers) == 1))
+    if len(numbers) == 1 and len(african) == len(found):
+        show_african_case(numbers[0])
+        return
+    print(f"Documents for {target!r}:")
+    for x in sorted(found, key=lambda x: (x.court, x.date), reverse=True)[:60]:
+        show(x, True)
+    if len(found) > 60:
+        print(f"  [{len(found) - 60} more: give more words]")
+    print("\nRun `case` on one of them, by its number or id, for its data and separate opinions.")
+
+
+def cmd_get(a) -> None:
+    text = open_doc(a)
+    print(f"PDF:  {a.pdf}" + ("" if getattr(a, "scan", False) else f"\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)\n{pt.numbering(text)}"))
+
+
+def main(argv=None) -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(prog="african_courts.py", description="The African Court on Human and Peoples' Rights and the ECOWAS Court")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("case", help='a case\'s data, decisions and separate opinions: "007/2015", "ECW/CCJ/JUD/05/08", Ajavon')
+    c.add_argument("target", nargs="+")
+    c.set_defaults(run=cmd_case)
+    s = sub.add_parser("search", help="words: the full text (IHRDA); without words: the databases' data")
+    s.add_argument("words", nargs="*", help='all are required; OR, NOT and "exact phrases" work')
+    s.add_argument("--phrase", action="append", help="exact words; can be repeated (all of them are then required)")
+    s.add_argument("--court", choices=("african", "ecowas"), help="one of the two only")
+    s.add_argument("--lang", choices=("en", "fr", "pt"), default="en", help="the language of the texts searched")
+    s.add_argument("--article", help="an article of the African Charter: 7")
+    s.add_argument("--finding", choices=FINDINGS, help="what the court found, by the tags")
+    s.add_argument("--subject", help='"fair trial", "death penalty", elections ...')
+    s.add_argument("--type", choices=("judgment", "provisional", "advisory"), help="the African Court's kinds of decision")
+    s.add_argument("--state", help="the respondent State, in English")
+    s.add_argument("--since", help="2018 or 2018-06-30")
+    s.add_argument("--until", help="2018 or 2018-06-30")
+    s.add_argument("--sort", choices=("score", "date"), help="relevance or newest first, for words")
+    s.add_argument("--page", type=int, default=1)
+    s.add_argument("--unsearched", action="store_true", help="list the African Court's decisions that a full-text search does not see")
+    s.set_defaults(run=cmd_search)
+    g = sub.add_parser("get", help='fetch a decision\'s text: "007/2015", "ECW/CCJ/JUD/05/08", an id')
+    g.add_argument("target", nargs="*")
+    reader.document_options(g, tuple(src.LANGUAGES))
+    g.set_defaults(run=cmd_get)
+    reader.add_commands(sub, tuple(src.LANGUAGES))
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
+        a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])
+        a.cmd = argv[0]
+    else:
+        a = p.parse_args(argv)
+    if a.cmd == "search" and a.page < 1:
+        raise SystemExit("--page counts from 1.")
+    a.asked = a.target[-1] if a.cmd == "para" else ""
+    a.run(a)
+
+
+reader.configure("african-courts", VERSION, open_doc)
+
+if __name__ == "__main__":
+    try:
+        main()
+        sys.stdout.flush()
+    except BrokenPipeError:  # `| head` has read enough
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

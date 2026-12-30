@@ -1,0 +1,71 @@
+# african-courts: how the skill is built
+
+Issue #86, after iacthr. Probed and built 2026-12-30 (0.1.0). Not linked from kildesjekk; no
+Zotero route.
+
+## Decisions (maintainer, 2026-12-30)
+
+- Live search in the African Court's own data and in IHRDA's Case Law Analyser; no local
+  copy of the texts. IHRDA is only for finding the African Court's decisions, which are read from the
+  Court's own PDFs.
+- The skill is called `african-courts` and covers the ECOWAS Court too, there with IHRDA as the source
+  of the texts as well.
+
+A complete local copy of the African Court's judgments and rulings was measured, in case it is
+wanted later: 298 English PDFs, 650 MB, some 15 MB as text, about 25 minutes.
+
+## Sources
+
+Tested with the honest User-Agent from a home connection. **Not yet tested from the Cowork
+cloud sandbox.**
+
+| Site | State |
+|---|---|
+| ajudata.african-court.org | Open. No robots.txt (404), no terms found |
+| caselaw.ihrda.org | Open (Uwazi). robots.txt closes only filtered library pages; no licence or terms found on the front, About or Help pages. IHRDA is the Institute for Human Rights and Development in Africa, Banjul |
+| courtecowas.org | **Not used:** robots.txt disallows ClaudeBot, anthropic-ai and Claude-Web. Its judgments are mostly scans |
+| africanlii.org | **Not used:** the same robots.txt; pages are challenged too |
+
+## The African Court's database
+
+- `apidata/decisions?start=0&length=150` (150 at most): decisions with cases, files in each
+  language, separate opinions, corrigenda. 497 on 2026-12-30. No advisory opinions.
+- `apidata/all?start=0` (50 at a time, `length` is ignored): cases with articles and a finding for
+  each, subjects, status. `full_search=` searches these data, not the texts; it finds a case number.
+- Advisory proceedings are only in the pages `advisory-finalised` and `advisory-pending` (15 and 5), with
+  the files on `details-advisory/<number>`. An advisory proceeding and a case can have the same number.
+- The site says that its treaties and subjects are a "provisional classification under review", so
+  the script says so with every use. Articles are given for 253 of 262 finalised cases, subjects for 170.
+- The records have fields for applicants' addresses. The script does not read them.
+- Wrong names occur: 014/2026 is listed as FIDH v. Mali, and its file is *Lourenco v. Malawi*. Hence
+  CHECK THE DOCUMENT, which compares the State and the number with the first pages.
+
+## The African Court's PDFs
+
+28 sampled. From about 2020 they have real text and every paragraph number; the older ones are machine-read
+scans, where up to a fifth of the numbers are lost.
+
+- **"***"** parts the parties' submissions from the Court's reasoning in most judgments from 2018 on. A
+  stretch is named only if a heading stands before it, and the Court's ends at a paragraph that opens as a
+  submission ("The Applicant submits"). Of the paragraphs that show by their opening whose words they are,
+  7 of 591 looked to be on the wrong side, and some of those were right.
+- The closing formula says which language is authoritative; it was found in all 28.
+- The operative part is the last numbered paragraph, with roman numerals.
+
+## IHRDA
+
+- `api/search?types=["<id>"]&searchTerm=...&limit=300&from=0`. The language goes by the header
+  `Accept-Language`, which chooses the index as well.
+- **Words are joined with OR**, so the script puts AND between them. The English index reduces words to their stem.
+- Records are matched to the Court's decisions by case number and date (5 days' leeway), else the only judgment
+  or ruling in the case. Numbers are written in many ways ("13/11", "007 12").
+- **Coverage of the African Court** is counted live after each search in English. On 2026-12-30: 178 of 313.
+- **ECOWAS:** 394 records. Text could be searched in 222 (counted with "court", "cour" and "tribunal"): all or most of
+  2010-2020, 4 of 27 for 2021, 16 of 21 for 2022, 1 of 120 since. These figures stand in the script, dated, as
+  counting them takes too many requests.
+- For a scan IHRDA gives the language "other"; the script then goes by the file's name.
+
+## Not built
+
+- The African Commission (366 records in IHRDA), the East African Court of Justice (23), the SADC Tribunal.
+- Text recognition of the ECOWAS scans: Claude reads the page images.

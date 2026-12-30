@@ -1,0 +1,17 @@
+{
+  "name": "african-courts",
+  "version": "0.1.0",
+  "description": "AfCHPR and ECOWAS Court: judgments, rulings, advisory opinions and orders of the African Court on Human and Peoples' Rights, and human rights judgments of the ECOWAS Court of Justice",
+  "author": {
+    "name": "Stian Øby Johansen",
+    "url": "https://github.com/StianOby"
+  },
+  "homepage": "https://github.com/StianOby/claude-legal-tools/tree/main/plugins/african-courts",
+  "repository": "https://github.com/StianOby/claude-legal-tools",
+  "license": "GPL-3.0-only",
+  "keywords": [
+    "legal",
+    "law",
+    "research"
+  ]
+}
