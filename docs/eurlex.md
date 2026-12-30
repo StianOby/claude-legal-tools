@@ -1,6 +1,6 @@
 # eurlex: what the skill adds to the MCP server
 
-Last reviewed against: eurlex-mcp-server **2.6.0** (2026-12-26).
+Last reviewed against: eurlex-mcp-server **2.7.0** (2026-12-30).
 
 The skill covers only what the eurlex MCP server's own tool descriptions and
 instructions do not. Parameters are left to the server, so they cannot go
@@ -13,40 +13,26 @@ the instructions to Claude is untested. The skill adds triggering,
 installation help, quoting by paragraph, citation, authentic language,
 routing to the other skills, full-text search, and the traps below.
 
-## Traps, as tested on 2.6.0 (2026-12-26)
+## Traps, as tested on 2.7.0 (2026-12-30)
 
 Open:
 
-Found and reported 2026-12-25 on 2.5.4; retested on 2.6.0, all still there:
-
-- **Outline of judgments** ([#132](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/132)): empty when the number stands on the paragraph's own
-  line ("75 That provision", "8IN THE ABSENCE"): most judgments before 2010
-  (Francovich 61990CJ0006, Laval 62005CJ0341) and some from 2026 (62025CJ0205).
-  `NUMBERED_PARAGRAPH_RE` in `utils.ts` wants the number alone between blank lines.
-  Suggested: accept a line that starts with the next number in a consecutive run.
-  Tried on 14 texts; it reached the last paragraph of each (Francovich 48, Bosman
-  147, Laval 121).
-- **Outline of AG opinions and tables** (#132): a section heading "4. Rules in other
-  Member States" becomes "Paragraph 4" (61993CC0415); table cells become
-  paragraphs (62000CJ0003). Opinions of the Court (62013CV0002) get no paragraphs.
-- **Judgments in extracts** ([#133](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/133)):
-  "Document not found" for some, e.g. 62024TJ0414, 62023TJ0295, 62024TJ0455. Cellar has
-  them as `…_EXT`, which the server's CELEX pattern refuses.
-- **HTTP 300** ([#134](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/134)): `eurlex_fetch` fails when Cellar has two HTML renditions in one
-  language (62011TJ0237; 62012TJ0003 in ENG).
-- **Opinions of the Court** ([#136](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/136),
-  reported 2026-12-26 on 2.6.0): `eurlex_metadata` leaves out `case_details` (62013CV0002),
-  though Cellar has the data. Suggested: let the pattern in `tools/metadata.ts` accept `CV` too;
-  tried in a scratch copy, it worked for 2/13, 1/17, 3/15 and 1/20.
+- **Outline of judgments numbered "1. Text"** ([#141](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/141)): empty, since `paragraphMarkers`
+  in `utils.ts` collects dotted numbers only for opinions. Of 237 judgments of the Court of Justice
+  sampled from 2005-2012, 19 full-length ones, all from 2006-2008 (62008CJ0075 to paragraph 67,
+  62007CJ0303 to 77). The French text of those two has a complete outline.
+- **Outline of old AG opinions:** many have no paragraph numbers, and the outline can then list
+  section numbers (61975CC0033, 61983CC0013). SKILL.md warns.
+- **Summaries in place of the text:** for an untranslated judgment Cellar can serve the English
+  summary notice under the judgment's own CELEX (62009CJ0363: 1,226 characters, in French 9,738;
+  62010CJ0023: 4,161 and 48,017). Cellar's data, so SKILL.md warns. Not reported.
 - **`eurlex_metadata`** gives the dates as adopted, also when they have been amended
   (32024R1689, by 32026R1744; 32024L1760): Cellar's data, so SKILL.md warns. Not reported.
 
-When these are fixed, look at what SKILL.md says about judgments without an outline,
-extracts and "ambiguous alternatives". After #136, drop what it says about Opinions of
-the Court under "About a case"; the literature query stays, for lists of more than 20.
+When the first is fixed, shorten "No paragraphs in the outline" in SKILL.md.
 
-Really without numbers in the grounds: Van Gend en Loos, 61962CJ0026 (only the
-summary points carry numbers).
+Really without numbers in the grounds: Van Gend en Loos, 61962CJ0026, and Costa v ENEL,
+61964CJ0006 (only the summary points carry numbers).
 
 **Kept short on purpose (maintainer's decision, 2026-12-11):** the server's
 developers answer bug reports quickly, so report a bug rather than build on a
@@ -130,6 +116,32 @@ Fixed in 2.6.0, all from here (closed), and used by the skill since 1.7.0:
   for C-131/12 is 148, as by SPARQL. It shows 20 works, and nothing for Opinions of
   the Court (its pattern is `6....[CTF]J`), so a short query for the literature stays.
 
+Fixed in 2.7.0, all from here (closed 2026-12-29), and used by the skill since 1.8.0. The published
+package was run beside 2.6.0 on the cases below:
+
+- [#130](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/130): sector E. Text, metadata
+  and outline of E2006C1221(04), E2017C0003 and E2007C0660. Not in Cellar under the expected number:
+  E2007C0721 (721/07/COL). The esa skill still says that E-numbers are refused; to be changed with
+  issue #101 in this repo.
+- [#132](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/132): outlines when the number stands on
+  the paragraph's own line. Complete, and the offsets land on the number, for Francovich (48),
+  Laval (121), Bosman (147; the opinion 287), 62025CJ0205 (70), 62000CJ0003 (129), Opinion 2/13 (258) and
+  Cassis de Dijon (16); Kadi has 380, of which 300 are shown. No change for the seven that worked before. In a
+  sample of 119 judgments and opinions from 1968-2025, no judgment outline had gaps or stopped early,
+  apart from the cap of 300.
+- [#133](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/133): extracts. 62024TJ0414, 62023TJ0295 and
+  62024TJ0455 come as `_EXT` with a `note`, in English, French and German alike. Some
+  come under the ordinary number, also with the note (62021TJ0360).
+- [#134](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/134): HTTP 300. 62011TJ0237 and 62012TJ0003, in
+  English and French.
+- [#136](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/136): `case_details` for Opinions 2/13, 3/15,
+  1/17 and 1/20. `procedure_languages` lists 22-24 languages for them. Still 20 works at most (98 for
+  2/13), so the literature query stays.
+
+Also new: `celex_id` in `eurlex_case_law` takes only sector 6; the skill already used `related_celex` for
+acts. The tool names are the same as in 2.6.0, so SKILL.md recognises an older server by the description of
+`eurlex_fetch`, which mentions `_EXT` from 2.7.0.
+
 **Live test in Desktop** (2026-12-26, skill 1.7.0, five questions): all answered, no failed
 calls. Fixed after it (1.7.1): the literature query sorted as text (1, 10, 100), so the
 second page was not the end of the list. It now sorts by the list's own number: nine cases
@@ -140,7 +152,7 @@ above (Bosman, Laval), not faulty entries.
 **Updates reach users by a restart.** `npx -y eurlex-mcp-server`, without a version, replaced
 a cached 2.5.4 with 2.6.0 at the next start (npm 11.17, tested 2026-12-26). So
 `@latest` is not needed in the config, and the skill asks for a restart when
-`eurlex_preparatory` is missing.
+the server is older than it needs.
 
 **The `provision` route (skill 1.4.0, maintainer's decision 2026-12-09).** With
 #104 fixed, SKILL.md sends cases on an article of an act to `eurlex_case_law`
@@ -318,7 +330,7 @@ If it breaks, look at the request the site itself sends and compare.
 
 ## Reviewing a new release
 
-1. Compare the source with the last reviewed version (`git diff v2.6.0..` in
+1. Compare the source with the last reviewed version (`git diff v2.7.0..` in
    a clone of the server's repository). If nothing under `src/` changed, go
    to step 5.
 2. List the tools of the new version and compare their names and descriptions

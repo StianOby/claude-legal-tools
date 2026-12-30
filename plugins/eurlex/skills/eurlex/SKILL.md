@@ -49,8 +49,8 @@ If the user reports that the server failed to start, with `spawn npx ENOENT`
 or "'npx' is not recognized" in Claude Desktop's MCP log, Node.js is missing
 or not on the PATH.
 
-**If the tools are there but `eurlex_preparatory` is not,** the server is older
-than 2.6.0. Ask the user to quit Claude Desktop completely and start it again: that
+**If the description of `eurlex_fetch` does not mention `_EXT`,** the server is older
+than 2.7.0. Ask the user to quit Claude Desktop completely and start it again: that
 fetches the newest version. Until then, say what you cannot look up.
 
 Do not go on without the server, not even if the user asks you to: this skill
@@ -107,6 +107,9 @@ EEA once published in the EEA Supplement) comes from `eea-lex`.
 - **OJ C series since October 2023:** C/2024/3014 is `52024XC03014` if it is a
   Commission notice (five digits). Older notices
   (`52016XC0719(05)`) cannot be worked out from the OJ page: search the title.
+- **EFTA documents in the OJ** (sector E): a decision of the EFTA Surveillance Authority
+  in the L series is `E` + year + `C` + its number in four digits (3/17/COL is `E2017C0003`).
+  Otherwise search the title. Many decisions are not there: see `esa`.
 
 ## Cases on a particular article
 
@@ -189,8 +192,9 @@ Then, for any article:
 
 ## About a case: language, national courts, literature
 
-`eurlex_metadata` with the judgment's CELEX gives, in `case_details`, the language of
-the case, the Advocate General and the opinion, the judge-rapporteur and the
+`eurlex_metadata` with the CELEX of a judgment or an Opinion of the Court gives, in
+`case_details`, the language of the case (for an Opinion of the Court all the official
+languages), the Advocate General and the opinion, the judge-rapporteur and the
 formation. With `include_case_references: true` it adds the national courts'
 decisions and the literature on the judgment.
 
@@ -209,8 +213,7 @@ decisions and the literature on the judgment.
   front is the list's own, not part of the reference. You have not read these
   works: do not say what they argue.
 - **Only the first 20 entries are shown.** `literature_total` is the full number: give it
-  to the user, as entries (a work can be listed twice). For the rest, and for an Opinion of the Court (1/17), for which
-  `case_details` is left out, use `eurlex_sparql`. **100 rows** means there are more: repeat
+  to the user, as entries (a work can be listed twice). For the rest use `eurlex_sparql`. **100 rows** means there are more: repeat
   with `OFFSET 100` after `LIMIT 100`.
 
   ```sparql
@@ -391,11 +394,15 @@ plain text in the same language; do not page from the start. Beyond the 300
 entries the outline can hold, go on by offset and read the paragraph numbers in
 the text.
 
-**Check the outline before using it.** It should run to about the end of the
-text, with each number once. It can take a section heading for a paragraph
-("4. Rules in other Member States" as paragraph 4 of the AG's opinion in Bosman)
-or a table cell. So check that the fetched passage begins with N and reads as a
-paragraph, not a heading, and that N-1 or N+1 is next to it.
+**Check where you land.** The passage must begin with N and read as a paragraph.
+In AG opinions from before about 1990, which often have no paragraph numbers, the
+outline can list section numbers as paragraphs.
+
+**Extracts.** Some General Court judgments are published only in part. A `note` says so,
+and the `celex_id` returned ends in `_EXT` or is the ordinary one: use the one returned
+for further pages. The numbers left out are normally missing in the other languages too: say
+that the published extract omits the paragraph, and never infer what it says. Tell the user
+when you rely on an extract. For metadata and citations use the number without `_EXT`.
 
 Quote verbatim with the paragraph number, keeping the source's characters (curly
 quotes, non-breaking hyphens). Never reconstruct a paragraph from memory; if
@@ -406,15 +413,14 @@ paragraphs, only from text you have fetched. Mark anything from memory as such,
 case names included. If a document could not be fetched, say that; do not guess
 why.
 
-**No outline, or paragraph N is not in it.** Common: most judgments before 2010,
-some from 2026 and some AG opinions have the number at the start of the paragraph's
-own line ("75 That provision …", in old texts "8IN THE ABSENCE …"), which the
-outline misses, whatever the tool's note says. Fetch the text (`max_chars` 50000,
-then on by offset) and find N between N-1 and N+1. In a few old texts the numbers
-stand inside running text ("… INVALID . 15 ON THE OTHER HAND"). Numbers in quoted
-legislation ("1. Member States …") and in the summary are not paragraphs. Only
-if the grounds carry no numbers (Van Gend en Loos, 61962CJ0026) quote the
-passage and cite the case by its report page.
+**No paragraphs in the outline.** That does not mean that the text has none. Many
+judgments from 2006 to 2008 number them "1. This reference …", which the outline
+misses. Fetch the text (`max_chars` 50000, then on by offset) and find N between N-1 and N+1.
+In a few old texts the numbers stand inside running text ("… INVALID . 15 ON THE OTHER HAND").
+Numbers in quoted legislation ("1. Member States …"), in the summary at the start and in
+the operative part are not paragraphs. Only if the grounds carry no numbers (Van Gend en
+Loos, 61962CJ0026; Costa v ENEL, 61964CJ0006) quote the passage and cite the case by its
+report page.
 
 ## Consolidated versions
 
@@ -439,11 +445,11 @@ language (`procedure_languages`); it is also in a footnote at the very end of th
 
 ## When something is missing
 
-- **"Ambiguous alternatives (HTTP 300)":** a fault in fetching, not a missing
-  document. Try `FRA`, then another language; if all fail, give the user the EUR-Lex
-  link (`https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:62011TJ0237`), and
-  say that you have not read the text.
-- **"Document not found" otherwise:** check the CELEX with `eurlex_case_law` or
+- **The text is only a summary:** a few thousand characters that go from the subject
+  straight to the operative part, with "(see paras 16-19)" in between. The judgment has not
+  been translated. Fetch `FRA`, and then the language of the case. Never cite the
+  summary as the judgment.
+- **"Document not found":** check the CELEX with `eurlex_case_law` or
   `eurlex_search`, and try another language (`FRA` is the most complete for case
   law). If the document exists, perhaps only as PDF, give the user the EUR-Lex
   link.
