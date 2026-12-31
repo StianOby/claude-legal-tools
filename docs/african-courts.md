@@ -2,7 +2,7 @@
 
 Issue #86, after iacthr. Probed and built 2026-12-30 (0.1.0, PR #162); live test the same day; fixes, and less load on the servers, in 0.1.1; the East
 African Court of Justice in 0.2.0; live test of that, better searches and the COMESA Court in 0.2.1; live test
-of that 2026-12-31, State and spelling for COMESA in 0.2.2. Linked from kildesjekk since 1.25.0 (step 11g); no
+of that 2026-12-31, State and spelling for COMESA in 0.2.2, small fixes from kildesjekk's live test in 0.2.3. Linked from kildesjekk since 1.25.0 (step 11g); no
 Zotero route.
 
 ## Decisions (maintainer, 2026-12-30)

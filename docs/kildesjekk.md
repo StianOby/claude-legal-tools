@@ -191,6 +191,9 @@ The two Commissions have no skill: the user gives the PDFs.
 
 `quote_check.py` needed no change: of 472 passages in cached texts from both skills, 154 of them across a page break, 467 were found; the other five were cut in the middle of a footnote marker by the test.
 
+**Live test (2026-12-31, 1.25.0):** a manuscript of nine notes, seven with an error. All nine rows were right. 1.25.1: when a Commission's decision given as the Court's is settled without the
+PDF, the severity of a date that fits no decision, the EACJ's divisions, and IHRDA's second record; the skills print the text file's path with `para` too.
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA

@@ -23,7 +23,7 @@ import pdf_text as pt  # noqa: E402
 import reader  # noqa: E402
 import runs  # noqa: E402
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 SITE = "https://jurisprudencia.corteidh.or.cr"
 FILES = "https://corteidh.or.cr/docs"  # the Court's own PDFs
 PAGE = 20        # hits shown at a time
@@ -373,6 +373,8 @@ def open_pdf(a, letter: str, n: int) -> str:
                          + (" Otherwise use the Spanish text, and say that a translation is your own." if a.lang == "en" else ""))
     a.pdf, text = got
     a.text_file = reader.text_file(a.pdf)
+    if a.cmd != "get":
+        print(f"Text: {a.text_file}")
     reader.warn_scan(a.pdf, text, False)
     head = pt.norm("".join(text.split("\f")[:2]))
     if text.strip() and "inter-american court" not in head and "corte interamericana" not in head:
@@ -414,6 +416,8 @@ def open_doc(a) -> str:
     elif mine and re.match(r"(?i)resumen", mine[0]):
         print("THE COURT'S OFFICIAL SUMMARY, not the decision: do not quote it as such.")
     a.text_file, text = content(r["id"])
+    if a.cmd != "get":
+        print(f"Text: {a.text_file}")
     if bad := garbled(text):
         n = series(r["title"])
         print(f"GARBLED on PDF page {spans(bad)}: the letters there come out as other signs, and a search does not see them. "

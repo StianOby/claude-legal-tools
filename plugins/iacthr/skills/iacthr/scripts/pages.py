@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 from source_text import SPACES, clean_controls
 
-LAYOUT = 2  # raise it when this file changes what it writes: the cache keeps texts by this number
+LAYOUT = 3  # raise it when this file changes what it writes: the cache keeps texts by this number
 
 _MARK = re.compile(r"\d{1,4}|\*{1,3}")
 _UNIT = re.compile(r"\b(?:[kcmhd]?m)$")
@@ -25,6 +25,7 @@ class Run(NamedTuple):
     size: float   # of its type, in pixels
     y: float      # its foot, counted from the foot of the page
     x: float      # where its piece of the line begins
+    back: bool = False  # drawn after a leap back over the line, so to the left of what stands before it in the markup
 
 
 class Line:
@@ -67,6 +68,7 @@ class _Reader(HTMLParser):
         self.ms = table(r"\.(m[0-9a-f]+)\{transform:matrix\((?:-?[\d.]+,){3}(-?[\d.]+)")
         self.vs = table(r"\.(v[0-9a-f]+)\{vertical-align:(-?[\d.]+)px")
         self.gaps = table(r"\.(_[0-9a-f]+)\{width:(-?[\d.]+)px")  # one with a negative margin draws text closer
+        self.leaps = table(r"\.(_[0-9a-f]+)\{margin-left:-([\d.]+)px")
         # The narrow gaps only set the letters straight ("partic ipó"), though the markup has a space in them. They
         # lie at 0.12-0.2 of the usual type size, those that part words from 0.4 on.
         usual = Counter(re.findall(r'<div class="t [^"]*\b(fs[0-9a-f]+)', markup)).most_common(1)
@@ -77,6 +79,7 @@ class _Reader(HTMLParser):
         self.piece: list[Run] | None = None    # the piece of a line being read
         self.x = self.y = self.size = self.scale = self.lift = 0.0
         self.silent = 0
+        self.back = False
 
     def _pick(self, table: dict, classes: list[str], other: float) -> float:
         return next((table[c] for c in classes if c in table), other)
@@ -102,12 +105,13 @@ class _Reader(HTMLParser):
             self.scale = self._pick(self.ms, classes, 1.0)
             self.size, self.lift = self._pick(self.fs, classes, 0.0), 0.0
             self.x, self.y = self.at[0] + self._pick(self.xs, classes, 0.0), self.at[1] + self._pick(self.ys, classes, 0.0)
-            self.piece = []
+            self.piece, self.back = [], False
             if self.pages:
                 self.pages[-1].append(self.piece)
         elif "_" in classes:
             if self.piece is not None and self._pick(self.gaps, classes, 0.0) > self.word_gap:
                 self._add(" ")
+            self.back = self.back or self._pick(self.leaps, classes, 0.0) > 5 * self.size > 0
             self.silent += 1
         elif tag == "span":
             self.size = self._pick(self.fs, classes, self.size)
@@ -124,11 +128,19 @@ class _Reader(HTMLParser):
                 break
 
     def _add(self, text: str) -> None:
-        self.piece.append(Run(text, self.size * self.scale, self.y + self.lift * self.scale, self.x))
+        self.piece.append(Run(text, self.size * self.scale, self.y + self.lift * self.scale, self.x, self.back))
 
     def handle_data(self, data):
         if self.piece is not None and not self.silent and data:
             self._add(clean_controls(re.sub(r"[\r\n\t]", " ", data).translate(SPACES)))
+
+
+def _number_first(row: list[Run]) -> list[Run]:
+    """In some documents (OC-23/17) a paragraph's number comes last in its line, and a leap back puts it in the margin."""
+    number = [r._replace(x=row[0].x) for r in row if r.back]
+    if len(number) == len(row) or not re.fullmatch(r"\s*\d{1,3}\s*\.\s*", "".join(r.text for r in number)):
+        return row
+    return number + [number[-1]._replace(text=" ")] + [r for r in row if not r.back]
 
 
 def _lines(pieces: list[list[Run]]) -> list[Line]:
@@ -153,7 +165,7 @@ def _lines(pieces: list[list[Run]]) -> list[Line]:
                 before += piece
                 continue
         rows.append(list(piece))
-    return [x for x in map(Line, rows) if x.text]
+    return [x for x in map(Line, map(_number_first, rows)) if x.text]
 
 
 def _notes_from(lines: list[Line], body: float, note: float, margin: float, open_note: bool) -> int:
