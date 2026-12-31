@@ -65,6 +65,9 @@ pdf2htmlEX: lines placed by coordinates, sizes in the styles. `pages.py` writes 
   in C 531, in 8 of 17 documents sampled at least a line with such markup. This was first put down to the site. Links are now passed over, and C 172, C 400 and C 531 lack no word that the PDFs have.
 - **The site's own losses:** in links a space can be missing (C 531: some 25 times, "casoLeite", "otrosVs"), and C 567 has some 30 words with a
   space inside. Not repaired, as it would be guessing: SKILL.md says to compare a quotation with the PDF.
+- **Numbers drawn last (0.1.3):** in the Spanish OC-23/17 a paragraph's number stands at the end of its line in the markup, and a negative margin of the line's width puts it on
+  the left. The parser passed over the leap, so only 56 of 244 paragraphs were recognised, and `para 59` gave several at once. Such a number now comes first. One of 29 documents sampled had
+  this; the other 28 read as before.
 - **Garbled fonts:** some separate opinions give letters as private Unicode signs (OC-32, Judge Pérez
   Goldberg). The script names the pages.
 - Italics exist only as embedded fonts (`ff4`), whose files lie on a signed S3 address. Reading them

@@ -23,7 +23,7 @@ import reader  # noqa: E402
 import sources as src  # noqa: E402
 from sources import AFRICAN, COMESA, EACJ, ECOWAS, Doc  # noqa: E402
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 PAGE = 15  # hits shown at a time
 
 # The judgments are printed in one column; a page of signatures could look like two.
@@ -316,13 +316,15 @@ def open_doc(a) -> str:
     a.pdf, text = got
     a.text_file = reader.text_file(a.pdf)
     print(f"{'From IHRDA, not the Court itself' if d.court == ECOWAS else 'The Court’s own PDF'}: {url}")
+    if a.cmd != "get":
+        print(f"Text: {a.text_file}")
     if d.court == ECOWAS:
         print("IHRDA'S COPY: the Court's own site is not open to Claude. For an exact quotation, ask the user to compare it with the Court's PDF.")
     if len(re.findall(r"[^\W\d_]{2,}", text)) < 15 * max(text.count("\f"), 1):
         print(f"SCAN WITHOUT TEXT, {text.count(chr(12))} pages: `para`, `page` and `grep` find nothing here. Read the pages as images: "
               f"pdftoppm -r 110 -png -f 1 -l 5 \"{a.pdf}\" page, and look at the PNG files. The operative part is on the last pages. "
-              f"To find a place in a long one, let OCR read it first: pdftoppm -r 200 -gray -png \"{a.pdf}\" ocr; for f in ocr-*.png; do echo \"== $f\"; tesseract $f - -l "
-              f"{ {'en': 'eng', 'fr': 'fra', 'pt': 'por'}.get(lang[:2], 'eng') }; done > ocr.txt (some seconds a page: split a long one with -f and -l). Quote from the image, not from the OCR.")
+              f"To find a place in a long one, let OCR read it first: pdftoppm -r 200 -gray -png \"{a.pdf}\" ocr; ls ocr-*.png | OMP_THREAD_LIMIT=1 xargs -P 4 -I X tesseract X X -l "
+              f"{ {'en': 'eng', 'fr': 'fra', 'pt': 'por'}.get(lang[:2], 'eng') } (a text file for each page, four pages at a time). Quote from the image, not from the OCR.")
         a.scan = True
         if a.cmd != "get":
             raise SystemExit(1)
@@ -659,10 +661,8 @@ def show_african_case(n: str, but_first: str = "") -> bool:
         by: dict[str, list[str]] = {}
         for t, art, _, f in c["articles"]:
             by.setdefault(f or "no finding given", []).append(f"{t} art. {art}")
-        for d in docs:
-            if not d.of and d.doubt:
-                doubts(d)
-                break
+        if (mains := [d for d in docs if not d.of]) and all(d.doubt for d in mains):  # else it stands at the decision itself
+            doubts(mains[0])
         for f, arts in by.items():
             print(f"{f}: {', '.join(dict.fromkeys(arts))}")
         if c["subjects"]:

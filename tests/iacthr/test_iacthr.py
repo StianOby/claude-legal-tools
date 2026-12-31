@@ -22,7 +22,7 @@ import reader  # noqa: E402
 import runs  # noqa: E402
 
 CSS = (".m0{transform:matrix(0.319444,0.000000,0.000000,0.319444,0,0);-ms-transform:matrix(0.319444,0,0,0.319444,0,0);}"
-       "._0{width:5.020640px;}._1{margin-left:-5.059680px;}._3{width:19.692640px;}.v1{vertical-align:13.920000px;}.v0{vertical-align:0.000000px;}"
+       "._0{width:5.020640px;}._1{margin-left:-5.059680px;}._3{width:19.692640px;}._9{margin-left:-1709.948480px;}.v1{vertical-align:13.920000px;}.v0{vertical-align:0.000000px;}"
        ".fs0{font-size:40.000000px;}.fs1{font-size:25.920000px;}.fs2{font-size:32.160000px;}.fs3{font-size:20.160000px;}"
        ".x0{left:90.000000px;}.x1{left:0.000012px;}.x2{left:130.000000px;}.x3{left:300.000000px;}.x4{left:310.000000px;}.y0{bottom:0.000000px;}"
        + "".join(f".ya{n:x}{{bottom:{n}.000000px;}}" for n in range(1000)))
@@ -74,6 +74,14 @@ class Pages(unittest.TestCase):
             t('<span class="ff8">Cfr. <a href="/vid/1">Caso Ejemplo Vs. Surinam. Fondo.</span> Sentencia de 11 de marzo de ', 800),
             t('2005</a>. <a href="/vid/1">Serie C No. 999</a>, párr. 38, y <span class="ff8">Caso Otro Vs. Chile</span></span>. Fin.', 780))))
         self.assertIn("Fondo. Sentencia de 11 de marzo de\n2005. Serie C No. 999, párr. 38, y Caso Otro Vs. Chile. Fin.", out)
+
+    def test_a_number_that_a_leap_back_puts_in_the_margin(self):
+        # OC-23/17 in the database, with other words: "59." stands last in the markup and is drawn first
+        leap = '<span class="_ _9"></span><span class="ls17">59.</span>'
+        for line in ((t(f"El derecho de ejemplo se ha entendido como {leap}", 800),),
+                     (t("El derecho de ejemplo", 800), t("3", 805, "x3", "fs1"), t(f", se ha entendido como {leap}", 800, "x4"))):
+            out = pages.text_of(document(sheet(*line, t("un derecho de todos.", 780))))
+            self.assertRegex(out, r"^59\. El derecho de ejemplo(?: \[fn 3\],)? se ha entendido como\nun derecho")
 
     def test_an_exponent_is_no_footnote(self):
         out = pages.text_of(document(sheet(t("una superficie de 400 m", 800), t("2", 805, "x3", "fs1"), t("de tierra", 700))))

@@ -31,7 +31,8 @@ for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skil
 If it prints "SKILL.md not found", use the base directory given with this skill (then a path such as `/mnt/skills/...` is right), provided that `ls <it>/scripts/african_courts.py` works in `Bash`.
 
 Run everything as `python3 {SKILL_DIR}/scripts/african_courts.py <command>` in `Bash` (the
-cloud sandbox). The first call of a session fetches the courts' lists: give it 170 seconds.
+cloud sandbox). The first call that needs a court's list fetches it, and the first EACJ `case` by number takes over
+two minutes: give both 170 seconds.
 
 ## Recipes
 
