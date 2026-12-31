@@ -23,7 +23,7 @@ import reader  # noqa: E402
 import sources as src  # noqa: E402
 from sources import AFRICAN, COMESA, EACJ, ECOWAS, Doc  # noqa: E402
 
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 PAGE = 15  # hits shown at a time
 
 # The judgments are printed in one column; a page of signatures could look like two.
@@ -38,7 +38,7 @@ ECOWAS_GAPS = ("ECOWAS: IHRDA's list is not the Court's own, and can lack decisi
                "nearly all up to 2020, few from 2021 and almost none after 2022. The rest are scans, found only by name, State, subject or article.")
 
 EACJ_GAPS = ("EAST AFRICAN COURT: the words were looked for in the titles, the site's summaries and its keywords, NOT in its verdicts or in the judgments. Many cases have no summary "
-             "or keyword, so leading cases can be missing; and a hit can be a party's name (the East African Law Society). Search other words for the same subject too.")
+             "or keyword, so leading cases can be missing; and a hit can be a party's name (the East African Law Society). Search other words for the same subject too; `search --court eacj --state X` without words lists all the cases on a State.")
 EACJ_FROM_PAGE_1 = "Take the date, the names and what it is (judgment, ruling or order) from page 1 of the PDF: the site's own can be wrong."
 
 
@@ -114,7 +114,12 @@ def candidates(target: str) -> list[Doc]:
         if n[0] == COMESA:
             return comesa.by_number(n[1])
         return [d for d in src.ecowas() if f"ECW/CCJ/{n[1]}" in d.numbers or n[1] in {y for x in d.more["app"] for y in src.ecowas_no(x)}]
-    return [d for d in src.african() + src.ecowas() if not d.of and (src.same_words(target, d.name + " " + " ".join(d.states)) or d.doubt and src.same_words(target, d.doubt))] + eacj.by_words(target) + comesa.by_words(target)
+    found = [d for d in src.african() + src.ecowas() if not d.of and (src.same_words(target, d.name + " " + " ".join(d.states)) or d.doubt and src.same_words(target, d.doubt))] + eacj.by_words(target)
+    trade = comesa.by_words(target)
+    if (trade or not found) and (near := comesa.spelt_otherwise(target)):
+        print(f"SPELT OTHERWISE in the COMESA Court's list, and perhaps another party: {', '.join(f'id {d.id} ({d.name})' for d in near)}")
+        trade += near
+    return found + trade
 
 
 def nothing(target: str) -> str:
@@ -430,6 +435,8 @@ def text_search(a) -> None:
         if left := [w for x in a.words for w in ([] if x.startswith('"') else x.split()) if common(w)]:
             if not re.search(r"\b(?:OR|AND|NOT)\b", " ".join(a.words)):
                 print(f"  (common words left out, since IHRDA's search loses hits with them: {', '.join(dict.fromkeys(left))}. For the exact words use --phrase)")
+        if " AND " in words and not a.phrase:
+            print("  (the words can stand anywhere in a document, far apart: a hit need not be about the subject, so the number of hits is not the number of cases on it)")
     if a.court in (None, "african"):
         docs = src.african()
         hits, seen = [], {}
@@ -527,12 +534,16 @@ def eacj_search(a, words: str = "") -> None:
 
 
 def comesa_search(a, words: str) -> None:
-    found = [d for d in (comesa.by_words(words) if words else comesa.decisions()) if in_time(d.date, a)]
+    fits = lambda docs: [d for d in docs if a.state_ok([d.name]) and in_time(d.date, a)]  # noqa: E731
+    near = fits(comesa.spelt_otherwise(words)) if words else []
+    found = fits(comesa.by_words(words) if words else comesa.decisions()) + near
     if not found and a.court != "comesa":
         return
-    print(f"\nCOMESA COURT, by the parties' names in its list: {len(found)} decisions, newest first:")
+    print(f"\nCOMESA COURT, by the parties' names in its list{f' ({a.state} on either side, or in a company’s name)' if a.state else ''}: {len(found)} decisions, newest first:")
     for d in paged(a, sorted(found, key=lambda d: d.date, reverse=True)):
         show(d)
+        if d in near:
+            print("      SPELT OTHERWISE in the list than you wrote it: see that it is the same party")
     more(a, found)
     if a.court == "comesa":
         print("\nOnly names and numbers can be searched, and dates are years. The list is short (some 40 decisions, mostly trade and staff cases): without words `search --court comesa` lists it all.")
@@ -593,16 +604,20 @@ def data_search(a) -> None:
 
 def cmd_search(a) -> None:
     a.state_ok = state_filter(a.state)
-    if a.court != "eacj" and (a.division or a.pending) or a.court in ("eacj", "comesa") and (a.article or a.finding or a.type) or a.court == "comesa" and (a.subject or a.state):
-        raise SystemExit("--division and --pending are for the East African Court (--court eacj); --article, --finding and --type for the African Court and the ECOWAS Court; --subject for these three. "
-                         "Search the East African Court with words or --subject, such as \"rule of law\", and the COMESA Court with a party's name.")
+    refused = [x for x, given, ok in (("--division", a.division, a.court == "eacj"), ("--pending", a.pending, a.court == "eacj"), ("--article", a.article, a.court not in ("eacj", "comesa")),
+                                      ("--finding", a.finding, a.court not in ("eacj", "comesa")), ("--type", a.type, a.court not in ("eacj", "comesa")), ("--subject", a.subject, a.court != "comesa")) if given and not ok]
+    if refused:
+        raise SystemExit(f"{' and '.join(refused)} cannot be used {'with --court ' + a.court if a.court else 'without --court eacj'}. " + {
+            "eacj": "Search the East African Court with words, --subject \"rule of law\", --state, --division or dates.",
+            "comesa": "Search the COMESA Court with a party's name, --state or years."}.get(a.court, "--division and --pending are for the East African Court only."))
     for x in (a.since, a.until):
         if x and not re.fullmatch(r"\d{4}(-\d\d-\d\d)?", x):
             raise SystemExit(f"Give a date as 2018 or 2018-06-30, not {x!r}.")
     if a.article and not re.fullmatch(r"\d{1,2}", a.article):
         raise SystemExit("Give the article of the African Charter as a number only: --article 7. The tags do not divide it further with any certainty.")
     # only the list of the court asked about: the African Court's server takes seconds to make each page of its own
-    if a.state and not any(a.state_ok(d.against) for court, docs in (("african", src.african), ("ecowas", src.ecowas)) if a.court in (None, court) for d in docs()) and a.court != "comesa" and not (a.court in (None, "eacj") and eacj.state(a.state)):
+    if a.state and not any(a.state_ok(d.against) for court, docs in (("african", src.african), ("ecowas", src.ecowas)) if a.court in (None, court) for d in docs()) and not (a.court in (None, "eacj") and eacj.state(a.state)) \
+            and not (a.court in (None, "comesa") and any(a.state_ok([d.name]) for d in comesa.decisions())):
         raise SystemExit(f"{'No court’s list has' if not a.court else 'That court’s list does not have'} a respondent {a.state!r}. Give the State's English name, such as Tanzania, Benin, \"Burkina Faso\", \"Ivory Coast\".")
     if a.words or a.phrase:
         if a.article or a.finding or a.subject or a.type:
@@ -620,8 +635,12 @@ def cmd_search(a) -> None:
         data_search(a)
         if not (a.article or a.finding or a.type) and not a.court:
             eacj_search(a, a.subject or "")
+            if a.subject:
+                print("\nCOMESA COURT: not searched, since its list has no subjects.")
+            else:
+                comesa_search(a, "")
         elif not a.court:
-            print("\nEAST AFRICAN COURT: not searched, since its site has no such tags. Search it with words and --court eacj.")
+            print("\nEAST AFRICAN COURT and COMESA COURT: not searched, since their sites have no such tags. Search the first with words and --court eacj, the second with a party's name or --state.")
     else:
         raise SystemExit("Give words to search for, or --article, --finding, --subject, --state, --since, --until, --type.")
 
@@ -765,7 +784,7 @@ def main(argv=None) -> None:
     s.add_argument("--finding", choices=FINDINGS, help="what the court found, by the tags")
     s.add_argument("--subject", help='"fair trial", "death penalty", elections ...')
     s.add_argument("--type", choices=("judgment", "provisional", "advisory"), help="the African Court's kinds of decision")
-    s.add_argument("--state", help="the respondent State, in English")
+    s.add_argument("--state", help="the respondent State, in English (COMESA Court: a State on either side)")
     s.add_argument("--since", help="2018 or 2018-06-30")
     s.add_argument("--until", help="2018 or 2018-06-30")
     s.add_argument("--sort", choices=("score", "date"), help="relevance or newest first, for words")

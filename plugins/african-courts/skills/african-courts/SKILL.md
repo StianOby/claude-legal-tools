@@ -28,7 +28,7 @@ Use the printed path literally in later commands:
 ```bash
 for d in "${CLAUDE_SKILL_DIR:-}" "${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/african-courts}"; do [ -n "$d" ] && [ -f "$d/SKILL.md" ] && { echo "$d"; exit; }; done; f=$(find /root/.claude/plugins /sessions ~/.claude -path '*/african-courts/SKILL.md' -not -path '*/.trash/*' -printf '%T@ %p\n' 2>/dev/null | while read -r t p; do v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${p%/skills/*}/.claude-plugin/plugin.json" 2>/dev/null); echo "$t ${v:-0} $p"; done | sort -k1,1n -k2,2V | tail -1 | cut -d' ' -f3-); [ -n "$f" ] && dirname "$f" || echo "SKILL.md not found" >&2
 ```
-If it prints "SKILL.md not found", use the base directory given with this skill, provided that `ls <it>/scripts/african_courts.py` works in `Bash`.
+If it prints "SKILL.md not found", use the base directory given with this skill (then a path such as `/mnt/skills/...` is right), provided that `ls <it>/scripts/african_courts.py` works in `Bash`.
 
 Run everything as `python3 {SKILL_DIR}/scripts/african_courts.py <command>` in `Bash` (the
 cloud sandbox). The first call of a session fetches the courts' lists: give it 170 seconds.
@@ -46,6 +46,7 @@ cloud sandbox). The first call of a session fetches the courts' lists: give it 1
 | "The East African Court on the rule of law" | `search rule of law --court eacj` (with `--state Uganda`), then other words for the subject, then `case <id>`, then the judgment |
 | "Katabazi" | `case Katabazi`, then `page "EACJ Reference No. 1 of 2007" 14-23` (three entries: the taxation of costs, and the judgment twice; the number picks the right one) |
 | "The COMESA Court in Polytol" | `case Polytol`, then `get <id>` |
+| "COMESA Court cases on Mauritius" | `search --state Mauritius --court comesa` |
 | "Advisory opinions on elections" | `search --type advisory` |
 | The user has the PDF | `para --file x.pdf 12` |
 
@@ -87,6 +88,8 @@ does not.
   as well, and say that the text was not searched.
 - **IHRDA has only the press summary** of the 2026 judgments against Tanzania. Such hits are marked, and
   counted under NOT SEARCHED.
+- **A hit is not yet a case on the subject.** The words can stand far apart in a document ("à peine" and "mort"), so never give the
+  number of hits as the number of cases.
 - **A phrase misses other wordings.** The leading case on the mandatory death penalty, *Ally Rajabu*, says
   "mandatory imposition of the death penalty". Search the words without `--phrase` first, then two
   or three phrases.
@@ -95,7 +98,8 @@ does not.
 - **EACJ:** no search sees the judgments themselves, only the title, the site's own summary and its
   keywords, which many cases lack. For common words the site cuts its hits off, and the output says so. So search a subject with
   several words (for the rule of law also `contempt`, `infringement`, `independence of the judiciary`), and open `case`
-  on what looks central. "The EACJ has not said anything on X" can never be concluded.
+  on what looks central. For one State, `search --court eacj --state Uganda` without words lists every case (*Mohochi*, on
+  Articles 6(d) and 7(2), is found only so): go through all its pages when the answer must be complete. "The EACJ has not said anything on X" can never be concluded.
   Its list gives no number for most decided cases: when a number is not found, search the parties.
 - **"All cases on X":** use both ways, words and tags. Then plan for the limit of 40 documents an hour, where each PDF counts, in all courts and in each
   language, but `case` and `search` do not: first the operative part of the tagged judgments, then those
@@ -112,7 +116,9 @@ does not.
 - **A finding or a remark?** A court can repeat a view in its reasoning without a finding in the case: three judgments
   against Tanzania (ids 522, 537, 543) say that the mandatory death penalty violates the right to life, but find no such violation in
   the operative part. Keep the two apart. A search hit is never enough: open each decision before you list it.
-- **The COMESA Court:** a list of some 40 decisions, mostly on trade and staff. Only names and numbers can be searched, and most are scans.
+- **The COMESA Court:** a list of some 40 decisions, mostly on trade and staff. Only names and numbers can be searched,
+  with `--state` (either party) and years, and most are scans. One party can be spelt in several ways (Agiliss, Agillis): the output
+  marks SPELT OTHERWISE.
 - **The EACJ's date, names and labels** can be wrong or misspelt: take them from page 1 of the PDF, also whether it is a judgment, a
   ruling or an order.
 - **The EACJ's summary and verdict** are the site's texts. They help you choose a case and find the place, but

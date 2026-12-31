@@ -73,7 +73,10 @@ EA_PAGE = """<div class="entry-content"><table><tr><td>Case Number </td><td>{no}
 
 
 COMESA_PAGE = """<table><tr class="row-1"><th>Case</th></tr><tr class="row-2"><td><a href="https://comesacourt.org/c.pdf">Judgment \u2013 Person Mu &amp; Co Vs the Republic of X</a></td>
-<td>Ref. No. 1 of 2012</td><td>---</td><td>2012</td></tr></table>"""
+<td>Ref. No. 1 of 2012</td><td>---</td><td>2012</td></tr>
+<tr class="row-3"><td><a href="https://comesacourt.org/d.pdf">Ruling - Agiliss vs The Republic of Zedland</a></td><td>Reference No. 1 of 2019</td><td>-</td><td>2022</td></tr>
+<tr class="row-4"><td><a href="https://comesacourt.org/e.pdf">Ruling - Agillis vs The Republic of Zedland</a></td><td>Appeal No. 1 of 2021</td><td>-</td><td>2021</td></tr>
+<tr class="row-5"><td><a href="https://comesacourt.org/e-1.pdf">Ruling - Agillis vs The Republic of Zedland</a></td><td>Appeal No. 1 of 2021</td><td>-</td><td>2021</td></tr></table>"""
 
 
 def ea_list(rows, page):
@@ -355,6 +358,27 @@ class EastAfrica(unittest.TestCase):
         for argv in (("get", "COMESA Reference No. 1 of 2012"), ("get", comesa.decisions()[0].id)):
             self.assertIn("COMESA Court of Justice: Ref. No. 1 of 2012 Person Mu & Co Vs the Republic of X", self.run_it(*argv))
         self.assertIn("The COMESA Court's list has no reference no. 9 of 2012", self.run_it("get", "COMESA Reference No. 9 of 2012"))
+
+    def test_comesa_by_state(self):
+        for argv in (("--state", "Zedland"), ("--state", "Zedland", "--court", "comesa"), ("Agiliss", "--court", "comesa", "--state", "Zedland")):
+            out = self.run_it("search", *argv)
+            self.assertIn("in a company’s name): 2 decisions", out, argv)
+            self.assertNotIn("Person Mu", out)
+        self.assertIn("list does not have a respondent 'Atlantis'", self.run_it("search", "--court", "comesa", "--state", "Atlantis"))
+
+    def test_comesa_spelling(self):
+        for name in ("Agiliss", "Agillis"):
+            self.assertEqual(self.run_it("search", name, "--court", "comesa").count("SPELT OTHERWISE"), 1, name)
+            out = self.run_it("case", name)
+            self.assertIn("SPELT OTHERWISE", out)
+            self.assertIn("Agiliss vs", out)
+            self.assertIn("Agillis vs", out)
+        self.assertEqual(comesa.spelt_otherwise("Zeeburg"), [])
+
+    def test_the_refused_option_is_named(self):
+        self.assertIn("--subject cannot be used with --court comesa", self.run_it("search", "--court", "comesa", "--subject", "x"))
+        self.assertIn("--article cannot be used with --court eacj", self.run_it("search", "--court", "eacj", "--article", "7"))
+        self.assertIn("--pending cannot be used without --court eacj", self.run_it("search", "x", "--pending"))
 
     def test_an_answer_in_another_form(self):
         with mock.patch.object(reader, "request", lambda url: b"<html>maintenance</html>"):
