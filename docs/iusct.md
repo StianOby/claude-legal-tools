@@ -5,6 +5,8 @@ Issue #141. Probed and built 2026-12-30 (0.1.0), merged 2026-12-31. Live test in
 ## Decisions (maintainer, 2026-12-30)
 
 - The skill is called `iusct`.
+- **Limit (2026-12-31):** stop at 100 documents an hour, then `--bulk` with the user's word, as in unriaa. The shared reader's 40 without a way past came from pca and the
+  UN skills; iusct.com asks for nothing of the kind, and a phrase can only be checked by downloading the hits. The one-second pause stays.
 - The table of cases of the Reports is read live from Cambridge's open front matter, not bundled. The volumes are
   in copyright, and copying the whole table into this repo could also touch the database right.
 

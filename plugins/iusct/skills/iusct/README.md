@@ -27,7 +27,7 @@ python3 scripts/iusct.py para 429-370-1 134
 - The site's search does not look for exact phrases. Claude can check the first hits for the phrase.
 - Some awards are missing from the site.
 - Procedural orders and pleadings are not covered. Nor is Zotero export.
-- The skill fetches at most 40 documents an hour.
+- After 100 documents in an hour the skill stops, and goes on only if you say so.
 
 ## Requirements
 

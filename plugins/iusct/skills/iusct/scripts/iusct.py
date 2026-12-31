@@ -25,6 +25,7 @@ from sources import Doc  # noqa: E402
 
 VERSION = "0.1.1"
 PAGE = 20  # documents shown at a time
+LIMIT = 100  # documents downloaded in an hour; more needs the user's word (--bulk)
 
 # One column throughout; a list of the parties' representatives could look like two.
 columns._gutter = columns._columns_in_part = lambda lines, width: None
@@ -79,6 +80,21 @@ def candidates_unquoted(text: str, start: int, end: int | None) -> tuple[list, l
 
 
 pt._candidates = candidates_unquoted
+
+_bulk = False
+_brake = reader.brake
+
+
+def brake(log_name: str, most: int, what: str) -> None:
+    """The reader's limit is a full stop; this site asks for none, so here the user can lift it."""
+    try:
+        _brake(log_name, 10 ** 9 if _bulk else LIMIT, what)
+    except SystemExit:
+        raise SystemExit(f"STOPPED: {LIMIT} {what} in the last hour. What is already fetched still works. Ask the user before going on: say how many more "
+                         "you would fetch and why. If they agree, rerun with --bulk.")
+
+
+reader.brake = brake
 
 SERIES = {"AWD": "Award", "ITL": "Interlocutory Award", "ITM": "Interim Award", "DEC": "Decision"}
 CITED = re.compile(r"(?i)^\W*(\d{1,2})\s*Iran\W{0,3}U\.?\s?S\.?\s*(?:C\.?\s?T\.?\s?R\.?|Cl(?:aims)?\.?\s*Trib\w*\.?\s*Rep\w*\.?)\W*(?:at\s+|p\.?\s*)?(\d{1,3})\b")
@@ -594,6 +610,8 @@ def main(argv=None) -> None:
     reader.document_options(g, ("en",))
     g.set_defaults(run=cmd_get)
     reader.add_commands(sub, ("en",), cmd_grep)
+    for name in ("search", "get", "para", "page", "grep"):
+        sub.choices[name].add_argument("--bulk", action="store_true", help=f"go past {LIMIT} downloads an hour; ask the user first")
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
         a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])
@@ -602,6 +620,8 @@ def main(argv=None) -> None:
         a = p.parse_args(argv)
     if a.cmd == "search" and (a.page < 1 or a.check < 0):
         raise SystemExit("--page counts from 1, --check from 0.")
+    global _bulk
+    _bulk = getattr(a, "bulk", False)
     a.run(a)
 
 

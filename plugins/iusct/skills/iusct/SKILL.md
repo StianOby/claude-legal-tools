@@ -33,9 +33,9 @@ If it prints "SKILL.md not found", use the base directory given with this skill,
 Run everything as `python3 {SKILL_DIR}/scripts/iusct.py <command>` in `Bash` (the cloud
 sandbox). `case`, `ctr` and `search` open many pages, one a second: give them 170 seconds.
 
-**At most 40 documents an hour are downloaded.** `get`, `para`, `page` and `grep` take one for each new document, `--check N` up to N. Plan for it: check
-five hits, not every page of the results. At the limit, `case`, `ctr` and `search` without `--check` still work, and `get` still shows a document's
-parties, author and corrections. Tell the user, and do not change the limit.
+**After 100 downloaded documents in an hour the skill stops.** `get`, `para`, `page` and `grep` take one for each new document, `--check N` up to N. Ask the user before
+going on, saying how many more and why; when they agree, rerun with `--bulk`. Never use `--bulk` unasked. Without it, `case`, `ctr` and `search` without `--check` still
+work, and `get` still shows a document's parties, author and corrections.
 
 ## Recipes
 

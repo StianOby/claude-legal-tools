@@ -309,6 +309,17 @@ class Offline(unittest.TestCase):
             self.assertIn("NOTHING DOWNLOADED", self.run_("search", "one two three four five six seven", "--check", "3"))
         self.assertFalse(fetched)
 
+    def test_the_user_can_lift_the_limit(self):
+        import time
+        log = reader.cache_dir() / "downloads.log"
+        with mock.patch.object(reader, "fetch", lambda name, url: reader.brake("downloads.log", reader.MAX_DOCS, "documents downloaded") or (Path("x.pdf"), TEXT)):
+            for n, stops in ((99, False), (100, True)):
+                log.write_text("\n".join([str(int(time.time()))] * n))
+                self.assertEqual("rerun with --bulk" in self.run_("get", "117-199-3"), stops, n)
+            self.assertNotIn("STOPPED", self.run_("get", "117-199-3", "--bulk"))
+            self.assertIn("STOPPED", self.run_("para", "117-199-3", "7"))  # only the run it was given to
+            self.assertIn("in paragraph 7 that", self.run_("para", "117-199-3", "7", "--bulk"))
+
     def test_the_limit_leaves_the_other_hits_standing(self):
         files = [f"{UP}/C199-Doc-101.pdf", f"{UP.replace('2020', '1984')}/C199-Doc-101.pdf", f"{UP}/C967-Doc-90.pdf", f"{UP}/C443-Doc-7.pdf"]
 
