@@ -245,6 +245,18 @@
       ]
     },
     {
+      "name": "iusct",
+      "source": "./plugins/iusct",
+      "description": "IUSCT: awards, decisions and separate opinions of the Iran-United States Claims Tribunal, found by award number, case, party or a citation of the Reports (Iran-U.S. C.T.R.)",
+      "category": "legal-research",
+      "keywords": [
+        "iusct",
+        "iran-us-claims-tribunal",
+        "arbitration",
+        "investment-law"
+      ]
+    },
+    {
       "name": "lovdata-api",
       "source": "./plugins/lovdata-api",
       "description": "Norwegian legislation from Lovdata (free content)",

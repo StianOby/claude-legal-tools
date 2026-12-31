@@ -1,0 +1,509 @@
+#!/usr/bin/env python3
+"""iusct.py - the Iran-United States Claims Tribunal, from its own site
+(iusct.com), with citations of its Reports (Iran-U.S. C.T.R.) matched through
+Cambridge's table of cases. Stdlib only, and `pdftotext` (poppler). How the
+sites behave: docs/iusct.md in the repo.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import columns  # noqa: E402
+import ctr  # noqa: E402
+import pdf_text as pt  # noqa: E402
+import reader  # noqa: E402
+import sources as src  # noqa: E402
+from sources import Doc  # noqa: E402
+
+VERSION = "0.1.0"
+PAGE = 20  # documents shown at a time
+
+# One column throughout; a list of the parties' representatives could look like two.
+columns._gutter = columns._columns_in_part = lambda lines, width: None
+_by_place = columns.extract
+
+
+def extract(pdf: Path) -> str:
+    """Most files are scans, and in one that lies askew columns.py takes a line for
+    two or three. For those pdftotext's own -layout, without the spaces it aligns with."""
+    text = _by_place(pdf)
+    return re.sub(r"(?<=\S)[^\S\n\f]{2,}(?=\S)", " ", pt.extract(pdf)) if pt.is_ocr(pdf, text) else text
+
+
+columns.extract = extract
+
+_LABEL = re.compile(r"(?m)(?:^|(?<=\f))[^\S\n]*(\d{1,2})\.(\d{1,4})\.?[^\S\n]+(?=[^\W\d_a-z]|[\u201c\"(\[])")
+_unit_text = reader.unit_text
+
+
+def units(text: str) -> list[tuple[str, int]]:
+    """(label, position) of paragraphs numbered by chapter, 5.565, followed in turn. The
+    reader's own is made for shorter texts, with two digits after the point; award 605 has 5.1000 and more."""
+    if not pt.chapter_numbered(text):
+        return []
+    out, c, s = [], 0, 0
+    for m in _LABEL.finditer(text):
+        a, b = int(m[1]), int(m[2])
+        if a == c and s < b <= s + 4 or c < a <= c + 2 and b <= 2:
+            c, s = a, b
+            out.append((f"{a}.{b}", m.start()))
+    return out
+
+
+reader.units = units
+reader.unit_text = lambda *a: _unit_text(*a).replace("the Committee's", "the Tribunal's")
+reader.TEXT = f".{columns.LAYOUT}i1.txt"  # raise the last number when this skill's own reading of PDFs changes
+
+SERIES = {"AWD": "Award", "ITL": "Interlocutory Award", "ITM": "Interim Award", "DEC": "Decision"}
+CITED = re.compile(r"(?i)^\W*(\d{1,2})\s*Iran\W{0,3}U\.?\s?S\.?\s*(?:C\.?\s?T\.?\s?R\.?|Cl(?:aims)?\.?\s*Trib\w*\.?\s*Rep\w*\.?)\W*(?:at\s+|p\.?\s*)?(\d{1,3})\b")
+
+
+# ---------------------------------------------------------------------------
+# Finding a document
+
+
+def show(d: Doc, x: dict | None = None) -> None:
+    print(f"  {d.date or 'no date'}  {d.title}")
+    about = [f"No. {d.number}" if d.number else "", src.parties(x) if x else ""]
+    if x and d.role != "main" and x.get("description"):
+        about.append(x["description"])
+    print("      " + "; ".join([a for a in about if a] + [f"id {d.slug}"]) + (f" (in the list {d.twins + 1} times, once for each case)" if d.twins else ""))
+    if d.also:
+        print(f"      THE SITE DISAGREES WITH ITSELF: No. {d.also} in the title, {d.number} as the number. Page 1 of the PDF decides.")
+
+
+def with_it(d: Doc) -> list[Doc]:
+    """The other documents with the same award number: opinions, corrections."""
+    return [o for o in src.docs() if o.slug != d.slug and d.no and o.no == d.no and (o.series == d.series or not o.series or not d.series)
+            and (not o.cases or not d.cases or set(o.cases) & set(d.cases))]
+
+
+_AWARD = re.compile(r"(?i)^\W*(?:(?:final|partial|interlocutory|interim)?\s*(award|decision)\b\W*)?(?:no\b\W*)?(ITM/ITL|ITL|ITM|DEC)?[\s.-]*(\d{1,3})(?:\s*-\s*([AB]?\d.*?))?(?:\s*-\s*([123]|FT|SC))?\W*$")
+_CASE = re.compile(r"(?i)^\W*(?:(cases?)\b\W*(?:nos?\b\W*)?)?([AB]?)[\s/-]?(\d{1,5})\W*$")
+
+
+def numbered(target: str) -> list[Doc] | None:
+    """The documents that a number can mean; None when target is not a number."""
+    c = _CASE.match(target)
+    if c and (c[1] or c[2]):
+        return [d for d in src.docs() if c[2].upper() + str(int(c[3])) in d.cases]
+    m = _AWARD.match(target)
+    if not m:
+        return None
+    series = (m[2] or "").upper().split("/")[-1] or ("DEC" if (m[1] or "").lower() == "decision" else "ITL" if "nterlocutory" in target else "ITM" if "nterim" in target else "")
+    cases = src.cases_in(m[4]) if m[4] else []
+    fit = [d for d in src.docs() if int(m[3]) in (d.no, d.also) and (not cases or not d.cases or set(cases) & set(d.cases))]
+    if series:
+        return [d for d in fit if d.series in (series, "")]
+    if (m[1] or "").lower() == "award":
+        return [d for d in fit if d.series != "DEC"]
+    if cases and (own := [d for d in fit if d.series in ("AWD", "")]) and any(d.role == "main" for d in own):
+        return own  # "117-199-3" is an award; a decision is "DEC 117-..."
+    return fit
+
+
+def candidates(target: str) -> list[Doc]:
+    got = numbered(target)
+    if got is not None:
+        return got
+    sides = [src.fields(**{k: target})[0] for k in ("claimant", "respondent")]
+    return list({d.slug: d for side in sides for d in side}.values())
+
+
+def nothing(target: str) -> str:
+    if numbered(target) is not None:
+        return (f"The Tribunal's list has no document for {target!r}. This does not show that there is none: some award numbers are missing from it, and some documents have no "
+                "number there. Try the case number (\"Case 370\", A15) or a party's name. Interlocutory awards (ITL), interim awards (ITM) and decisions (DEC) are numbered apart.")
+    return (f"The site's data have no party with {target!r}. It must stand there exactly so: try one word of the name. Some pages have no parties: try `search {target}` too.")
+
+
+def listed(found: list[Doc], limit: int = 40) -> None:
+    for d in sorted(found, key=lambda d: d.date)[:limit]:
+        show(d)
+    if len(found) > limit:
+        print(f"  [{len(found) - limit} more: narrow it, or use `search` with --page]")
+
+
+def find(target: str) -> Doc:
+    """The one document that target names; with several, a list and an end."""
+    t = re.sub(r"(?i)^id\s+", "", target.strip())
+    if m := re.search(r"iusct\.com/cases/([^/?#]+)", t):
+        t = m[1]
+    if d := src.by_slug(t.lower().strip("/")):
+        return d
+    if CITED.match(t):
+        raise SystemExit(f"That is a citation of the Reports: run `ctr \"{t}\"`, then use the id or the award number.")
+    if m := re.fullmatch(r"(?i)C?([AB]?\d+)[\s-]*doc[\s.-]*(\d+)(?:\.pdf)?", t):
+        found = [d for d in src.fields(documentnumber=m[2], case_no=m[1])[0] if m[1].upper() in d.cases or not d.cases]
+        if not found:
+            raise SystemExit("No page in the Tribunal's list was found for that file. If `search` gave its address (https://iusct.com/wp-content/...), use the address: `get`, `para`, `page` and `grep` take it.")
+    else:
+        found = candidates(t)
+    if not found:
+        raise SystemExit(nothing(target))
+    own = src.unique([d for d in found if d.role == "main"]) or found
+    if len(own) == 1:
+        return own[0]
+    print(f"{len(own)} documents fit {target!r}. Choose by the id:")
+    listed(own)
+    if len(found) > len(own):
+        print(f"  [and {len(found) - len(own)} opinions and corrections: `case` lists them]")
+    raise SystemExit(1)
+
+
+# ---------------------------------------------------------------------------
+# Reading a document
+
+
+def places_of(d: Doc, x: dict) -> list[tuple[str, list[tuple[int, int]]]]:
+    """The Reports' entries for the document's case, with their places."""
+    names = pt.norm(x.get("claimant", "")), pt.norm(x.get("respondent", ""))
+    out = []
+    for name, refs in ctr.reports():
+        if own := ctr.own_numbers(name):
+            if set(own) & set(d.cases):
+                out.append((name, refs))
+        elif looks := ctr.searches(name):
+            where, who = looks[0]
+            if re.search(rf"(?<!\w){re.escape(pt.norm(who))}(?!\w)", names[where == "respondent"]):
+                out.append((name, refs))
+    return out
+
+
+def place(d: Doc, x: dict) -> None:
+    """A suggestion of where the document is printed in the Reports."""
+    if not d.date or d.role == "correction":
+        return
+    if d.date > "2020-12-31":
+        print("REPORTS: volume 40, the last one known here, ends with 2020.")
+        return
+    got: dict[tuple[int, int], str] = {}
+    for name, refs in places_of(d, x):
+        for v, p in refs:
+            lo, hi = ctr.window(v)
+            if lo <= d.date <= hi:
+                got.setdefault((v, p), name)
+    if not got:
+        print("REPORTS: no place found in the tables of cases for this date. That does not mean that it is not printed there.")
+        return
+    print("REPORTS, suggested from the case's name and the volume's period, not confirmed: " + "; ".join(f"{v} Iran-U.S. C.T.R. {p}" for v, p in sorted(got)[:6])
+          + (". Several documents of the case can lie in this period (an award, opinions, a decision)." if len(got) > 1 else "."))
+
+
+def check(d: Doc, x: dict, text: str) -> None:
+    """Whether the file seems to be the document that the site says."""
+    first = "\f".join(text.split("\f")[:4])
+    flat = pt.norm(first)
+    if len(re.findall(r"[a-z]{3,}", flat)) < 60 or not (d.no or x.get("claimant")):
+        return
+    who = {w for k in ("claimant", "respondent") for w in re.findall(r"\w{4,}", pt.norm(x.get(k, "")))} - {
+        "iran", "islamic", "republic", "government", "united", "states", "america", "company", "corporation", "international", "ministry", "limited", "bank"}
+    if d.no and re.search(rf"(?<!\d)(?:{d.no}|{d.also or d.no})(?!\d)", flat) or any(w[:6] in flat for w in who) or not who:
+        return
+    print("CHECK THE DOCUMENT: its first pages show neither the award number nor the parties that the site gives. The scan can be misread, or the file wrong: look at page 1.")
+
+
+def open_doc(a) -> str:
+    """Fetch and introduce a document (or the user's own PDF); its text."""
+    if a.file:
+        a.pdf, a.text_file, text = reader.user_file(a.file)
+        print(f"The user's file: {a.pdf}")
+        reader.warn_scan(a.pdf, text, False)
+        return text
+    target = a.target.pop(0) if a.target else ""
+    if not target:
+        raise SystemExit("Give the document in quotation marks: \"429-370-1\", \"ITL 41-48-3\", or its id.")
+    if re.match(r"(?i)https?://(www\.)?iusct\.com/wp-content/uploads/\S+\.pdf$", target):
+        d, x, url = src.doc_of(target), {}, target
+        if d:
+            x = src.data(d)
+    else:
+        d = find(target)
+        x = src.data(d)
+        url = x["pdf"]
+    if d:
+        print(f"{d.title}{f'; No. {d.number}' if d.number else ''}\n{src.parties(x) or 'The site gives no parties'}; id {d.slug}")
+        if d.also:
+            print(f"THE SITE DISAGREES WITH ITSELF: No. {d.also} in the title, {d.number} as the number. Cite the one on page 1.")
+        if len(d.cases) > 1:
+            print(f"Cases decided together: {', '.join(d.cases)}")
+        if x.get("arbitrators"):
+            print(f"{'By' if d.role == 'opinion' else 'Chamber ' + x.get('chamber', '?') + ':'} {x['arbitrators']}")
+        if d.role == "opinion":
+            print(f"A MEMBER'S OWN TEXT, not the Tribunal's words{': ' + x['description'] if x.get('description') else ''}.")
+        elif "agreed terms" in d.kind.lower():
+            print("AWARD ON AGREED TERMS: it records the parties' settlement. It is not the Tribunal's view of the law.")
+        for o in with_it(d):
+            if o.role == "correction":
+                print(f"CORRECTION, {o.date}: {o.title}; id {o.slug}")
+        others = [o for o in with_it(d) if o.role == "opinion"]
+        if others and d.role == "main":
+            print(f"With it: {'; '.join(f'{o.kind}, id {o.slug}' for o in others[:12])}{f' and {len(others) - 12} more (`case`)' if len(others) > 12 else ''}")
+        if a.cmd == "get":
+            place(d, x)
+        if x["more"]:
+            print(f"THE PAGE HAS MORE FILES, not read here: {x['more']}")
+    if not url:
+        raise SystemExit(f"The Tribunal's page has no PDF for it: {d.url}")
+    got = reader.fetch(d.slug if d else "file", url)
+    if not got:
+        raise SystemExit(src.COULD_NOT.format("the address of the file did not give a PDF.", url))
+    a.pdf, text = got
+    a.text_file = reader.text_file(a.pdf)
+    print(f"The Tribunal's PDF: {url}")
+    if len(re.findall(r"[^\W\d_]{2,}", text)) < 15 * max(text.count("\f"), 1):
+        print(f"SCAN WITHOUT TEXT, {text.count(chr(12))} pages: `para`, `page` and `grep` find nothing here. Read the pages as images: "
+              f"pdftoppm -r 110 -png -f 1 -l 5 \"{a.pdf}\" page, and look at the PNG files.")
+        a.scan = True
+        if a.cmd != "get":
+            raise SystemExit(1)
+    elif pt.is_ocr(a.pdf, text):
+        print("MACHINE-READ SCAN: letters, numbers and paragraph numbers can be wrong or missing. Check a quotation against the page "
+              f"(pdftoppm -r 110 -png -f N -l N \"{a.pdf}\" page).")
+    if d:
+        check(d, x, text)
+    if found := units(text):  # for `grep`
+        a.where = [(p, f"para. {label}") for label, p in found]
+    return text
+
+
+# ---------------------------------------------------------------------------
+# Commands
+
+
+def by_chapter(text: str) -> str:
+    found = units(text)
+    return f"Paragraphs numbered by chapter: {found[0][0]} to {found[-1][0]}, {len(found)} recognised. Ask for them as 5.12 or 5.12-5.15." if found else ""
+
+
+def cmd_get(a) -> None:
+    text = open_doc(a)
+    print(f"PDF:  {a.pdf}" + ("" if getattr(a, "scan", False) else f"\nText: {a.text_file}  ({text.count(chr(12))} pages, {len(text.split())} words)\n{by_chapter(text) or pt.numbering(text)}"))
+
+
+def cmd_case(a) -> None:
+    target = " ".join(a.target)
+    if d := src.by_slug(target.strip().lower()):
+        found = [d]
+    else:
+        if CITED.match(target):
+            raise SystemExit(f"That is a citation of the Reports: run `ctr \"{target}\"`.")
+        found = candidates(target)
+    if not found:
+        raise SystemExit(nothing(target))
+    if d or _AWARD.match(target) and not (_CASE.match(target) and (_CASE.match(target)[1] or _CASE.match(target)[2])):
+        # an award number: the whole of its case or cases
+        cases = {c for d in found for c in d.cases}
+        found = [d for d in src.docs() if set(d.cases) & cases] or found
+    found = sorted(src.unique(found), key=lambda d: (d.date or "9", d.role != "main"))
+    cases = sorted({c for d in found for c in d.cases})
+    print(f"{len(found)} documents, oldest first" + (f"; case {', '.join(cases)}" if len(cases) <= 6 else f"; {len(cases)} cases") + ":")
+    for i, d in enumerate(found[:60]):
+        show(d, src.data(d) if i < 15 else None)
+    if len(found) > 15:
+        print("  [parties and authors are shown for the first 15 only: `get` shows them for one document]")
+    if len(found) > 60:
+        print(f"  [{len(found) - 60} more: give a case number or more of the name]")
+    seen: dict[str, list[tuple[int, int]]] = {}
+    for d in found[:15]:
+        seen |= dict(places_of(d, src.data(d)))
+    for name, refs in list(seen.items())[:12]:
+        print(f"REPORTS, table of cases: {name}: " + "; ".join(f"{v} Iran-U.S. C.T.R. {p}" for v, p in refs))
+
+
+def cmd_ctr(a) -> None:
+    target = " ".join(a.target)
+    m = CITED.match(target) or re.fullmatch(r"\W*(\d{1,2})\s*[,:\s]\s*(\d{1,3})\W*", target)
+    if not m:
+        got = ctr.places(target)
+        if not got:
+            raise SystemExit(f"Give a citation (\"5 Iran-U.S. C.T.R. 235\") or a case's name. No case in the tables has all these words: {target!r}. "
+                             "They cover volumes 1-37 and 39; for volumes 38 and 40, use `case` and `search`.")
+        for name, refs in got[:40]:
+            print(f"  {name}: " + "; ".join(f"{v} Iran-U.S. C.T.R. {p}" for v, p in refs))
+        if len(got) > 40:
+            print(f"  [{len(got) - 40} more: give more words]")
+        return
+    volume, page = int(m[1]), int(m[2])
+    if not 1 <= volume <= 40:
+        raise SystemExit("The Reports known here run from volume 1 to 40 (decisions to the end of 2020).")
+    x = ctr.match(volume, page)
+    lo, hi = x["period"]
+    print(f"{volume} Iran-U.S. C.T.R. {page}: decisions of about {lo} to {hi}.")
+    if volume in (38, 40):
+        near = src.unique([d for d in src.docs() if d.role == "main" and lo < d.date <= hi])
+        print(f"NOT MATCHED: Cambridge does not show the table of cases for volume {volume}. The Tribunal's awards and decisions of that period:")
+        listed(near)
+        return
+    if not x["names"]:
+        raise SystemExit("NOT MATCHED: the table of cases has nothing at or before this page. Check the citation.")
+    names = "; ".join(x["names"][:6]) + (f"; and {len(x['names']) - 6} more" if len(x["names"]) > 6 else "")
+    if x["first"] == page:
+        print(f"In the table of cases on this very page: {names}")
+    else:
+        print(f"No case begins on p. {page} in the table. The one before it begins on p. {x['first']}: {names}" + (f"; the next on p. {x['after']}." if x["after"] else ".")
+              + " So the page lies inside that text, or the citation is wrong.")
+    main = [d for d in x["docs"] if d.role == "main"]
+    rest = [d for d in x["docs"] if d.role != "main"]
+    if x["how"]:
+        print(f"Looked for by {x['how']}.")
+    if not x["docs"]:
+        print("NOT MATCHED to a document: " + ("the case has documents, but none dated in the volume's period:" if x["all"] else "the case was not found on the Tribunal's site. Try `search` with a word of the name."))
+        listed([d for d in x["all"] if d.role == "main"], 12)
+        return
+    # An opinion or a correction whose own award is not in the list: that award may be the one cited
+    orphans = sorted({d.number for d in rest if d.no and d.number and not any(m.no in (d.no, d.also) or m.also == d.no for m in main)})
+    if orphans:
+        print(f"MISSING FROM THE LIST: opinions or corrections of this period belong to No. {', '.join(orphans)}, but the list has no such award or decision of this period. It may be the one cited.")
+    if len(main) == 1 and len(x["names"]) < 5 and "UNCERTAIN" not in x["how"] and not orphans:
+        print("\nPROBABLE MATCH:" if x["first"] == page else "\nPOSSIBLE MATCH, less certain because no case begins on this page:")
+    else:
+        print(f"\nNOT CERTAIN ({len(main)} awards and decisions fit). Within a volume the Reports mostly follow the dates:")
+    listed(main, 15)
+    if rest:
+        print("Opinions and corrections of the same period, which can have pages of their own:")
+        listed(rest, 15)
+    print("\nThis comes from the case's name and the volume's period, not from the Reports themselves. Read the document before you say that it is the one cited.")
+
+
+KINDS = {"award": lambda d: d.role == "main" and "award" in d.kind.lower() and "agreed" not in d.kind.lower(), "final": lambda d: d.kind.lower().startswith("final award"),
+         "partial": lambda d: d.role == "main" and "partial" in d.kind.lower(), "interlocutory": lambda d: d.role == "main" and "interlocutory" in d.kind.lower(),
+         "interim": lambda d: d.role == "main" and "interim" in d.kind.lower(), "agreed": lambda d: d.role == "main" and "agreed terms" in d.kind.lower(),
+         "decision": lambda d: d.role == "main" and "decision" in d.kind.lower(), "opinion": lambda d: d.role == "opinion", "correction": lambda d: d.role == "correction"}
+
+
+def in_time(d: Doc, a) -> bool:
+    return (not a.since or d.date >= a.since) and (not a.until or d.date[:len(a.until)] <= a.until) if d.date else not (a.since or a.until)
+
+
+def data_search(a) -> None:
+    found, about = src.docs(), []
+    for key, want in (("claimant", a.claimant), ("respondent", a.respondent), ("arbitrators", a.arbitrator), ("chamber", {"1": "One", "2": "Two", "3": "Three", "full": "Full"}.get(a.chamber or ""))):
+        if want:
+            got, total = src.fields(**{key: want})
+            if total > 300:
+                print(f"NOT ALL READ: the site has {total} documents with {key} {want!r}, and only the first 300 were read. Use a more exact word.")
+            slugs = {d.slug for d in got}
+            found = [d for d in found if d.slug in slugs]
+            about.append(f"{key} {want}")
+    if a.party:
+        slugs = {d.slug for k in ("claimant", "respondent") for d in src.fields(**{k: a.party})[0]}
+        found = [d for d in found if d.slug in slugs]
+        about.append(f"party {a.party}")
+    if a.type:
+        found = [d for d in found if KINDS[a.type](d)]
+        about.append(a.type)
+    undated = sum(not d.date for d in found) if a.since or a.until else 0
+    found = sorted(src.unique([d for d in found if in_time(d, a)]), key=lambda d: d.date, reverse=a.sort == "newest")
+    about += [f"from {a.since}"] * bool(a.since) + [f"to {a.until}"] * bool(a.until)
+    print(f"By the Tribunal's own data ({', '.join(about)}): {len(found)} documents, {'newest' if a.sort == 'newest' else 'oldest'} first" + (f", page {a.page}" if a.page > 1 else "") + ":")
+    for d in found[(a.page - 1) * PAGE:a.page * PAGE]:
+        show(d)
+    if len(found) > a.page * PAGE:
+        print(f"  [{len(found) - a.page * PAGE} more: --page {a.page + 1}]")
+    if undated:
+        print(f"  [{undated} without a date in the list are left out]")
+    if a.party or a.claimant or a.respondent or a.arbitrator or a.chamber:
+        print("\nA few pages on the site have no such data and are not found this way: for all of a case, use `case` with its number.")
+
+
+def text_search(a) -> None:
+    q = " ".join(a.words)
+    total, files = src.words(q, a.page)
+    print(f"Full text on iusct.com: {q}\n{total} documents" + (f", page {a.page} of {(total + 9) // 10}" if total else "") + ":")
+    if not total:
+        print("None on this page of the results." if a.page > 1 else "Try fewer words or another form of them.")
+        return
+    phrase = q.replace('"', " ").strip()
+    held = 0
+    for i, url in enumerate(files):
+        if not url.lower().endswith(".pdf"):
+            print(f"  a page of the site, not a decision: {url}")
+            continue
+        d = src.doc_of(url)
+        if d:
+            show(d, src.data(d))
+        else:
+            print(f"  not linked to a document in the list: {url}")
+        if i < a.check:
+            got = reader.fetch(d.slug if d else "file", url)
+            n, places = pt.excerpts(got[1], phrase, 3) if got else (0, [])
+            held += bool(n)
+            print(f"      CHECKED: {pt.times(n)} of {phrase!r}" + "".join(f"\n        - {x}" for x in places[:2]))
+    if total > a.page * 10:
+        print(f"  [{total - a.page * 10} more: --page {a.page + 1}]")
+    if a.check:
+        print(f"\n{held} of the {min(a.check, len(files))} checked have the words next to each other.")
+    if " " in phrase and a.check < len(files):
+        print("\nTHE SITE DOES NOT SEARCH FOR EXACT PHRASES: quotation marks do not help, and most hits only have the words somewhere. --check 5 looks for the phrase itself in the first "
+              "five (it downloads them); `grep` does it in one.")
+
+
+def cmd_search(a) -> None:
+    for x in (a.since, a.until):
+        if x and not re.fullmatch(r"\d{4}(-\d\d-\d\d)?", x):
+            raise SystemExit(f"Give a date as 1986 or 1986-06-30, not {x!r}.")
+    by_data = any((a.party, a.claimant, a.respondent, a.arbitrator, a.chamber, a.type, a.since, a.until))
+    if a.words and by_data:
+        raise SystemExit("Words search the text; --party, --arbitrator, --chamber, --type, --since and --until search the site's data. It cannot join them: run them apart.")
+    if a.words:
+        text_search(a)
+    elif by_data:
+        data_search(a)
+    else:
+        raise SystemExit("Give words to search for, or --party, --claimant, --respondent, --arbitrator, --chamber, --type, --since, --until.")
+
+
+def main(argv=None) -> None:
+    sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(prog="iusct.py", description="The Iran-United States Claims Tribunal")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("case", help='every document of a case: "Case 370", A15, 429-370-1, Starrett')
+    c.add_argument("target", nargs="+")
+    c.set_defaults(run=cmd_case)
+    r = sub.add_parser("ctr", help='a citation of the Reports: "5 Iran-U.S. C.T.R. 235"; or a name, for its places there')
+    r.add_argument("target", nargs="+")
+    r.set_defaults(run=cmd_ctr)
+    s = sub.add_parser("search", help="words: the full text; without words: the site's data")
+    s.add_argument("words", nargs="*")
+    s.add_argument("--check", type=int, default=0, metavar="N", help="download the first N hits and look for the words as a phrase")
+    s.add_argument("--party", help="claimant or respondent")
+    s.add_argument("--claimant")
+    s.add_argument("--respondent")
+    s.add_argument("--arbitrator", help="on the panel, or the author of an opinion")
+    s.add_argument("--chamber", choices=("1", "2", "3", "full"))
+    s.add_argument("--type", choices=KINDS)
+    s.add_argument("--since", help="1986 or 1986-06-30")
+    s.add_argument("--until", help="1986 or 1986-06-30")
+    s.add_argument("--sort", choices=("oldest", "newest"), default="oldest")
+    s.add_argument("--page", type=int, default=1)
+    s.set_defaults(run=cmd_search)
+    g = sub.add_parser("get", help='fetch a document\'s text: "429-370-1", "ITL 41-48-3", an id')
+    g.add_argument("target", nargs="*")
+    reader.document_options(g, ("en",))
+    g.set_defaults(run=cmd_get)
+    reader.add_commands(sub, ("en",))
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in sub.choices:  # options may stand anywhere, also between the words
+        a = sub.choices[argv[0]].parse_intermixed_args(argv[1:])
+        a.cmd = argv[0]
+    else:
+        a = p.parse_args(argv)
+    if a.cmd == "search" and (a.page < 1 or a.check < 0):
+        raise SystemExit("--page counts from 1, --check from 0.")
+    a.run(a)
+
+
+reader.configure("iusct", VERSION, open_doc)
+
+if __name__ == "__main__":
+    try:
+        main()
+        sys.stdout.flush()
+    except BrokenPipeError:  # `| head` has read enough
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
