@@ -5,6 +5,7 @@ For case law not found in Zotero, use the skill for the court. (CJEU and General
 |---|---|---|
 | EFTA Court | /efta-court | |
 | ECtHR | /hudoc | A Cloudflare challenge is not a missing source: switch to the skill's built-in-browser fallback, and never mark a row "source unavailable" because of a challenge |
+| Inter-American Court of Human Rights, African Court, ECOWAS Court, East African Court of Justice, COMESA Court | /iacthr, /african-courts | See §11g |
 | ICJ and PCIJ | /icj | The skill fetches decisions up to 16 October 2023, and all PCIJ decisions, without a browser; for later ones the user has to download the PDFs. Ask once, for all ICJ rows together |
 | ITLOS | /itlos | Awards of Annex VII tribunals (*Arctic Sunrise*, *South China Sea*) are not ITLOS decisions: use /pca |
 | Arbitral tribunals at the PCA | /pca | UNCLOS Annex VII, other inter-state and many investor-state (UNCITRAL) cases |

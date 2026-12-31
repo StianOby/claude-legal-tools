@@ -182,6 +182,15 @@ un-doc lacks; `quote_check.py` says that a number can belong to a separate opini
 **Incomplete references (maintainer, 2026-12-29):** a reference that is right but lacks what a reader needs to find the source is "Citation format error", severity low, for every kind of
 source. The live test of 1.22.3 had shown that there was no rule.
 
+## Courts of the Americas and Africa: iacthr and african-courts (2026-12-31, 1.25.0)
+
+Step 11 has a seventh file, `step-11-regional-courts.md` (11g), read only when a text cites these courts. The rules cover what a check can get wrong: a Commission's report given
+as the Court's judgment, "Series A" that is also the European Court's and the PCIJ's, one of several judgments in a case, paragraph runs that start again, a party's argument given as the
+Court's, a database tag taken for a finding, articles that IHRDA inserted, scans, and which language is authentic. "Not found" is never a finding, as none of the lists is complete.
+The two Commissions have no skill: the user gives the PDFs.
+
+`quote_check.py` needed no change: of 472 passages in cached texts from both skills, 154 of them across a page break, 467 were found; the other five were cut in the middle of a footnote marker by the test.
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA
