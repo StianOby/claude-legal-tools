@@ -1,6 +1,6 @@
 # eurlex: what the skill adds to the MCP server
 
-Last reviewed against: eurlex-mcp-server **2.7.0** (2026-12-30).
+Last reviewed against: eurlex-mcp-server **3.0.0** (2026-12-31).
 
 The skill covers only what the eurlex MCP server's own tool descriptions and
 instructions do not. Parameters are left to the server, so they cannot go
@@ -13,14 +13,10 @@ the instructions to Claude is untested. The skill adds triggering,
 installation help, quoting by paragraph, citation, authentic language,
 routing to the other skills, full-text search, and the traps below.
 
-## Traps, as tested on 2.7.0 (2026-12-30)
+## Traps, as tested on 3.0.0 (2026-12-31)
 
 Open:
 
-- **Outline of judgments numbered "1. Text"** ([#141](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/141)): empty, since `paragraphMarkers`
-  in `utils.ts` collects dotted numbers only for opinions. Of 237 judgments of the Court of Justice
-  sampled from 2005-2012, 19 full-length ones, all from 2006-2008 (62008CJ0075 to paragraph 67,
-  62007CJ0303 to 77). The French text of those two has a complete outline.
 - **Outline of old AG opinions:** many have no paragraph numbers, and the outline can then list
   section numbers (61975CC0033, 61983CC0013). SKILL.md warns.
 - **Summaries in place of the text:** for an untranslated judgment Cellar can serve the English
@@ -28,8 +24,6 @@ Open:
   62010CJ0023: 4,161 and 48,017). Cellar's data, so SKILL.md warns. Not reported.
 - **`eurlex_metadata`** gives the dates as adopted, also when they have been amended
   (32024R1689, by 32026R1744; 32024L1760): Cellar's data, so SKILL.md warns. Not reported.
-
-When the first is fixed, shorten "No paragraphs in the outline" in SKILL.md.
 
 Really without numbers in the grounds: Van Gend en Loos, 61962CJ0026, and Costa v ENEL,
 61964CJ0006 (only the summary points carry numbers).
@@ -141,6 +135,32 @@ package was run beside 2.6.0 on the cases below:
 Also new: `celex_id` in `eurlex_case_law` takes only sector 6; the skill already used `related_celex` for
 acts. The tool names are the same as in 2.6.0, so SKILL.md recognises an older server by the description of
 `eurlex_fetch`, which mentions `_EXT` from 2.7.0.
+
+Fixed in 3.0.0, reported from here (closed), and used by the skill since 1.8.2. The published
+package was run beside 2.7.0:
+
+- [#141](https://github.com/Honeyfield-Org/eurlex-mcp-server/issues/141): empty outlines of
+  judgments numbered "1. Text", mostly from 2006-2008. 62008CJ0075 now has 67 paragraphs and
+  62007CJ0303 77. Of 126 random English texts from 2006-2008, 45 were only summary notices. Of the
+  other 81, 2.7.0 gave no or almost no paragraphs for 15; 3.0.0 gave all without gaps, apart from the cap of 300. In five of the repaired judgments every offset lands on
+  its number. False headings from quoted acts are gone too. In 74 judgments and opinions from
+  1995-2026 nothing got worse.
+
+Also new in 3.0.0:
+
+- Unknown arguments are refused instead of ignored (`type` on `eurlex_search`, where the name is
+  `resource_type`). The argument names in SKILL.md are right.
+- Plain text writes powers with `^`: `m^3`, `min^–1`, `10^25` (AI Act, Article 51; the tag was simply dropped
+  before). SKILL.md says how to quote them. None in the nine judgments and opinions looked at.
+- `eurlex_metadata` finds transposition deadlines (32015L2366: 2018-01-13, before null) and lists all of them
+  and the end dates. It still gives the dates as adopted for 32024R1689.
+- A later number in a joined case gives the judgment too (C-415/05: Kadi, before only the opinion).
+- `truncated` per direction in `eurlex_citations`, the chosen concept in `eurlex_by_eurovoc`: the
+  server's descriptions explain them, so SKILL.md does not.
+
+Unchanged: the skill's four SPARQL queries (same number of rows), `provision` on GDPR Art. 6(1) and 82,
+and timeouts in `eurlex_search` for guidelines by title. The tool names are the same, so SKILL.md
+recognises an older server by the description of `eurlex_metadata`, which mentions `dates_transposition` from 3.0.0.
 
 **Live test in Desktop** (2026-12-26, skill 1.7.0, five questions): all answered, no failed
 calls. Fixed after it (1.7.1): the literature query sorted as text (1, 10, 100), so the
@@ -330,7 +350,7 @@ If it breaks, look at the request the site itself sends and compare.
 
 ## Reviewing a new release
 
-1. Compare the source with the last reviewed version (`git diff v2.7.0..` in
+1. Compare the source with the last reviewed version (`git diff v3.0.0..` in
    a clone of the server's repository). If nothing under `src/` changed, go
    to step 5.
 2. List the tools of the new version and compare their names and descriptions

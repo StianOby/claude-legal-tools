@@ -49,8 +49,8 @@ If the user reports that the server failed to start, with `spawn npx ENOENT`
 or "'npx' is not recognized" in Claude Desktop's MCP log, Node.js is missing
 or not on the PATH.
 
-**If the description of `eurlex_fetch` does not mention `_EXT`,** the server is older
-than 2.7.0. Ask the user to quit Claude Desktop completely and start it again: that
+**If the description of `eurlex_metadata` does not mention `dates_transposition`,** the
+server is older than 3.0.0. Ask the user to quit Claude Desktop completely and start it again: that
 fetches the newest version. Until then, say what you cannot look up.
 
 Do not go on without the server, not even if the user asks you to: this skill
@@ -405,7 +405,8 @@ that the published extract omits the paragraph, and never infer what it says. Te
 when you rely on an extract. For metadata and citations use the number without `_EXT`.
 
 Quote verbatim with the paragraph number, keeping the source's characters (curly
-quotes, non-breaking hyphens). Never reconstruct a paragraph from memory; if
+quotes, non-breaking hyphens). The one exception is a power, which the server writes with
+`^`: quote `m^3` as m³ and `10^25` as 10²⁵. Never reconstruct a paragraph from memory; if
 the fetched text does not contain it, say so.
 
 The same goes for describing a case: state its facts and reasoning, and cite
@@ -413,10 +414,9 @@ paragraphs, only from text you have fetched. Mark anything from memory as such,
 case names included. If a document could not be fetched, say that; do not guess
 why.
 
-**No paragraphs in the outline.** That does not mean that the text has none. Many
-judgments from 2006 to 2008 number them "1. This reference …", which the outline
-misses. Fetch the text (`max_chars` 50000, then on by offset) and find N between N-1 and N+1.
-In a few old texts the numbers stand inside running text ("… INVALID . 15 ON THE OTHER HAND").
+**No paragraphs in the outline.** That does not mean that the text has none: in a few
+old texts the numbers stand inside running text ("… INVALID . 15 ON THE OTHER HAND").
+Fetch the text (`max_chars` 50000, then on by offset) and find N between N-1 and N+1.
 Numbers in quoted legislation ("1. Member States …"), in the summary at the start and in
 the operative part are not paragraphs. Only if the grounds carry no numbers (Van Gend en
 Loos, 61962CJ0026; Costa v ENEL, 61964CJ0006) quote the passage and cite the case by its

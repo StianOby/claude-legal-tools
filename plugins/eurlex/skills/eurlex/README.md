@@ -39,7 +39,7 @@ only once its documents are published, two to three months after it was lodged.
   the Start menu for "Edit environment variables for your account"). Without
   Node.js the server stops at once, and Claude Desktop's MCP log shows
   `spawn npx ENOENT` or "'npx' is not recognized".
-- The eurlex MCP server, version 2.7.0 or newer, installed by you — neither the plugin nor the skill
+- The eurlex MCP server, version 3.0.0 or newer, installed by you — neither the plugin nor the skill
   zip bundles it, so that you keep control of its settings (e.g. tool
   permission defaults) in Claude Desktop. Add it under **Settings →
   Developer → Edit Config** (`claude_desktop_config.json`) and restart
