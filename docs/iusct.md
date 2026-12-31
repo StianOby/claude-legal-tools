@@ -51,6 +51,9 @@ Tested with the honest User-Agent, from a home connection and from the Cowork cl
 - **Opinions filed after the volume's period** are listed too (0.1.1). In the live test, 22 C.T.R. 257 gave only the award (218 ff.), while the
   dissent, filed five months later, probably begins on that very page; and A18's dissent was missing from 5 C.T.R. 251.
 - MISSING FROM THE LIST: an opinion or a correction of the period belongs to an award that is not listed for that period.
+- A party can be written in several ways within one case ("Associates Iran", "Associates, Iran"), and the site's search matches exactly. So `documents()`
+  takes the whole of each case that it finds (0.1.2). Without this, award 116 was called missing at 5 C.T.R. 198. Rare: in a random sample of 90 places it changed
+  one, by a dissent.
 - Looking a citation up through the site's full-text search failed in ten of ten tests.
 
 ## The PDFs
@@ -63,6 +66,10 @@ Tested with the honest User-Agent, from a home connection and from the Cowork cl
   reader stops at two digits after the point. Award 604 runs from 1 to 2611.
 - `candidates_unquoted()` leaves out a numbered list inside quotation marks that opens with `"1.`, when the numbers stand elsewhere too: in award 314 the expert's
   terms of reference were taken for paras. 2-4. It is a wrapper in this skill, not a change in the shared `pdf_text.py`.
+- **Where a phrase stands** (`passages()`, 0.1.2) replaces the shared `excerpts()` in this skill: every occurrence is shown, not one for each paragraph; the passage starts
+  with its sentence, because "She alleges that" was cut off; a hit in a footnote gets the footnote's number and the paragraph with its mark, where the text has `[fn N]`.
+  In scans a raised footnote mark mostly has a line of its own inside the sentence; the loose reading passes over it (`normed()`).
+- Two commands can run at once: the download log and the pause between requests are shared through a lock file (`alone()`, 0.1.2).
 - All of this was tested with poppler 24.02. A false CHECK THE DOCUMENT came up in none of 154 documents.
 
 ## Not built

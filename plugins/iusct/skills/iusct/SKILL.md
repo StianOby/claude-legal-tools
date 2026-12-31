@@ -50,6 +50,7 @@ work, and `get` still shows a document's parties, author and corrections.
 | "Where does it say 'effective control'?" | `search "effective control" --check 8` |
 | The same, in one case or on one subject | `search Starrett control --phrase "effective control" --check 5` |
 | "Who dissented?", also after `ctr` | `case <number>`: every opinion with its author, also those filed later |
+| The same, only in the Tribunal's own awards | `search effective control --type award --check 8` |
 | "Judge Mosk's opinions up to 1983" | `search --arbitrator Mosk --type opinion --until 1983` |
 | The user has the PDF | `para --file x.pdf 12` |
 
@@ -67,11 +68,13 @@ Name a document by its award number in quotation marks, or by the id that the ot
   and shows where the words stand together, as one phrase; with `--phrase "..."` it looks for that instead.
 - **`search` without words**: the site's own data: `--party`, `--claimant`, `--respondent`, `--arbitrator`,
   `--chamber 1|2|3|full`, `--type award|final|partial|interlocutory|interim|agreed|decision|opinion|correction`,
-  `--since`, `--until` (`1986` or `1986-06-30`).
+  `--since`, `--until` (`1986` or `1986-06-30`). With words too, the full-text hits are gone through until ten fit
+  or time runs out: the output says which hits were read, and `--page` goes on from there.
 - **`get`**: the text file, the paragraph range, opinions and corrections that belong to it, and a suggested place in the Reports.
 - **`para 429-370-1 41-44`** (award 605 numbers by chapter: `para 605 5.565`), **`page 429-370-1 7`** (`--printed` for the printed number), **`grep 429-370-1 <words>`**.
 
-A plain `grep` in the text file can miss a phrase across lines; the `grep` command does not.
+A plain `grep` in the text file misses a phrase that runs across lines or has a footnote mark inside it; the `grep` command finds both. It shows each hit from the start of
+its sentence, and one in a footnote as `fn 189, to para. 197`: cite the note. In some scans it can only say `IN A FOOTNOTE`, or take a note for the paragraph above it.
 
 ## Citations of the Reports (Iran-U.S. C.T.R.)
 

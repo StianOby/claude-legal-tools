@@ -165,7 +165,9 @@ def documents(name: str) -> tuple[list[Doc], str]:
     for where, who in searches(name):
         got, total = src.fields(**{where: who})
         if got and total <= 45:
-            return got, f'{where} "{who}"'
+            # The site writes a party in several ways, "Associates Iran" and "Associates, Iran": take the whole of each case
+            cases, have = {d.cases[0] for d in got if len(d.cases) == 1}, {d.slug for d in got}
+            return got + [d for d in src.docs() if d.slug not in have and d.cases and set(d.cases) <= cases], f'{where} "{who}"'
     for where, who in searches(name)[:1]:  # a claimant in a joint decision, or a page without data
         counts: dict[str, int] = {}
         for url in src.words(who)[1]:
