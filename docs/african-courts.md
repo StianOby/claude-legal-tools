@@ -1,7 +1,7 @@
 # african-courts: how the skill is built
 
 Issue #86, after iacthr. Probed and built 2026-12-30 (0.1.0, PR #162); live test the same day; fixes, and less load on the servers, in 0.1.1; the East
-African Court of Justice in 0.2.0. Not linked from kildesjekk; no
+African Court of Justice in 0.2.0; live test of that, better searches and the COMESA Court in 0.2.1. Not linked from kildesjekk; no
 Zotero route.
 
 ## Decisions (maintainer, 2026-12-30)
@@ -24,7 +24,8 @@ Tested with the honest User-Agent from a home connection, and in the Cowork clou
 |---|---|
 | ajudata.african-court.org | Open. No robots.txt (404), no terms found |
 | caselaw.ihrda.org | Open (Uwazi). robots.txt closes only filtered library pages; no licence or terms found on the front, About or Help pages. IHRDA is the Institute for Human Rights and Development in Africa, Banjul |
-| www.eacj.org | Open, no robots.txt (404). Its Terms of Use are a link to eac.int/terms, which did not answer on 2026-12-30, so they are **not read**. Tested from a home connection only |
+| www.eacj.org | Open, no robots.txt (404). Its Terms of Use are a link to eac.int/terms, which did not answer on 2026-12-30, so they are **not read**. Answers in the Cowork cloud sandbox (live test 2026-12-30) |
+| comesacourt.org | Open (robots.txt closes only /wp-admin/). Not yet tested from the cloud sandbox |
 | courtecowas.org | **Not used:** robots.txt disallows ClaudeBot, anthropic-ai and Claude-Web. Its judgments are mostly scans |
 | africanlii.org | **Not used:** the same robots.txt; pages are challenged too |
 
@@ -71,6 +72,8 @@ scans, where up to a fifth of the numbers are lost.
 - `api/search?types=["<id>"]&searchTerm=...&limit=300&from=0`. The language goes by the header
   `Accept-Language`, which chooses the index as well.
 - **Words are joined with OR**, so the script puts AND between them. The English index reduces words to their stem.
+- **Common words spoil it:** "mandatory AND death AND penalty" gave 35, with "of" 5; "peine AND de AND mort AND obligatoire" none, without "de" 28. The
+  script leaves out common English, French and Portuguese words and says so. In phrases they do no harm.
 - Records are matched to the Court's decisions by case number and date (5 days' leeway), else the only judgment
   or ruling in the case. Numbers are written in many ways ("13/11", "007 12").
 - **Press summaries:** 11 records, the judgments of 2026 against Tanzania, hold only the Court's "JUDGMENT SUMMARY" of 5-9 pages, and are called
@@ -89,8 +92,11 @@ scans, where up to a fifth of the numbers are lost.
   `fwp_countrydropdown=uganda`, `fwp_courttype=appellate-court`, `fwp_yeardropdown=`, with `fwp_per_page=100&fwp_paged=2`. 947 cases on
   2026-12-30, 413 of them with a date of delivery; most others are pending. The skill asks with the filters, and fetches the
   whole list (10 requests) only for a number or an id from another session.
-- **`fwp_textsearch`** sees the case pages: title, parties, summary. All words are required, in any order, and quotation marks give nothing. It does
-  not see the PDFs.
+- **`fwp_textsearch`** sees the title and the summary, not the keywords, the verdict or the PDFs. All words are required, in any order, and quotation marks give nothing.
+- **It keeps its 200 best hits,** drafts included, and applies the other filters afterwards: "attorney" stands in 780 titles and gives 200 hits. So
+  "rule of law" with Uganda lacked *Katabazi*. From 100 hits on, the script takes the search as cut off, searches the titles itself (the filters
+  without words are not cut off) and says so.
+- **Keywords** have pages of their own, `?keywords=rule-of-law&paged=2`, five cases on each. The script asks for the one that is named as the words searched.
 - **`fwp_caseno` is of no use:** it does not find Reference No. 1 of 2007 (*Katabazi*). 621 of 947 cases have their number in the title or in the
   page's address, but only 87 of the 413 decided ones. So a number is looked for there; then a pending entry's
   parties lead to the judgment; then up to 12 decided cases from the same three years are opened. What was not opened is said.
@@ -98,6 +104,11 @@ scans, where up to a fifth of the numbers are lost.
 - A case's page has the number, a summary, treaty articles, keywords, the "verdict" in words, and the PDF, for first instance and
   appeal. Of 38 pages sampled, 23 had a summary. Pending cases can be free text.
 - **Text:** 6 of 6 judgments sampled from 2007-2013 have it; none of 25 from 2015-2026.
+
+## The COMESA Court (`comesa.py`, 0.2.1)
+
+One table on one page, with name, number, year and PDF: 39 decisions, 2000-2025. Of 7 sampled, only the newest had text. Built at the maintainer's
+wish as names, numbers and reading only.
 
 ## Not built
 

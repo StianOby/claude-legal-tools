@@ -1,6 +1,6 @@
 # african-courts
 
-Lets Claude find, read and check the case law of three African courts:
+Lets Claude find, read and check the case law of four African courts:
 
 - **the African Court on Human and Peoples' Rights** (AfCHPR), live from the Court's own
   [database](https://ajudata.african-court.org): judgments, rulings, advisory opinions,
@@ -10,7 +10,9 @@ Lets Claude find, read and check the case law of three African courts:
   [Case Law Analyser](https://caselaw.ihrda.org) of the Institute for Human Rights and
   Development in Africa (IHRDA),
 - **the East African Court of Justice** (EACJ), from its
-  [own site](https://www.eacj.org).
+  [own site](https://www.eacj.org),
+- **the COMESA Court of Justice**, from its [own list](https://comesacourt.org/court-decisions/)
+  of some 40 decisions: found by party or number only.
 
 It searches the full text of the first two through IHRDA, and the EACJ's case pages, searches by article of the African
 Charter, finding, subject and State, shows a case's data and decisions in one list, and

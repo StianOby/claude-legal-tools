@@ -5,11 +5,11 @@ description: |
   Peoples' Rights (AfCHPR, Cour africaine, Den afrikanske
   menneskerettsdomstolen, african-court.org), the ECOWAS Community Court of
   Justice (ECOWAS Court, CCJ, CEDEAO) or the East African Court of Justice
-  (EACJ, eacj.org): judgments, rulings, advisory opinions, provisional
+  (EACJ, eacj.org), and the COMESA Court of Justice: judgments, rulings, advisory opinions, provisional
   measures, separate opinions. Triggers: "Application No. 006/2012",
   "ECW/CCJ/JUD/06/08", "EACJ Reference No. 1 of 2007", a case name (Ogiek,
-  Ajavon, Zongo, Ally Rajabu, Hadijatou Mani Koraou, SERAP v. Nigeria,
-  Katabazi, Anyang' Nyong'o), "the African Charter, Article 7", "African Court
+  Ajavon, Ally Rajabu, Hadijatou Mani Koraou, SERAP v. Nigeria, Katabazi,
+  Polytol), "the African Charter, Article 7", "African Court
   on the death penalty", "EAC Treaty, Article 6(d)". Gives search by words,
   article, finding, subject and State, paragraphs with footnotes, who said
   what, and which language is authoritative. Prefer it over recall. Do NOT use
@@ -17,11 +17,11 @@ description: |
   the European Court (hudoc); UN treaty bodies (un-doc); the ICJ (icj).
 ---
 
-# African Court, ECOWAS Court and East African Court
+# African Court, ECOWAS Court, East African Court and COMESA Court
 
 **First step, before any command:** resolve `{SKILL_DIR}` as described under "Skill directory" below and use the printed path literally. Never guess it (e.g. `/mnt/skills/...`).
 
-One CLI, `scripts/african_courts.py` (stdlib and `pdftotext`). The African Court is read live from its own database. IHRDA, an NGO, has a Case Law Analyser that searches the full text of these two and is the only source for the ECOWAS Court. The East African Court of Justice (EACJ) is read from its own site.
+One CLI, `scripts/african_courts.py` (stdlib and `pdftotext`). The African Court is read live from its own database. IHRDA, an NGO, has a Case Law Analyser that searches the full text of these two and is the only source for the ECOWAS Court. The East African Court of Justice (EACJ) and the COMESA Court are read from their own sites.
 
 **Skill directory (`{SKILL_DIR}`).** Always run this once before the first command, even when "Base directory for this skill:" is given: that path works for reading files, but the shell often cannot see it.
 Use the printed path literally in later commands:
@@ -39,12 +39,13 @@ cloud sandbox). The first call of a session fetches the courts' lists: give it 1
 |---|---|
 | "The Ogiek case, on Article 21" | `search Ogiek --court african`, then with the id it shows: `grep 5 indigenous`, `para 5 103-113` |
 | "Ally Rajabu, para. 98" | `para "007/2015" 98` |
-| "African Court on the mandatory death penalty" | `search mandatory death penalty` (without `--phrase`), then other wordings, then `grep` and `para` in each hit |
+| "African Court on the mandatory death penalty" | `search mandatory death penalty` (without `--phrase`), then `--phrase` with two or three other wordings, then `grep` and `para` in each hit |
 | "Violations of Article 7 by Tanzania" | `search --article 7 --finding violation --state Tanzania` |
 | "ECOWAS Court on slavery" | `search --phrase slavery --court ecowas` |
 | "Koraou v. Niger" | `case Koraou`, then `para "ECW/CCJ/JUD/06/08" 75-89` |
-| "The East African Court on the rule of law" | `search rule of law --court eacj`, then `case <id>` for summary and verdict, then the judgment |
-| "Katabazi" | `case Katabazi`, then `page "EACJ Reference No. 1 of 2007" 14-20` |
+| "The East African Court on the rule of law" | `search rule of law --court eacj` (with `--state Uganda`), then other words for the subject, then `case <id>`, then the judgment |
+| "Katabazi" | `case Katabazi`, then `page "EACJ Reference No. 1 of 2007" 14-23` (three entries: the taxation of costs, and the judgment twice; the number picks the right one) |
+| "The COMESA Court in Polytol" | `case Polytol`, then `get <id>` |
 | "Advisory opinions on elections" | `search --type advisory` |
 | The user has the PDF | `para --file x.pdf 12` |
 
@@ -59,14 +60,14 @@ id that `case` and `search` show. A case with several decisions gives a list: ch
   other popular names are not there, so `search` for them. An application for review
   or interpretation has a number of its own; `case` lists it under the same applicant.
 - **`search <words>`**: the full text of the African Court and the ECOWAS Court, through IHRDA,
-  and the EACJ's case pages. All words are required;
+  and the EACJ's case pages. All words are required, but common ones ("of", "de") are left out;
   `--phrase "..."` takes exact words (it can be repeated); `OR` and `NOT` work. `--state`,
-  `--since`, `--until` (`2018` or `2018-06-30`), `--court african|ecowas|eacj`, `--sort date`, `--page 2`.
+  `--since`, `--until` (`2018` or `2018-06-30`), `--court african|ecowas|eacj|comesa`, `--sort date`, `--page 2`.
   `--lang fr` or `pt` searches the French or Portuguese texts, with words in that language.
 - **`search` without words**: the databases' own data. `--article 7` (of the African
   Charter), `--finding violation|none|undecided`, `--subject "fair trial"`, `--type
   judgment|provisional|advisory`, `--state`, `--since`, `--until`. The EACJ can only be filtered by
-  State, dates and `--division first|appeal`; `--pending` lists its cases without a date of delivery.
+  State, dates, `--division first|appeal` and the site's keywords (`--subject "rule of law"`); `--pending` lists its cases without a date of delivery.
 - **`get`**: the text file, the paragraph range, and whose words stand where.
 - **`para "007/2015" 98-101`**, **`page`**, **`grep "007/2015" <words>`**. `--part 2`
   reads the next run of numbers from 1.
@@ -91,11 +92,13 @@ does not.
   or three phrases.
 - **Tags miss cases too.** Some judgments that find a violation of an article are tagged "none" or
   "undecided". The output says how many others are tagged with the article.
-- **EACJ:** no search sees the judgments themselves, only the title, the parties and the site's own
-  summary, which many cases lack. So "the EACJ has not said anything on X" can never be concluded.
+- **EACJ:** no search sees the judgments themselves, only the title, the site's own summary and its
+  keywords, which many cases lack. For common words the site cuts its hits off, and the output says so. So search a subject with
+  several words (for the rule of law also `contempt`, `infringement`, `independence of the judiciary`), and open `case`
+  on what looks central. "The EACJ has not said anything on X" can never be concluded.
   Its list gives no number for most decided cases: when a number is not found, search the parties.
-- **"All cases on X":** use both ways, words and tags. Then plan for the limit of 40 documents an hour, where each
-  language version counts as one: first the operative part of the tagged judgments, then those
+- **"All cases on X":** use both ways, words and tags. Then plan for the limit of 40 documents an hour, where each PDF counts, in all courts and in each
+  language, but `case` and `search` do not: first the operative part of the tagged judgments, then those
   under `--unsearched` (alone or with `--state` and dates), then the other findings. When the limit stops
   you, say which decisions you did not check.
 - Never say that a decision does not exist because a search did not find it.
@@ -106,6 +109,12 @@ does not.
   read the African Court's own PDF with `para`. For the ECOWAS Court, IHRDA's copy is all there
   is: say where the text is from, and ask the user to compare an exact quotation with the
   Court's PDF.
+- **A finding or a remark?** A court can repeat a view in its reasoning without a finding in the case: three judgments
+  against Tanzania (ids 522, 537, 543) say that the mandatory death penalty violates the right to life, but find no such violation in
+  the operative part. Keep the two apart. A search hit is never enough: open each decision before you list it.
+- **The COMESA Court:** a list of some 40 decisions, mostly on trade and staff. Only names and numbers can be searched, and most are scans.
+- **The EACJ's date, names and labels** can be wrong or misspelt: take them from page 1 of the PDF, also whether it is a judgment, a
+  ruling or an order.
 - **The EACJ's summary and verdict** are the site's texts. They help you choose a case and find the place, but
   quote the judgment. A case can stand there two or three times (the reference, an appeal, the taxation of costs, or the
   same judgment twice): open the one you mean. Its judgments since about 2015 are nearly all scans.
