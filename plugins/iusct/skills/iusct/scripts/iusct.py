@@ -13,6 +13,8 @@ import io
 import os
 import re
 import sys
+import time
+from bisect import bisect_right
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -23,7 +25,7 @@ import reader  # noqa: E402
 import sources as src  # noqa: E402
 from sources import Doc  # noqa: E402
 
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 PAGE = 20  # documents shown at a time
 LIMIT = 100  # documents downloaded in an hour; more needs the user's word (--bulk)
 
@@ -81,6 +83,152 @@ def candidates_unquoted(text: str, start: int, end: int | None) -> tuple[list, l
 
 pt._candidates = candidates_unquoted
 
+# ---------------------------------------------------------------------------
+# Where a phrase stands
+
+_ALONE = re.compile(r"(?<=[^\n\f]\n)[^\S\n]*\d{1,3}[^\S\n]*(?=\n[^\S\n]*[^\s])")
+_normed = pt.normed
+
+
+def normed(text: str, loose: bool = False) -> tuple[str, list[int]]:
+    """In a scan a raised footnote mark often gets a line of its own, inside the sentence:
+    "customary international / 13 / law." The loose reading passes over it."""
+    return _normed(_ALONE.sub(lambda m: " " * len(m[0]), text) if loose else text, loose)
+
+
+pt.normed = normed
+
+_ENDS = re.compile(r"([\w.]*)[.?!][\"\u201d\u2019')\]]*(?:\[fn [^\]\n]{1,6}\]|\d{1,3})?\s+(?=[\"\u201c(\[]*[A-Z])")
+_SHORT = re.compile(r"(?i)(?:.*\.)?(?:[a-z]|nos?|mrs?|ms|messrs|dr|art|arts|paras?|pp|inc|corp|co|ltd|st|cf|doc|exh?|vol|u\.?s|etc|dec|jan|feb|aug|sept?|oct|nov)")
+
+
+def sentence(text: str, at: int) -> int:
+    """Where the sentence round a hit begins: "She alleges that ..." must not be cut off."""
+    lo = max(at - 700, 0)
+    ends = [m.end() for m in _ENDS.finditer(text, lo, at + 1) if m.end() <= at and not _SHORT.fullmatch(m[1])]
+    if ends:
+        return ends[-1]
+    return 0 if at < 300 else at - 300 + len(re.match(r"\S*\s*", text[at - 300:at])[0])
+
+
+_NOTE = re.compile(r"(?m)(?:^|(?<=\f))\[fn ([^\]\n]{1,9})\] ")
+
+
+def mark_of(text: str, at: int) -> tuple[str, int, int] | None:
+    """(number, where its mark stands in the text, where the note begins on this page) of the footnote that a position lies in."""
+    top = text.rfind("\f", 0, at) + 1
+    for m in reversed(list(_NOTE.finditer(text, top, at + 1))):
+        if m[1] == "continued":
+            above = text.rfind("\f", 0, max(top - 1, 0)) + 1
+            before = list(_NOTE.finditer(text, above, top))
+            begun = mark_of(text, before[-1].end()) if before and before[-1][1] != "continued" else None
+            return begun and (*begun[:2], m.start())
+        mark = text.rfind(f"[fn {m[1]}]", 0, m.start())
+        if mark >= top:
+            return m[1], mark, m.start()
+    return None
+
+
+def passages(text: str, phrase: str, heads: bool = False) -> list[tuple[str, int]]:
+    """[(place and passage, the occurrences in it)]. As pdf_text's excerpts(), but each occurrence is
+    shown, from the beginning of its sentence, and one in a footnote is placed by the footnote."""
+    if not pt.norm(phrase):
+        return []
+    rx = re.compile(r"(?<!\w)" + "".join("(?:- ?| )?" if c == "-" else re.escape(c) for c in pt.norm(phrase)))
+    chapters, printed = units(text), pt.printed_pages(text)
+    runs = [] if chapters else pt.parts(text)
+    main = pt._main(text, 0, runs) if runs else -1
+    own = frozenset(p for r in runs for _, p in r)
+    above = pt.headings(text, 0, len(text), [x for r in runs for x in r]) if heads and not chapters else []
+    hits: dict[int, tuple[int, str]] = {}  # position: (end, the passage from there)
+    for loose, pattern in ((False, rx), (True, pt.loose_pattern(phrase))):
+        flat, at = pt.normed(text, loose)
+        for m in pattern.finditer(flat):
+            a, b = at[m.start()], at[m.end() - 1] + 1
+            hits.setdefault(a, (b, text[a:at[min(m.end() + 200, len(at) - 1)]]))
+    for a, b, cut in pt.across(text, rx, 2 * len(phrase) + 80, own=own | {p for _, p in chapters}):
+        hits.setdefault(a, (b, cut[min(a, 160):]))
+    starts = [p for _, p in chapters]
+
+    def place_at(at: int, heading: bool = False) -> str:
+        if not chapters:
+            return pt._place(text, at, runs, main, printed, heading)
+        k = bisect_right(starts, at) - 1
+        return (f"para. {chapters[k][0]}, " if k >= 0 else f"before para. {chapters[0][0]}, ") + pt.locate(text, at, [], printed).split(", ", 1)[1]
+
+    out: list[tuple[str, int]] = []
+    last, shown_to = "", 0
+    for a, (b, cut) in sorted(hits.items()):
+        k = bisect_right([p for p, _ in above], a)
+        where = place_at(a, bool(k and a < above[k - 1][0] + len(above[k - 1][1])))
+        page = pt.locate(text, a, [], printed).split(", ", 1)[1]
+        if note := mark_of(text, a):
+            where = f"fn {note[0]}, to {place_at(note[1]).split(', PDF page')[0]}, {page}"
+        elif not chapters and pt.in_note(text, a, own):
+            where = f"IN A FOOTNOTE, {page}"
+        if text.count("\f", a, b):
+            where += pt._running_on(text, b, printed)
+        if out and where == last and b <= shown_to:  # stands in the passage above
+            out[-1] = out[-1][0], out[-1][1] + 1
+            continue
+        last, shown_to = where, a + len(cut)
+        out.append(((f"[under: {above[k - 1][1]}] " if k else "") + f"{where}: ...{' '.join((text[max(sentence(text, a), note[2] if note else 0):a] + cut).split())}...", 1))
+    return out
+
+
+def excerpts(text: str, phrase: str, most: int = 3, heads: bool = False, **_) -> tuple[int, list[str]]:
+    got = passages(text, phrase, heads)
+    return sum(n for _, n in got), [x for x, _ in got[:most]]
+
+
+pt.excerpts = excerpts  # for the reader's `grep`
+reader.places = lambda text: []  # passages() knows the chapters' numbers itself
+
+
+# ---------------------------------------------------------------------------
+# Going easy on the site, also when two commands run at once
+
+
+@contextlib.contextmanager
+def alone():
+    """One process at a time, for the moment that a shared file is read and written back."""
+    lock, until = reader.cache_dir() / "lock", time.time() + 10
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL))
+            break
+        except OSError:  # held, or on Windows just being deleted
+            if time.time() > until:  # left by a process that was stopped
+                break
+            time.sleep(0.02)
+    try:
+        yield
+    finally:
+        with contextlib.suppress(OSError):
+            lock.unlink()
+
+
+_request = reader.request
+
+
+def request(url: str) -> bytes | None:
+    """The reader's pause between requests, kept across processes: each takes the next free second."""
+    slot = reader.cache_dir() / "next-request"
+    with alone():
+        try:
+            free = float(slot.read_text())
+        except (OSError, ValueError):
+            free = 0.0
+        now = time.time()
+        mine = max(now, min(free, now + 60))
+        reader.write(slot, str(mine + reader.GAP))
+    time.sleep(max(0.0, mine - time.time()))
+    return _request(url)
+
+
+reader.request = request
+
 _bulk = False
 _brake = reader.brake
 
@@ -88,7 +236,8 @@ _brake = reader.brake
 def brake(log_name: str, most: int, what: str) -> None:
     """The reader's limit is a full stop; this site asks for none, so here the user can lift it."""
     try:
-        _brake(log_name, 10 ** 9 if _bulk else LIMIT, what)
+        with alone():
+            _brake(log_name, 10 ** 9 if _bulk else LIMIT, what)
     except SystemExit:
         raise SystemExit(f"STOPPED: {LIMIT} {what} in the last hour. What is already fetched still works. Ask the user before going on: say how many more "
                          "you would fetch and why. If they agree, rerun with --bulk.")
@@ -108,7 +257,8 @@ def show(d: Doc, x: dict | None = None) -> None:
     print(f"  {d.date or 'no date'}  {d.title}")
     about = [f"No. {d.number}" if d.number else "", src.parties(x) if x else ""]
     if x and d.role != "main" and x.get("description"):
-        about.append(x["description"].rstrip(". "))
+        of = "corrects: " if d.role == "correction" and not re.search(r"(?i)correct|notif|amend", x["description"]) else ""
+        about.append(of + x["description"].rstrip(". "))
     print("      " + "; ".join([a for a in about if a] + [f"id {d.slug}"]) + (f" (in the list {d.twins + 1} times, once for each case)" if d.twins else ""))
     if d.also:
         print(f"      THE SITE DISAGREES WITH ITSELF: No. {d.also} in the title, {d.number} as the number. Page 1 of the PDF decides.")
@@ -266,6 +416,17 @@ def check(d: Doc, x: dict, text: str) -> None:
     print("CHECK THE DOCUMENT: its first pages show neither the award number nor the parties that the site gives. The scan can be misread, or the file wrong: look at page 1.")
 
 
+def opening(text: str) -> str:
+    """What a file that belongs to no page of the site says of itself, on its first pages."""
+    first = "\f".join(text.split("\f")[:4])
+    no = re.search(r"(?i)\b(?:award|decision)\s+no\.?\s*((?:ITL|ITM|DEC)?[\s.]*\d{1,3}\s*-[^\n]{1,20}?-\s*(?:[123]|FT|SC))\b", first)
+    own = re.search(r"(?m)^[^a-z\n]*?((?:[^\W\d_][^\W\d_'-]*[^\S\n]+){0,6}(?:OPINIONS?|Opinions?|DISSENT|Dissent|DECLARATION|STATEMENT)\b[^\n]*(?:\s*\n[^\n]*\b(?:JUDGE|Judge|MR|Mr)\b[^\n]*)?)", first)
+    lines = [x for x in first.splitlines() if len(re.findall(r"[^\W\d_]{3,}", x)) > 2]
+    return ((f"its first pages have No. {no[1]}; " if no else "")
+            + (f"PROBABLY A MEMBER'S OWN TEXT, not the Tribunal's words: \"{' '.join(own[1].split())[:160]}\"; " if own else "")
+            + f"it begins \"{' '.join(' / '.join(lines[:4]).split())[:200]}\"")
+
+
 def open_doc(a) -> str:
     """Fetch and introduce a document (or the user's own PDF); its text."""
     if a.file:
@@ -330,8 +491,8 @@ def open_doc(a) -> str:
               f"(pdftoppm -r 110 -png -f N -l N \"{a.pdf}\" page).")
     if d:
         check(d, x, text)
-    if found := units(text):  # for `grep`
-        a.where = [(p, f"para. {label}") for label, p in found]
+    else:
+        print(f"NOT LINKED TO A DOCUMENT IN THE LIST: {opening(text)}. See page 1 before you say what it is.")
     return text
 
 
@@ -374,6 +535,7 @@ def cmd_case(a) -> None:
         print("  [parties and authors are shown for 30 documents only, opinions first: `get` shows them for one document]")
     if len(found) > 60:
         print(f"  [{len(found) - 60} more: give a case number or more of the name]")
+    print(f"Each document's page, for a link: {src.SITE}/cases/<id>/")
     seen: dict[str, list[tuple[int, int]]] = {}
     for d in [d for d in found if d.slug in opened][:15]:
         seen |= dict(places_of(d, src.data(d)))
@@ -419,7 +581,7 @@ def cmd_ctr(a) -> None:
         print(f"Looked for by {x['how']}.")
     if not x["docs"]:
         print("NOT MATCHED to a document: " + ("the case has documents, but none dated in the volume's period:" if x["all"] else "the case was not found on the Tribunal's site. Try `search` with a word of the name."))
-        listed([d for d in x["all"] if d.role == "main"], 12)
+        listed([d for d in x["all"] if d.role == "main"] or x["all"], 12)
         return
     # An opinion or a correction whose own award is not in the list: that award may be the one cited
     orphans = sorted({d.number for d in rest if d.no and d.number and not any(m.no in (d.no, d.also) or m.also == d.no for m in main)})
@@ -471,7 +633,8 @@ def in_time(d: Doc, a) -> bool:
     return (not a.since or d.date >= a.since) and (not a.until or d.date[:len(a.until)] <= a.until) if d.date else not (a.since or a.until)
 
 
-def data_search(a) -> None:
+def by_data(a) -> tuple[list[Doc], list[str]]:
+    """(the documents that the options leave, the options in words)."""
     found, about = src.docs(), []
     for key, want in (("claimant", a.claimant), ("respondent", a.respondent), ("arbitrators", a.arbitrator), ("chamber", {"1": "One", "2": "Two", "3": "Three", "full": "Full"}.get(a.chamber or ""))):
         if want:
@@ -488,9 +651,13 @@ def data_search(a) -> None:
     if a.type:
         found = [d for d in found if KINDS[a.type](d)]
         about.append(a.type)
+    return found, about + [f"from {a.since}"] * bool(a.since) + [f"to {a.until}"] * bool(a.until)
+
+
+def data_search(a) -> None:
+    found, about = by_data(a)
     undated = sum(not d.date for d in found) if a.since or a.until else 0
     found = sorted(src.unique([d for d in found if in_time(d, a)]), key=lambda d: d.date, reverse=a.sort == "newest")
-    about += [f"from {a.since}"] * bool(a.since) + [f"to {a.until}"] * bool(a.until)
     print(f"By the Tribunal's own data ({', '.join(about)}): {len(found)} documents, {'newest' if a.sort == 'newest' else 'oldest'} first" + (f", page {a.page}" if a.page > 1 else "") + ":")
     for d in found[(a.page - 1) * PAGE:a.page * PAGE]:
         show(d)
@@ -505,7 +672,24 @@ def data_search(a) -> None:
 WHOSE = "WHOSE WORDS? A hit can be a party's argument, a quoted text or a member's opinion: read the passage before you call it the Tribunal's."
 
 
-def text_search(a) -> None:
+def fitting(a, q: str, total: int, files: list[str]) -> tuple[list[tuple[str, Doc | None]], list[str], int]:
+    """(the hits that the options leave, the options, the last page of results read). The site's
+    text search knows no such options, so its hits are gone through, a page of ten at a time."""
+    fit, about = by_data(a)
+    slugs = {d.slug for d in fit if in_time(d, a)}
+    out, page, began = [], a.page, time.time()
+    while True:
+        for url in files:
+            d = src.doc_of(url)
+            if d is None or d.slug in slugs:
+                out.append((url, d))
+        if page * 10 >= total or sum(bool(d) for _, d in out) >= 10 or time.time() - began > 45:
+            return out, about, page
+        page += 1
+        files = src.words(q, page)[1]
+
+
+def text_search(a, narrowed: bool = False) -> None:
     q = " ".join(a.words)
     if a.check and not a.phrase and len(q.split()) > 6:
         raise SystemExit("NOTHING DOWNLOADED: --check looks for the words as one phrase, exactly as they stand, and these are many. Give the phrase itself with --phrase \"...\".")
@@ -515,13 +699,20 @@ def text_search(a) -> None:
         print("None on this page of the results." if a.page > 1 else "Try fewer words or another form of them.")
         return
     phrase = (a.phrase or q).replace('"', " ").strip()
-    held = checked = 0
+    last = a.page
+    if narrowed:
+        hits, about, last = fitting(a, q, total, files)
+        known = sum(bool(d) for _, d in hits)
+        print(f"Of hits {a.page * 10 - 9}-{min(last * 10, total)}, {known} fit ({', '.join(about)})"
+              + (f"; {len(hits) - known} more belong to no document in the list, so that is not known for them" if len(hits) > known else "") + ":")
+    else:
+        hits = [(url, src.doc_of(url)) for url in files]
+    held = checked = tried = 0
     stopped, seen = "", set()
-    for i, url in enumerate(files):
+    for url, d in hits:
         if not url.lower().endswith(".pdf"):
             print(f"  a page of the site, not a decision: {url}")
             continue
-        d = src.doc_of(url)
         if d and d.slug in seen:
             print(f"  another copy of the file of {d.slug}, above")
             continue
@@ -531,7 +722,8 @@ def text_search(a) -> None:
         else:
             part = src.file_parts(url)
             print("  not linked to a document in the list" + (f"; by the file's name case {part[0]}, document {part[1]}" if part else "") + f": {url}")
-        if i < a.check:
+        if tried < a.check:
+            tried += 1
             if stopped:
                 print("      NOT CHECKED")
                 continue
@@ -547,18 +739,21 @@ def text_search(a) -> None:
                 print("      NOT CHECKED: the address did not give a PDF")
                 continue
             checked += 1
-            if not d and (no := re.search(r"(?i)\b(?:award|decision)\s+no\.?\s*((?:ITL|ITM|DEC)?[\s.]*\d{1,3}\s*-[^\n]{1,20}?-\s*(?:[123]|FT|SC))\b", "\f".join(got[1].split("\f")[:4]))):
-                print(f"      its first pages have No. {no[1]}")
-            n, places = pt.excerpts(got[1], phrase, 3)
+            if not d:
+                print(f"      {opening(got[1])}")
+            found = passages(got[1], phrase)
+            n = sum(k for _, k in found)
             held += bool(n)
-            print(f"      CHECKED: {pt.times(n)} of {phrase!r}" + "".join(f"\n        - {x}" for x in places[:2]))
-    if total > a.page * 10:
-        print(f"  [{total - a.page * 10} more: --page {a.page + 1}]")
+            print(f"      CHECKED: {pt.times(n)} of {phrase!r}" + "".join(f"\n        - {x}" for x, _ in found[:3]))
+            if more := sum(k for _, k in found[3:]):
+                print(f"        [{more} more, not shown: grep {d.slug if d else url} \"{phrase}\"]")
+    if total > last * 10:
+        print(f"  [{total - last * 10} more{' not gone through' if narrowed else ''}: --page {last + 1}]")
     if a.check:
         print(f"\n{held} of the {checked} checked have {phrase!r}." + (f" {WHOSE}" if held else ""))
     if stopped:
         raise SystemExit(stopped)
-    if " " in phrase and a.check < len(files):
+    if " " in phrase and tried < len(hits):
         print("\nTHE SITE DOES NOT SEARCH FOR EXACT PHRASES: quotation marks do not help, and most hits only have the words somewhere. --check 5 looks for the phrase itself in the first "
               "five (it downloads them); `grep` does it in one.")
 
@@ -567,14 +762,12 @@ def cmd_search(a) -> None:
     for x in (a.since, a.until):
         if x and not re.fullmatch(r"\d{4}(-\d\d-\d\d)?", x):
             raise SystemExit(f"Give a date as 1986 or 1986-06-30, not {x!r}.")
-    by_data = any((a.party, a.claimant, a.respondent, a.arbitrator, a.chamber, a.type, a.since, a.until))
+    narrowed = any((a.party, a.claimant, a.respondent, a.arbitrator, a.chamber, a.type, a.since, a.until))
     if a.phrase:
         a.words, a.check = a.words or [a.phrase], a.check or 5
-    if a.words and by_data:
-        raise SystemExit("Words search the text; --party, --arbitrator, --chamber, --type, --since and --until search the site's data. It cannot join them: run them apart.")
     if a.words:
-        text_search(a)
-    elif by_data:
+        text_search(a, narrowed)
+    elif narrowed:
         data_search(a)
     else:
         raise SystemExit("Give words to search for, or --party, --claimant, --respondent, --arbitrator, --chamber, --type, --since, --until.")

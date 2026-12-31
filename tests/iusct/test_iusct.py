@@ -278,6 +278,21 @@ class Offline(unittest.TestCase):
         self.assertIn("No. 260-18-1", out)
         self.assertNotIn("PROBABLE MATCH", out)
 
+    def test_a_party_that_the_site_writes_in_two_ways(self):
+        """The award's claimant has another comma than its opinion's, so the search by name misses it."""
+        odd = dict(DOCS)
+        slug = "final-award-no-117-19-march-1984"
+        odd[slug] = (*DOCS[slug][:2], "Alfa, Housing International", *DOCS[slug][3:])
+        with mock.patch.dict(DOCS, odd):
+            out = self.run_("ctr", "5 Iran-U.S. C.T.R. 235")
+        self.assertIn("PROBABLE MATCH", out)
+        self.assertIn("id final-award-no-117", out)
+        self.assertNotIn("MISSING FROM THE LIST", out)
+
+    def test_nothing_ends_with_a_bare_colon(self):
+        with mock.patch.object(ctr, "documents", lambda name: ([src.by_slug("dissenting-opinion-no-117-20-march-1984")], "x")):
+            self.assertRegex(self.run_("ctr", "2 Iran-U.S. C.T.R. 334"), r"(?s)none dated in the volume's period:\n.*id dissenting-opinion-no-117")
+
     def test_volume_without_a_table(self):
         out = self.run_("ctr", "38 Iran-U.S. C.T.R. 77")
         self.assertIn("NOT MATCHED", out)
@@ -308,6 +323,58 @@ class Offline(unittest.TestCase):
         with mock.patch.object(reader, "fetch", lambda *a: fetched.append(a)):
             self.assertIn("NOTHING DOWNLOADED", self.run_("search", "one two three four five six seven", "--check", "3"))
         self.assertFalse(fetched)
+
+    # --- where a phrase stands
+
+    def read(self, text, *argv):
+        with mock.patch.object(reader, "fetch", lambda n, u: (Path("x.pdf"), TEXT.split("\n1. ")[0] + text + "\f")):
+            return self.run_(*argv)
+
+    def test_a_footnote_mark_on_a_line_of_its_own(self):
+        text = "".join(f"\n{n}. The Tribunal holds own{n} in this matter.\n" for n in range(1, 6)) + "\n6. Limits are found in customary international\n13\nlaw. However, this ends.\n"
+        out = self.read(text, "grep", "117-199-3", "customary international law")
+        self.assertIn("1 occurrence of", out)
+        self.assertIn("para. 6", out)
+
+    def test_every_occurrence_from_the_start_of_its_sentence(self):
+        text = ("".join(f"\n{n}. The Tribunal holds own{n} in this matter.\n" for n in range(1, 6)) + "\n6. She alleges, as the Claimant in Award No. 5 did, that this instruction of the Respondent "
+                "to leave the country at once and without any delay was wrongful, since it was contrary to customary law. " + "Other words follow here. " * 20 + "The policy could violate customary law.\n")
+        out = self.read(text, "grep", "117-199-3", "customary law")
+        self.assertIn("2 occurrences of 'customary law', in 2 places", out)
+        self.assertIn("...She alleges, as the Claimant", out)
+        self.assertIn("...The policy could violate", out)
+
+    def test_a_hit_in_a_footnote(self):
+        text = "".join(f"\n{n}. The Tribunal holds own{n} in this matter.{'[fn 7]' if n == 4 else ''}\n" for n in range(1, 7)) + "\n[fn 7] See the Alfa award, 218 at 243.\n"
+        out = self.read(text, "grep", "117-199-3", "218 at 243")
+        self.assertIn("fn 7, to para. 4, PDF page 1", out)
+        self.assertIn("...[fn 7] See the Alfa award", out)
+
+    def test_check_says_what_it_leaves_out(self):
+        self.assertIn('[9 more, not shown: grep final-award-no-117-19-march-1984 "effective control"]', self.run_("search", "effective", "control", "--check", "1"))
+
+    def test_a_file_that_the_site_links_to_nothing(self):
+        with mock.patch.object(src, "doc_of", lambda url: None):
+            out = self.read("\nSEPARATE OPINION OF\n\nJUDGE ANN ETA\n\n1. I disagree with the Tribunal.\n", "para", f"{UP}/C443-Doc-7.pdf", "1")
+            self.assertIn("PROBABLY A MEMBER'S OWN TEXT, not the Tribunal's words: \"SEPARATE OPINION OF JUDGE ANN ETA\"", out)
+            self.assertNotIn("OWN TEXT", self.run_("para", f"{UP}/C443-Doc-7.pdf", "1"))
+
+    def test_two_commands_at_once(self):
+        """Nothing of the log is lost, and the pause holds between processes."""
+        import subprocess
+        import time
+        (reader.cache_dir() / "lists").mkdir(parents=True, exist_ok=True)
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import iusct, reader, time; iusct._request = lambda u: print(time.time())\n"
+                "reader.request('x')\nfor _ in range(15): reader.brake('downloads.log', 1, 'x')")
+        runs = [subprocess.Popen([sys.executable, "-c", code, str(SCRIPTS)], stdout=subprocess.PIPE, text=True) for _ in range(3)]
+        at = sorted(float(r.communicate()[0]) for r in runs)
+        self.assertEqual(len((reader.cache_dir() / "downloads.log").read_text().split()), 45)
+        self.assertGreater(min(b - a for a, b in zip(at, at[1:])), 0.8)
+        lock = reader.cache_dir() / "lock"  # left by a stopped process: waited for, then passed
+        lock.touch()
+        with mock.patch.object(iusct.time, "time", iter(range(0, 10 ** 6, 6)).__next__), iusct.alone():
+            pass
+        self.assertFalse(lock.exists())
 
     def test_the_user_can_lift_the_limit(self):
         import time
@@ -341,7 +408,18 @@ class Offline(unittest.TestCase):
     def test_data_search(self):
         out = self.run_("search", "--party", "Alfa", "--type", "opinion")
         self.assertIn("1 documents", out)
-        self.assertIn("run them apart", self.run_("search", "word", "--party", "Alfa"))
+
+    def test_words_and_data_together(self):
+        """The site's hits are gone through, page by page; what was not reached is said."""
+        award, dissent, unknown = f"{UP}/C199-Doc-101.pdf", f"{UP}/C199-Doc-102.pdf", f"{UP}/C443-Doc-7.pdf"
+        pages = {1: [award, dissent], 2: [unknown], 3: [dissent]}
+        with mock.patch.object(src, "words", lambda q, page=1: (25, pages[page])):
+            out = self.run_("search", "word", "--type", "opinion")
+            self.assertIn("Of hits 1-25, 2 fit (opinion); 1 more belong to no document in the list", out)
+            self.assertIn("id dissenting-opinion-no-117", out)
+            self.assertNotIn("id final-award-no-117", out)
+            with mock.patch.object(iusct.time, "time", iter(range(0, 10 ** 6, 50)).__next__):
+                self.assertIn("[15 more not gone through: --page 2]", self.run_("search", "word", "--party", "Alfa"))
 
     def test_reading(self):
         out = self.run_("para", "117-199-3", "7")
