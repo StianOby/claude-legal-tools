@@ -1,7 +1,8 @@
 # african-courts: how the skill is built
 
 Issue #86, after iacthr. Probed and built 2026-12-30 (0.1.0, PR #162); live test the same day; fixes, and less load on the servers, in 0.1.1; the East
-African Court of Justice in 0.2.0; live test of that, better searches and the COMESA Court in 0.2.1. Not linked from kildesjekk; no
+African Court of Justice in 0.2.0; live test of that, better searches and the COMESA Court in 0.2.1; live test
+of that 2026-12-31, State and spelling for COMESA in 0.2.2. Not linked from kildesjekk; no
 Zotero route.
 
 ## Decisions (maintainer, 2026-12-30)
@@ -25,7 +26,7 @@ Tested with the honest User-Agent from a home connection, and in the Cowork clou
 | ajudata.african-court.org | Open. No robots.txt (404), no terms found |
 | caselaw.ihrda.org | Open (Uwazi). robots.txt closes only filtered library pages; no licence or terms found on the front, About or Help pages. IHRDA is the Institute for Human Rights and Development in Africa, Banjul |
 | www.eacj.org | Open, no robots.txt (404). Its Terms of Use are a link to eac.int/terms, which did not answer on 2026-12-30, so they are **not read**. Answers in the Cowork cloud sandbox (live test 2026-12-30) |
-| comesacourt.org | Open (robots.txt closes only /wp-admin/). Not yet tested from the cloud sandbox |
+| comesacourt.org | Open (robots.txt closes only /wp-admin/). Answers in the cloud sandbox (live test 2026-12-31) |
 | courtecowas.org | **Not used:** robots.txt disallows ClaudeBot, anthropic-ai and Claude-Web. Its judgments are mostly scans |
 | africanlii.org | **Not used:** the same robots.txt; pages are challenged too |
 
@@ -109,6 +110,11 @@ scans, where up to a fifth of the numbers are lost.
 
 One table on one page, with name, number, year and PDF: 39 decisions, 2000-2025. Of 7 sampled, only the newest had text. Built at the maintainer's
 wish as names, numbers and reading only.
+
+- **`--state` (0.2.2)** looks for the State in the case name, on either side, as the table has no column for it. So Malawi gives Malawi Mobile Limited too.
+- **Spelling:** the table has both Agiliss and Agillis (one party), Martin and Marting Ogang. Names that differ by a letter or two are shown and marked SPELT
+  OTHERWISE (`difflib`, 0.85, words of five letters or more; "Gambia" does not give "Zambia").
+- The order against Zambia (Ref. No. 1 of 2010) stands there twice, with two addresses of the same file: shown once, so 38 decisions.
 
 ## Not built
 

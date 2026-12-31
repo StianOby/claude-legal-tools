@@ -3,10 +3,12 @@
 """
 from __future__ import annotations
 
+import difflib
 import hashlib
 import html
 import re
 
+import pdf_text as pt
 import sources as src
 from eacj import numbers
 from sources import COMESA, Doc, tidy
@@ -14,7 +16,7 @@ from sources import COMESA, Doc, tidy
 PAGE = "https://comesacourt.org/court-decisions/"
 
 
-def _read() -> list[dict]:
+def _read() -> list[dict]:  # the table can have the same row twice
     text = src._raw(PAGE).decode("utf-8", "replace")
     out = []
     for row in re.findall(r"(?s)<tr class=\"row-\d+\">(.*?)</tr>", text):
@@ -28,7 +30,7 @@ def _read() -> list[dict]:
                         "no": cells[1].strip(" -"), "date": cells[3] if re.fullmatch(r"\d{4}", cells[3]) else "", "url": html.unescape(link.group(1))})
     if not out:
         raise SystemExit(src.COULD_NOT.format("the COMESA Court's table was not in the form expected.", PAGE))
-    return out
+    return list({x["id"]: x for x in out}.values())
 
 
 def decisions() -> list[Doc]:
@@ -42,3 +44,11 @@ def by_number(no: tuple[str, int, str]) -> list[Doc]:
 def by_words(words: str) -> list[Doc]:
     """By the parties' names and the number: there is nothing else to search."""
     return [d for d in decisions() if src.same_words(words, f"{d.name} {' '.join(d.numbers)} {d.kind}")]
+
+
+def spelt_otherwise(words: str) -> list[Doc]:
+    """The list spells one party in several ways (Agiliss, Agillis): those that by_words misses by a letter or two."""
+    parts = lambda x: re.findall(r"\w+", pt.norm(x))  # noqa: E731
+    exact = {d.id for d in by_words(words)}
+    fits = lambda w, name: w in name or len(w) > 4 and difflib.get_close_matches(w, name, 1, 0.85)  # noqa: E731
+    return [d for d in decisions() if parts(words) and d.id not in exact and all(fits(w, parts(d.name)) for w in parts(words))]
