@@ -205,6 +205,29 @@ class Offline(unittest.TestCase):
         self.assertNotIn("decision-no-117", out)
         self.assertIn("Alfa Housing International, Inc. v. Beta Society: 5 Iran-U.S. C.T.R. 235", out)
 
+    def test_whose_correction(self):
+        """The site calls some a "Notification of Correction" only: its data tell that it is an opinion's."""
+        award, dissent, note = (src.by_slug(s) for s in ("final-award-no-117-19-march-1984", "dissenting-opinion-no-117-20-march-1984", "correction-to-award-no-117-9-april-1984"))
+        data = {award.slug: {"arbitrators": "Ann Eta, Bo Theta, Cy Iota"}, dissent.slug: {"arbitrators": "Cy Iota"}, note.slug: {}}
+        note.kind = "Notification of Correction"
+        with mock.patch.object(src, "data", lambda d: data[d.slug]):
+            for who, by_award, by_dissent in (("Cy Iota", [True], [True]), ("Cy lota", [True], [True]), ("Bo Theta", [True], []), ("Ann Eta, Bo Theta, Cy Iota", [False], [])):
+                data[note.slug] = {"arbitrators": who}
+                self.assertEqual([o for *_, o in iusct.corrections(award, data[award.slug])], by_award, who)
+                self.assertEqual([o for *_, o in iusct.corrections(dissent, data[dissent.slug])], by_dissent, who)
+
+    def test_a_case_number_with_a_slash(self):
+        self.assertEqual(src.cases_in("85-B/1-FT")[1:], ["B1"])
+        self.assertEqual(src.cases_in("A3/A8/B61"), ["A3", "A8", "B61"])
+        self.assertEqual(src.by_slug("a3-partial-award-no-601-17-july-2009").number, "601-A3/A8/B61-FT")
+
+    def test_an_award_number_that_is_also_a_decisions(self):
+        with mock.patch.object(src, "docs", lambda: [src.parsed("x1", "43-1-1", "Final Award No 43 (1 May 1983)"), src.parsed("x2", "ITL 43-2-1", "Interlocutory Award No 43 (1 May 1984)"),
+                                                     src.parsed("x3", "DEC 43-3-1", "Decision No 43 (1 May 1986)")]):
+            out = self.run_("get", "Award No. 43")
+        self.assertIn("2 documents fit", out)
+        self.assertIn("also a decision with this number, counted apart: id x3", out)
+
     # --- the Reports
 
     def test_the_table(self):
@@ -237,6 +260,18 @@ class Offline(unittest.TestCase):
         self.assertIn("POSSIBLE MATCH", out)
         self.assertNotIn("PROBABLE MATCH", out)
 
+    def test_a_page_can_lie_in_an_opinion_filed_later(self):
+        docs = src.docs()
+        dissent = src.by_slug("dissenting-opinion-no-117-20-march-1984")
+        dissent.date = "1984-09-10"
+        with mock.patch.object(src, "docs", lambda: docs):
+            out = self.run_("ctr", "5 Iran-U.S. C.T.R. 240")
+            self.assertRegex(out, r"(?s)Filed after the volume's period.*id dissenting-opinion-no-117")
+            self.assertIn("THE PAGE CAN BELONG TO AN OPINION", out)
+            out = self.run_("ctr", "5 Iran-U.S. C.T.R. 235")
+            self.assertIn("id dissenting-opinion-no-117", out)
+            self.assertNotIn("THE PAGE CAN BELONG", out)
+
     def test_an_award_that_the_site_lacks(self):
         out = self.run_("ctr", "13 Iran-U.S. C.T.R. 3")
         self.assertIn("MISSING FROM THE LIST", out)
@@ -261,6 +296,29 @@ class Offline(unittest.TestCase):
         self.assertRegex(out, r"CHECKED: 12 occurrences")
         self.assertIn("0 documents", self.run_("search", "nowhere"))
         self.assertIn("DOES NOT SEARCH FOR EXACT PHRASES", self.run_("search", "effective control"))
+
+    def test_phrase(self):
+        out = self.run_("search", "control", "taken", "--phrase", "effective control")
+        self.assertIn("12 occurrences of 'effective control'", out)
+        self.assertIn("WHOSE WORDS?", out)
+        self.assertIn("WHOSE WORDS?", self.run_("grep", "117-199-3", "effective control"))
+        fetched = []
+        with mock.patch.object(reader, "fetch", lambda *a: fetched.append(a)):
+            self.assertIn("NOTHING DOWNLOADED", self.run_("search", "one two three four five six seven", "--check", "3"))
+        self.assertFalse(fetched)
+
+    def test_the_limit_leaves_the_other_hits_standing(self):
+        files = [f"{UP}/C199-Doc-101.pdf", f"{UP.replace('2020', '1984')}/C199-Doc-101.pdf", f"{UP}/C967-Doc-90.pdf", f"{UP}/C443-Doc-7.pdf"]
+
+        def stop(*a):
+            raise SystemExit("STOPPED: 40 documents")
+        with mock.patch.object(src, "words", lambda q, page=1: (4, files)), mock.patch.object(reader, "fetch", stop):
+            out = self.run_("search", "effective control", "--check", "4")
+        self.assertIn("another copy of the file of final-award-no-117", out)
+        self.assertIn("id decision-no-117", out)
+        self.assertIn("by the file's name case 443, document 7", out)
+        self.assertEqual(out.count("NOT CHECKED"), 3)
+        self.assertTrue(out.rstrip().endswith("STOPPED: 40 documents"))
 
     def test_an_unknown_answer_is_not_no_hits(self):
         with mock.patch.object(reader, "request", lambda u: b"<html>Log in</html>" if "?s=" in u or "main-search" in u else request(u)):
@@ -289,6 +347,16 @@ class Offline(unittest.TestCase):
             self.assertIn("point126 of chapter5", out)
             self.assertNotIn("point127 of chapter5", out)
             self.assertIn("para. 5.125", self.run_("grep", "117-199-3", "point125", "of", "chapter5"))
+
+    def test_a_quoted_list_is_not_the_awards_own(self):
+        own = lambda a, b: "".join(f"\n{n}. The Tribunal holds own{n} in this matter.\n" for n in range(a, b))  # noqa: E731
+        quoted = '\nas follows:\n\n"1. The expert shall look.\n\n2. The expert shall listed2.\n\n3. The expert shall listed3.\n\n4. The expert shall end." 6\n'
+        text = TEXT.split("\n1. ")[0] + own(1, 5) + quoted + own(5, 21) + "\f"
+        with mock.patch.object(reader, "fetch", lambda n, u: (Path("x.pdf"), text)):
+            out = self.run_("para", "117-199-3", "2-3")
+        self.assertIn("own2", out)
+        self.assertNotIn("listed2", out)
+        self.assertNotIn("UNCERTAIN", out)
 
     def test_the_wrong_file(self):
         with mock.patch.object(reader, "fetch", lambda n, u: (Path("x.pdf"), "Quite another matter altogether, about something else. " * 40 + "\f")):
