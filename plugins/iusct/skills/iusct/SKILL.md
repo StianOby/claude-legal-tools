@@ -33,6 +33,10 @@ If it prints "SKILL.md not found", use the base directory given with this skill,
 Run everything as `python3 {SKILL_DIR}/scripts/iusct.py <command>` in `Bash` (the cloud
 sandbox). `case`, `ctr` and `search` open many pages, one a second: give them 170 seconds.
 
+**After 100 downloaded documents in an hour the skill stops.** `get`, `para`, `page` and `grep` take one for each new document, `--check N` up to N. Ask the user before
+going on, saying how many more and why; when they agree, rerun with `--bulk`. Never use `--bulk` unasked. Without it, `case`, `ctr` and `search` without `--check` still
+work, and `get` still shows a document's parties, author and corrections.
+
 ## Recipes
 
 | User asks | Run |
@@ -44,6 +48,8 @@ sandbox). `case`, `ctr` and `search` open many pages, one a second: give them 17
 | "Case A18 on dual nationality" | `case A18` |
 | "The Tribunal on expulsion" | `search expulsion`, then `grep` and `para` in the hits |
 | "Where does it say 'effective control'?" | `search "effective control" --check 8` |
+| The same, in one case or on one subject | `search Starrett control --phrase "effective control" --check 5` |
+| "Who dissented?", also after `ctr` | `case <number>`: every opinion with its author, also those filed later |
 | "Judge Mosk's opinions up to 1983" | `search --arbitrator Mosk --type opinion --until 1983` |
 | The user has the PDF | `para --file x.pdf 12` |
 
@@ -52,13 +58,13 @@ sandbox). `case`, `ctr` and `search` open many pages, one a second: give them 17
 Name a document by its award number in quotation marks, or by the id that the other commands show.
 
 - **Numbers.** Awards (`429-370-1`: award 429, case 370, Chamber One; `FT` is the Full Tribunal), interlocutory
-  awards (`ITL`), interim awards (`ITM`) and decisions (`DEC`) are each counted from 1. "Award No. 43" can
+  awards (`ITL`), interim awards (`ITM`) and decisions (`DEC`) are each counted from 1. "43" can
   therefore fit three documents, and you get a list. An opinion has the number of its award.
 - **`ctr <citation or name>`**: from volume and page to the document, or from a name to its places.
 - **`case <number or name>`**: every award, opinion and correction in a case, with the parties. A
   bare number is an award: write `"Case 370"` for the case.
 - **`search <words>`**: the full text, ten hits at a time, `--page 2`. `--check N` downloads the first N
-  and shows where the words stand together.
+  and shows where the words stand together, as one phrase; with `--phrase "..."` it looks for that instead.
 - **`search` without words**: the site's own data: `--party`, `--claimant`, `--respondent`, `--arbitrator`,
   `--chamber 1|2|3|full`, `--type award|final|partial|interlocutory|interim|agreed|decision|opinion|correction`,
   `--since`, `--until` (`1986` or `1986-06-30`).
@@ -76,6 +82,9 @@ for a volume and page, and the volume's period tells which of its documents it i
   point cited fit, before you call it the one cited. Say that the match is inferred.
 - **POSSIBLE MATCH:** the page lies inside a decision (a pinpoint), so you get the case that begins before it. It was wrong in 2 of 13
   tested, one of them because the citation itself had the wrong volume. Look for the passage in the text.
+- **THE PAGE CAN BELONG TO AN OPINION:** opinions are printed after their award, also when they were filed months later. An opinion is not the Tribunal's view, so say which it is.
+- **To place a page**, look for later decisions that cite the same award with a page and a paragraph: `search "Watkins-Johnson C.T.R. 218"` (the name and the page where the case begins), then
+  `grep` with only the page, `218`, in the hits dated after the award (they write "C.T.R. 218", "C.T.R., 218 at 243"). Two known points show about where the page lies; say that it is an estimate. That a passage fits the subject is not enough: it can stand on quite another page.
 - **NOT CERTAIN** gives a short list: choose by date, by what the citation calls it (award, interlocutory award, opinion), and by the text.
 - **NOT MATCHED** or **MISSING FROM THE LIST** says nothing about whether the citation is right. Tell the user that it could not be checked.
 - The Reports' page numbers are not those of the PDF: find a passage by its paragraph or its words.
@@ -94,12 +103,13 @@ for a volume and page, and the volume's period tells which of its documents it i
 
 - **MACHINE-READ SCAN** (nearly everything before 2009): figures and letters are misread ("12 O" for 120), and paragraph numbers go missing. Look at the page before you
   quote it, and correct only what the page shows: `pdftoppm -r 110 -png -f N -l N <pdf> page`. The first page is often a form, with the award's own first page after it.
+  Words can also stand in the wrong order within a line or two, and underlined words ("e.g.", case names) are often lost.
 - **A table of contents can point to paragraphs, not pages.** In award 429 it runs to 135, and the PDF has 58 pages: it is complete.
 - **No numbered paragraphs:** many opinions and shorter awards have none. Cite the page printed on the document.
 - **Whose words?** An opinion is its author's own: name the author when you quote it. In an award, the parties' contentions come before the Tribunal's findings, often under
   headings of their own: read the paragraphs around the passage before you call it the Tribunal's.
 - **Awards on agreed terms** record a settlement. Do not cite them for what the law is.
-- **Corrections:** `get` lists them. Look at one before you quote a figure or the operative part.
+- **Corrections:** `get` lists them, and says when one corrects an opinion and not the award. Look at one before you quote a figure or the operative part.
 - **THE SITE DISAGREES WITH ITSELF** and **CHECK THE DOCUMENT:** go by the PDF's own first pages.
 - **Language:** English and Farsi are both the Tribunal's languages. The skill reads the English text.
 - **Italics are not shown.** Look at the page, or say that they are left out.

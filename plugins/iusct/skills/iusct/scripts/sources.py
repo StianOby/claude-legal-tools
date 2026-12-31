@@ -56,6 +56,7 @@ def date_of(title: str) -> str:
 def cases_in(s: str) -> list[str]:
     """["59", "B69", "A15"]: the case numbers in "247-B59/B69-1" without its ends."""
     s = re.sub(r"\([^)]*\)", " ", re.sub(r"(?i)claims? of less than.*", "", s))
+    s = re.sub(r"(?i)(?<![a-z\d])([AB])/(?=\d)", r"\1", s)  # "85-B/1-FT"
     return list(dict.fromkeys(a.upper() + str(int(n)) for a, n in re.findall(r"(?i)(?<![a-z\d])([AB]?)[\s-]?(\d{1,5})(?!\d)", s)))
 
 
@@ -65,7 +66,7 @@ _NUMBER = re.compile(r"(?i)^\W*(ITM/ITL|ITL|ITM|DEC)?[\W_]*(\d{1,3})(?!\d)(?:[\s
 def parsed(slug: str, number: str, title: str) -> Doc:
     # What scanning made of the number: D.E.C, chamber l for 1, AI5 for A15
     clean = re.sub(r"(?i)D\W?E\W?C(?=[\W\d])", "DEC", re.sub(r"(?<=[ABab])I(?=\d)", "1", re.sub(r"(?<=-)l$", "1", re.sub(r"/8(?=61-FT)", "/B", number))))
-    d = Doc(slug, number.strip(" -"), title, date=date_of(title))
+    d = Doc(slug, re.sub(r"/8(?=61-FT)", "/B", number).strip(" -"), title, date=date_of(title))
     bare = re.sub(r"\s*\([^()]*\d{2,4}\s*\)\s*$", "", title)
     by_file = re.search(r"(?i)\bdoc\.?\s*\d+", bare)  # "B22 doc 122-T-Award ...": a document's number, not an award's
     d.kind = tidy(re.sub(r"(?i)^\W*(?:Cases?\s+)?(?:[AB]?-?\d+\s*(?:\([^)]*\))*(?:\s*,?\s*(?:and|&|/|,)\s*)?)+(?:[\s/]*(?:[AB]\s?\d+)?\s*\([^)]*\))*", "", bare))
@@ -222,7 +223,8 @@ def file_parts(url: str) -> tuple[str, str] | None:
 
 
 def doc_of(url: str) -> Doc | None:
-    """The document that a PDF belongs to, None when it is not found."""
+    """The document that a PDF belongs to, None when it is not found. The site keeps some
+    files twice, in two folders: the copy belongs to the same document."""
     p = reader.cache_dir() / "lists" / "files.json"
     known = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
     if url in known:
@@ -235,7 +237,7 @@ def doc_of(url: str) -> Doc | None:
     if not case.isdigit():  # "B123" is case B1, claims 2 and 3
         found.sort(key=lambda d: not any(case.startswith(c) for c in d.cases))
     for d in found[:6]:
-        if data(d)["pdf"] == url:
+        if data(d)["pdf"].rsplit("/", 1)[-1].lower() == url.rsplit("/", 1)[-1].lower():
             known[url] = d.slug
             reader.write(p, json.dumps(known))
             return d
