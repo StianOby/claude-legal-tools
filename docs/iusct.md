@@ -1,6 +1,6 @@
 # iusct: how the skill is built
 
-Issue #141. Probed and built 2026-12-30 (0.1.0), merged 2026-12-31. Live test in Cowork 2026-12-31, ten tasks; fixes in 0.1.1. Not linked from kildesjekk; no Zotero route.
+Issue #141. Probed and built 2026-12-30 (0.1.0), merged 2026-12-31. Live test in Cowork 2026-12-31, ten tasks; fixes in 0.1.1. Linked from kildesjekk since 1.26.0 (step 11h); no Zotero route.
 
 ## Decisions (maintainer, 2026-12-30)
 

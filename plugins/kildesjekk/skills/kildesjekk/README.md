@@ -3,7 +3,7 @@
 A Claude skill that verifies every reference and quotation in an academic legal
 text against the original sources. The skill checks sources across Zotero,
 Lovdata, stortinget.no, regjeringen.no, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, the international
-criminal courts, PCA, ICSID, UNRIAA, UN documents,
+criminal courts, PCA, ICSID, UNRIAA, the Iran–United States Claims Tribunal, UN documents,
 the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, the
 Council of the EU Treaties Office database, and Nasjonalbiblioteket, then
 produces an `.xlsx` worklist with per-reference status, severity-coded
@@ -117,6 +117,7 @@ For the skill to work you need:
 | [`icsid`](../../../icsid/skills/icsid/README.md) | Awards and decisions in investment arbitrations at ICSID |
 | [`ilc`](../../../ilc/skills/ilc/README.md) | The International Law Commission: articles with commentaries, reports, Yearbooks |
 | [`itlos`](../../../itlos/skills/itlos/README.md) | ITLOS case law |
+| [`iusct`](../../../iusct/skills/iusct/README.md) | The Iran–United States Claims Tribunal: awards, decisions and opinions, also from a citation of the Reports (Iran-U.S. C.T.R.) |
 | [`pca`](../../../pca/skills/pca/README.md) | Awards in cases at the Permanent Court of Arbitration, such as UNCLOS Annex VII and investor-state arbitrations |
 | [`stortinget-historisk`](../../../stortinget-historisk/skills/stortinget-historisk/README.md) | Storting documents before 1993–94, and scanned printed pages to 2005 |
 | [`un-doc`](../../../un-doc/skills/un-doc/README.md) | UN resolutions, general comments, and views of the human rights treaty bodies |

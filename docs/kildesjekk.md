@@ -194,6 +194,18 @@ The two Commissions have no skill: the user gives the PDFs.
 **Live test (2026-12-31, 1.25.0):** a manuscript of nine notes, seven with an error. All nine rows were right. 1.25.1: when a Commission's decision given as the Court's is settled without the
 PDF, the severity of a date that fits no decision, the EACJ's divisions, and IHRDA's second record; the skills print the text file's path with `para` too.
 
+## Iran–United States Claims Tribunal: iusct (2027-01-01, 1.26.0)
+
+Step 11 has an eighth file, `step-11-iran-us-claims-tribunal.md` (11h), and not a section in 11a: the rules are many, and few texts need them. They cover what a check can get
+wrong: four series that each count from 1, several awards in one case, an opinion or a party's contention given as the Tribunal's view, awards on agreed terms cited for the law, and scans.
+
+**The Reports (Iran-U.S. C.T.R.)** are in no skill, so 11h replaces 11a's rule on report references. A first page that Cambridge's table of cases gives for the named case counts as confirmed. A page
+inside an award cannot be confirmed: "Assessment uncertain", severity low, but only when it is the text's only pinpoint. iusct's way of estimating a page from later decisions is left out, as it
+costs many downloads for each row and proves nothing.
+
+`quote_check.py` needed no change: of 247 passages from eleven texts (scans, opinions, and award 604 with real text), 123 of them across a page break, 239 were found. The other eight were
+altered by the test itself (brackets, footnote markers and headings at a page break). Not live-tested yet.
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA
