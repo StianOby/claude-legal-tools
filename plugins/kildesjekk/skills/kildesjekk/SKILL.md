@@ -1,6 +1,6 @@
 ---
 name: kildesjekk
-description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, the WTO, international administrative tribunals (UNDT, UNAT, ILOAT), UN documents, the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
+description: Run a kildesjekk — verify every reference and quotation in an academic legal text against the original sources, using Zotero, Lovdata, EUR-Lex, EEA-Lex, HUDOC, the Inter-American and African courts, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, the WTO, international administrative tribunals (UNDT, UNAT, ILOAT), UN documents, the ILC, Council of Europe reports and recommendations, EFTA Court, ESA, UNTC, ETS, Norges traktater, Stortinget, regjeringen.no, the Council of the EU Treaties Office database, and Nasjonalbiblioteket. Produces an .xlsx worklist with per-reference status, severity-coded discrepancies, and a metadata sheet. Trigger on "kildesjekk", "source check", "check references", "verify citations", "check footnotes" for an academic article, manuscript, or thesis. Norwegian or English text.
 ---
 
 You are the user's research assistant. Your task is to assist with a source check of a draft of an academic text. The instructions for the source check are set out below.
@@ -18,7 +18,7 @@ You will look up each and every reference in the text, check/assess it, and docu
 8) Check Norwegian case law
 9) Check EU legal sources
 10) Check EEA status, EEA texts and ESA documents
-11) Check international courts and bodies: case law, UN and ILC documents, Council of Europe documents, WTO law, international administrative tribunals
+11) Check international courts and bodies: case law, UN and ILC documents, Council of Europe documents, WTO law, international administrative tribunals, courts of the Americas and Africa
 12) Check treaties
 13) Check books at Nasjonalbiblioteket (nb.no)
 14) Sources not found with the tools
@@ -39,6 +39,7 @@ See which of these tools you have:
 		- eurlex MCP
 		- Claude Desktop's built-in browser (its tools are found with ToolSearch `Claude_Browser`; see **Browser tools** below).
 	- Skills:
+		- african-courts
 		- coe-docs
 		- coe-monitoring
 		- eea-lex
@@ -48,6 +49,7 @@ See which of these tools you have:
 		- eu-agreements-treaties
 		- eurlex
 		- hudoc
+		- iacthr
 		- iat
 		- icj
 		- icl
@@ -94,7 +96,7 @@ kildesjekk orchestrates the other skills; each source step runs where that skill
 |---|---|
 | `scripts/word_manuscript.py`, `scripts/worklist.py`, `scripts/new_editions.py`, writing the .xlsx (openpyxl) | cloud sandbox (`Bash`) |
 | Zotero (zoteus MCP), eurlex MCP | as today (MCP tools, not `Bash`) |
-| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, WTO, international administrative tribunals, UN documents, ILC, Council of Europe documents, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
+| Source steps for EEA-Lex, HUDOC, ICJ, ITLOS, international criminal courts, PCA, ICSID, UNRIAA, WTO, international administrative tribunals, the courts of the Americas and Africa, UN documents, ILC, Council of Europe documents, EFTA Court, ESA, UNTC, ETS | where each skill says: `Bash` scripts, with the browser pane where the skill uses it |
 | stortinget (§7) | cloud sandbox (`Bash`; no login, no browser) |
 | regjeringen (§7) | the **local shell** (regjeringen.no challenges Anthropic's cloud) |
 | stortinget-historisk (§7, Storting documents before 1993–94 and printed pages to 2005) | cloud sandbox (`Bash`) |
@@ -185,6 +187,8 @@ Do this when the references are extracted. Sort them by what the citation looks 
 | "E-1/94", EFTA Ct. Rep. | /efta-court |
 | EFTA Surveillance Authority, ESA, EFTAs overvåkningsorgan, "Decision No 160/22/COL", its reasoned opinions (grunngitt uttalelse) and letters of formal notice (åpningsbrev); whether an EEA State has implemented an act | /esa |
 | ECtHR, EMD, "app. no. 14038/88", ECLI:CE:ECHR | /hudoc |
+| Inter-American Court of Human Rights (IACtHR, Corte IDH): "Series C No. 172", "OC-23/17" | /iacthr |
+| African Court on Human and Peoples' Rights ("Application No. 006/2012"), ECOWAS Court ("ECW/CCJ/JUD/06/08"), East African Court of Justice ("Reference No. 1 of 2007"), COMESA Court | /african-courts |
 | ICJ, PCIJ, I.C.J. Reports | /icj |
 | ITLOS, "ITLOS Case No. 25", ITLOS Reports | /itlos |
 | ICC, ICTY, ICTR, IRMCT, SCSL, STL, ECCC, KSC, the Nuremberg and Tokyo tribunals ("ICC-01/04-01/06-2842", "IT-94-1-A", "ICTR-96-4-T", TMWC, "TWC vol. IX") | /icl |
@@ -317,7 +321,7 @@ When the worklist is made, and before §4, find out what the check as a whole de
 
 Ask for all of it in one message, with the rows each item concerns; if nothing is needed, go straight on. Wait for the answer about the folder and about missing skills.
 
-**Do no other lookups now.** Single sources that only the user can provide turn up in the steps: a book that needs a loan (§13), a login to /lovdata-pro, a file to download (ICJ decisions, awards, ESA, WTO and tribunal documents that the skills do not have, §§10–11), a Zotero PDF that is only an excerpt. Do not stop for each: note the rows and what they need, with the link, and finish everything that can be done without the user. Then ask for all of it in one message. A loan is short, so ask the user when it suits them to take it, and do those books first when they have.
+**Do no other lookups now.** Single sources that only the user can provide turn up in the steps: a book that needs a loan (§13), a login to /lovdata-pro, a file to download (ICJ decisions, awards, ESA, WTO and tribunal documents, and reports of the Inter-American and African Commissions, that the skills do not have, §§10–11), a Zotero PDF that is only an excerpt. Do not stop for each: note the rows and what they need, with the link, and finish everything that can be done without the user. Then ask for all of it in one message. A loan is short, so ask the user when it suits them to take it, and do those books first when they have.
 
 ## The "footnote no./location in text" column
 **This column is the row's unique key.** Every row must have a different value, and you will use that value to find the row again when you fill in a result. If two rows share a location string, an update meant for one of them will silently land on the other — or on neither — so a duplicate is never acceptable, however natural it looks to describe seven references with the same words.
@@ -507,7 +511,7 @@ Rows for decisions, letters and cases of the EFTA Surveillance Authority, and fo
 **Read `references/step-10-esa.md` before you check the first of these rows.**
 
 # 11) Check international courts and bodies
-Six parts, each with a file of its own: read only those that have rows. All are for rows not found in Zotero.
+Seven parts, each with a file of its own: read only those that have rows. All are for rows not found in Zotero.
 
 ## 11a) International courts and arbitral tribunals
 Rows for the EFTA Court, the ECtHR, the ICJ and PCIJ, ITLOS, and arbitral tribunals (PCA, ICSID, awards cited to the RIAA).
@@ -538,6 +542,11 @@ Rows for WTO and GATT panel reports, Appellate Body reports, WTO arbitration awa
 Rows for judgments and orders in staff cases of international organisations: UNDT, UNAT, the ILO Administrative Tribunal, the former UN Administrative Tribunal: /iat and /un-doc.
 
 **Read `references/step-11-administrative-tribunals.md` before you check the first of these rows.**
+
+## 11g) Courts of the Americas and Africa
+Rows for the Inter-American Court of Human Rights, the African Court on Human and Peoples' Rights, the ECOWAS Court, the East African Court of Justice and the COMESA Court: /iacthr and /african-courts. Read it also for the Inter-American and African Commissions, which no skill covers.
+
+**Read `references/step-11-regional-courts.md` before you check the first of these rows.**
 
 # 12) Check treaties
 Rows for treaties not found in Zotero, and for the status of a treaty: /ets, /untc, /norges-traktater or /eu-agreements-treaties. (The text of the WTO agreements: §11e.)

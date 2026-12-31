@@ -1,7 +1,7 @@
 # iacthr: how the skill is built
 
 Issue #86. Probed and built 2026-12-29 (0.1.0, PR #155); live test 2026-12-30, fixes in 0.1.1; retest the same day, fixes in 0.1.2. The African Court
-has a skill of its own: `docs/african-courts.md`. Not linked from kildesjekk; no Zotero route.
+has a skill of its own: `docs/african-courts.md`. Linked from kildesjekk since 1.25.0 (step 11g); no Zotero route.
 
 ## Decisions (maintainer, 2026-12-29)
 
