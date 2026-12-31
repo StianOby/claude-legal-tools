@@ -302,6 +302,8 @@ class Offline(unittest.TestCase):
         self.assertIn("12 occurrences of 'effective control'", out)
         self.assertIn("WHOSE WORDS?", out)
         self.assertIn("WHOSE WORDS?", self.run_("grep", "117-199-3", "effective control"))
+        self.assertNotIn("WHOSE WORDS?", self.run_("grep", "117-199-3", "no such words"))
+        self.assertIn("2 documents fit", self.run_("grep", "117", "effective control"))
         fetched = []
         with mock.patch.object(reader, "fetch", lambda *a: fetched.append(a)):
             self.assertIn("NOTHING DOWNLOADED", self.run_("search", "one two three four five six seven", "--check", "3"))

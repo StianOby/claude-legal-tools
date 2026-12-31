@@ -7,7 +7,9 @@ sites behave: docs/iusct.md in the repo.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
+import io
 import os
 import re
 import sys
@@ -433,8 +435,14 @@ def cmd_ctr(a) -> None:
 
 
 def cmd_grep(a) -> None:
-    reader.cmd_grep(a)
-    print(f"[note] {WHOSE}")
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            reader.cmd_grep(a)
+    finally:  # also what came before a stop, such as a list to choose from
+        print(out.getvalue(), end="")
+    if not re.search(r"(?m)^0 occurrences", out.getvalue()):
+        print(f"[note] {WHOSE}")
 
 
 KINDS = {"award": lambda d: d.role == "main" and "award" in d.kind.lower() and "agreed" not in d.kind.lower(), "final": lambda d: d.kind.lower().startswith("final award"),

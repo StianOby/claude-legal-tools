@@ -84,7 +84,7 @@ for a volume and page, and the volume's period tells which of its documents it i
   tested, one of them because the citation itself had the wrong volume. Look for the passage in the text.
 - **THE PAGE CAN BELONG TO AN OPINION:** opinions are printed after their award, also when they were filed months later. An opinion is not the Tribunal's view, so say which it is.
 - **To place a page**, look for later decisions that cite the same award with a page and a paragraph: `search "Watkins-Johnson C.T.R. 218"` (the name and the page where the case begins), then
-  `grep` with `"C.T.R. 218"` in the hits dated after the award. Two known points show about where the page lies; say that it is an estimate. That a passage fits the subject is not enough: it can stand on quite another page.
+  `grep` with only the page, `218`, in the hits dated after the award (they write "C.T.R. 218", "C.T.R., 218 at 243"). Two known points show about where the page lies; say that it is an estimate. That a passage fits the subject is not enough: it can stand on quite another page.
 - **NOT CERTAIN** gives a short list: choose by date, by what the citation calls it (award, interlocutory award, opinion), and by the text.
 - **NOT MATCHED** or **MISSING FROM THE LIST** says nothing about whether the citation is right. Tell the user that it could not be checked.
 - The Reports' page numbers are not those of the PDF: find a passage by its paragraph or its words.
