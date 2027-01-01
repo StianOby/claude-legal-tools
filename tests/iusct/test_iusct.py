@@ -454,6 +454,13 @@ class Offline(unittest.TestCase):
             self.assertIn("CHECK THE DOCUMENT", self.run_("get", "117-199-3"))
         self.assertNotIn("CHECK THE DOCUMENT", self.run_("get", "117-199-3"))
 
+    def test_another_chamber(self):
+        out = self.run_("get", "117-199-2")
+        self.assertIn("ANOTHER CHAMBER", out)
+        self.assertIn("117-199-3", out)
+        for right in ("117-199-3", "Award No. 117-199-3", "117", "117-199", "601-A3-FT", "DEC 117-967-2"):
+            self.assertNotIn("ANOTHER CHAMBER", self.run_("get", right), right)
+
     def test_version(self):
         import json
         manifest = json.loads((SCRIPTS.parents[2] / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))

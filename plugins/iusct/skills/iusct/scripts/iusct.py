@@ -25,7 +25,7 @@ import reader  # noqa: E402
 import sources as src  # noqa: E402
 from sources import Doc  # noqa: E402
 
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 PAGE = 20  # documents shown at a time
 LIMIT = 100  # documents downloaded in an hour; more needs the user's word (--bulk)
 
@@ -312,6 +312,20 @@ def numbered(target: str) -> list[Doc] | None:
     return fit
 
 
+def chamber_of(number: str) -> str:
+    """The last part of an award number: 1, 2, 3, FT or SC; empty when it has none."""
+    m = re.search(r"(?i)-\s*([123]|FT|SC)\.?\s*$", number or "")
+    return m[1].upper() if m else ""
+
+
+def other_chamber(target: str, found: list[Doc]) -> None:
+    """Say so when the number asked for ends in another chamber than every document found."""
+    m = _AWARD.match(target)
+    theirs = {c for d in found if (c := chamber_of(d.number))}
+    if m and m[5] and theirs and m[5].upper() not in theirs:
+        print(f"ANOTHER CHAMBER: you asked for {target!r}, but the site's number is {found[0].number}. The number asked for may be wrong; page 1 of the PDF decides.")
+
+
 def candidates(target: str) -> list[Doc]:
     got = numbered(target)
     if got is not None:
@@ -352,6 +366,7 @@ def find(target: str) -> Doc:
     if not found:
         raise SystemExit(nothing(target))
     own = src.unique([d for d in found if d.role == "main"]) or found
+    other_chamber(t, own)
     if len(own) == 1:
         return own[0]
     if re.match(r"(?i)\W*award\b", t) and (m := _AWARD.match(t)) and not m[4]:

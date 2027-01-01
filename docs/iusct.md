@@ -35,6 +35,7 @@ Tested with the honest User-Agent, from a home connection and from the Cowork cl
 - Some PDFs lie in two folders under the same file name; a hit in either belongs to the same document (`doc_of()`). Others are on no page at all (C443-Doc-132).
 - A "Notification of Correction" can correct an award or an opinion: the page's arbitrators tell, the panel or one author (`corrections()`).
 - An award in joint cases is listed once for each case, with the same PDF. `unique()` keeps one.
+- A number with the wrong chamber (324-10199-3 for -1) finds the award with the warning ANOTHER CHAMBER (0.1.3). Run on the numbers of all 855 awards and decisions in the list: no false warning.
 - In some 30 documents the title has another award number than the number field ("Final Award No 57", 46-57-2). Both are found, with a warning.
 
 ## From the Reports to a document
