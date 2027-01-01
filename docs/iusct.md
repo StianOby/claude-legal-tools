@@ -51,6 +51,7 @@ Tested with the honest User-Agent, from a home connection and from the Cowork cl
   volumes' periods, so new ones may do slightly worse.
 - **Opinions filed after the volume's period** are listed too (0.1.1). In the live test, 22 C.T.R. 257 gave only the award (218 ff.), while the
   dissent, filed five months later, probably begins on that very page; and A18's dissent was missing from 5 C.T.R. 251.
+- `separate()` (0.1.4): two companies with similar names can have awards of the same day (*Phelps Dodge*, 217 and 218). It only adds a line; the verdict stays NOT CERTAIN.
 - MISSING FROM THE LIST: an opinion or a correction of the period belongs to an award that is not listed for that period.
 - A party can be written in several ways within one case ("Associates Iran", "Associates, Iran"), and the site's search matches exactly. So `documents()`
   takes the whole of each case that it finds (0.1.2). Without this, award 116 was called missing at 5 C.T.R. 198. Rare: in a random sample of 90 places it changed

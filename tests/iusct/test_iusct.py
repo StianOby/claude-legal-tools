@@ -461,6 +461,23 @@ class Offline(unittest.TestCase):
         for right in ("117-199-3", "Award No. 117-199-3", "117", "117-199", "601-A3-FT", "DEC 117-967-2"):
             self.assertNotIn("ANOTHER CHAMBER", self.run_("get", right), right)
 
+    def test_words_after_the_number(self):
+        self.assertIn("NOT READ: 'correction'", self.run_("get", "117-199-3 correction"))
+        self.assertNotIn("NOT READ", self.run_("get", "601-A3/A8-FT"))
+
+    def test_grep_without_hits_points_to_the_opinions(self):
+        self.assertIn("The opinions were not searched", self.run_("grep", "117-199-3", "nosuchword"))
+
+    def test_a_longer_name_on_another_page(self):
+        refs = [("Alfa Corp. v. Iran", [(10, 121)]), ("Alfa International Corp. v. Iran", [(10, 157)])]
+        docs = [mock.Mock(number="218-135-2"), mock.Mock(number="217-99-2")]
+        data = {"218-135-2": {"claimant": "Alfa International Corp."}, "217-99-2": {"claimant": "Alfa Corp."}}
+        with mock.patch.object(iusct.ctr, "reports", lambda: refs), mock.patch.object(src, "data", lambda d: data[d.number]), mock.patch("builtins.print") as p:
+            iusct.separate(["Alfa Corp. v. Iran"], 10, 121, docs)
+        said = [c.args[0] for c in p.call_args_list]
+        self.assertEqual(len(said), 1)
+        self.assertIn("218-135-2", said[0])
+
     def test_version(self):
         import json
         manifest = json.loads((SCRIPTS.parents[2] / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))

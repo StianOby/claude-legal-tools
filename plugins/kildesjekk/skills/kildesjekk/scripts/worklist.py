@@ -603,7 +603,7 @@ def compare_quotations(quoted, evidence, green, label, say):
             text += " (explained: %s)" % explained
         words.append(r["source_text"])
         checks.append(clean_check("%s: %s%s" % (head, text, "; " + "; ".join(notes) if notes else "")))
-        at = [", ".join(r["pages"])] + (["last paragraph number before it: %s" % r["paragraph"]] if r["paragraph"] else [])
+        at = [", ".join(r["pages"])] + (["last paragraph number (or numbered heading) before it: %s" % r["paragraph"]] if r["paragraph"] else [])
         say("%s: %s%s - %s%s" % (label, which, text, head, "".join("; " + x for x in notes + [a for a in at if a])))
     if green and problems:
         raise UpdateRefused("%s: %s" % (label, " || ".join(problems)))
