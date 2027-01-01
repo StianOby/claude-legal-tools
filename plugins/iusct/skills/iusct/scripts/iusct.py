@@ -25,7 +25,7 @@ import reader  # noqa: E402
 import sources as src  # noqa: E402
 from sources import Doc  # noqa: E402
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 PAGE = 20  # documents shown at a time
 LIMIT = 100  # documents downloaded in an hour; more needs the user's word (--bulk)
 
@@ -326,6 +326,30 @@ def other_chamber(target: str, found: list[Doc]) -> None:
         print(f"ANOTHER CHAMBER: you asked for {target!r}, but the site's number is {found[0].number}. The number asked for may be wrong; page 1 of the PDF decides.")
 
 
+def unread(target: str) -> None:
+    """Say so when words after an award number were passed over ("429-370-1 correction")."""
+    m = _AWARD.match(target)
+    words = [w for w in re.findall(r"[^\W\d_]{4,}", m[4] or "") if not re.fullmatch(r"(?i)cases?|[IVX]+", w)] if m else []
+    if words:
+        print(f"NOT READ: {' '.join(words)!r}. This is the award or decision with the number. An opinion or a correction has an id of its own: `get` and `case` give it.")
+
+
+def separate(names: list[str], volume: int, page: int, main: list[Doc]) -> None:
+    """Documents that the table seems to have under a longer name on another page of the volume:
+    "Phelps Dodge Corp." on p. 121, "Phelps Dodge International Corp." on p. 157."""
+    mine = {(k, pt.norm(w)) for n in names for k, w in ctr.searches(n)[:1]}
+    for name, refs in ctr.reports():
+        pages = [p for v, p in refs if v == volume]
+        if not pages or page in pages or not (looks := ctr.searches(name)):
+            continue
+        where, who = looks[0][0], pt.norm(looks[0][1])
+        if not any(k == where and who.startswith(w + " ") for k, w in mine):
+            continue
+        for d in main:
+            if f" {who} " in f" {pt.norm(src.data(d).get(where, ''))} ":
+                print(f"IN THE TABLE ON ANOTHER PAGE: {name}, p. {', '.join(map(str, pages))}. No. {d.number or d.title} is probably that one.")
+
+
 def candidates(target: str) -> list[Doc]:
     got = numbered(target)
     if got is not None:
@@ -367,6 +391,7 @@ def find(target: str) -> Doc:
         raise SystemExit(nothing(target))
     own = src.unique([d for d in found if d.role == "main"]) or found
     other_chamber(t, own)
+    unread(t)
     if len(own) == 1:
         return own[0]
     if re.match(r"(?i)\W*award\b", t) and (m := _AWARD.match(t)) and not m[4]:
@@ -607,6 +632,8 @@ def cmd_ctr(a) -> None:
     else:
         print(f"\nNOT CERTAIN ({len(main)} awards and decisions fit). Within a volume the Reports mostly follow the dates:")
     listed(main, 15)
+    if 1 < len(main) < 9:
+        separate(x["names"], volume, page, main)
     if rest:
         print("Opinions and corrections of the same period, which can have pages of their own:")
         for i, d in enumerate(rest[:15]):
@@ -636,6 +663,8 @@ def cmd_grep(a) -> None:
         print(out.getvalue(), end="")
     if not re.search(r"(?m)^0 occurrences", out.getvalue()):
         print(f"[note] {WHOSE}")
+    elif re.search(r"(?m)^With it: ", out.getvalue()):
+        print("[note] The opinions were not searched: the words can stand in one of them. Try `grep` with the ids after \"With it\".")
 
 
 KINDS = {"award": lambda d: d.role == "main" and "award" in d.kind.lower() and "agreed" not in d.kind.lower(), "final": lambda d: d.kind.lower().startswith("final award"),
