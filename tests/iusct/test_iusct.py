@@ -266,7 +266,7 @@ class Offline(unittest.TestCase):
         dissent.date = "1984-09-10"
         with mock.patch.object(src, "docs", lambda: docs):
             out = self.run_("ctr", "5 Iran-U.S. C.T.R. 240")
-            self.assertRegex(out, r"(?s)Filed after the volume's period.*id dissenting-opinion-no-117")
+            self.assertRegex(out, r"(?s)Dated outside the volume's period.*id dissenting-opinion-no-117")
             self.assertIn("THE PAGE CAN BELONG TO AN OPINION", out)
             out = self.run_("ctr", "5 Iran-U.S. C.T.R. 235")
             self.assertIn("id dissenting-opinion-no-117", out)
@@ -464,6 +464,28 @@ class Offline(unittest.TestCase):
     def test_words_after_the_number(self):
         self.assertIn("NOT READ: 'correction'", self.run_("get", "117-199-3 correction"))
         self.assertNotIn("NOT READ", self.run_("get", "601-A3/A8-FT"))
+        self.assertIn("`get` and `case` give it", self.run_("get", "117-199-3 correction"))
+        self.assertIn("has no correction with this number", self.run_("get", "46-57-2 correction"))
+        self.assertIn("has no opinion with this number", self.run_("get", "46-57-2 dissent"))
+
+    def test_a_correction_dated_before_its_award(self):
+        docs = src.docs()
+        note = src.by_slug("correction-to-award-no-117-9-april-1984")
+        self.assertEqual(iusct.too_early(note), "")
+        note.date = "1983-04-09"
+        with mock.patch.object(src, "docs", lambda: docs):
+            for argv in (("get", "117-199-3"), ("case", "Case 199"), ("ctr", "5 Iran-U.S. C.T.R. 235")):
+                self.assertIn("CHECK THE DATE: 1983-04-09", self.run_(*argv), argv)
+
+    def test_a_shorter_name_is_another_case(self):
+        refs = [("Alfa Corp. v. Iran", [(10, 121)]), ("Alfa International Corp. v. Iran", [(10, 157)])]
+        d = mock.Mock(date="1986-03-19", role="main", cases=["135"])
+        for claimant, first, left_out in (("Alfa International Corp.", "C.T.R. 157.", True), ("Alfa Corp.", "C.T.R. 121.", False)):
+            with mock.patch.object(ctr, "reports", lambda: refs), mock.patch.object(ctr, "window", lambda v: ("1986-01-01", "1986-04-22")), mock.patch("builtins.print") as p:
+                iusct.place(d, {"claimant": claimant, "respondent": "Iran"})
+            said = [c.args[0] for c in p.call_args_list]
+            self.assertTrue(said[0].endswith(first), said)
+            self.assertEqual(any("Left out: 10 Iran-U.S. C.T.R. 121" in s for s in said), left_out)
 
     def test_grep_without_hits_points_to_the_opinions(self):
         self.assertIn("The opinions were not searched", self.run_("grep", "117-199-3", "nosuchword"))

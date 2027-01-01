@@ -209,6 +209,9 @@ altered by the test itself (brackets, footnote markers and headings at a page br
 **Live test (2027-01-01, 1.26.0):** ten notes, eight with an error. All ten rows were right. 1.26.2: one rule instead of two for words from an opinion, `grep` in the opinions too, and lost accents in scans;
 iusct 0.1.3 and 0.1.4 say when the chamber differs, when words after a number were passed over, and when the table has a similar name on another page.
 
+**Live test of 1.26.3 (2027-01-01):** five notes and three iusct commands, all as expected. 1.26.4: a lost accent is "Quotation not verbatim", low, also when the text cites the Reports (maintainer);
+the run had found two rules that fitted. iusct 0.1.5 has four small fixes from the same run (`docs/iusct.md`).
+
 ## ESA: esa (2026-12-24, 1.19.0)
 
 Step 10 has a second file, `step-10-esa.md`, read only when a text cites the EFTA
