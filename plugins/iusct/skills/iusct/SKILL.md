@@ -61,6 +61,7 @@ Name a document by its award number in quotation marks, or by the id that the ot
 - **Numbers.** Awards (`429-370-1`: award 429, case 370, Chamber One; `FT` is the Full Tribunal), interlocutory
   awards (`ITL`), interim awards (`ITM`) and decisions (`DEC`) are each counted from 1. "43" can
   therefore fit three documents, and you get a list. An opinion has the number of its award.
+  `ANOTHER CHAMBER`: the number asked for ends in another chamber than the site's. Tell the user.
 - **`ctr <citation or name>`**: from volume and page to the document, or from a name to its places.
 - **`case <number or name>`**: every award, opinion and correction in a case, with the parties. A
   bare number is an award: write `"Case 370"` for the case.
