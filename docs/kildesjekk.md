@@ -200,8 +200,7 @@ Step 11 has an eighth file, `step-11-iran-us-claims-tribunal.md` (11h), and not 
 wrong: four series that each count from 1, several awards in one case, an opinion or a party's contention given as the Tribunal's view, awards on agreed terms cited for the law, and scans.
 
 **The Reports (Iran-U.S. C.T.R.)** are in no skill, so 11h replaces 11a's rule on report references. A first page that Cambridge's table of cases gives for the named case counts as confirmed. A page
-inside an award cannot be checked. Since 1.26.2 (maintainer, 2027-01-01) the row is green when the passage stands in the award and the page lies within the case's pages in the table, and the description says
-that the exact page was not checked: in 1.26.0 it was "Assessment uncertain", low, which would have given many yellow rows with nothing wrong. iusct's way of estimating a page from later decisions is left out, as it
+inside an award cannot be confirmed: "Assessment uncertain", severity low, but only when it is the text's only pinpoint. A green row with a note was tried in 1.26.2 and taken back in 1.26.3 (maintainer, 2027-01-01). iusct's way of estimating a page from later decisions is left out, as it
 costs many downloads for each row and proves nothing.
 
 `quote_check.py` needed no change: of 247 passages from eleven texts (scans, opinions, and award 604 with real text), 123 of them across a page break, 239 were found. The other eight were
