@@ -8,7 +8,7 @@
       "path": "data/untc/index.json",
       "source": "https://treaties.un.org/Pages/Treaties.aspx (MTDSG chapter pages I–XXIX)",
       "count_key": "treaties",
-      "last_refreshed": "2026-12-09",
+      "last_refreshed": "2027-01-01",
       "refresh": "d=$(mktemp -d) && UNTC_CACHE_DIR=$d python3 plugins/untc/skills/untc/scripts/untc.py index --refresh && cp \"$d/index.json\" data/untc/index.json",
       "note": "Not shipped in the plugin: untc.py fetches it from main at runtime. Refreshed monthly by .github/workflows/refresh-snapshots.yml, which pushes to main directly (no plugin bump needed)."
     }
