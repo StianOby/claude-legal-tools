@@ -39,9 +39,9 @@ The claim:
 Quotations:
 	- `--text-file` takes the path that `get` prints after `Text:`.
 	- **Nearly everything before 2009 is a machine-read scan.** When the script reports a difference, look at the page (the `pdftoppm` command is in the output) before you record it. If the page agrees with the manuscript, use `--explained`; if the text there is too garbled to compare, `--by-eye` with `--found`.
-	- **Accents are often lost in the scans** ("Chorzow" for "Chorzów"), so "exact" says nothing about them: look at the page for foreign names and words.
+	- **Accents are often lost in the scans** ("Chorzow" for "Chorzów"), so "exact" says nothing about them: look at the page for foreign names and words. An accent that the page has and the quotation lacks is "Quotation not verbatim", severity low, also when the text cites the Reports.
 	- The text shows no italics or underlining: see "Check the emphasis too" (§3), and look at the page image. Underlining in the typescript that is printed as italics is no discrepancy.
-	- **The wording of the Reports can differ** from the Tribunal's own text in small things (spelling, punctuation, corrected slips). If the text quotes from the Reports and only such a thing differs, use "Assessment uncertain", severity low, not "Quotation not verbatim".
+	- **The wording of the Reports can differ** from the Tribunal's own text in small things (spelling, punctuation, corrected slips). If the text quotes from the Reports and only such a thing differs (other than an accent), use "Assessment uncertain", severity low, not "Quotation not verbatim".
 
 When it is not there:
 	- **An error from the site** says nothing about the reference: try again later in the check. Do not fetch awards from italaw, Jus Mundi or other sites. A PDF from the user is read with `--file`.

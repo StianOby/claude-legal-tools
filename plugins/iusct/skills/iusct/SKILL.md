@@ -114,7 +114,7 @@ for a volume and page, and the volume's period tells which of its documents it i
   headings of their own: read the paragraphs around the passage before you call it the Tribunal's.
 - **Awards on agreed terms** record a settlement. Do not cite them for what the law is.
 - **Corrections:** `get` lists them, and says when one corrects an opinion and not the award. Look at one before you quote a figure or the operative part.
-- **THE SITE DISAGREES WITH ITSELF** and **CHECK THE DOCUMENT:** go by the PDF's own first pages.
+- **THE SITE DISAGREES WITH ITSELF** and **CHECK THE DOCUMENT:** go by the PDF's own first pages. **CHECK THE DATE:** the site gives a correction an earlier date than its award; take the date from the filing stamp.
 - **Language:** English and Farsi are both the Tribunal's languages. The skill reads the English text.
 - **Italics are not shown.** Look at the page, or say that they are left out.
 - **Cite:** *Watkins-Johnson Company v. Islamic Republic of Iran*, Award No. 429-370-1 (28 July 1989), para. 134, reprinted in 22 Iran-U.S. C.T.R. 218.

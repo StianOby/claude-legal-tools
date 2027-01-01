@@ -25,7 +25,7 @@ import reader  # noqa: E402
 import sources as src  # noqa: E402
 from sources import Doc  # noqa: E402
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 PAGE = 20  # documents shown at a time
 LIMIT = 100  # documents downloaded in an hour; more needs the user's word (--bulk)
 
@@ -262,12 +262,24 @@ def show(d: Doc, x: dict | None = None) -> None:
     print("      " + "; ".join([a for a in about if a] + [f"id {d.slug}"]) + (f" (in the list {d.twins + 1} times, once for each case)" if d.twins else ""))
     if d.also:
         print(f"      THE SITE DISAGREES WITH ITSELF: No. {d.also} in the title, {d.number} as the number. Page 1 of the PDF decides.")
+    if early := too_early(d):
+        print(f"      {early}")
 
 
 def with_it(d: Doc) -> list[Doc]:
     """The other documents with the same award number: opinions, corrections."""
     return [o for o in src.docs() if o.slug != d.slug and d.no and o.no == d.no and (o.series == d.series or not o.series or not d.series)
             and (not o.cases or not d.cases or set(o.cases) & set(d.cases))]
+
+
+def too_early(d: Doc) -> str:
+    """A warning when a correction is dated before everything that it can correct."""
+    if d.role != "correction" or not d.date:
+        return ""
+    dates = [o.date for o in with_it(d) if o.role != "correction" and o.date]
+    if not dates or d.date >= min(dates):
+        return ""
+    return f"CHECK THE DATE: {d.date} is before the text that it corrects ({min(dates)}). One of the two dates is wrong: see the filing stamps on page 1 of the PDFs."
 
 
 def _surnames(x: dict) -> list[str]:
@@ -326,12 +338,19 @@ def other_chamber(target: str, found: list[Doc]) -> None:
         print(f"ANOTHER CHAMBER: you asked for {target!r}, but the site's number is {found[0].number}. The number asked for may be wrong; page 1 of the PDF decides.")
 
 
-def unread(target: str) -> None:
+def unread(target: str, found: list[Doc]) -> None:
     """Say so when words after an award number were passed over ("429-370-1 correction")."""
     m = _AWARD.match(target)
     words = [w for w in re.findall(r"[^\W\d_]{4,}", m[4] or "") if not re.fullmatch(r"(?i)cases?|[IVX]+", w)] if m else []
-    if words:
-        print(f"NOT READ: {' '.join(words)!r}. This is the award or decision with the number. An opinion or a correction has an id of its own: `get` and `case` give it.")
+    if not words:
+        return
+    asked = " ".join(words)
+    others = [o for d in found for o in with_it(d)]
+    missing = [name for name, role, pattern in (("correction", "correction", r"(?i)correct"), ("opinion", "opinion", r"(?i)opinion|dissent|concur|separate|declaration|statement|comment"))
+               if re.search(pattern, asked) and not any(o.role == role for o in others)]
+    print(f"NOT READ: {asked!r}. This is the award or decision with the number. " + (
+        f"The Tribunal's list has no {' and no '.join(missing)} with this number; that does not show that there is none." if missing
+        else "An opinion or a correction has an id of its own: `get` and `case` give it."))
 
 
 def separate(names: list[str], volume: int, page: int, main: list[Doc]) -> None:
@@ -391,7 +410,7 @@ def find(target: str) -> Doc:
         raise SystemExit(nothing(target))
     own = src.unique([d for d in found if d.role == "main"]) or found
     other_chamber(t, own)
-    unread(t)
+    unread(t, own)
     if len(own) == 1:
         return own[0]
     if re.match(r"(?i)\W*award\b", t) and (m := _AWARD.match(t)) and not m[4]:
@@ -431,7 +450,8 @@ def place(d: Doc, x: dict) -> None:
         print("REPORTS: volume 40, the last one known here, ends with 2020.")
         return
     got: dict[tuple[int, int], str] = {}
-    for name, refs in places_of(d, x):
+    entries = places_of(d, x)
+    for name, refs in entries:
         for v, p in refs:
             lo, hi = ctr.window(v)
             if lo <= d.date <= hi:
@@ -439,8 +459,16 @@ def place(d: Doc, x: dict) -> None:
     if not got:
         print("REPORTS: no place found in the tables of cases for this date. That does not mean that it is not printed there.")
         return
+    # "Phelps Dodge Corp." also fits the documents of "Phelps Dodge International Corp.", which has an entry of its own
+    looks = {name: (s[0][0], pt.norm(s[0][1])) for name in got.values() if not ctr.own_numbers(name) and (s := ctr.searches(name))}
+    other = {at: name for at, name in got.items() if name in looks and any(
+        v == at[0] and n in looks and looks[n][0] == looks[name][0] and looks[n][1].startswith(looks[name][1] + " ") for (v, _), n in got.items())}
+    for at in other:
+        del got[at]
     print("REPORTS, suggested from the case's name and the volume's period, not confirmed: " + "; ".join(f"{v} Iran-U.S. C.T.R. {p}" for v, p in sorted(got)[:6])
           + (". Several documents of the case can lie in this period (an award, opinions, a decision)." if len(got) > 1 else "."))
+    for (v, p), name in sorted(other.items()):
+        print(f"  Left out: {v} Iran-U.S. C.T.R. {p}, where the table has {name}, a shorter name and probably another case.")
 
 
 def check(d: Doc, x: dict, text: str) -> None:
@@ -503,6 +531,8 @@ def open_doc(a) -> str:
             for o, y, opinion in corrections(d, x):
                 whose = f" TO AN OPINION ({y.get('arbitrators') or 'author not given'}), not to this text" if opinion and d.role == "main" else ""
                 print(f"CORRECTION{whose}, {o.date}: {y.get('description') or o.title}; id {o.slug}")
+                if early := too_early(o):
+                    print(f"  {early}")
         elif any(o.role == "correction" for o in with_it(d)):
             print("Corrections exist, to this text or to one that belongs with it: `get` lists them.")
         others = [o for o in with_it(d) if o.role == "opinion"]
@@ -644,7 +674,7 @@ def cmd_ctr(a) -> None:
     shown = {d.slug for d in x["docs"]}
     later = sorted({o.slug: o for m in main[:5] for o in with_it(m) if o.slug not in shown}.values(), key=lambda o: o.date or "9")
     if later:
-        print("Filed after the volume's period, or without a date, but belonging to the above. The Reports can still print them there:")
+        print("Dated outside the volume's period, or without a date, but belonging to the above. The Reports can still print them there:")
         for i, d in enumerate(later[:12]):
             show(d, src.data(d) if i < 8 else None)
         if len(later) > 12:
